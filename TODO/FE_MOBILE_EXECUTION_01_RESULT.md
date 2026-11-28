@@ -1,6 +1,6 @@
 # 모바일 실행 환경과 비교 조건 — 1단계
 
-**2026-11-28 최신 진행 — iOS 1단계 환경 준비·재시동 대기:** 현재 Mac의 환경을 확인하고 Apple 공식 `softwareupdate`로 macOS Tahoe 26.7.3 전체 설치 파일을 준비했다. 이후 사용자가 설치 진행을 마쳤고 재시동 안내가 표시된다고 보고했다. 재부팅 후 실제 OS 버전 확인과 Xcode/iOS Simulator 설치·앱 실행은 아직 수행하지 않았다. 아래 [Mac 준비 결과와 재개 순서](#ios-mac-preparation-20261128)를 따른다. 기존 Android 1~6단계 판정은 유지하며, iOS는 1단계 실행 환경부터 2~6단계 확인·보완을 거친 뒤 7단계로 진행한다.
+**2026-11-28 최신 진행 — macOS 업데이트·재부팅 확인, 다음 Xcode 설치:** 사용자 재시동 후 `sw_vers`에서 macOS Tahoe 26.7.3 / build 25G342를 확인했다. Xcode는 아직 설치되지 않았고 `xcrun simctl`도 도구를 찾지 못하므로 iOS 앱 실행은 미착수다. 아래 [Mac 준비 결과와 재개 순서](#ios-mac-preparation-20261128)에 따라 Xcode·iOS Simulator 런타임 설치부터 이어간다. 기존 Android 1~6단계 판정은 유지하며, iOS는 1단계 실행 환경부터 2~6단계 확인·보완을 거친 뒤 7단계로 진행한다.
 
 **iOS 우선 진행·검사 계획 갱신(2026-11-27):** 사용자가 7단계 전에 iOS를 먼저 진행하기로 했다. [기존 실행 계획의8개 검사 묶음](MEDIUM_PARITY/EXECUTION_PLAN.md#ios-checklist-20261127)은 Android에서 확인한31개 시나리오·후속 수정과 iOS 입력/선택/권한/배치를 연결한다. Mac 개발 빌드·시뮬레이터 실행부터 시작하고, 실제 결과는 이 문서에 환경/빌드·기존 항목·조작·판정·근거별로 추가한다. Android 통과 기록을 유지하며 iOS 미실행을 통과로 바꾸지 않는다. 필요한 보완과6단계 근거 추가 후7단계로 진행한다. 실제 로그인/결제/서버 연동 완료나 실제 휴대폰을 일괄 선행 조건으로 추가하지 않는다. 이번에는 기존 문서만 갱신했고 iOS 실행 결과는 없다.
 
@@ -16,11 +16,11 @@
 | 항목 | 실제 확인 결과 |
 | --- | --- |
 | Mac | Mac14,2 / arm64 / 메모리 16GiB |
-| 준비 당시 OS | macOS Sonoma 14.2, build 23C64. 설치 파일 다운로드 완료 후 확인한 버전이며, 재부팅 후 버전은 미확인 |
-| 저장 공간 | 다운로드 전 Data 볼륨 여유 약 206GiB |
-| Xcode·Simulator | Xcode 앱 미설치. `xcode-select -p`는 `/Library/Developer/CommandLineTools`, `xcrun simctl`은 도구를 찾지 못함 |
-| Node | 기본 셸은 22.21.1. 프로젝트의 `.nvmrc`는 24.18.0이며 해당 바이너리는 `~/.local/share/fnm/node-versions/v24.18.0/installation/bin/node`에 설치되어 있음 |
-| CocoaPods | 현재 PATH에서 `pod`를 찾지 못함 |
+| OS | 준비 당시 Sonoma 14.2 / build 23C64 → 재부팅 후 `sw_vers`로 Tahoe 26.7.3 / build 25G342 확인 |
+| 저장 공간 | 다운로드 전 Data 볼륨 여유 약 206GiB, 재부팅 후 확인 시 약 241GiB |
+| Xcode·Simulator | 재부팅 후에도 Xcode 앱 미설치. `xcode-select -p`는 `/Library/Developer/CommandLineTools`, `xcrun simctl list devices available`은 도구를 찾지 못해 exit 72 |
+| 준비 당시 Node | 기본 셸은 22.21.1. 프로젝트의 `.nvmrc`는 24.18.0이며 해당 바이너리는 `~/.local/share/fnm/node-versions/v24.18.0/installation/bin/node`에 설치되어 있음 |
+| 준비 당시 CocoaPods | 당시 PATH에서 `pod`를 찾지 못함. Xcode 설치 후 다시 확인 |
 | macOS 설치 파일 | `softwareupdate --fetch-full-installer --full-installer-version 26.7.3`이 `Install finished successfully`, exit 0으로 종료. `/Applications/Install macOS Tahoe.app` 약 17GB와 실행 파일 존재, Apple 서명 정보 확인 |
 | 전원·백업 | 다운로드 완료 시 배터리 전원 75%. 충전기 연결을 안내함. `tmutil latestbackup`은 백업 대상 마운트 실패로 최근 백업 여부를 확인하지 못함 |
 
@@ -28,14 +28,16 @@
 
 설치 파일 준비 후 `open '/Applications/Install macOS Tahoe.app'`이 exit 0으로 종료했고 `InstallAssistant`와 해당 설치 앱의 `osinstallersetupd` 프로세스 실행을 확인했다. 에이전트의 직접 조작은 설치 앱 실행까지이며, 이후 사용자가 설치 진행을 마치고 재시동 안내가 표시된다고 보고했다. 사용자 보고와 재부팅 후 실제 OS 버전 확인을 구분한다. 충전기 연결·열린 작업 저장 후 설치 앱의 재시동 안내를 따르도록 안내했다.
 
+**재부팅 후 확인:** 사용자의 재시동 완료 보고 후 위 OS 버전·빌드, 여유 공간, Xcode 개발 도구 선택과 `simctl` 미설치를 직접 확인했다. Git은 `3f3eb4a` 커밋 이후 변경 없는 상태였고 원격 추적 브랜치보다 로컬 1커밋 앞서 있었다. Xcode 공식 App Store 페이지를 여는 명령이 exit 0으로 종료했다. Xcode 다운로드·설치 완료나 시뮬레이터 실행은 아직 확인하지 않았다.
+
 다음 순서로 재개한다.
 
-1. 충전기를 연결하고 열린 작업을 저장한 뒤 macOS 설치 앱의 재시동 안내를 따른다. 추가 관리자 인증이 필요하면 Mac 화면에 직접 입력하며 채팅으로 받지 않는다.
-2. 재부팅 후 `sw_vers`로 설치 결과를 확인하고, 호환되는 Xcode와 iOS Simulator 런타임을 설치한다. Xcode 개발 도구 선택·초기 설정과 CocoaPods 준비 상태도 확인한다.
+1. [공식 App Store의 Xcode](https://apps.apple.com/kr/app/xcode/id497799835)에서 설치를 진행한다. 계정·관리자 인증이 필요하면 Mac 화면에 직접 입력하며 채팅으로 받지 않는다.
+2. Xcode 설치 후 개발 도구 선택·초기 설정과 iOS Simulator 런타임 설치를 진행하고, `xcodebuild -version` 및 `xcrun simctl list`로 실제 준비 상태를 확인한다. CocoaPods 준비 상태도 확인한다.
 3. FE 명령에는 프로젝트 Node 24.18.0을 사용한다. iOS bundle identifier·config plugin·생성될 native 프로젝트 상태를 확인하고 현재 FE의 iOS 개발 빌드를 생성·실행한다. 기존 native 파일이 생겨 있다면 확인 없이 `prebuild --clean`을 실행하지 않는다.
 4. 사용한 빌드·OS·시뮬레이터·화면/키보드 조건과 첫 실행 결과를 이 문서에 추가한다. 이후 기존 1~6단계 및 [8개 검사 묶음](MEDIUM_PARITY/EXECUTION_PLAN.md#ios-checklist-20261127)에 따라 Android에서 확인한 항목을 iOS에서 확인·보완하고, 6단계 근거 갱신 후 7단계로 진행한다.
 
-에이전트가 직접 확인한 범위는 환경 조사·macOS 설치 파일 준비·설치 앱 실행이며, 후속 사용자 보고는 재시동 대기 상태다. iOS 개발 빌드·시뮬레이터 실행·화면/입력 검증 및 7단계 설계는 미착수다. 이번 OS 준비 작업에서 앱 자동 테스트를 새로 실행하지 않았다.
+에이전트가 직접 확인한 범위는 환경 조사·macOS 설치 파일 준비·설치 앱 실행·재부팅 후 업데이트된 OS 확인까지다. iOS 개발 빌드·시뮬레이터 실행·화면/입력 검증 및 7단계 설계는 미착수다. 이번 OS 준비 작업에서 앱 자동 테스트를 새로 실행하지 않았다.
 
 <a id="emulator-acceptance-20261127"></a>
 

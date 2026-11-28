@@ -1,6 +1,6 @@
 # Medium Parity 실행 계획
 
-**2026-11-28 최신 진행 — Mac의 iOS 1단계 준비·재시동 대기:** macOS 14.2 / Apple Silicon 16GiB 환경과 Xcode·Simulator 미설치를 확인하고, macOS Tahoe 26.7.3 공식 전체 설치 파일 다운로드·설치 앱 실행을 완료했다. 이후 사용자가 설치 진행을 마치고 재시동 안내가 표시된다고 보고했다. 재부팅 후 실제 OS 버전 확인 및 Xcode/iOS 개발 빌드 실행은 아직 수행하지 않았다. [환경 확인 결과와 재부팅 후 순서](../FE_MOBILE_EXECUTION_01_RESULT.md#ios-mac-preparation-20261128)를 따른다. 기존 Android 1~6단계 결과를 보존하고 iOS도 1단계부터 6단계까지 확인·보완한 뒤 7단계로 진행한다. 아래 8개는 기존 검사를 묶은 목록이며 단계 번호를 대체하지 않는다.
+**2026-11-28 최신 진행 — macOS 업데이트·재부팅 확인, 다음 Xcode 설치:** 사용자 재시동 후 `sw_vers`로 macOS Tahoe 26.7.3 / build 25G342를 확인했다. Xcode·Simulator는 아직 준비되지 않았고 iOS 개발 빌드 실행은 미착수다. [환경 확인 결과와 다음 순서](../FE_MOBILE_EXECUTION_01_RESULT.md#ios-mac-preparation-20261128)에 따라 Xcode·iOS Simulator 런타임 설치부터 이어간다. 기존 Android 1~6단계 결과를 보존하고 iOS도 1단계부터 6단계까지 확인·보완한 뒤 7단계로 진행한다. 아래 8개는 기존 검사를 묶은 목록이며 단계 번호를 대체하지 않는다.
 
 **2026-11-27 최신 사용자 결정 — iOS 우선 확인:** 사용자가 7단계 전에 iOS를 먼저 진행하기로 했다. [iOS 실행·확인·보완 순서](#ios-before-stage7-20261127)와 [8개 검사 묶음](#ios-checklist-20261127)을 따른 뒤 [요구사항 정의서·기능 명세서·DB 설계·API 설계](#stage7-deliverables-20261127)로 진행한다. 기존 Android 확인과 6단계 종료는 유지한다. 이는 사용자가 선택한 진행 순서이며 모든 설계의 기술적 필수 조건이나 실제 휴대폰 필수 대기를 뜻하지 않는다. 이번에는 기존 문서만 갱신했고 iOS 실행·FE 수정·7단계 설계는 미착수다.
 
