@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { useThemeStyles, useTheme } from '../../shared/theme/ThemeProvider';
 import { IconButton } from '../../shared/ui/IconButton';
@@ -78,12 +78,13 @@ function LoginDialog() {
   }
   return (
     <Modal animationType="fade" accessibilityLabel="모의 로그인" onRequestClose={() => { if (email) emailBack.current?.(); else store.closeDialog(); }}>
+      {/* 별도 native 루트인 로그인 모달에서 상태 표시줄과 홈 표시 영역의 여백을 측정한다. */}
+      <SafeAreaProvider>
       <SafeAreaView style={authStyles.screen}>
         {email ? <EmailLogin joining={isJoining} scenario={scenario} backActionRef={emailBack} onBack={() => setEmail(false)} onClose={store.closeDialog} /> : <>
         <View style={styles.authHeader}>
           <Text style={styles.brand}>Medium</Text>
           <View style={styles.loginTop}>
-            <Text style={styles.mockBadge}>MOCK · no real authentication</Text>
             <IconButton icon="close" label="로그인 닫기" onPress={store.closeDialog} size={20} />
           </View>
         </View>
@@ -180,6 +181,7 @@ function LoginDialog() {
         </ScrollView>
         </>}
       </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -331,10 +333,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     left: 24,
     zIndex: 2,
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
   },
-  mockBadge: { fontFamily: fonts.sans, fontSize: 10, lineHeight: 14, color: colors.secondaryText },
   login: {
     flexGrow: 1,
     width: '100%',

@@ -72,7 +72,7 @@ it('제목·본문·선택 서식과 링크 취소·유효성 오류·적용을 
   await user.press(button('굵게')); expect(button('굵게')).toHaveProp('accessibilityState', { selected: true, disabled: false });
   await user.press(button('헤더 서식')); expect(button('헤더 서식')).toHaveProp('accessibilityState', { selected: true, disabled: false });
   await user.press(button('인용 서식')); expect(button('인용 서식')).toHaveProp('accessibilityState', { selected: true, disabled: false });
-  expect(screen.getByTestId('native-editor-글 본문')).toHaveProp('accessibilityValue', { text: '<blockquote><p><i><b>첫 문장</b></i></p></blockquote><p>둘째 문장</p>' });
+  expect(screen.getByTestId('native-editor-글 본문')).toHaveProp('accessibilityValue', { text: '<html><blockquote><p><i><b>첫 문장</b></i></p></blockquote><p>둘째 문장</p></html>' });
   await fireEvent(screen.getByLabelText('글 본문'), 'selectionChange', { nativeEvent: { selection: { start: 0, end: 10 } } });
   await user.press(button('인용 서식'));
   expect(screen.getAllByLabelText('글 본문')).toHaveLength(1);

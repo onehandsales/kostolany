@@ -37,7 +37,9 @@ export function RichBody(props: RichBodyProps) {
   const rendered = useRef(editorHtml(props.value.document));
   const appearanceKey = JSON.stringify([colors.secondaryText, props.imageWidth, props.imageUris]);
   const appearance = useRef(appearanceKey);
-  const [initialHtml] = useState(() => editorHtml(props.value.document, { sans: fonts.sans, secondaryText: colors.secondaryText, imageWidth: props.imageWidth }, props.imageUris));
+  // iOS가 짧은 HTML 조각을 일반 문자열로 처리하지 않도록 입력 경계에서 문서 루트를 명시한다.
+  const [initialHtml] = useState(() => `<html>${editorHtml(props.value.document,
+    { sans: fonts.sans, secondaryText: colors.secondaryText, imageWidth: props.imageWidth }, props.imageUris)}</html>`);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; replacement.current += 1; };
@@ -78,7 +80,8 @@ export function RichBody(props: RichBodyProps) {
     nativeText.current = nativeEditorText(props.value.document);
     nativeRange.current = null;
     const selection = nativeEditorSelection(props.value.document, props.value.selection);
-    target.setValue(editorHtml(props.value.document, { sans: fonts.sans, secondaryText: colors.secondaryText, imageWidth: props.imageWidth }, props.imageUris));
+    target.setValue(`<html>${editorHtml(props.value.document,
+      { sans: fonts.sans, secondaryText: colors.secondaryText, imageWidth: props.imageWidth }, props.imageUris)}</html>`);
     target.setSelection(selection.start, selection.end);
     // 외부 서식 적용 중 큐에 남은 이전 HTML 이벤트는 버리고 명령 뒤의 실제 native 문서를 읽는다.
     void target.getHTML().then(value => {

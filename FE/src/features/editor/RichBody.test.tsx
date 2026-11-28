@@ -27,6 +27,29 @@ const changeHtml = (value: string) => fireEvent(input(), 'changeHtml', { nativeE
 const select = (start: number, end = start) =>
   fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start, end } } });
 
+it.each([
+  ['', '<html><p></p></html>'],
+  ['가', '<html><p>가</p></html>'],
+  ['<p></p>', '<html><p>&lt;p&gt;&lt;/p&gt;</p></html>'],
+])('짧은 본문 %s도 native에 HTML 문서로 전달하고 사용자 원문을 보존한다', async (body, expectedHtml) => {
+  const editor = setup(changeBody(emptyEditor(), body));
+  await render(editor.node);
+  expect(html()).toBe(expectedHtml);
+  expect(editor.value().document.body).toBe(body);
+});
+
+it('입력 뒤 빈 문서로 복원할 때도 태그 대신 빈 본문과 커서가 유지된다', async () => {
+  const editor = setup(changeBody(emptyEditor(), '한글 본문'));
+  await render(editor.node);
+  await editor.change(emptyEditor());
+  expect(nativeEditorCommands.setValue).toHaveBeenLastCalledWith(expect.anything(), '<html><p></p></html>');
+  expect(editor.value().document.body).toBe('');
+  expect(editor.value().selection).toEqual({ start: 0, end: 0 });
+  await changeHtml('<html><p>다시 입력</p></html>');
+  expect(editor.value().document.body).toBe('다시 입력');
+  expect(editor.value().document.marks).toEqual([]);
+});
+
 it('서식 적용 후 native focus가 선택을 접어도 인용·빈 행·일반 문단의 선택 범위를 복원한다', async () => {
   const initial = changeBody(emptyEditor(), 'Quote before\n\nNormal after');
   initial.document.blocks = ['quote', 'quote', 'paragraph'];
@@ -109,7 +132,7 @@ it('한 입력 영역에서 일반·인용·목록·구분선을 표시하고 �
   const editor = setup(initial);
   await render(editor.node);
   expect(screen.getAllByLabelText('글 본문')).toHaveLength(1);
-  expect(html()).toBe('<p>일반</p><blockquote><p><i>인용</i></p></blockquote><ul><li>한글 😀</li></ul><p style="text-align: center">· · ·</p>');
+  expect(html()).toBe('<html><p>일반</p><blockquote><p><i>인용</i></p></blockquote><ul><li>한글 😀</li></ul><p style="text-align: center">· · ·</p></html>');
   await select(0, 11);
   expect(editor.value().selection).toEqual({ start: 0, end: 13 });
   await editor.change(toggleFormat(editor.value(), { kind: 'bold' }));
@@ -184,7 +207,7 @@ it('화면 이탈 뒤 native HTML 요청이 끝나도 새 문서에 변경을 �
   expect(editor.value()).toBe(snapshot);
   await render(<RichBody value={emptyEditor()} onChange={jest.fn()} onSelect={jest.fn()}
     onFocus={jest.fn()} onBlur={jest.fn()} onComposing={jest.fn()} focusRequest={0} dismissRequest={0} />);
-  expect(html()).toBe('<p></p>');
+  expect(html()).toBe('<html><p></p></html>');
 });
 
 it('확정 HTML을 기다리는 조합 입력 동안 서식·발행 잠금을 알리고 확정 뒤 해제한다', async () => {
