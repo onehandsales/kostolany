@@ -1,7 +1,7 @@
 import { AccessibleModal as Modal } from '../../shared/ui/AccessibleModal';
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { FlatList, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { useThemeStyles } from '../../shared/theme/ThemeProvider';
 import { fonts, type ThemeColors } from '../../shared/theme/tokens';
@@ -37,6 +37,8 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
       if (backAction.current) backAction.current();
       else props.session.close();
     }}>
+      {/* 온보딩 모달의 별도 native 루트에서 상하단 안전 영역을 측정한다. */}
+      <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
         {state.status !== 'ready' || !state.record ? (
           <View style={styles.loading}>
@@ -49,6 +51,7 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
           ? <MembershipPanel embedded onClose={() => setMembership(false)} onComplete={() => { setMembership(false); void props.session.save('complete'); }} />
           : <OnboardingFlow key={state.record.step} {...props} backActionRef={backAction} onOpenMembership={() => setMembership(true)} />}
       </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
