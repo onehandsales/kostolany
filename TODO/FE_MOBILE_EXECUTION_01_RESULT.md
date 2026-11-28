@@ -1,11 +1,65 @@
 # 모바일 실행 환경과 비교 조건 — 1단계
 
-**2026-11-28 최신 진행 — macOS 업데이트·재부팅 확인, 다음 Xcode 설치:** 사용자 재시동 후 `sw_vers`에서 macOS Tahoe 26.7.3 / build 25G342를 확인했다. Xcode는 아직 설치되지 않았고 `xcrun simctl`도 도구를 찾지 못하므로 iOS 앱 실행은 미착수다. 아래 [Mac 준비 결과와 재개 순서](#ios-mac-preparation-20261128)에 따라 Xcode·iOS Simulator 런타임 설치부터 이어간다. 기존 Android 1~6단계 판정은 유지하며, iOS는 1단계 실행 환경부터 2~6단계 확인·보완을 거친 뒤 7단계로 진행한다.
+**2026-11-28 최신 진행 — iOS 개발 빌드·첫 Home 화면 확인:** Xcode 27.2와 iOS 27.2 시뮬레이터를 준비하고 native 빌드·설치·앱 Home 화면 표시까지 확인했다. 최초 실행의 scene 생명주기 crash는 공식 Expo 설정 적용 후 재실행에서 해결됐다. [환경·변경·실행 근거](#ios-first-launch-20261128)를 우선한다. 기존 Android 1~6단계 판정은 유지하며, iOS는 1단계의 기본 화면 이동·편집기 조작부터 2~6단계 확인·보완을 거친 뒤 7단계로 진행한다. 아래 Xcode 미설치·iOS 미착수 문구는 각 당시 이력이다.
 
 **iOS 우선 진행·검사 계획 갱신(2026-11-27):** 사용자가 7단계 전에 iOS를 먼저 진행하기로 했다. [기존 실행 계획의8개 검사 묶음](MEDIUM_PARITY/EXECUTION_PLAN.md#ios-checklist-20261127)은 Android에서 확인한31개 시나리오·후속 수정과 iOS 입력/선택/권한/배치를 연결한다. Mac 개발 빌드·시뮬레이터 실행부터 시작하고, 실제 결과는 이 문서에 환경/빌드·기존 항목·조작·판정·근거별로 추가한다. Android 통과 기록을 유지하며 iOS 미실행을 통과로 바꾸지 않는다. 필요한 보완과6단계 근거 추가 후7단계로 진행한다. 실제 로그인/결제/서버 연동 완료나 실제 휴대폰을 일괄 선행 조건으로 추가하지 않는다. 이번에는 기존 문서만 갱신했고 iOS 실행 결과는 없다.
 
 **2026-11-27 현재 판정 — 6단계 전수 감사 완료:** [Parity22 결과](FE_MEDIUM_PARITY_22_RESULT.md#decision)의 S200/F63/T273/R1395/U263/C72/G53 및 D/Q/V59 연결과 항목별 판정을 우선한다. Android 현 화면/조작은 사용자 확정 상태이며 같은 검사·iOS/실기기 필수 대기를 만들지 않는다. FE 코드/디자인/아이콘은 유지하고 Android 기본 선택 메뉴 제거는 보류한다. 모의/외부 미연결·미지원·원본 차이/미확인은 완료로 올리지 않았다. **7단계는 인계 입력만 정리했으며 설계 미착수다.** 아래 이전 ‘현재/다음/미착수/기기 대기’와 검사 수치는 당시 이력이다. 기존31개와 이후 사용자 확인·별도 Android 실행 이력은 변경하지 않았다. 이번 작업은 문서 감사이며 새 기기 조작을 수행하지 않았다.
 
+
+<a id="ios-first-launch-20261128"></a>
+
+## Xcode·iOS 시뮬레이터 준비와 첫 실행 — 2026-11-28
+
+현재 코드 기준은 `0249228`이며 아래 iOS 설정·의존성 변경을 추가했다. 사용자 요청에 따라 기존 Expo 앱의 iOS 개발 환경을 준비했다. 별도의 새 Xcode 앱 프로젝트를 만들거나 Android 검사를 다시 시작하지 않았다.
+
+| 항목 | 실제 확인 결과 |
+| --- | --- |
+| Mac·OS | Mac14,2 / arm64 / 16GiB, macOS Tahoe 26.7.3 / 25G342 |
+| Xcode | 27.2 / 27B52. 초기 설정 완료 후 `xcodebuild -checkFirstLaunchStatus` exit 0 |
+| 개발 도구 선택 | 사용자 Mac의 관리자 인증 후 `/Applications/Xcode.app/Contents/Developer`로 선택; `xcode-select -p` 확인 |
+| iOS 런타임 | iOS 27.2 / **24B8117**, arm64. `simctl`에서 Ready·isAvailable 확인 |
+| 시뮬레이터 | `Kostolany iPhone 15`, UDID `6B92F3CD-DA64-4D34-9B9B-5C2D1E96DAA0`. 생성·최초 부팅 완료, Device Hub에서 열기 |
+| 화면 조건 | 세로 1179×2556px 캡처, OS appearance `light`, content_size `large`(기본 범주). 소프트웨어 키보드·기사 글자 크기·safe inset 수치는 아직 미검증 |
+| 빌드 도구 | Node 24.18.0 경로를 명시해서 사용. 패키지 설치·검사는 npm 10.9.0, CocoaPods 1.17.0 사용 |
+| 앱 | Expo 57.0.33 / React Native 0.86.3, Debug·iPhoneSimulator, bundle ID `com.kostolany.mobile`, 최소 iOS 16.4 |
+| 로컬 산출물 | 무시되는 `FE/ios/`와 `FE/.cache/ios-build/Kostolany.app`. 원본 자산과 기존 TS 화면·아이콘은 변경하지 않음 |
+| Metro | `http://127.0.0.1:8081`, `/status`의 `packager-status:running` 확인 |
+
+**다운로드 창의 취소 표시:** 에이전트가 시작한 추가 CLI 다운로드 `xcodebuild -downloadPlatform iOS -buildVersion 27.2`는 다른 빌드 `24B91016s`를 받았다. 이미 설치된 `24B8117`의 사용 가능 상태를 확인한 뒤 추가 다운로드 프로세스만 중단해 exit 70 / `Download was cancelled`가 남았다. 사용자 화면의 빨간 실패 행은 이 취소 이력이며, 사용 중인 `24B8117`의 설치 실패가 아니다. 추가 빌드 다운로드를 성공으로 기록하지 않는다.
+
+사용자의 잔여 파일 확인 요청 후 `DVTDownloads`·시스템 `AssetsV2/downloadDir`·CoreSimulator 임시/Inbox 폴더에서 디스크 사용량 0B를 확인했다. 등록된 런타임은 정상 `24B8117` 한 개이며 약 7.8GB의 실제 asset도 Info.plist의 Build가 일치했다. 확인한 위치에서 취소 건의 대용량 잔여 파일은 발견하지 못했고 삭제 작업은 하지 않았다. 이후 사용자가 첨부한 Device Hub 화면에서도 앱 Home 표시를 확인했다. 추가 `iPhone 18 Pro` 기기 삭제 가능 여부를 안내했지만 실제 삭제를 수행하거나 완료됐다고 판정하지 않았다.
+
+**첫 실행 결함과 수정:** 최초 native 빌드는 오류 0·경고 4로 성공하고 설치·launch 명령도 exit 0이었지만 프로세스가 곧 종료됐다. 실제 캡처는 앱 화면이 아닌 SpringBoard였다. 로컬 crash report `~/Library/Logs/DiagnosticReports/Kostolany-2026-11-28-180811.ips`의 `EXC_BREAKPOINT/SIGTRAP`과 `___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke`를 확인했다. 빌드나 launch 명령 성공을 앱 실행 성공으로 간주하지 않았다.
+
+[Expo의 SDK 57·Xcode 27 공식 안내](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md#staying-on-sdk-57-with-xcode-27)에 따라 `expo-build-properties` 57.0.24와 `ios.enableSceneSupport: true`를 추가했다. `FE/app.json`에는 Android와 같은 iOS bundle identifier도 명시했다. 기존 Expo/RN 버전은 유지하고 `prebuild --platform ios --no-install --no-clean --skip-dependency-update react,react-native`로 기존 native 프로젝트에 적용했다. 생성된 AppDelegate의 `ExpoReactNativeFactoryProvider`와 Info.plist의 `UIApplicationSceneManifest`·`EXExpoAppSceneDelegate`를 확인했다. 수동 Swift 구현이나 native 폴더 전체 삭제는 하지 않았다. CocoaPods 재설치도 exit 0으로 완료했다(102 dependencies / 101 pods).
+
+재현 명령은 `FE`에서 프로젝트 Node 경로를 사용한다. 빌드 완료 후 같은 시뮬레이터에 설치하며 기존 기기를 지우지 않는다.
+
+```sh
+export PATH="/Users/jaegeunsong/.local/share/fnm/node-versions/v24.18.0/installation/bin:/opt/homebrew/bin:$PATH"
+CI=1 EXPO_NO_TELEMETRY=1 node node_modules/expo/bin/cli run:ios --device generic --configuration Debug --no-install --no-bundler --output .cache/ios-build
+EXPO_NO_TELEMETRY=1 node node_modules/expo/bin/cli start --dev-client --localhost --port 8081
+```
+
+**수정 후 실제 결과:** 두 번째 native 빌드는 `Build Succeeded`·exit 0으로 완료했고 Expo CLI 요약은 오류 0·경고 4였다. 이 요약의 경고는 `expo-media-library` 생성 헤더 매크로이며, 원본 `.expo/xcodebuild.log`에는 SVG/screens 등 의존성 컴파일·Swift module의 CloudKit 타입 문맥·빌드 스크립트 관련 경고도 있다. 전체 원본 로그의 경고가 4개뿐이거나 무경고 빌드라고 하지 않으며 vendor 파일은 수정하지 않았다. 같은 기기에 `simctl install` 후 `simctl launch`로 PID 66980을 실행했다. Metro는 `iOS Bundled 8596ms index.ts (1630 modules)`를 출력했고, 1분 50초 뒤 프로세스 유지와 실제 **Home / For you 피드·사진·하단4개 탭·글쓰기 버튼** 표시를 확인했다. 설치/launch 명령 성공과 실제 화면 확인을 모두 갖춘 첫 실행 결과다. 탭·편집기 조작이나 원본과 픽셀 비교한 결과는 아니다.
+
+캡처는 `simctl io ... screenshot`으로 생성해 직접 열어 확인했다. 원본 크기 1179×2556px이며 이미지 보정 없이 OS 임시 폴더 `/var/folders/jg/zn9h2_f91nxfpwz9hzpkqcv80000gn/T/kostolany-ios-check-vf3trkbm/`의 `first-launch.png`(수정 전 SpringBoard), `scene-fix-launch.png`(수정 후 번들 로딩), `scene-fix-ready.png`(Home)에만 남겼다. 새 캡처·로그·검사 도구를 Git 추적 파일로 추가하지 않았다. Device Hub는 `devices://device/open?id=6B92F3CD-DA64-4D34-9B9B-5C2D1E96DAA0`로 열었고 앱·Metro를 실행 상태로 유지했다.
+
+타입 검사와 전체 lint는 각각 exit 0으로 통과했다. `expo install --check`는 기존 5개 패키지의 패치 업데이트 권고로 exit 1이었다: `@expo/metro-runtime` 57.0.18→~57.0.19, `expo` 57.0.33→~57.0.34, `expo-image-manipulator` 57.0.22→~57.0.23, `expo-image-picker` 57.0.21→~57.0.22, `expo-notifications` 57.0.25→~57.0.26. 새 plugin은 이 목록에 없으며 기존 패키지를 일괄 갱신하지 않았다. 앱 기능의 Jest 검사는 이번 native 시작 설정 변경에서 새로 실행하지 않았다. 새 JSON 설정·추가 문서 링크·`git diff --check`도 확인했다.
+
+현재는 **iOS 1단계 진행 중 — 환경·첫 Home 화면 확인 완료**다. 이 결과만으로 [8개 검사 묶음](MEDIUM_PARITY/EXECUTION_PLAN.md#ios-checklist-20261127)이나 기존31개 기능 시나리오를 통과 처리하지 않는다. 다음은 기본 화면 이동·편집기 열기를 확인하고 기존 iOS 순서에 따라 입력/선택/저장/발행 등을 검사하는 것이다. 실제 OAuth·결제·서버 저장·실기기·원본 전수 동일성 및7단계 설계는 이번 준비 범위에 포함하지 않는다.
+
+**후속 커밋 요청·첫 사용자 확인 안내:** 사용자가 현재 변경의 로컬 커밋과 다음 조작 안내를 요청했다. `FE/app.json`·`FE/package.json`·`FE/package-lock.json`·이 문서·`MEDIUM_PARITY/EXECUTION_PLAN.md`의5파일을 대상으로 하며 사용자 첨부 `image.png`는 제외한다. 실제 커밋 식별자·성공 여부는 Git 이력을 따른다. push는 요청 범위에 포함하지 않는다. 이미 검증한 앱 설정은 그대로이며 이번에는 변경 검토·문서/공백 검사를 수행하고 빌드·타입·lint를 반복하지 않는다.
+
+첫 확인은 기존8개 검사 묶음 중1번의 다음4개 조작이다. 로그인 창이 나오면 `Sign in with Google`로 모의 로그인하고 필요하면 원래 버튼을 다시 누른다. 실제 Google 계정 입력은 필요 없다.
+
+1. 하단 Home → 검색 → 라이브러리 → 프로필 → Home으로 이동한다.
+2. Home의 글 하나를 열어 위아래로 스크롤하고 앱의 뒤로가기로 Home에 복귀한다.
+3. 글의 저장할 목록 `Save to` 창을 열었다가 닫는다.
+4. Home의 초록 글쓰기 버튼으로 빈 편집기를 열고 제목·본문을 각각 터치해 포커스를 확인한 뒤 `Close`로 복귀한다.
+
+이동·복귀 가능 여부와 상하단 버튼 가림/잘림·겹침·종료를 확인한다. 소프트웨어 키보드 표시 여부도 보고받되 한글 조합·긴 본문·키보드 회피의 상세 검사는 다음 묶음2에서 수행한다. 이4개는 안내 상태이며 사용자 결과를 받기 전 통과로 기록하지 않는다. 이후 입력/서식/사진/저장·발행/읽기/나머지 흐름/화면 조건의 기존 순서를 유지한다.
 
 <a id="ios-mac-preparation-20261128"></a>
 

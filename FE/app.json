@@ -16,6 +16,14 @@
     "userInterfaceStyle": "automatic",
     "plugins": [
       [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "cameraPermission": "프로필 사진이나 작성 중인 글의 사진을 촬영할 때 카메라를 사용합니다.",
@@ -57,7 +65,8 @@
       ]
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.kostolany.mobile"
     },
     "icon": "./assets/app-icons/wordmark-black.png"
   }
