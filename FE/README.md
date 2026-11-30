@@ -1,5 +1,7 @@
 # Kostolany Mobile
 
+**2026-11-30 iOS 편집기 패치:** `react-native-enriched-html@1.2.0`의 빈 줄 삭제/커서 이동 후 줄 높이 소실을 [로컬 패치](patches/react-native-enriched-html+1.2.0.patch)로 보완했다. `npm install`/`npm ci`의 postinstall에서 `patch-package --error-on-fail`로 적용하며, 설치 스크립트를 생략했다면 빌드 전에 `npm run postinstall`을 실행한다. 개발 도구 의존성도 설치해야 한다. iOS 네이티브 코드 패치이므로 Fast Refresh만으로 적용되지 않고 개발 앱 재빌드가 필요하다. 라이브러리 버전 변경 시 패치 적용 여부와 Enter/Backspace·문장 사이 커서 높이를 다시 확인한다. [실행·검증·초안 복원 기록](../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#ios-line-height-patch-20261130)을 따른다. 패치 관리 방식은 [patch-package 공식 안내](https://github.com/ds300/patch-package#usage)를 참고한다.
+
 **2026-11-27 현재 판정 — 6단계 전수 감사 완료:** [Parity22 결과](../TODO/FE_MEDIUM_PARITY_22_RESULT.md#decision)의 S200/F63/T273/R1395/U263/C72/G53 및 D/Q/V59 연결과 항목별 판정을 우선한다. Android 현 화면/조작은 사용자 확정 상태이며 같은 검사·iOS/실기기 필수 대기를 만들지 않는다. FE 코드/디자인/아이콘은 유지하고 Android 기본 선택 메뉴 제거는 보류한다. 모의/외부 미연결·미지원·원본 차이/미확인은 완료로 올리지 않았다. **7단계는 인계 입력만 정리했으며 설계 미착수다.** 아래 이전 ‘현재/다음/미착수/기기 대기’와 검사 수치는 당시 이력이다.
 
 

@@ -1,0 +1,22 @@
+diff --git a/node_modules/react-native-enriched-html/ios/inputAttributesManager/InputAttributesManager.mm b/node_modules/react-native-enriched-html/ios/inputAttributesManager/InputAttributesManager.mm
+index bcf7932..d353fab 100644
+--- a/node_modules/react-native-enriched-html/ios/inputAttributesManager/InputAttributesManager.mm
++++ b/node_modules/react-native-enriched-html/ios/inputAttributesManager/InputAttributesManager.mm
+@@ -197,14 +197,14 @@ - (void)manageTypingAttributesWithOnlySelection:(BOOL)onlySelectionChanged {
+   for (NSString *key in _input->textView.typingAttributes.allKeys) {
+     if ([_customAttributesKeys containsObject:key]) {
+       if ([key isEqualToString:NSParagraphStyleAttributeName]) {
+-        // NSParagraphStyle for paragraph styles -> only keep the textLists
+-        // property
++        // 문단 메타데이터를 복원할 때 기본 줄 높이를 보존하고 이전 문단의 들여쓰기는 초기화한다.
+         NSParagraphStyle *pStyle =
+             (NSParagraphStyle *)_input->textView
+                 .typingAttributes[NSParagraphStyleAttributeName];
+         if (pStyle != nullptr && pStyle.textLists.count >= 1) {
+           NSMutableParagraphStyle *newPStyle =
+-              [[NSMutableParagraphStyle alloc] init];
++              [newAttrs[NSParagraphStyleAttributeName] mutableCopy]
++                  ?: [[NSMutableParagraphStyle alloc] init];
+           newPStyle.textLists = pStyle.textLists;
+           newAttrs[NSParagraphStyleAttributeName] = newPStyle;
+         }
