@@ -36,11 +36,12 @@ export function NativeEditorMock({ ref, ...props }: Props) {
   const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });
   const value = useRef(html);
   const input = useRef<TextInput>(null);
-  function changeHtml(event: HtmlEvent) {
+  function changeHtml(event: HtmlEvent, htmlFirst = false) {
     value.current = event.nativeEvent.value;
     setHtml(value.current);
+    if (htmlFirst) props.onChangeHtml?.(event);
     props.onChangeText?.({ nativeEvent: { value: plainText(value.current) } });
-    props.onChangeHtml?.(event);
+    if (!htmlFirst) props.onChangeHtml?.(event);
   }
   useImperativeHandle(ref, () => ({
     setValue: next => changeHtml({ nativeEvent: { value: next } }),
@@ -50,7 +51,7 @@ export function NativeEditorMock({ ref, ...props }: Props) {
     requestHTML: requestId => props.onRequestHtmlResult?.({ nativeEvent: { requestId, html: value.current } }),
   }));
   return <View testID={`native-editor-${props.accessibilityLabel}`} accessibilityValue={{ text: html }}
-    {...{ onChangeHtml: changeHtml, onRequestHtmlResult: props.onRequestHtmlResult,
+    {...{ onChangeHtml: changeHtml, onHtmlBeforeText: (event: HtmlEvent) => changeHtml(event, true), onRequestHtmlResult: props.onRequestHtmlResult,
       onChangeState: props.onChangeState, onNativeText: props.onChangeText }}>
     <TextInput ref={input} accessibilityLabel={props.accessibilityLabel} multiline selection={selection}
       onFocus={props.onInputFocus} onBlur={props.onInputBlur}

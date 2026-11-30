@@ -27,6 +27,32 @@ const changeHtml = (value: string) => fireEvent(input(), 'changeHtml', { nativeE
 const select = (start: number, end = start) =>
   fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start, end } } });
 
+it.each(['changeHtml', 'htmlBeforeText'])('%s 순서의 한글 입력을 본문에 재주입하지 않고 조합·삭제·커서를 보존한다', async event => {
+  const editor = setup(emptyEditor());
+  await render(editor.node);
+  for (const body of ['ㅎ', '하', '한', '한ㄱ', '한그', '한글', '한그', '한ㄱ', '한', '하', 'ㅎ', '']) {
+    await fireEvent(input(), event, { nativeEvent: { value: `<p>${body}</p>` } });
+    expect(editor.value().document.body).toBe(body);
+    expect(editor.value().selection).toEqual({ start: body.length, end: body.length });
+    expect(nativeEditorCommands.setValue).not.toHaveBeenCalled();
+    expect(nativeEditorCommands.setSelection).not.toHaveBeenCalled();
+  }
+});
+
+it('HTML이 먼저 도착하는 문장 중간 입력에서도 뒤쪽 서식과 이모지를 보존한다', async () => {
+  let initial = changeBody(emptyEditor(), '오늘은 사과🙂');
+  initial = toggleFormat(selectText(initial, { start: 4, end: 6 }), { kind: 'bold' });
+  const editor = setup(selectText(initial, { start: 4, end: 4 }));
+  await render(editor.node);
+  for (const word of ['ㅃ', '빠', '빨', '빨ㄱ', '빨가', '빨간', '빨간 ']) {
+    await fireEvent(input(), 'htmlBeforeText', { nativeEvent: { value: `<p>오늘은 ${word}<b>사과</b>🙂</p>` } });
+    expect(editor.value().document.body).toBe(`오늘은 ${word}사과🙂`);
+    expect(editor.value().selection).toEqual({ start: 4 + word.length, end: 4 + word.length });
+    expect(editor.value().document.marks).toEqual([{ kind: 'bold', start: 4 + word.length, end: 6 + word.length }]);
+    expect(nativeEditorCommands.setValue).not.toHaveBeenCalled();
+  }
+});
+
 it.each([
   ['', '<html><p></p></html>'],
   ['가', '<html><p>가</p></html>'],

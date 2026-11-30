@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { EnrichedTextInput, type EnrichedTextInputInstance, type OnChangeStateEvent } from 'react-native-enriched-html';
 
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts } from '../../shared/theme/tokens';
 import { validEditorDocument, type EditorDocument, type EditorValue, type TextSelection } from './editorModel';
-import { editorHtml, modelEditorSelection, nativeEditorSelection, nativeEditorText, valueFromNativeHtml, type EditorImageUris } from './nativeEditorHtml';
+import { editorHtml, modelEditorSelection, nativeEditorSelection, nativeEditorText, parseEditorHtml, valueFromNativeContent, type EditorImageUris } from './nativeEditorHtml';
 
 export type RichBodyProps = {
   value: EditorValue; onChange: (value: EditorValue) => void; onSelect: (selection: TextSelection) => void;
@@ -49,8 +50,9 @@ export function RichBody(props: RichBodyProps) {
   function receiveHtml(html: string) {
     if (!mounted.current) return;
     const previous = current.current;
-    const selected = nativeRange.current?.text === nativeText.current ? nativeRange.current.selection : undefined;
-    const next = valueFromNativeHtml(html, previous, selected, latest.current.imageUris);
+    const content = parseEditorHtml(html, previous, latest.current.imageUris);
+    const selected = nativeRange.current?.text === content.text ? nativeRange.current.selection : undefined;
+    const next = valueFromNativeContent(content, previous, selected);
     if (!validEditorDocument(next.document)) return;
     const canonical = editorHtml(next.document);
     // setValue의 반영 이벤트를 받기 전까지 이전 입력 이벤트가 새 서식을 되돌리지 못하게 한다.
@@ -60,7 +62,8 @@ export function RichBody(props: RichBodyProps) {
     }
     latest.current.onComposing(false);
     const normalizedText = nativeEditorText(next.document);
-    const needsNormalization = !matchesDocumentText(nativeText.current, next.document);
+    // HTML이 텍스트 이벤트보다 먼저 와도 같은 HTML 안의 실제 정규화 차이만 재주입해 한글 조합을 보존한다.
+    const needsNormalization = !matchesDocumentText(content.text, next.document);
     nativeText.current = normalizedText;
     if (canonical === rendered.current && !needsNormalization) return;
     rendered.current = needsNormalization ? '' : canonical;
@@ -130,8 +133,10 @@ export function RichBody(props: RichBodyProps) {
     htmlStyle={{ h1: { fontSize: 28, bold: true }, h2: { fontSize: 18, bold: false },
       // 입력 영역의18dp 여백과 선4dp를 포함해 인용 본문을 원본의28dp 시작점에 맞춘다.
       blockquote: { borderWidth: 4, borderColor: colors.text, gapWidth: 6 },
-      ul: { marginLeft: 0, gapWidth: 22, bulletSize: 4, bulletColor: colors.text },
-      ol: { marginLeft: 0, gapWidth: 8, markerColor: colors.text },
+      // iOS는 기호를 들여쓰기 왼쪽에 그리므로 잘리지 않게 기호 폭을 확보한다.
+      ul: { marginLeft: Platform.OS === 'ios' ? 8 : 0, gapWidth: Platform.OS === 'ios' ? 20 : 22,
+        bulletSize: 4, bulletColor: colors.text },
+      ol: { marginLeft: Platform.OS === 'ios' ? 20 : 0, gapWidth: 8, markerColor: colors.text },
       a: { color: colors.green, textDecorationLine: 'underline' },
       mention: { color: colors.green }, codeblock: { backgroundColor: colors.surface, color: colors.text } }}
     onFocus={() => { focused.current = true; props.onFocus(); }}

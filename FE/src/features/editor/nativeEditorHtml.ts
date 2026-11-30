@@ -269,7 +269,11 @@ function normalizeImageLines(document: EditorDocument) {
 }
 
 export function valueFromNativeHtml(html: string, previous: EditorValue, selection?: TextSelection, imageUris: EditorImageUris = {}): EditorValue {
-  const { document, positions, rawDocument } = parseEditorHtml(html, previous, imageUris);
+  return valueFromNativeContent(parseEditorHtml(html, previous, imageUris), previous, selection);
+}
+
+export function valueFromNativeContent(content: NativeEditorContent, previous: EditorValue, selection?: TextSelection): EditorValue {
+  const { document, positions, rawDocument } = content;
   const inferred = changeBody(previous, document.body).selection;
   const model = selection ? modelEditorSelection(rawDocument, selection) : null;
   const mapped = model ? { start: positions[model.start]!, end: positions[model.end]! } : null;
