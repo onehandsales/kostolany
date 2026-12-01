@@ -5,12 +5,13 @@ import {
   PanResponder,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, useThemeStyles } from '../../shared/theme/ThemeProvider';
 import { fonts, type ThemeColors } from '../../shared/theme/tokens';
 import { IconButton } from '../../shared/ui/IconButton';
@@ -25,11 +26,17 @@ import { canShareTarget, ShareError, shareMessage, type ShareImage, type ShareTa
 
 type SharePanelProps = { target: ShareTarget; onClose: () => void; available?: boolean };
 export function ShareSheet(props: SharePanelProps) {
+  const { colors } = useTheme();
   return (
     <Modal transparent animationType="slide" onRequestClose={props.onClose} accessibilityLabel="공유">
-      <SafeAreaView style={stylesBackdrop}>
-        <SharePanel {...props} />
-      </SafeAreaView>
+      {/* 공유 모달의 별도 native 루트에서 헤더와 홈 영역의 안전 여백을 측정한다. */}
+      <SafeAreaProvider>
+        <StatusBar barStyle="light-content" />
+        <SafeAreaView edges={['top', 'left', 'right']} style={stylesBackdrop}>
+          <SharePanel {...props} />
+          <SafeAreaView edges={['bottom']} style={{ backgroundColor: colors.background }} />
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
