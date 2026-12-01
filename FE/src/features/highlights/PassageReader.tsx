@@ -149,8 +149,8 @@ function PassageReaderContent({ document, memberOnly = false, active = true, hig
     const openHighlight = (value: Highlight, y: number) => {
       updateSelection({ passage: value, position: { x: 24, y: Number.isFinite(y) ? y : Math.min(240, height / 2), width: width - 48, height: 30 } }); setError(false);
     };
-    // Android는 길게 누르는 도중 뷰를 교체하지 않아 OS 선택 손잡이의 수명을 유지한다.
-    if (active && (Platform.OS === 'android' || nativeBlock?.index === index) && !quote && !sharing && !auth.state.dialog) {
+    // 양 플랫폼에서 읽기와 선택에 같은 뷰를 유지해 글자 기준선과 OS 선택 손잡이가 바뀌지 않게 한다.
+    if (active && Platform.OS !== 'web' && !quote && !sharing && !auth.state.dialog) {
       return <NativePassageText key={index} document={document} index={index} style={style} menu={selection ? menu : null} onClose={close}
         selecting={nativeBlock?.index === index}
         actions={options?.actions} onHighlight={openHighlight} role={options?.role}

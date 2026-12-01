@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Platform } from 'react-native';
 import { AuthProvider } from '../auth/AuthProvider';
 import { mockUserA } from '../auth/data/mockUsers';
 import { SharingProvider } from '../sharing/SharingProvider';
@@ -13,12 +12,10 @@ import type { HighlightCommand, HighlightSource, HighlightValue } from './types'
 import { highlightId } from './types';
 
 const document = createSelectionDocument('article', '기사', '작가', [{ text: '내가 선택할 한국어 문구', selectable: true }]);
-async function selectBlock(text: string, highlightLabel?: string) {
-  if (Platform.OS === 'android') {
-    const input = screen.getByLabelText(text);
-    await fireEvent(input, 'focus');
-    await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: 0, end: text.length } } });
-  } else await fireEvent(highlightLabel ? screen.getByLabelText(highlightLabel) : screen.getByText(text), 'longPress');
+async function selectBlock(text: string) {
+  const input = screen.getByLabelText(text);
+  await fireEvent(input, 'focus');
+  await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: 0, end: text.length } } });
 }
 const deferred = <T,>() => { let resolve!: (value: T) => void; let reject!: (error: Error) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
@@ -102,18 +99,22 @@ it('본문 문단에서 선택 범위를 바꾸고 Done 없이 저장하며 취�
   const set = jest.fn(async (userId: string, command: HighlightCommand) => ({ userId, version: 1, highlights: [command.highlight] }));
   const source: HighlightSource = { read: async userId => ({ userId, version: 0, highlights: [] }), set };
   const user = userEvent.setup(); await render(tree(source, 'A', 1));
+  const reading = screen.getByLabelText(document.text);
   await selectBlock(document.text);
   expect(screen.queryByLabelText('선택할 원문')).toBeNull();
   expect(screen.queryByRole('button', { name: '문구 선택 Done' })).toBeNull();
   const input = screen.getByLabelText('본문 안 문구 선택');
+  expect(input).toBe(reading);
   expect(input.props.showSoftInputOnFocus).toBe(false);
   await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: 3, end: 6 } } });
   await user.press(screen.getByRole('button', { name: 'Highlight' }));
   await waitFor(() => expect(screen.queryByLabelText('본문 안 문구 선택')).toBeNull());
+  expect(screen.getByLabelText(document.text)).toBe(reading);
   expect(set).toHaveBeenCalledWith('A', expect.objectContaining({ highlight: expect.objectContaining({ start: 3, end: 6, text: document.text.slice(3, 6) }) }));
-  await selectBlock(document.text, `내 하이라이트: ${document.text.slice(3, 6)}`);
+  await selectBlock(document.text);
   await fireEvent(screen.getByLabelText('본문 안 문구 선택'), 'accessibilityAction', { nativeEvent: { actionName: 'dismissSelection' } });
   expect(screen.queryByLabelText('문구 선택 메뉴')).toBeNull();
+  expect(screen.getByLabelText(document.text)).toBe(reading);
   expect(set).toHaveBeenCalledTimes(1);
 });
 it('본문 선택 중 문서 A→B→A·화면 이탈·계정 전환은 이전 선택을 복구하지 않는다', async () => {
@@ -163,7 +164,7 @@ it('선택 중 개인·타인 강조를 유지하고 입력 변조 뒤에도 원
   const source: HighlightSource = { read: async userId => ({ userId, version: 0, highlights: [own] }), set };
   await render(tree(source, 'A', 1));
   await screen.findByLabelText('내 하이라이트: 내가');
-  await selectBlock(document.text, '내 하이라이트: 내가');
+  await selectBlock(document.text);
   const input = screen.getByLabelText('본문 안 문구 선택');
   expect(within(input).getByText('내가')).toHaveStyle({ backgroundColor: colors.ownHighlight });
   expect(within(input).getByText('한국어')).toHaveStyle({ backgroundColor: colors.highlight });

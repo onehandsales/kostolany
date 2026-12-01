@@ -134,7 +134,7 @@ export function NativePassageText({
   function endTouch() {
     const gesture = touch.current; touch.current = null;
     if (!gesture || gesture.moved || gesture.selecting || Date.now() - gesture.startedAt >= 350) return;
-    // Android 입력의 실제 커서 위치로 짧은 탭만 연결하고 길게 누르기와 드래그는 OS 선택에 맡긴다.
+    // 실제 커서 위치로 짧은 탭만 연결하고 길게 누르기와 드래그는 OS 선택에 맡긴다.
     tapFrame.current = requestAnimationFrame(() => {
       tapFrame.current = null;
       if (!isActive.current || inputRevision !== revision.current || nativeRange.current.start !== nativeRange.current.end) return;
@@ -161,7 +161,7 @@ export function NativePassageText({
         if (selecting && event.nativeEvent.actionName === 'dismissSelection') onClose();
         else accessibleActions.find(action => action.name === event.nativeEvent.actionName)?.press();
       }}
-      autoFocus={selecting && Platform.OS !== 'android'} multiline readOnly={Platform.OS !== 'android'} showSoftInputOnFocus={false} contextMenuHidden={Platform.OS !== 'android'}
+      multiline showSoftInputOnFocus={false} contextMenuHidden={Platform.OS !== 'android'}
       caretHidden onFocus={() => { acceptsSelection.current = true; }}
       onTouchStart={startTouch} onTouchMove={moveTouch} onTouchEnd={endTouch} onTouchCancel={() => { touch.current = null; }}
       autoCorrect={false} autoCapitalize="none" autoComplete="off" disableFullscreenUI

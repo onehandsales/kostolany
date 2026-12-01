@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AppNavigator } from './AppNavigator';
@@ -42,12 +42,9 @@ async function setup(unlisted = false, author = mockUserA) {
   const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
   await screen.findByRole('heading', { name: title }); await flush();
   async function select() {
-    if (Platform.OS === 'android') {
-      const input = screen.getByLabelText('한글 😀와 링크');
-      await fireEvent(input, 'focus');
-      await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: 0, end: 5 } } });
-    } else await fireEvent(screen.getByText('한글 😀와 링크'), 'longPress');
-    await fireEvent(screen.getByLabelText('본문 안 문구 선택'), 'selectionChange', { nativeEvent: { selection: { start: 0, end: 5 } } });
+    const input = screen.getByLabelText('한글 😀와 링크');
+    await fireEvent(input, 'focus');
+    await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: 0, end: 5 } } });
   }
   return { user, view, tree, title, story, responses, select, moderation };
 }

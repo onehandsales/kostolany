@@ -24,8 +24,9 @@ it('실제 navigation과 선택 이벤트로 저장 실패/재시도·Library �
     articleSource={createMockArticleSource({ delayMs: 0 })} /></SafeAreaProvider>);
   await user.press(await screen.findByRole('button', { name: /^ChatGPT Is Poisoning/ }));
   const block = document.blocks.find(value => value.start <= start && value.end >= end)!;
-  await fireEvent(screen.getByText(block.text), 'longPress');
-  await fireEvent(screen.getByLabelText('본문 안 문구 선택'), 'selectionChange', { nativeEvent: { selection: { start: start - block.start, end: end - block.start } } });
+  const input = screen.getByLabelText(block.text);
+  await fireEvent(input, 'focus');
+  await fireEvent(input, 'selectionChange', { nativeEvent: { selection: { start: start - block.start, end: end - block.start } } });
   expect(screen.queryByRole('button', { name: '문구 선택 Done' })).toBeNull();
   await user.press(screen.getByRole('button', { name: 'Highlight' }));
   await user.press(await screen.findByRole('button', { name: '하이라이트 저장 다시 시도' }));
