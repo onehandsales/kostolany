@@ -104,7 +104,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   separator: { position: 'absolute', left: 24, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   title: { flex: 1, fontFamily: fonts.sans, fontSize: 16, lineHeight: 21, fontWeight: '700', color: colors.text },
   handle: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  dragHandle: { position: 'absolute', right: 8, top: '50%', transform: [{ translateY: -24 }] },
+  dragHandle: { position: 'absolute', right: 8, top: 0, bottom: 0 },
   grip: { height: 1.5, width: 20, backgroundColor: colors.secondaryText, opacity: 0.5 },
   moves: { flexDirection: 'row', width: '100%' },
   actions: { flexDirection: 'row', justifyContent: 'center', gap: 12, padding: 24 },

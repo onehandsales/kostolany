@@ -10,7 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, G, LinearGradient, Path, Stop, Rect } from 'react-native-svg';
 import { fonts, type ThemeColors } from '../../shared/theme/tokens';
 import { useTheme, useThemeStyles } from '../../shared/theme/ThemeProvider';
@@ -136,222 +136,225 @@ function ExpandedListeningPlayer({ onViewStory }: ListeningPlayerProps) {
       accessibilityLabel="오디오 플레이어"
       onRequestClose={() => (panel ? hidePanel() : store?.setExpanded(false))}
     >
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.backdrop} accessibilityViewIsModal>
-        <View style={[styles.sheet, { paddingBottom: insets.bottom }]}>
-          <Svg
-            pointerEvents="none"
-            style={StyleSheet.absoluteFill}
-            width="100%"
-            height="100%"
-            preserveAspectRatio="none"
-          >
-            <Defs>
-              <LinearGradient id="listening-background" x1="0" y1="0" x2="0.3" y2="1">
-                <Stop offset="0" stopColor="#535335" />
-                <Stop offset="0.5" stopColor="#505633" />
-                <Stop offset="1" stopColor="#36433f" />
-              </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#listening-background)" />
-          </Svg>
-          <ScrollView
-            aria-hidden={Boolean(panel)}
-            accessibilityElementsHidden={Boolean(panel)}
-            importantForAccessibility={panel ? 'no-hide-descendants' : 'auto'}
-            contentContainerStyle={[
-              styles.content,
-              { minHeight: Math.max(640, height - insets.top - insets.bottom - 10) },
-            ]}
-          >
-            <Pressable
-              role="button"
-              accessibilityLabel="플레이어 접기"
-              style={styles.handleButton}
-              onPress={() => store?.setExpanded(false)}
+      <SafeAreaProvider>
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.backdrop} accessibilityViewIsModal>
+          <View style={styles.sheet}>
+            <Svg
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
             >
-              <View style={styles.handle} />
-            </Pressable>
-            {story.cover ? (
-              <Image
-                source={story.cover}
-                style={[
-                  styles.cover,
-                  { width: Math.min(184, width * 0.47), height: Math.min(184, width * 0.47) },
-                ]}
-                accessible={false}
-              />
-            ) : (
-              <View style={styles.noCover}>
-                <AppIcon name="document" size={72} color="#fff" />
-              </View>
-            )}
-            <View style={styles.metadata}>
-              <Text style={styles.author}>{profile?.name ?? story.authorName}</Text>
-              <Text role="heading" numberOfLines={1} style={styles.title}>
-                {story.title}
-              </Text>
-            </View>
-            <View style={styles.timeline}>
-              <ListeningSeek
-                positionSeconds={snapshot.positionSeconds}
-                durationSeconds={snapshot.durationSeconds}
-                onSeek={(seconds) => store?.seek(seconds)}
-                onSkip={(seconds) => store?.skip(seconds)}
-              >
-                <View style={styles.track}>
-                  <View
-                    style={[
-                      styles.elapsed,
-                      {
-                        width: `${ready ? (snapshot.positionSeconds / snapshot.durationSeconds) * 100 : 0}%`,
-                      },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.thumb,
-                      { left: `${ready ? (snapshot.positionSeconds / snapshot.durationSeconds) * 100 : 0}%` },
-                    ]}
-                  />
-                </View>
-              </ListeningSeek>
-              <View style={styles.times}>
-                <Text style={styles.time}>{formatListeningTime(snapshot.positionSeconds)}</Text>
-                <Text style={styles.remaining}>
-                  {formatListeningRemaining(
-                    snapshot.positionSeconds,
-                    snapshot.durationSeconds,
-                    snapshot.options.speed,
-                  )}
-                </Text>
-              </View>
-            </View>
-            {snapshot.status === 'loading' && (
-              <ActivityIndicator color="#fff" accessibilityLabel="듣기 준비 중" />
-            )}
-            {snapshot.status === 'error' && (
-              <View>
-                <Text role="alert" style={styles.feedback}>
-                  듣기를 준비하지 못했어요.
-                </Text>
-                <Pressable
-                  role="button"
-                  accessibilityLabel="듣기 다시 시도"
-                  style={styles.action}
-                  onPress={() => store?.retry()}
-                >
-                  <Text style={styles.white}>Retry</Text>
-                </Pressable>
-              </View>
-            )}
-            <View style={[styles.controls, { marginHorizontal: controlsMarginDp }]}>
-              <IconButton
-                icon="previous"
-                label="이전 기사 없음"
-                color="#ffffff40"
-                disabled
-                onPress={() => {}}
-              />
-              <SeekButton
-                seconds={-10}
-                disabled={!ready}
-                onPress={() => store?.skip(-10)}
-              />
-              <IconButton
-                icon={snapshot.status === 'playing' ? 'pause' : 'play'}
-                label={snapshot.status === 'playing' ? '확장 플레이어 일시정지' : '확장 플레이어 재생'}
-                color="#fff"
-                size={60}
-                disabled={!ready}
-                onPress={() => store?.togglePlaying()}
-              />
-              <SeekButton
-                seconds={30}
-                disabled={!ready}
-                onPress={() => store?.skip(30)}
-              />
-              <IconButton icon="next" label="다음 기사 없음" color="#ffffff40" disabled onPress={() => {}} />
-            </View>
-            <View style={styles.spacer} />
-            <View style={styles.bottomControls}>
+              <Defs>
+                <LinearGradient id="listening-background" x1="0" y1="0" x2="0.3" y2="1">
+                  <Stop offset="0" stopColor="#535335" />
+                  <Stop offset="0.5" stopColor="#505633" />
+                  <Stop offset="1" stopColor="#36433f" />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#listening-background)" />
+            </Svg>
+            <ScrollView
+              aria-hidden={Boolean(panel)}
+              accessibilityElementsHidden={Boolean(panel)}
+              importantForAccessibility={panel ? 'no-hide-descendants' : 'auto'}
+              contentContainerStyle={[
+                styles.content,
+                { minHeight: Math.max(640, height - insets.top - 10) },
+              ]}
+            >
               <Pressable
-                ref={speedTrigger}
                 role="button"
-                accessibilityLabel={`재생 속도 ${snapshot.options.speed}배`}
-                style={styles.action}
-                onPress={() => setPanel('speed')}
+                accessibilityLabel="플레이어 접기"
+                style={styles.handleButton}
+                onPress={() => store?.setExpanded(false)}
               >
-                <Text style={styles.white}>{snapshot.options.speed}×</Text>
+                <View style={styles.handle} />
               </Pressable>
-              <Pressable
-                ref={shareTrigger}
-                role="button"
-                accessibilityLabel="오디오 기사 공유"
-                style={styles.action}
-                onPress={() => setPanel('share')}
-              >
-                <AppIcon name="share" size={28} color="#fff" />
-              </Pressable>
-              <Pressable
-                ref={menuTrigger}
-                role="button"
-                accessibilityLabel="플레이어 더보기"
-                style={styles.action}
-                onPress={() => setPanel('menu')}
-              >
-                <AppIcon name="more" size={28} color="#fff" />
-              </Pressable>
-            </View>
-            <View style={styles.credit}>
-              <Text style={styles.creditText}>∿ Powered by Speechify</Text>
-              <Text style={styles.mock}>Mock preview · no audio / 실제 음성 없음</Text>
-            </View>
-          </ScrollView>
-          {panel && (
-            <View style={[styles.panelLayer, { bottom: insets.bottom }]}>
-              <Pressable
-                role="button"
-                accessibilityLabel="플레이어 메뉴 닫기"
-                style={StyleSheet.absoluteFill}
-                onPress={hidePanel}
-              />
-              {panel === 'menu' ? (
-                <ListeningMenu
-                  onVoice={() => setPanel('voice')}
-                  onOutput={() => setPanel('output')}
-                  onViewStory={onViewStory}
+              {story.cover ? (
+                <Image
+                  source={story.cover}
+                  style={[
+                    styles.cover,
+                    { width: Math.min(184, width * 0.47), height: Math.min(184, width * 0.47) },
+                  ]}
+                  accessible={false}
                 />
-              ) : panel === 'speed' ? (
-                <ListeningSpeedPanel onClose={hidePanel} />
-              ) : panel === 'voice' ? (
-                <ListeningVoicePanel onClose={hidePanel} />
-              ) : panel === 'share' ? (
-                <SharePanel target={articleShareTarget(articles.find(article => article.id === story.articleId)
-                  ?? { id: story.articleId, title: story.title, summary: '', sourceName: story.authorName,
-                    publishedLabel: '', readingMinutes: 0, thumbnail: null })} onClose={hidePanel} />
               ) : (
-                <View style={styles.panel}>
-                  <Text role="heading" style={styles.panelTitle}>
-                    AirPlay
+                <View style={styles.noCover}>
+                  <AppIcon name="document" size={72} color="#fff" />
+                </View>
+              )}
+              <View style={styles.metadata}>
+                <Text style={styles.author}>{profile?.name ?? story.authorName}</Text>
+                <Text role="heading" numberOfLines={1} style={styles.title}>
+                  {story.title}
+                </Text>
+              </View>
+              <View style={styles.timeline}>
+                <ListeningSeek
+                  positionSeconds={snapshot.positionSeconds}
+                  durationSeconds={snapshot.durationSeconds}
+                  onSeek={(seconds) => store?.seek(seconds)}
+                  onSkip={(seconds) => store?.skip(seconds)}
+                >
+                  <View style={styles.track}>
+                    <View
+                      style={[
+                        styles.elapsed,
+                        {
+                          width: `${ready ? (snapshot.positionSeconds / snapshot.durationSeconds) * 100 : 0}%`,
+                        },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.thumb,
+                        { left: `${ready ? (snapshot.positionSeconds / snapshot.durationSeconds) * 100 : 0}%` },
+                      ]}
+                    />
+                  </View>
+                </ListeningSeek>
+                <View style={styles.times}>
+                  <Text style={styles.time}>{formatListeningTime(snapshot.positionSeconds)}</Text>
+                  <Text style={styles.remaining}>
+                    {formatListeningRemaining(
+                      snapshot.positionSeconds,
+                      snapshot.durationSeconds,
+                      snapshot.options.speed,
+                    )}
                   </Text>
-                  <Text style={styles.panelText}>
-                    이 mock 플레이어는 소리를 출력하지 않아 AirPlay 장치를 연결할 수 없어요.
+                </View>
+              </View>
+              {snapshot.status === 'loading' && (
+                <ActivityIndicator color="#fff" accessibilityLabel="듣기 준비 중" />
+              )}
+              {snapshot.status === 'error' && (
+                <View>
+                  <Text role="alert" style={styles.feedback}>
+                    듣기를 준비하지 못했어요.
                   </Text>
                   <Pressable
-                    ref={panelAction}
                     role="button"
-                    accessibilityLabel="플레이어 메뉴 완료"
+                    accessibilityLabel="듣기 다시 시도"
                     style={styles.action}
-                    onPress={hidePanel}
+                    onPress={() => store?.retry()}
                   >
-                    <Text style={styles.panelText}>Done</Text>
+                    <Text style={styles.white}>Retry</Text>
                   </Pressable>
                 </View>
               )}
-            </View>
-          )}
-        </View>
-      </SafeAreaView>
+              <View style={[styles.controls, { marginHorizontal: controlsMarginDp }]}>
+                <IconButton
+                  icon="previous"
+                  label="이전 기사 없음"
+                  color="#ffffff40"
+                  disabled
+                  onPress={() => {}}
+                />
+                <SeekButton
+                  seconds={-10}
+                  disabled={!ready}
+                  onPress={() => store?.skip(-10)}
+                />
+                <IconButton
+                  icon={snapshot.status === 'playing' ? 'pause' : 'play'}
+                  label={snapshot.status === 'playing' ? '확장 플레이어 일시정지' : '확장 플레이어 재생'}
+                  color="#fff"
+                  size={60}
+                  disabled={!ready}
+                  onPress={() => store?.togglePlaying()}
+                />
+                <SeekButton
+                  seconds={30}
+                  disabled={!ready}
+                  onPress={() => store?.skip(30)}
+                />
+                <IconButton icon="next" label="다음 기사 없음" color="#ffffff40" disabled onPress={() => {}} />
+              </View>
+              <View style={styles.spacer} />
+              <View style={styles.bottomControls}>
+                <Pressable
+                  ref={speedTrigger}
+                  role="button"
+                  accessibilityLabel={`재생 속도 ${snapshot.options.speed}배`}
+                  style={styles.action}
+                  onPress={() => setPanel('speed')}
+                >
+                  <Text style={styles.white}>{snapshot.options.speed}×</Text>
+                </Pressable>
+                <Pressable
+                  ref={shareTrigger}
+                  role="button"
+                  accessibilityLabel="오디오 기사 공유"
+                  style={styles.action}
+                  onPress={() => setPanel('share')}
+                >
+                  <AppIcon name="share" size={28} color="#fff" />
+                </Pressable>
+                <Pressable
+                  ref={menuTrigger}
+                  role="button"
+                  accessibilityLabel="플레이어 더보기"
+                  style={styles.action}
+                  onPress={() => setPanel('menu')}
+                >
+                  <AppIcon name="more" size={28} color="#fff" />
+                </Pressable>
+              </View>
+              {/* 하단 안전 여백을 푸터 안에 두어 플레이어 배경이 화면 끝까지 이어지게 한다. */}
+              <SafeAreaView edges={['bottom']} style={styles.credit}>
+                <Text style={styles.creditText}>∿ Powered by Speechify</Text>
+                <Text style={styles.mock}>Mock preview · no audio / 실제 음성 없음</Text>
+              </SafeAreaView>
+            </ScrollView>
+            {panel && (
+              <View style={[styles.panelLayer, { bottom: insets.bottom }]}>
+                <Pressable
+                  role="button"
+                  accessibilityLabel="플레이어 메뉴 닫기"
+                  style={StyleSheet.absoluteFill}
+                  onPress={hidePanel}
+                />
+                {panel === 'menu' ? (
+                  <ListeningMenu
+                    onVoice={() => setPanel('voice')}
+                    onOutput={() => setPanel('output')}
+                    onViewStory={onViewStory}
+                  />
+                ) : panel === 'speed' ? (
+                  <ListeningSpeedPanel onClose={hidePanel} />
+                ) : panel === 'voice' ? (
+                  <ListeningVoicePanel onClose={hidePanel} />
+                ) : panel === 'share' ? (
+                  <SharePanel target={articleShareTarget(articles.find(article => article.id === story.articleId)
+                    ?? { id: story.articleId, title: story.title, summary: '', sourceName: story.authorName,
+                      publishedLabel: '', readingMinutes: 0, thumbnail: null })} onClose={hidePanel} />
+                ) : (
+                  <View style={styles.panel}>
+                    <Text role="heading" style={styles.panelTitle}>
+                      AirPlay
+                    </Text>
+                    <Text style={styles.panelText}>
+                      이 mock 플레이어는 소리를 출력하지 않아 AirPlay 장치를 연결할 수 없어요.
+                    </Text>
+                    <Pressable
+                      ref={panelAction}
+                      role="button"
+                      accessibilityLabel="플레이어 메뉴 완료"
+                      style={styles.action}
+                      onPress={hidePanel}
+                    >
+                      <Text style={styles.panelText}>Done</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

@@ -65,7 +65,7 @@ it.each([false, true])('발행 글 unlisted=%s의 설정·Viewed·이력 재열�
   await user.press(screen.getByRole('radio', { name: '글꼴: Sans serif' }));
   await user.press(button('기사 테마 선택 열기')); await user.press(screen.getByRole('radio', { name: '기사 테마: Dark' }));
   await user.press(button('기사 표시 설정 닫기')); await flush();
-  expect(screen.getByRole('heading', { name: title })).toHaveStyle({ fontSize: 38.4, color: darkColors.text });
+  expect(screen.getByRole('heading', { name: title })).toHaveStyle({ fontSize: 38.4, color: darkColors.onAccent });
   await waitFor(async () => expect((await history.read(mockUserA.id)).visits.map(item => item.articleId)).toContain(publishedArticleId(story.id)));
   await user.press(button('작성 글 뒤로'));
   expect(await screen.findByLabelText(`읽음, ${title}`)).toBeVisible();

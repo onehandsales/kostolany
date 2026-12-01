@@ -324,7 +324,6 @@ const createStyles = (colors: ThemeColors) =>
       flexDirection: 'row',
       gap: 16,
       marginHorizontal: 24,
-      marginTop: -4,
     },
     avatar: {
       height: 56,

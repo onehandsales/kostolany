@@ -7,8 +7,8 @@ import { useDisplaySettings } from './DisplaySettingsProvider';
 export function DisplaySettingsFeedback() {
   const { state, store } = useDisplaySettings();
   const styles = useThemeStyles(createStyles);
-  if (state.readStatus === 'loading' || state.isSaving) return <Text accessibilityLiveRegion="polite" style={styles.status}>
-    {state.isSaving ? '표시 설정 저장 중…' : '표시 설정을 불러오는 중…'}
+  if (state.readStatus === 'loading') return <Text accessibilityLiveRegion="polite" style={styles.status}>
+    표시 설정을 불러오는 중…
   </Text>;
   if (state.readStatus !== 'error' && !state.hasSaveError) return null;
   return <View style={styles.box}>

@@ -1,7 +1,7 @@
 import { AccessibleModal as Modal } from '../../shared/ui/AccessibleModal';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeStyles, useTheme } from '../../shared/theme/ThemeProvider';
 import { fonts, type ThemeColors } from '../../shared/theme/tokens';
 import { IconButton } from '../../shared/ui/IconButton';
@@ -14,7 +14,10 @@ type MembershipPanelProps = { onClose: () => void; onComplete?: () => void; embe
 export function MembershipSheet(props: MembershipPanelProps) {
   return (
     <Modal animationType="slide" onRequestClose={props.onClose} accessibilityLabel="멤버십 선택">
-      <MembershipPanel {...props} />
+      {/* 독립 모달의 안전 영역을 측정해 닫기 버튼이 상태 표시줄과 겹치지 않게 한다. */}
+      <SafeAreaProvider>
+        <MembershipPanel {...props} />
+      </SafeAreaProvider>
     </Modal>
   );
 }

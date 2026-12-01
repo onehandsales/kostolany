@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeStyles } from '../../shared/theme/ThemeProvider';
 import { fonts, type ThemeColors } from '../../shared/theme/tokens';
 import type { ProfilePhotoOrigin } from './profilePhoto';
@@ -10,7 +11,7 @@ export function ProfilePhotoMenu({ busy, error, onSelect, onClose }: ProfilePhot
   const styles = useThemeStyles(createStyles);
   const camera = useRef<View>(null);
   useEffect(() => { camera.current?.focus(); }, []);
-  return <View style={styles.overlay}>
+  return <SafeAreaView edges={['bottom']} style={styles.overlay}>
     <Pressable accessibilityLabel="사진 선택 메뉴 배경 닫기" role="button" style={StyleSheet.absoluteFill} onPress={onClose} />
     <View role="dialog" accessibilityLabel="프로필 사진 선택" accessibilityViewIsModal style={styles.menu}>
       <View style={styles.group}>
@@ -22,7 +23,7 @@ export function ProfilePhotoMenu({ busy, error, onSelect, onClose }: ProfilePhot
       </View>
       <Pressable role="button" accessibilityLabel="프로필 사진 선택 취소" style={[styles.group, styles.row]} onPress={onClose}><Text style={styles.action}>Cancel</Text></Pressable>
     </View>
-  </View>;
+  </SafeAreaView>;
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({

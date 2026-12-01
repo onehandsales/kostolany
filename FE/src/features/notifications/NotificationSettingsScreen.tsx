@@ -113,11 +113,11 @@ function NotificationSettingsBody({ section, onSection, onChoose }: {
           : <View style={styles.choiceValue}><Text style={styles.choice}>{choices[value as keyof typeof choices]}</Text>
             <View aria-hidden style={styles.choiceArrows}><AppIcon name="select" size={16} color={styles.choice.color} /></View></View>}
       </Pressable>
-      {edit && <View style={styles.feedback}>
-        <Text role={edit.failed ? 'alert' : undefined} accessibilityLiveRegion="polite" style={edit.failed ? styles.error : styles.hint}>
-          {edit.failed ? '저장하지 못했어요. 선택을 유지하고 있어요.' : 'Saving…'}</Text>
-        {edit.failed && <Pressable role="button" accessibilityLabel={`${labels[key]} 저장 재시도`} style={styles.retry}
-          onPress={() => store?.retryPreference(key)}><Text style={styles.choice}>Retry</Text></Pressable>}
+      {edit?.failed && <View style={styles.feedback}>
+        <Text role="alert" accessibilityLiveRegion="polite" style={styles.error}>
+          저장하지 못했어요. 선택을 유지하고 있어요.</Text>
+        <Pressable role="button" accessibilityLabel={`${labels[key]} 저장 재시도`} style={styles.retry}
+          onPress={() => store?.retryPreference(key)}><Text style={styles.choice}>Retry</Text></Pressable>
       </View>}
     </View>;
   }

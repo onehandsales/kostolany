@@ -1,5 +1,128 @@
 # 모바일 실행 환경과 비교 조건 — 1단계
 
+<a id="ios-git-handoff-20261202"></a>
+
+**2026-12-02 Git 반영·작업 종료 인계:** 사용자가 진행 문서 갱신, 누적 변경의 커밋과 `git push origin main`, iOS 시뮬레이터 종료를 요청했다. 반영 범위는 목록/프로필/멤버십 모달 안전 영역, 작성자 사진과 순서 손잡이 정렬, 플레이어 하단 배경, 저장 상태 표시, iOS 본문 글꼴·줄 높이 및 관련 회귀 테스트와 진행 기록이다. 각 수정의 자동 검사·실행 근거와 미해결 항목은 아래에 보존한다. 이번 인계에서는 제품 코드를 추가로 변경하지 않고 최종 diff와 문서 링크를 점검한다. Git 반영·종료의 실제 결과와 커밋 해시는 완료 보고에서 확인한다.
+
+다음 재개 위치는 **7단계 요구사항 정의서 → 기능 명세서 → DB 설계 → API 설계**다. iOS 1~34번 안내 검사 순회는 종료했고 새 사용자 검사 결과 대기는 0개다. 기존 간헐 경고·편집기 기준선·세부 미확인과 외부 서비스 미연결은 별도 잔여로 유지한다. 7단계 설계와 실제 서버/인증/결제 연동은 이번 반영 범위에 포함하지 않는다.
+
+<a id="ios-user-checks-finished-20261202"></a>
+
+**2026-12-02 사용자 확인 — 33/34번 통과·iOS 안내 검사 순회 종료:** 사용자가 마지막 두 검사에 “전부 다 동작해”라고 확인했다. 33번 OS 큰 글자에서 화면/입력/버튼 조작과 원상 복원, 34번 로그아웃·로그인 요구·취소·모의 재로그인·기존 개인 화면 복귀를 사용자 확인 통과로 기록한다. 안내한 1~34번 검사 순회는 종료하며 새로 요청한 검사 결과 대기는 0개다. 앞서 별도 잔여로 기록한 편집기 기준선, 간헐 애니메이션 경고 및 세부 미확인 항목의 원인 해결을 이번 응답으로 일괄 확정하지 않는다.
+
+전체 실행 계획은 **1~6단계 진행·판정과 추가 iOS 사용자 검사를 마쳤고, 7단계 요구사항 정의·기능 명세·DB·API 설계는 미착수**다. 기존 Android/6단계 감사 결과에 이 기록을 추가하며 전체 200화면 재감사·원본 동일성·실제 외부 서비스 연동·출시 완료로 확대하지 않는다. 이번에는 진행 문서만 갱신하고 앱/설정/사용자 데이터 및 미커밋 변경을 보존했다. 추가 커밋/push와 7단계 설계는 수행하지 않았다.
+
+<a id="ios-reader-font-accepted-last-checks-20261202"></a>
+
+**2026-12-02 사용자 확인 — 32번 통과·마지막 33/34번 안내:** 사용자가 글꼴 변경 및 저장 중 문구 제거에 “오키 동작한다”라고 확인했다. 앞서 나머지 동작 정상 보고와 합쳐 32번을 사용자 확인 통과로 갱신한다. 다음은 33번 시뮬레이터 OS 큰 글자에서 Home·편집기·Library·앱 설정 조작과 원상 복원, 34번 로그아웃→저장 시 로그인 요구→취소→모의 로그인 복귀다. 둘은 아직 대기이며 기존 간헐 경고·편집기 기준선 등 별도 잔여는 그대로 둔다. 이번에는 진행 기록만 갱신하고 앱/설정/데이터 및 미커밋 변경을 보존한다.
+
+<a id="ios-reader-font-saving-20261202"></a>
+
+**2026-12-02 최신 — 27~31번 사용자 통과·32번 글꼴 갱신과 저장 문구 수정:** 사용자가 27번 통계, 28번 Digest, 29번 다운로드, 30/31번 다크 화면 검사를 순서대로 정상 확인했다. 32번은 나머지 동작 정상과 별개로 표시 설정의 저장 중 문구 및 Font 변경 미반영을 보고해 수정했다. 이번 두 항목은 사용자 재확인 대기이며 이후 새 검사는 33/34번 2개다. 기존 애니메이션 경고와 편집기 기준선 등 별도 잔여를 완료로 올리지 않는다.
+
+- **재현·수정:** 실제 iOS에서 Sans serif를 선택하면 JS 스타일은 System으로 바뀌지만 본문은 Georgia로 남았다. 읽기용 NativePassageText를 iOS 글꼴·크기·줄 높이·OS 글자 배율 변경 때만 다시 연결해 새 서식을 적용한다. 하이라이트나 선택 상태 변경에는 같은 native 입력을 유지한다. RN의 같은 문자열 서식 비교에는 한국어 입력 등에서 갱신을 생략하는 경로가 있으나 이번 재현의 정확한 native 분기까지 디버거로 확정하지 않았다. 의존성 패치 없이 읽기 컴포넌트에서 처리했으며 작성 편집기는 변경하지 않았다.
+- **본문 높이·저장:** 검증 중 두 줄 문단이 높이 30pt에 잘리고 내용 높이 이벤트가 갱신되지 않는 것도 확인했다. iOS는 기존 숨김 측정 Text의 실제 줄 영역으로 높이를 정해 마지막 줄까지 표시한다. DisplaySettingsFeedback에서 `표시 설정 저장 중…` 문구와 저장 중 행을 제거하고 자동 저장·실패 안내·재시도·초기 조회 안내는 유지한다. 설정 및 하이라이트의 기존 계정별 저장 소유권은 바꾸지 않는다.
+- **원본 대조:** 보관된 Changing display 분석과 `sc_557c1fb7c6bf4dcc82ba1d6aba677f94` 원본 PNG를 확인했다. 원본에는 Font Default 행이 있으며 펼친 선택지는 미수록이다. 기존 모의 정책인 Default=Serif, Sans serif는 별도 글꼴이라는 구분을 유지했다. Font family는 기사 본문에 적용하며 제목·부제의 고정 서체는 유지한다.
+- **자동 검증:** 타입 검사·변경한 5개 TS/TSX 파일 ESLint·관련 6파일 양 플랫폼 최종 **12 suites/87 tests 통과**, iOS 높이 측정 전용 1건은 Android에서 명시적으로 skip했다. 글꼴 교체 후 원문/강조 보존·이전 입력의 늦은 이벤트 무시·일반 선택 때 뷰 보존·높이 증가/감소·저장 실패/재시도를 검사했다. 최초 실행에서 새 테스트의 잘못 지정한 강조색을 기존 토큰으로 정정했다. ReadingParityNavigation의 다크 제목 기대색도 HEAD부터 사용 중인 흰색 `onAccent`와 달라 실패했으며 해당 기대값만 정정한 뒤 양 플랫폼 10 tests를 재실행해 통과했다. 제품의 제목 색상은 변경하지 않았다.
+- **실제 iOS 확인:** 실행 중인 Kostolany iPhone 15/iOS 27.2에서 등록된 UI 콜백으로 Serif→Default→Sans serif, 100%→200%→100%, 설정 재열기를 확인했다. 본문 글꼴·크기·전체 줄이 실제 캡처에서 달라지고 기존 Because 하이라이트는 유지됐다. 저장 중 `isSaving: true`일 때 해당 문구는 없었다. 선택 열기/닫기 전후 같은 native 입력 tag와 60pt 높이를 유지했고 이 짧은 경로의 새 콘솔 경고는 0개였다. 기존 간헐 경고 해결 증거로 사용하지 않는다.
+- **증거·한계:** `/tmp/kostolany-reader-font-before-sans.png`, `/tmp/kostolany-reader-font-before-serif.png`, `/tmp/kostolany-reader-font-sans-final.png`, `/tmp/kostolany-reader-font-serif-final.png`, `/tmp/kostolany-reader-font-sans-200.png`. 최종 선택은 작업 시작 때의 Sans serif/100%/밝은 테마로 복원했고 같은 기사 본문을 열어 둔다. 실제 손가락 드래그·OS 큰 글자·Android native·VoiceOver/TalkBack은 이번 미검증이다. 기존 미커밋 변경·사용자 데이터·앱/Metro를 유지하며 새 커밋/push는 없다.
+
+<a id="ios-listening-membership-safe-area-20261202"></a>
+
+**2026-12-02 최신 — 24번 사용자 통과·25/26번 기능 통과와 화면 가장자리 보완:** 사용자가 24번 정상, 25번 재생/속도 등 기능 정상, 26번 멤버십 선택 기능 정상을 보고했다. 별도로 확장 플레이어 하단 회색 띠와 멤버십 X의 상태 표시줄 겹침을 지적해 해당 두 화면만 수정했다. 25/26번 화면 수정의 최종 사용자 확인은 대기이며 다음 새 검사는 27~34번 8개다. 기존 `onAnimatedValueUpdate` 경고와 앞선 별도 잔여는 이번 기능 통과와 구분한다.
+
+- **변경·책임:** ListeningPlayer 모달 내부에 SafeAreaProvider를 추가하고 하단 안전 여백을 회색 배경이 드러나던 시트 padding에서 배경이 있는 푸터의 SafeAreaView로 옮겼다. 스크롤 최소 높이도 하단까지 포함하도록 조정해 그라데이션/푸터 배경이 화면 끝까지 이어진다. MembershipSheet의 독립 모달 내부에도 provider를 추가했으며 내장 MembershipPanel의 여백 계약은 유지한다. 재생/속도 상태와 멤버십 세션·선택·계정 플랜 로직은 변경하지 않았다.
+- **원본 비교:** 보관된 Medium iOS Listening to a story의 `sc_45ddcc1f43a54523a1314ce563abf5ee`와 Subscribing to Medium의 `sc_b4e85416681544c9b996826eefa22432` 분석·원본 PNG를 직접 확인했다. 플레이어 배경의 하단 연속성과 멤버십 X의 상태 표시줄 아래 위치를 비교했으며 모의 음성/가격 안내 등 기존 자체 요소는 유지했다. 원본 제품 빌드·기기는 미확인이다.
+- **자동 검증:** `npm run typecheck`, 수정한 두 파일 ESLint, ListeningNavigation/MembershipNavigation의 iOS·Android **4 suites/30 tests**, `git diff --check` 통과. 레이아웃 상수를 복제하는 새 테스트는 추가하지 않고 기존 기능 회귀와 실제 iOS 렌더를 확인했다. 이후 들여쓰기만 정리했다.
+- **iOS 실행:** 실행 중인 Kostolany iPhone 15/iOS 27.2(393×852pt, 캡처 1179×2556px)에서 Fast Refresh 후 플레이어 하단 회색 띠가 없고 푸터 배경이 끝까지 이어지는 것을 확인했다. 멤버십 X의 실제 영역은 x8/y70/48×48pt다. 등록된 UI 콜백을 통해 속도 창 취소→플레이어 접기, 멤버십 월간→연간→월간, X 닫기→재진입을 확인했다. 월간 선택으로 복원했고 플랜 Select는 실행하지 않았다. 이 짧은 검증 경로의 새 콘솔 경고는 0개지만 기존 간헐 경고 해결 증거로 사용하지 않는다.
+- **증거·한계:** `/tmp/kostolany-listening-safearea-after.png`, `/tmp/kostolany-membership-safearea-after.png`. 속도 창의 별도 임시 캡처는 Refresh 안내가 포함되어 최종 화면 증거에서 제외했다. 실제 터치/VoiceOver·Android native 화면·회전/큰 글자는 이번 미검증이다. 사용자 이미지는 보존하고 기존 미커밋 변경·실행 중인 앱/Metro를 유지했다. 커밋/push·의존성/ENV 변경은 없다. 최종 화면은 월간 선택의 멤버십 창이며 두 수정 부위만 사용자 재확인한다.
+
+<a id="ios-notification-saving-warning-20261201"></a>
+
+**2026-12-01 최신 — 24번 진행 중·알림 설정 Saving 표시 제거·전환 경고 미해결:** 사용자가 알림 진입 시 경고와 이메일 `New stories from subscribed writers` 변경 때 작은 `Saving…` 표시를 보고했다. NotificationSettingsScreen의 공통 저장 진행 문구/행을 제거했다. 낙관적 선택·접근성 busy 상태·실제 저장과 실패 안내/Retry는 유지하며 프로필 Save 스피너는 변경하지 않았다. 24번 전체를 사용자 확인 통과로 올리지 않는다.
+
+- **표시·검증:** 타입 검사·수정 파일 ESLint·NotificationNavigation/DigestNavigation/notifications 양 플랫폼 **6 suites/70 tests** 통과. 현재 iPhone 15/iOS 27.2에서 등록된 토글 콜백으로 원래 Off→On을 실행해 저장 중 `busy: true`, 선택 On, `Saving` 텍스트 없음→완료 후 busy false를 확인하고 Off로 복원했다. 최종값도 Off다. `/tmp/kostolany-notification-settings-no-saving.png`는 복원 후 화면이며 저장 중 캡처로 확대하지 않는다. 보관 원본 Changing notification settings의 `sc_368c53cd77e2421e8279124ce03301f4`를 확인했지만 이메일 저장 중 원본은 없으며 이번 삭제는 사용자 요청에 따른다.
+- **경고 확인:** 실제 콘솔의 `Sending \`onAnimatedValueUpdate\` with no listeners registered.`를 확인했다. 이메일 설정 뒤로→Home→알림→Jordan→뒤로→Home→Profile/설정/이메일 복귀에서 새 경고 4개가 재현됐다. RN AnimatedValue의 구독 제거와 iOS NativeAnimatedTurboModule의 대기열 기반 값 관찰 중지 사이의 수명/순서가 조사 대상이며 아직 원인을 완전히 확정하지 않았다. 화면의 경고 안내만 보고 저장 실패 또는 무해한 경고라고 판정하지 않는다.
+- **실험과 철회:** react-native-screens의 ref/전환 이벤트 연결을 안정화한 실험에서 초기 3회 이동은 새 경고가 없었으나 추가 알림/기사 이동 중 10개가 재발했다. `/tmp/kostolany-notification-animation-verify.log`에 후속 실패를 기록했다. 실험 패치와 변경한 의존성 3파일은 모두 원본 바이트로 복원했다. 매 렌더에 ref 정리가 전혀 없어야 한다고 가정한 임시 테스트도 두 플랫폼에서 실패했으며 정상 Animated props 변경까지 금지하는 부적절한 조건이어서 삭제했다. 실험 중 통과한 8 suites/60 tests·양 플랫폼 Hermes export는 경고 해결 증거로 사용하지 않는다. 경고 필터·빈 전역 리스너·애니메이션 끄기는 적용하지 않았다.
+- **보존·다음:** 앱/Metro·이전 변경·사용자 이미지를 보존했고 커밋/push는 없다. Fast Refresh로 하위 탐색 상태가 초기화된 뒤 알림과 설정을 다시 열어 확인했으며 최종 화면은 Email notifications다. 알림 확인 과정에서 Jordan 알림이 읽음 처리됐고 기사 확인은 읽기 기록에 반영될 수 있다. 저장 문구 삭제는 완료, 경고와 24번 사용자 결과는 미완료다. 이전 안내의 Highlights는 실제로 스위치가 아니라 Tailored for you/All/Off 선택 후 Done을 누르는 항목이며, 재진입 후 원래 선택으로 복원한다. Android native·VoiceOver/TalkBack·다른 전환 경로 전체는 이번 미검증이다.
+
+<a id="ios-profile-accepted-save-spinner-20261201"></a>
+
+**2026-12-01 사용자 확인 — 23번 통과·저장 표시를 스피너로 변경:** 사용자가 “다 동작해”라고 확인해 프로필 X/Save 안전 영역 수정과 23번 소개 취소·저장·재진입·원상 복원을 사용자 확인 통과로 갱신했다. 이어 요청한 대로 ProfileEditorSheet의 `Saving…` 표시를 같은 버튼 안의 작은 ActivityIndicator로 교체했다. 원본의 저장 중 화면을 재현했다는 의미가 아니라 사용자가 요청한 표시 변경이다.
+
+- **동작:** 기존 `isDuplicate` 조건에서만 스피너를 표시하므로 같은 내용의 중복 저장 차단과 버튼의 접근성 이름/busy 상태를 유지한다. 저장 중 입력을 더 바꾼 경우 기존 `Save again`, 실패 시 `Retry` 경로를 보존한다. 새 상태·타이머·강제 대기 시간은 추가하지 않았다.
+- **검증:** 타입 검사·수정 파일 ESLint·ProfileScreen/ProfileDetailsNavigation 양 플랫폼 **4 suites/36 tests** 통과. 저장 실패·재시도·추가 입력·늦은 응답·자식 편집 수명 회귀를 확인했고 표시 구현만 복제하는 새 테스트는 추가하지 않았다. 이번 스피너의 실제 native 표시/VoiceOver/TalkBack은 미확인이며 직전 안전 영역 캡처를 스피너 검증으로 사용하지 않는다. 사용자 프로필 데이터·화면을 검증용으로 변경하지 않았고 기존 미커밋 변경과 앱/Metro를 유지했다. 커밋/push는 없다.
+- **다음:** 24번 알림 열기와 푸시/이메일 설정 변경·재진입·원상 복원이며 아직 사용자 결과는 대기다. 기존 애니메이션 경고 등 별도 잔여는 유지한다.
+
+<a id="ios-profile-editor-safe-area-20261201"></a>
+
+**2026-12-01 최신 — 23번 진행 중·프로필 편집 X/Save 안전 영역 수정:** 사용자가 프로필 편집의 X·Save가 상태 표시줄과 겹친다고 보고했다. 23번 전체는 아직 사용자 확인 대기다.
+
+- **수정·원본:** ProfileEditorSheet 모달 내부에 SafeAreaProvider를 두고 바깥은 상단/좌우, 시트 내부는 하단 안전 여백을 담당하도록 했다. 이름·소개·사진·대명사 초안과 저장/취소 로직은 변경하지 않았다. 같은 모달의 ProfilePhotoMenu도 하단 안전 여백을 적용해 Cancel이 홈 인디케이터 영역으로 내려가지 않게 했다. 보관 원본 Editing profile information의 `sc_a829121c47a444cd8a8fd0d9889edaed` PNG에서 상태 표시줄 아래의 X/Edit profile/Save와 하단까지 이어지는 시트 배경을 확인했다.
+- **실제 iOS:** iPhone 15/iOS 27.2, 393×852pt, 세로·밝은 화면에서 X/Save의 72×48pt 영역이 수정 전 y6.667pt에서 수정 후 키보드 닫힘 y69.333pt, 열림 y65pt로 내려왔다. 제목도 완전히 보였다. 대명사 하위 화면의 뒤로/Done은 측정 시 y72.333pt였고 사진 메뉴 Cancel은 y754~810pt로 하단 42pt를 확보했다. 캡처는 `/tmp/kostolany-profile-editor-safe-before.png`, `/tmp/kostolany-profile-editor-safe-after.png`, `/tmp/kostolany-profile-editor-safe-keyboard.png`, `/tmp/kostolany-profile-pronouns-safe.png`, `/tmp/kostolany-profile-photo-menu-safe.png`다.
+- **검증·보존:** 타입·수정 파일 ESLint·ProfileScreen/ProfileDetails/ProfileNavigation/ProfileDetailsNavigation 양 플랫폼 **8 suites/64 tests** 통과. 기존 취소/저장/재진입·저장 경합·사진/대명사 회귀 검사를 사용했다. 실제 앱에서 사진/대명사 메뉴는 등록 콜백으로 열고 취소했으며 물리 터치 검증과 구분한다. 수정 직후 이름/소개 입력과 저장 프로필의 전후 일치를 확인했고 저장·새 사진 선택·대명사 변경은 수행하지 않았다. 최종 확인 때는 프로필 편집 창이 닫히고 글쓰기 화면이 관찰되어 추가 화면 조작이나 입력 복원을 하지 않았다. 측정 전역을 제거했고 기존 변경·앱/Metro 실행을 유지했다. 커밋/push는 없다.
+- **잔여:** 수정 후 실제 X/Save 터치와 23번 소개 취소·저장·원상 복원을 사용자 확인으로 이어간다. Android native·회전·큰 글자·VoiceOver/TalkBack·실제 사진 선택은 이번 미실행이며 기존 애니메이션 경고 등 별도 잔여는 유지한다.
+
+<a id="ios-library-links-accepted-next-profile-20261201"></a>
+
+**2026-12-01 사용자 확인 — 22번 통과·다음 23번:** 사용자가 “전부 정상동적”이라고 확인했다. Highlighted의 기존 구절과 해당 발행 글/강조 연결, Reading history의 최근 기사 표시·열기·뒤로 복귀를 사용자 확인 통과로 기록한다. 다음은 Profile→Edit your profile→Short bio 원래 값 보관→끝에 ` iOS 검사` 추가(기존 빈 값이면 `iOS 검사`)/Cancel→재진입 시 원래 값 확인→같은 수정/Save→About와 편집 재진입에서 저장 내용 확인→원래 소개로 복원/Save→About 확인이다. 23번 및 기존 별도 경고·미검증은 대기이며, 이번에는 문서만 갱신하고 사용자 프로필이나 앱 상태를 직접 변경하지 않는다.
+
+<a id="ios-delete-sheet-handle-centered-20261201"></a>
+
+**2026-12-01 사용자 확인 — 21번 기능 통과·삭제 확인 창 회색 막대 중앙 정렬:** 사용자가 삭제 검사 나머지는 정상이라고 확인했고, Delete list 위의 회색 막대를 지적했다. 보관 원본 `sc_a1562b1931fc4650a544861094934588` PNG에도 중앙의 회색 막대가 있으므로 표시를 유지하고 왼쪽 치우침을 수정했다.
+
+- **수정:** LibrarySheet confirmation 헤더에서 `left: '50%'`/음수 margin으로 배치하던 막대를 헤더 전체 폭의 절대 위치 컨테이너 안에 중앙 정렬했다. 막대 36×4pt, 제목·×·삭제 버튼·기존 안전 영역 처리는 유지하며 장식 컨테이너는 터치를 받지 않는다. 현재 confirmation variant 소비자는 목록 삭제 확인 창뿐이다.
+- **검증:** 실제 iPhone 15/iOS 27.2, 393×852pt, 세로·밝은 화면에서 막대 x178.667/폭36pt로 중심196.667pt, 시트 중심196.5pt와 0.167pt 반올림 차이였다. `/tmp/kostolany-delete-sheet-handle-centered.png`에서 표시를 확인했다. 타입·수정 파일 ESLint·ListManagementNavigation/ListEditingNavigation 양 플랫폼 **4 suites/40 tests** 통과. Android native·회전·큰 글자·스크린리더는 이번 미실행이다.
+- **사용자 상태·검증 정리:** 사용자는 이미 시험 목록 삭제 후 Netflix 기사에 있었다. Fast Refresh 후 Home으로 이동해 Library에서 별도 빈 목록 `QA 정렬 확인 20261201 2310`을 만들었다. 등록된 UI 콜백으로 삭제 창을 열어 캡처/측정하고 × 취소 시 목록 유지, 재진입/Delete 시 이 임시 목록만 삭제됨을 확인했다. 물리 터치 검증과 구분한다. 최종 임시 목록 없음·창 닫힘·기존 목록 ID/내용의 전후 일치를 확인하고 측정 전역을 제거했으며 화면은 Library에 두었다. 사용자 목록/기사 추가 삭제·앱/Metro 재시작·커밋/push는 하지 않았다.
+- **다음 22번:** Library 상단 가로 탭의 Highlighted에서 기존 구절을 눌러 해당 발행 글과 강조 구절 연결 확인→뒤로→Reading history에서 방금 읽은 기존 기사 제목 확인/열기/뒤로 확인이다. 기존 하이라이트가 없으면 `No highlights yet`를 기록하고 연결 확인을 완료로 올리지 않는다. 22번과 기존 경고 등 별도 잔여는 대기다.
+
+<a id="ios-reorder-accepted-next-delete-20261201"></a>
+
+**2026-12-01 사용자 확인 — 20번 손잡이 수정 수용·다음 21번:** 사용자가 수정 후 “ㅇㅇ 다음은 뭐햐ㅐ?”라고 답해 손잡이 표시 수정도 수용한 것으로 기록하고 20번을 반복하지 않는다. 다음은 시험 목록 `kjkj edit`의 삭제 취소와 확정이다. 순서 편집 화면이면 Cancel로 닫기→목록 상단 …/Delete list→확인 창의 ×로 취소→목록·기사 2개 유지 확인→다시 Delete list/빨간 Delete→Your lists에서 시험 목록만 사라지고 다른 목록 유지→Home에서 기존 두 기사 열림 확인 순으로 안내한다. 21번 결과는 대기이며, 기존 미해결 경고와 별도 미검증은 유지한다. 이번에는 진행 문서만 갱신하며 사용자 목록을 직접 삭제하거나 앱 상태를 바꾸지 않는다.
+
+<a id="ios-reorder-handle-centered-20261201"></a>
+
+**2026-12-01 사용자 확인 — 20번 기능 통과·순서 손잡이 중앙 정렬 수정:** 사용자가 이름 변경과 순서 편집은 정상이라고 확인했고, 기사 행 오른쪽 손잡이가 위에 치우친 표시 결함을 보고했다. 20번 기능은 사용자 확인 통과로 기록한다.
+
+- **수정·근거:** `ReorderListEditor.tsx`의 손잡이를 `top: '50%'`와 고정 이동값으로 배치하던 방식에서 행 위아래를 채우는 영역 내부 중앙 정렬로 바꿨다. 저장·취소·드래그 상태와 행 높이, 제목 위치는 유지한다. 보관된 Medium Reordering items의 `sc_6a1036b35729490195c460e5b934bd68` 원본 PNG에서 한 줄·두 줄 제목 모두 행 중앙의 손잡이를 확인했다.
+- **실제 iOS 확인:** Kostolany iPhone 15/iOS 27.2, 393×852pt, 세로·밝은 화면에서 두 줄 행 90pt와 한 줄 행 69pt를 측정했다. 수정 전 손잡이 중심은 행 중심보다 약 24pt 위였고, 수정 후 48pt 폭의 손잡이 영역이 각 행 전체 높이를 채우며 중심이 일치했다. 제목과 행 높이는 그대로다. 시뮬레이터 캡처 `/tmp/kostolany-reorder-grip-before.png`, `/tmp/kostolany-reorder-grip-after.png`로 표시를 대조했다.
+- **검증·보존:** 타입 검사·수정 파일 ESLint·기존 ListEditingNavigation 양 플랫폼 **2 suites/16 tests** 통과. 실제 화면의 순서 편집을 다시 열어 측정했으며 사용자 목록 `kjkj edit`의 이름·설명·기사 순서는 수정하지 않았다. 앱/Metro 재시작과 커밋/push는 하지 않았다. Android native·큰 글자·회전·스크린리더·수정 후 실제 손잡이 드래그는 이번 미검증이며 스타일만 복제하는 새 테스트는 추가하지 않았다. 이전 미커밋 변경과 사용자 이미지, 별도 미해결 경고는 유지한다.
+- **다음:** 수정된 손잡이 표시 확인 후 21번 시험 목록 삭제의 취소/확정 및 원래 기사 보존 확인으로 이어간다.
+
+<a id="ios-list-create-accepted-next-reorder-20261201"></a>
+
+**2026-12-01 사용자 확인 — 19번 및 Cancel 수정 통과·다음20번:** 사용자가 “ㅇㅇ 동작함 전부”라고 확인했다. 목록 창 Cancel 실제 조작과19번 생성 취소/미생성, 생성 후 목록1개, 서로 다른 기사 두 개 저장 결과를 사용자 확인 통과로 갱신한다. 같은 검사는 반복하지 않는다. 다음20번은 방금 만든 시험 목록(사용자가 직접 입력한 이름 허용)의 목록 관리 …→Edit list info→이름 `iOS 검사 목록 수정`/Save→Library 재진입 후 이름 유지→…/Reorder items→현재 두 번째 기사 오른쪽 세 줄 손잡이를 첫 번째 위로 드래그/Cancel→원래 순서 확인→같은 드래그/Done→재진입 후 변경 순서와 기사2개 유지다. 현재 보이는 첫째/둘째 순서를 기준으로 비교하고 초기 기사 순서를 추측하지 않는다. 목록은21번까지 유지하며20번 결과 및 기존 경고/별도 잔여는 대기다. 이번에는 진행 문서만 갱신하며 앱/사용자 상태 변경·테스트 반복·커밋/push는 하지 않는다.
+
+<a id="ios-library-sheet-safe-area-20261201"></a>
+
+**2026-12-01 최신 — 19번 진행 중·목록 창 Cancel 안전 영역 수정:** 사용자가 새 목록 입력 화면의 Cancel이 상태 표시줄과 겹친다고 보고했다.19번은 진행 중으로 유지하고 같은 묶음에서 이어간다.
+
+- **원인·공통 수정:** LibrarySheet의 모달에 별도 SafeAreaProvider가 없어 native SafeAreaView가 해당 모달의 안전 영역을 반영하지 못했다. 모달 내부 provider를 추가하고 상단/좌우는 바깥 안전 영역, 하단은 시트 내부 SafeAreaView로 처리한다. 목록 생성·수정·Save to와 이 컴포넌트를 쓰는 창에 함께 적용되며 고정 기종 여백은 추가하지 않는다. 폼 상태·저장/취소 계약·키보드 회피 방식은 유지한다. 보관 원본 Creating a list의 `sc_ca3b32e4373a40fc84405838671eab27` PNG에서 상태 표시줄 아래의 Create new list/Cancel과 하단 흰 배경을 대조했다. 기존 투명 배경색 등의 시각 차이는 유지한다.
+- **실제 iOS:** Kostolany iPhone15/iOS27.2,393×852pt,세로/밝은 화면에서 Cancel의48×48pt 영역은 수정 전 y14pt→수정 후 키보드 닫힘 y72.333pt,열림 y68pt였다. 제목도 표시되고 화면 키보드가 열린 상태에서 Create까지 보였다. 원본 캡처는 `/tmp/kostolany-library-safe-area-keyboard.png`, `/tmp/kostolany-library-safe-area-closed-keyboard.png`다. 키보드 닫힘 때 시트 배경이 화면 하단까지 이어지는 것을 확인했다.
+- **입력·조작 보존:** Fast Refresh로 화면이 Home으로 바뀌어 Library/New list를 다시 열고 직전 이름 `list name`·설명 `Ffggfff`·Private 꺼짐을 복원했다. Cancel 등록 콜백 호출 전후 저장 목록 스냅샷은 같았다. 이후 사용자가 다른 이름/설명을 입력한 상태가 관찰돼 추가 입력 복원·화면 이동은 중단하고 최신 사용자 입력을 그대로 뒀다. 닫기/재진입은 사용자 조작과 겹쳤으므로 물리 Cancel 터치 성공을 에이전트가 확정하지 않는다. 앱/Metro 재시작·새 목록 생성/삭제는 하지 않았고 임시 측정 전역은 제거했다.
+- **검증·잔여:** 타입·수정 파일 ESLint와 목록 관리/편집/북마크/알림/Digest/박수·이력/추천 navigation의 iOS·Android **14 suites/110 tests** 통과. 기존 생성 취소·저장·재진입 회귀 검사를 사용하고 스타일 수치만 복제하는 테스트는 추가하지 않았다. 자기 검토와 diff 공백 검사를 완료했다. Android native·가로/큰 글자·VoiceOver/TalkBack·다른 소비 화면의 native 전체 확인은 이번 미실행이다. 이전 프로필 수정과 사용자 첨부 `image.png`를 보존하며 추가 커밋/push는 없다. 기존 애니메이션 경고/진단 중 종료와 다른 미확인 항목을 해결로 올리지 않는다.
+
+<a id="ios-author-accepted-next-list-20261201"></a>
+
+**2026-12-01 사용자 확인 — 18번 작가 통과·다음19번 목록 생성/저장:** 직전 안내한 Kris Gage의 팔로우·옵션 닫기·재진입 유지·Unfollow·해제 유지와 Aleid ter Weel 상태 보존에 사용자가 “정상”이라고 확인했다.18번을 사용자 확인 통과로 기록하고 반복 요청하지 않는다. 다음19번은 Library/Your lists→New list→이름 `iOS 검사 목록`, 설명 `아이폰 저장 확인` 입력/Cancel→목록 미생성 확인→같은 값/Create→목록1개 확인→Home 첫 두 기사를 각각 상세 화면에서 저장 아이콘/Save to로 이 목록에 체크/Done→Library에서 서로 다른 두 기사 확인이다. 다른 저장 목록의 기존 체크와 Private 설정은 유지한다. 새 시험 목록은20번 수정/순서 변경에 이어 사용하므로 남겨 둔다.19번 결과와 기존 경고/앞선 별도 잔여는 아직 대기다. 이번에는 진행 문서만 갱신하며 앱 코드·상태 변경, 테스트 반복, 커밋/push는 하지 않는다.
+
+<a id="ios-topic-accepted-next-author-20261201"></a>
+
+**2026-12-01 사용자 확인 — 17번 토픽 통과·다음18번 작가:** 사용자가 직전 안내한 Life의 Follow→Following 전환, 뒤로/재진입 유지, 추천 기사 열기/복귀, 해제 후 재진입 유지에 “전부 정상”이라고 확인했다.17번을 사용자 확인 통과로 기록하고 반복 요청하지 않는다. 다음은18번 Kris Gage의 팔로우·옵션 닫기·재진입·Unfollow·해제 유지와 다른 작성자 상태 보존이다. Home 두 번째 글 작성자 Aleid ter Weel의 기존 버튼 상태를 먼저 메모하고, 첫 글 작성자 Kris Gage에서 시험한 뒤 Aleid 상태가 같은지 비교한다. 작가는 Following을 누르면 옵션이 열리며 메뉴의 Unfollow를 눌러 해제한다. 처음 팔로우 중이었다면 시험 후 원상 복원한다.18번 결과와 기존 애니메이션 경고/진단 중 종료·앞선 별도 잔여는 대기다. 이번에는 진행 문서만 갱신하며 앱 코드/데이터/실행 상태 변경·테스트 반복·커밋/push는 하지 않는다.
+
+<a id="ios-profile-accepted-next-topic-20261201"></a>
+
+**2026-12-01 사용자 확인 — 작가 사진 잘림 해결·다음17번 토픽:** 사용자가 사진 잘림 해결을 확인했다. 해당 표시 결함은 사용자 확인 통과로 갱신하며 반복 요청하지 않는다. 앞서 보고한16번 기능 동작 확인을 유지하고, 애니메이션 listener 경고와 진단 중 종료의 원인 미확정은 별도 잔여로 남긴다. 다음은17번 토픽 팔로우/재진입/해제와 추천 글 복귀다. 기존 예시 Technology에는 fixture 기사가 없어, 실제 추천 글이 있는 Life를 사용한다. 현재 프로필에서 뒤로→검색어 `Life`/Topics→정확히 Life 선택→Follow/Following→뒤로/재진입 후 Following 유지→Recommended stories의 `How Much Time Do We Have Before the Atlantic Ocean’s Collapse?` 열기/뒤로→Following을 눌러 Follow로 해제→재진입 후 해제 유지 순서로 안내한다. 로그인창이 뜨면 기존 모의 로그인 후 이어가며, 시작 시 팔로우 중이었다면 시험 후 원상 복원한다. 17번 결과는 아직 대기이며 이번에는 진행 기록만 갱신한다.
+
+<a id="ios-search-profile-warning-20261201"></a>
+
+**2026-12-01 최신 — 16번 검색 기능 사용자 확인·프로필 사진 잘림 수정:** 사용자는 검색 기사에서 뒤로가기와 People의 작가 진입 등 기능은 동작하지만 경고 배너와 Jordan Gibbs 사진 윗부분 잘림이 있다고 보고했다. 보고된 기능 동작은 수용하고 표시/경고 재확인만 남긴다. 15번 수정 후 X 실제 터치의 별도 확인과 앞선 입력·편집기 기준선 잔여는 유지한다.
+
+- **사진 원인·수정:** PublicIdentityScreen의 첫 identity 행에 `marginTop: -4`가 있어 FlatList 밖으로 사진이 올라갔다. 실제 iPhone15/iOS27.2의 목록 상단은 y99pt, 사진 상단은 y95.333pt였다. 음수 여백을 제거한 뒤 사진 상단이 y99.333pt로 바뀌고 원형 전체가 보였다. 보관된 Author detail 원본 `sc_3de359a1c13340968c4b733188faa6d1`의 전체 원형 사진과 대조했다. 사진 크기56pt·목록 내용·팔로우 상태 계약은 유지한다. 수정 전/후 캡처는 `/tmp/kostolany-profile-before.png`, `/tmp/kostolany-profile-after.png`다.
+- **경고는 미해결:** inspector의 기존 console 기록에서 `Sending onAnimatedValueUpdate with no listeners registered.`를 확인했다. 과거 Close/온보딩에서 기록한 경고와 같은 문구이나 동일 원인이라고 확정하지 않는다. 수신 listener 제거와 native 애니메이션 정리 사이의 경합 가능성을 조사했으며 경고 숨김·빈 전역 listener·의존성 패치는 적용하지 않았다.
+- **진단 중 종료·복구:** Fast Refresh와 임시 애니메이션 호출 추적을 사용한 뒤 프로필 뒤로가기 콜백에서 앱이 종료됐다. `Kostolany-2026-12-01-223039.ips`와 시스템 로그에는 `RCTNativeAnimatedNodesManager disconnectAnimatedNodes:childTag:`의 `childNode is a required parameter` assertion이 남았다. 진단의 영향과 제품 재현을 아직 분리하지 못해 사용자가 보고한 경고의 확정 원인으로 기록하지 않는다. 앱만 재실행했으며 메모리 모의 세션/시험 데이터의 자동 복원을 주장하지 않는다. 새 실행에서는 진단용 API 교체 없이 brain 기사 진입/뒤로가기 콜백이 정상 복귀했고 해당 console 경고는 재발하지 않았다. 이 결과를 경고 해결로 올리지 않는다. 이전 프로세스의 임시 추적/측정 전역은 종료와 함께 소멸했다.
+- **검증·범위:** 타입 검사, 수정 파일 ESLint, SearchCategoriesNavigation/SearchNavigation/CommunityNavigation의 iOS·Android **6 suites/22 tests** 통과. 사진은 실제 iOS 화면/좌표로 확인했으며 navigation 재확인은 등록 콜백 호출로, 물리 터치와 구분한다. Android native·가로·큰 글자는 이번 미실행이다. 스타일 수치 복제 테스트는 추가하지 않았다. 앱은 다시 실행해 두고 사용자 첨부2파일과 기존 참조 자료를 보존한다. 추가 커밋/push는 하지 않는다.
+
 **2026-12-01 작업 종료·재개 위치:** 사용자가 공유창 수정의 로컬 커밋과 iOS 시뮬레이터 종료를 요청했다. 수정 코드1파일과 기존 진행 문서2파일을 커밋하고 `Kostolany iPhone 15`를 종료한다. 직전 타입·lint·6 suites/76 tests 통과 뒤 실행 코드 추가 변경은 없어 검사를 반복하지 않는다.15번의 나머지 공유 동작은 사용자 확인 완료이며 수정 후 X 실제 터치 결과는 별도로 보고받지 않아 대기를 유지한다. 다음 재개 시 공유창 X 닫기만 확인한 뒤16번 검색으로 이어간다.16~34번은19개이며 앞선 입력 세부 미확인·Bold/부제 기준선·Close 경고는 별도로 유지한다. 시뮬레이터 재시작 시 메모리 모의 로그인/시험 데이터가 자동 복원된다고 가정하지 않고 필요한 상태만 준비한다.
 
 <a id="ios-share-safe-area-20261201"></a>
@@ -271,7 +394,7 @@ Home의 초록 연필로 새 글을 만든다. 제목은 `iOS 통합 검사 01`,
 | 14 | 발행 글의 `사과` 선택→Respond→아무 입력 없이 닫기. 다시 같은 구절 Respond→`iOS 응답 검사 01` 입력→전송 화살표→닫기/재진입 | 첫 취소에는 새 응답 없음. 인용이 사과이고 `iOS 응답 검사 01`이1개만 표시 |
 | 15 | Home 첫 기존 기사 열기→본문의 짧은 구절 선택→Share→카드에 선택 구절/기사 제목 확인→×. 다시 공유에서 Share via…→iOS 공유창 닫기 | 카드와 선택 구절 일치, 공유창 취소 후 기사 복귀. 대상 앱으로 실제 전송할 필요 없음 |
 | 16 | 하단 돋보기→`brain` 입력/Stories→검색 글 열기/뒤로. `Jo`/People로 사람 결과 확인. `zzzzzz`/Stories→검색어 지우기 | 기사 복귀 후 brain 유지, Jo는 사람 결과, zzzzzz는 빈 결과 안내, 지우면 초기 화면 |
-| 17 | Explore에서 Technology 토픽→Follow→뒤로→같은 토픽 재진입→Following/Unfollow. 토픽 추천 글도 열기/뒤로 | 같은 토픽 팔로우 유지·해제, 추천 글과 복귀 정상 |
+| 17 | 검색어 `Life`/Topics→Life 토픽→Follow→뒤로→같은 토픽 재진입→추천 글 `How Much Time Do We Have Before the Atlantic Ocean’s Collapse?` 열기/뒤로→Following을 눌러 해제→재진입 | 같은 토픽 팔로우 유지·해제 유지, 추천 글과 복귀 정상. 시작 시 팔로우 중이었다면 시험 후 원상 복원 |
 | 18 | Home 첫 글의 작성자 `Kris Gage`→Follow→옵션이 열리면 닫기→뒤로/같은 작성자 재진입→Following/Unfollow | Kris Gage의 상태 유지·해제. 다른 작성자까지 함께 바뀌지 않음 |
 | 19 | Library→New list→이름 `iOS 검사 목록`, 설명 `아이폰 저장 확인` 입력/Cancel. 다시 같은 값/Create. Home 첫 글·두 번째 글 각각 저장 아이콘→Save to→이 목록 체크/Done | 취소 직후에는 목록 없음. 생성 후 목록1개, 그 안에 서로 다른 두 기사 |
 | 20 | iOS 검사 목록→…→Edit list info→이름 `iOS 검사 목록 수정`/Save. Reorder items에서 두 번째 글을 첫 번째로 끌기/Cancel→다시 끌기/Done→나갔다 재진입 | 이름 변경, Cancel은 원래 순서, Done은 바뀐 순서 유지 |

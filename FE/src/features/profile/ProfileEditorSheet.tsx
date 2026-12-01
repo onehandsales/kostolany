@@ -1,6 +1,7 @@
 import { AccessibleModal as Modal } from '../../shared/ui/AccessibleModal';
 import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Keyboard,
   Platform,
@@ -11,9 +12,9 @@ import {
   type TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { useThemeStyles } from '../../shared/theme/ThemeProvider';
+import { useTheme, useThemeStyles } from '../../shared/theme/ThemeProvider';
 import { fonts, type ThemeColors } from '../../shared/theme/tokens';
 import { AppIcon } from '../../shared/ui/AppIcon';
 import { FormTextInput } from '../../shared/ui/FormTextInput';
@@ -34,6 +35,7 @@ import type { Profile, ProfileFields } from './types';
 type ProfileEditorSheetProps = { initialProfile: Profile; store: ProfileStore; onClose: () => void };
 
 export function ProfileEditorSheet({ initialProfile, store, onClose }: ProfileEditorSheetProps) {
+  const { colors } = useTheme();
   const visual = useThemeStyles(createVisual);
   const styles = useThemeStyles(createStyles);
   const [child, setChild] = useState<'photo' | 'pronouns' | null>(null);
@@ -111,157 +113,162 @@ export function ProfileEditorSheet({ initialProfile, store, onClose }: ProfileEd
       onRequestClose={child ? closeChild : onClose}
       onShow={() => nameInput.current?.focus()}
     >
-      <SafeAreaView style={styles.backdrop}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
-          <View accessibilityViewIsModal aria-hidden={child === 'photo'} pointerEvents={child === 'photo' ? 'none' : 'auto'} style={[styles.sheet, visual.sheet]}>
-            {child === 'pronouns' ? <PronounsEditor initial={fields.pronouns ?? []} onCancel={closeChild} onDone={values => { change('pronouns', values); closeChild(); }} /> : <>
-            <View style={[styles.header, visual.header]}>
-              <Pressable
-                role="button"
-                accessibilityLabel="프로필 편집 닫기"
-                onPress={onClose}
-                style={[styles.headerAction, visual.headerAction, visual.close]}
-              >
-                <AppIcon name="close" size={20} />
-              </Pressable>
-              <Text role="heading" style={[styles.editorTitle, visual.title]}>
-                Edit profile
-              </Text>
-              <Pressable
-                role="button"
-                accessibilityLabel={hasSaveError ? '프로필 저장 다시 시도' : '프로필 저장'}
-                disabled={isDuplicate}
-                accessibilityState={{ disabled: isDuplicate, busy: pendingFields !== null }}
-                onPress={() => {
-                  void save();
-                }}
-                style={[styles.headerAction, visual.headerAction, visual.saveAction, isDuplicate && styles.disabled]}
-              >
-                <Text style={[styles.link, visual.save]}>
-                  {hasSaveError ? 'Retry' : isDuplicate ? 'Saving…' : pendingFields ? 'Save again' : 'Save'}
-                </Text>
-              </Pressable>
-            </View>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[styles.page, visual.content]}
-            >
-              <View style={visual.photoRow}>
-                <ProfileAvatar photo={fields.photo ?? null} size={56} />
-                <Pressable
-                  ref={photoButton}
-                  role="button"
-                  accessibilityLabel="프로필 사진 변경"
-                  onPress={() => { Keyboard.dismiss(); openChild('photo'); }}
-                  style={visual.updatePhoto}
-                >
-                  <Text style={visual.photoLink}>Update photo</Text>
-                </Pressable>
-              </View>
-              <View style={visual.field}>
-                <Text style={visual.label}>Name*</Text>
-                <FormTextInput
-                  ref={nameInput}
-                  accessibilityLabel="이름 · 필수"
-                  accessibilityHint="50자까지 입력할 수 있어요."
-                  value={fields.name}
-                  onChangeText={(value) => change('name', value)}
-                  submitBehavior="blurAndSubmit"
-                  returnKeyType="done"
-                />
-                <Text
-                  style={[
-                    styles.counter,
-                    visual.counter,
-                    countProfileCharacters(fields.name) > 50 && styles.error,
-                  ]}
-                >
-                  {countProfileCharacters(fields.name)} / 50
-                </Text>
-              </View>
-              <View style={visual.field}>
-                <Text style={visual.label}>Pronouns</Text>
-                <Pressable
-                  ref={pronounsButton}
-                  role="button"
-                  accessibilityLabel="Add pronouns"
-                  onPress={() => openChild('pronouns')}
-                  style={visual.inputTarget}
-                >
-                  <View style={[visual.inputSurface, visual.pronouns]}>
-                    {(fields.pronouns ?? []).map(value => <Text key={value} style={visual.pronoun}>{value}</Text>)}
-                    <Text style={visual.placeholder}>Add...</Text>
-                  </View>
-                </Pressable>
-                <Text style={[styles.counter, visual.counter]}>{fields.pronouns?.length ?? 0} / 4</Text>
-              </View>
-              <View style={visual.field}>
-                <Text style={visual.label}>Short bio</Text>
-                <FormTextInput
-                  accessibilityLabel="짧은 소개"
-                  accessibilityHint="선택 입력이며 160자까지 입력할 수 있어요."
-                  value={fields.bio}
-                  onChangeText={(value) => change('bio', value)}
-                  multiline
-                  numberOfLines={1}
-                  submitBehavior="newline"
-                />
-                <Text
-                  style={[
-                    styles.counter,
-                    visual.counter,
-                    countProfileCharacters(fields.bio) > 160 && styles.error,
-                  ]}
-                >
-                  {countProfileCharacters(fields.bio)} / 160
-                </Text>
-              </View>
-              {error && (
-                <Text role="alert" style={styles.error}>
-                  {error}
-                </Text>
-              )}
-              {!!notice && (
-                <Text aria-live="polite" style={styles.secondary}>
-                  {notice}
-                </Text>
-              )}
-              <View
-                accessibilityLabel="About Page information"
-                style={visual.about}
-              >
-                <Text style={visual.label}>About Page</Text>
-                <Text style={visual.aboutText}>
-                  Visit medium.com/me/about from a desktop web browser to personalize your About Page and
-                  paint more of a vivid portrait of yourself than your ‘Short bio.’
-                </Text>
-              </View>
-              <View style={visual.localInfo}>
-                <Text aria-live="polite" style={styles.secondary}>
-                  {pendingFields
-                    ? '저장 중에도 수정할 수 있어요. 추가 변경은 저장을 다시 눌러 주세요.'
-                    : '이름은 필수이고 소개는 비워 둘 수 있어요. 조합형 이모지는 여러 글자로 셀 수 있어요.'}
-                </Text>
-                <Text style={styles.secondary}>
-                  닫으면 아직 제출하지 않은 입력은 사라져요. 이미 제출한 저장은 계속돼요.
-                </Text>
+      {/* 편집 모달에서 안전 영역을 측정하고 하단 여백은 시트 배경 내부에서 처리한다. */}
+      <SafeAreaProvider>
+        <SafeAreaView edges={['top', 'left', 'right']} style={styles.backdrop}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboard}>
+            <SafeAreaView edges={['bottom']} accessibilityViewIsModal aria-hidden={child === 'photo'} pointerEvents={child === 'photo' ? 'none' : 'auto'} style={[styles.sheet, visual.sheet]}>
+              {child === 'pronouns' ? <PronounsEditor initial={fields.pronouns ?? []} onCancel={closeChild} onDone={values => { change('pronouns', values); closeChild(); }} /> : <>
+              <View style={[styles.header, visual.header]}>
                 <Pressable
                   role="button"
-                  accessibilityLabel="프로필 편집 취소"
+                  accessibilityLabel="프로필 편집 닫기"
                   onPress={onClose}
-                  style={styles.button}
+                  style={[styles.headerAction, visual.headerAction, visual.close]}
                 >
-                  <Text style={styles.buttonText}>Cancel</Text>
+                  <AppIcon name="close" size={20} />
+                </Pressable>
+                <Text role="heading" style={[styles.editorTitle, visual.title]}>
+                  Edit profile
+                </Text>
+                <Pressable
+                  role="button"
+                  accessibilityLabel={hasSaveError ? '프로필 저장 다시 시도' : '프로필 저장'}
+                  disabled={isDuplicate}
+                  accessibilityState={{ disabled: isDuplicate, busy: pendingFields !== null }}
+                  onPress={() => {
+                    void save();
+                  }}
+                  style={[styles.headerAction, visual.headerAction, visual.saveAction, isDuplicate && styles.disabled]}
+                >
+                  {isDuplicate ? <ActivityIndicator size="small" color={colors.text} /> : (
+                    <Text style={[styles.link, visual.save]}>
+                      {hasSaveError ? 'Retry' : pendingFields ? 'Save again' : 'Save'}
+                    </Text>
+                  )}
                 </Pressable>
               </View>
-            </ScrollView>
-            </>}
-          </View>
-        </KeyboardAvoidingView>
-        {child === 'photo' && <ProfilePhotoMenu busy={photoSelection.busy} error={photoSelection.error} onClose={closeChild} onSelect={origin => {
-          void photoSelection.select(origin).then(selected => { if (selected && isMounted.current) { setChild(null); requestAnimationFrame(() => photoButton.current?.focus()); } });
-        }} />}
-      </SafeAreaView>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={[styles.page, visual.content]}
+              >
+                <View style={visual.photoRow}>
+                  <ProfileAvatar photo={fields.photo ?? null} size={56} />
+                  <Pressable
+                    ref={photoButton}
+                    role="button"
+                    accessibilityLabel="프로필 사진 변경"
+                    onPress={() => { Keyboard.dismiss(); openChild('photo'); }}
+                    style={visual.updatePhoto}
+                  >
+                    <Text style={visual.photoLink}>Update photo</Text>
+                  </Pressable>
+                </View>
+                <View style={visual.field}>
+                  <Text style={visual.label}>Name*</Text>
+                  <FormTextInput
+                    ref={nameInput}
+                    accessibilityLabel="이름 · 필수"
+                    accessibilityHint="50자까지 입력할 수 있어요."
+                    value={fields.name}
+                    onChangeText={(value) => change('name', value)}
+                    submitBehavior="blurAndSubmit"
+                    returnKeyType="done"
+                  />
+                  <Text
+                    style={[
+                      styles.counter,
+                      visual.counter,
+                      countProfileCharacters(fields.name) > 50 && styles.error,
+                    ]}
+                  >
+                    {countProfileCharacters(fields.name)} / 50
+                  </Text>
+                </View>
+                <View style={visual.field}>
+                  <Text style={visual.label}>Pronouns</Text>
+                  <Pressable
+                    ref={pronounsButton}
+                    role="button"
+                    accessibilityLabel="Add pronouns"
+                    onPress={() => openChild('pronouns')}
+                    style={visual.inputTarget}
+                  >
+                    <View style={[visual.inputSurface, visual.pronouns]}>
+                      {(fields.pronouns ?? []).map(value => <Text key={value} style={visual.pronoun}>{value}</Text>)}
+                      <Text style={visual.placeholder}>Add...</Text>
+                    </View>
+                  </Pressable>
+                  <Text style={[styles.counter, visual.counter]}>{fields.pronouns?.length ?? 0} / 4</Text>
+                </View>
+                <View style={visual.field}>
+                  <Text style={visual.label}>Short bio</Text>
+                  <FormTextInput
+                    accessibilityLabel="짧은 소개"
+                    accessibilityHint="선택 입력이며 160자까지 입력할 수 있어요."
+                    value={fields.bio}
+                    onChangeText={(value) => change('bio', value)}
+                    multiline
+                    numberOfLines={1}
+                    submitBehavior="newline"
+                  />
+                  <Text
+                    style={[
+                      styles.counter,
+                      visual.counter,
+                      countProfileCharacters(fields.bio) > 160 && styles.error,
+                    ]}
+                  >
+                    {countProfileCharacters(fields.bio)} / 160
+                  </Text>
+                </View>
+                {error && (
+                  <Text role="alert" style={styles.error}>
+                    {error}
+                  </Text>
+                )}
+                {!!notice && (
+                  <Text aria-live="polite" style={styles.secondary}>
+                    {notice}
+                  </Text>
+                )}
+                <View
+                  accessibilityLabel="About Page information"
+                  style={visual.about}
+                >
+                  <Text style={visual.label}>About Page</Text>
+                  <Text style={visual.aboutText}>
+                    Visit medium.com/me/about from a desktop web browser to personalize your About Page and
+                    paint more of a vivid portrait of yourself than your ‘Short bio.’
+                  </Text>
+                </View>
+                <View style={visual.localInfo}>
+                  <Text aria-live="polite" style={styles.secondary}>
+                    {pendingFields
+                      ? '저장 중에도 수정할 수 있어요. 추가 변경은 저장을 다시 눌러 주세요.'
+                      : '이름은 필수이고 소개는 비워 둘 수 있어요. 조합형 이모지는 여러 글자로 셀 수 있어요.'}
+                  </Text>
+                  <Text style={styles.secondary}>
+                    닫으면 아직 제출하지 않은 입력은 사라져요. 이미 제출한 저장은 계속돼요.
+                  </Text>
+                  <Pressable
+                    role="button"
+                    accessibilityLabel="프로필 편집 취소"
+                    onPress={onClose}
+                    style={styles.button}
+                  >
+                    <Text style={styles.buttonText}>Cancel</Text>
+                  </Pressable>
+                </View>
+              </ScrollView>
+              </>}
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+          {child === 'photo' && <ProfilePhotoMenu busy={photoSelection.busy} error={photoSelection.error} onClose={closeChild} onSelect={origin => {
+            void photoSelection.select(origin).then(selected => { if (selected && isMounted.current) { setChild(null); requestAnimationFrame(() => photoButton.current?.focus()); } });
+          }} />}
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }

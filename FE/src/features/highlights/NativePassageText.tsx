@@ -23,8 +23,17 @@ type NativePassageTextProps = {
   onHighlight?: (highlight: Highlight, y: number) => void;
 };
 
+export function NativePassageText(props: NativePassageTextProps) {
+  const { fontScale } = useWindowDimensions();
+  const style = StyleSheet.flatten(props.style);
+  // iOS가 같은 원문의 글꼴 변경을 건너뛰지 않도록 글꼴이나 크기를 바꿀 때만 읽기 문단을 새로 연결한다.
+  const typographyKey = Platform.OS === 'ios'
+    ? JSON.stringify([style?.fontFamily, style?.fontSize, style?.lineHeight, fontScale]) : undefined;
+  return <NativePassageContent key={typographyKey} {...props} />;
+}
+
 // 원문 문단의 위치에서 OS 선택 범위를 받고 별도 편집 문서나 저장 상태를 만들지 않는다.
-export function NativePassageText({
+function NativePassageContent({
   document, index, style, highlights, otherHighlight, initialHeightDp,
   menu, initialSelection, onSelect, onClose, renderContent, selecting = true, actions = [], onHighlight, role,
 }: NativePassageTextProps) {
@@ -51,6 +60,9 @@ export function NativePassageText({
     if (!selecting) setSelection({ start: 0, end: 0 });
   }
   const [textLines, setTextLines] = useState<readonly MeasuredTextLine[]>([]);
+  // iOS의 내용 높이 이벤트가 누락되어도 실제 줄 측정으로 줄바꿈된 본문이 잘리지 않게 한다.
+  const inputHeightDp = Platform.OS === 'ios' && textLines.length
+    ? Math.max(1, ...textLines.map(line => line.y + line.height)) : contentHeightDp;
   const [anchor, setAnchor] = useState<SelectionPosition | null>(null);
   useEffect(() => {
     isActive.current = true;
@@ -94,7 +106,7 @@ export function NativePassageText({
     };
     track();
     return () => { alive = false; clearTimeout(timer); };
-  }, [block, selecting, selection.start, selection.end, textLines, contentHeightDp,
+  }, [block, selecting, selection.start, selection.end, textLines, inputHeightDp,
     dimensions.width, dimensions.height, dimensions.fontScale]);
 
   function discardChangedText(text: string) {
@@ -168,7 +180,7 @@ export function NativePassageText({
       scrollEnabled={false} underlineColorAndroid="transparent" selection={selection} selectionColor={colors.green}
       onContentSizeChange={event => setContentHeightDp(Math.max(1, event.nativeEvent.contentSize.height))}
       onChangeText={discardChangedText} onSelectionChange={event => selectLocalRange(event.nativeEvent.selection)}
-      style={[style, styles.input, { color: colors.text, height: contentHeightDp }]}>
+      style={[style, styles.input, { color: colors.text, height: inputHeightDp }]}>
       <Text><HighlightSpans block={block} highlights={highlights} otherHighlight={otherHighlight}
         renderContent={renderContent} interactive={!selecting} onHighlight={selecting ? undefined : onHighlight} /></Text>
     </TextInput>

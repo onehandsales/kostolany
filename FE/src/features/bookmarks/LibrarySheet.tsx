@@ -11,7 +11,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { useThemeStyles, useTheme } from '../../shared/theme/ThemeProvider';
 import { sizes, fonts, fontWeights, type ThemeColors } from '../../shared/theme/tokens';
@@ -55,7 +55,6 @@ export function LibrarySheet({
 }: LibrarySheetProps) {
   const styles = useThemeStyles(createStyles);
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   // 웹 포털 종료 뒤 남아 있는 진입 버튼, 없으면 현재 화면 제목으로 복귀한다.
   const [restoreFocus] = useState(captureReturnFocus);
   useEffect(() => () => {
@@ -69,50 +68,57 @@ export function LibrarySheet({
       onRequestClose={onClose}
       onShow={onShow}
     >
-      <SafeAreaView accessibilityViewIsModal edges={['top', 'left', 'right']} style={styles.backdrop}>
-        {hideClose && (
-          <Pressable
-            role="button"
-            accessibilityLabel={`${titleLabel} ${closeLabel}`}
-            onPress={onClose}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
-        <KeyboardAvoidingView
-          pointerEvents="box-none"
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.avoidKeyboard}
-        >
-          <View style={[styles.sheet, expanded && styles.expanded, { paddingBottom: insets.bottom }]}>
-            <View style={[styles.header, variant === 'confirmation' && styles.confirmationHeader]}>
-              {variant === 'confirmation' && <View pointerEvents="none" style={styles.handle} />}
-              <Text role="heading" style={[styles.title, variant === 'confirmation' && styles.confirmationTitle]}>
-                {title}
-              </Text>
-              {!hideClose && (
-                <Pressable
-                  role="button"
-                  accessibilityLabel={`${titleLabel} ${closeLabel}`}
-                  onPress={onClose}
-                  style={[styles.close, closeSide === 'left' && styles.closeLeft, variant === 'confirmation' && styles.confirmationClose]}
+      {/* 목록 모달의 native 루트에서 안전 여백을 측정하고 하단 여백은 시트 배경으로 채운다. */}
+      <SafeAreaProvider>
+        <SafeAreaView accessibilityViewIsModal edges={['top', 'left', 'right']} style={styles.backdrop}>
+          {hideClose && (
+            <Pressable
+              role="button"
+              accessibilityLabel={`${titleLabel} ${closeLabel}`}
+              onPress={onClose}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <KeyboardAvoidingView
+            pointerEvents="box-none"
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={styles.avoidKeyboard}
+          >
+            <SafeAreaView edges={['bottom']} style={[styles.sheet, expanded && styles.expanded]}>
+              <View style={[styles.header, variant === 'confirmation' && styles.confirmationHeader]}>
+                {variant === 'confirmation' && (
+                  <View pointerEvents="none" style={styles.handleContainer}>
+                    <View style={styles.handle} />
+                  </View>
+                )}
+                <Text role="heading" style={[styles.title, variant === 'confirmation' && styles.confirmationTitle]}>
+                  {title}
+                </Text>
+                {!hideClose && (
+                  <Pressable
+                    role="button"
+                    accessibilityLabel={`${titleLabel} ${closeLabel}`}
+                    onPress={onClose}
+                    style={[styles.close, closeSide === 'left' && styles.closeLeft, variant === 'confirmation' && styles.confirmationClose]}
+                  >
+                    {closeIcon ? <View style={{ alignItems: 'center' }}><AppIcon name={closeIcon} size={20} color={colors.secondaryText} /></View>
+                      : variant === 'confirmation' ? <AppIcon name="close" size={18} color={colors.secondaryText} />
+                        : <Text style={styles.closeText}>{closeText}</Text>}
+                  </Pressable>
+                )}
+              </View>
+              {contentMode === 'list' ? children : (
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={[styles.content, contentStyle]}
                 >
-                  {closeIcon ? <View style={{ alignItems: 'center' }}><AppIcon name={closeIcon} size={20} color={colors.secondaryText} /></View>
-                    : variant === 'confirmation' ? <AppIcon name="close" size={18} color={colors.secondaryText} />
-                      : <Text style={styles.closeText}>{closeText}</Text>}
-                </Pressable>
+                  {children}
+                </ScrollView>
               )}
-            </View>
-            {contentMode === 'list' ? children : (
-              <ScrollView
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={[styles.content, contentStyle]}
-              >
-                {children}
-              </ScrollView>
-            )}
-          </View>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+            </SafeAreaView>
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
@@ -178,6 +184,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   confirmationHeader: { paddingTop: 38, paddingBottom: 10, borderBottomWidth: 0 },
   confirmationTitle: { fontSize: 20, lineHeight: 26 },
   confirmationClose: { top: 0, right: 0, alignItems: 'center' },
-  handle: { position: 'absolute', top: 8, left: '50%', marginLeft: -18, width: 36, height: 4, borderRadius: 2, backgroundColor: colors.divider },
+  handleContainer: { position: 'absolute', top: 8, left: 0, right: 0, alignItems: 'center' },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.divider },
   content: { padding: 24, gap: 24, paddingBottom: 32 },
 });

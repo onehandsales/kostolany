@@ -3,12 +3,62 @@ import { useState } from 'react';
 import { Dimensions, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { colors } from '../../shared/theme/tokens';
 import { NativePassageText } from './NativePassageText';
 import { SelectionMenuHost } from './SelectionMenuHost';
 import { createSelectionDocument } from './selectionDocument';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+
+it('iOS 글꼴과 크기를 새로 적용해도 원문·하이라이트를 보존하고 이전 입력의 이벤트를 버린다', async () => {
+  const document = createSelectionDocument('article', '기사', '작가', [{ text: 'Because font changes', selectable: true }]);
+  const select = jest.fn();
+  const highlight = { id: 'highlight', articleId: document.articleId, version: document.version,
+    start: 0, end: 7, text: 'Because', title: document.title, author: document.author, createdAt: '2026-12-02T00:00:00Z' };
+  const tree = (fontFamily: string, fontSize: number, highlighted = true) => <NativePassageText
+    document={document} index={0} style={{ fontFamily, fontSize, lineHeight: 30 }}
+    highlights={highlighted ? [highlight] : []} selecting={false} initialSelection={{ start: 0, end: 0 }}
+    onSelect={select} onClose={() => {}} menu={null} />;
+  const view = await render(tree('Georgia', 18));
+  const before = screen.getByLabelText(document.text);
+  await fireEvent(before, 'focus');
+  const lateSelection = before.props.onSelectionChange;
+  await view.rerender(tree('System', 18));
+  const changed = screen.getByLabelText(document.text);
+  if (Platform.OS === 'ios') {
+    expect(changed).not.toBe(before);
+    await act(async () => { lateSelection({ nativeEvent: { selection: { start: 0, end: 7 } } }); });
+    expect(select).not.toHaveBeenCalled();
+  } else expect(changed).toBe(before);
+  expect(within(changed).getByText('Because')).toHaveStyle({ backgroundColor: colors.ownHighlight });
+  await view.rerender(tree('System', 36));
+  const enlarged = screen.getByLabelText(document.text);
+  if (Platform.OS === 'ios') expect(enlarged).not.toBe(changed);
+  else expect(enlarged).toBe(changed);
+  expect(enlarged).toHaveStyle({ fontSize: 36 });
+  await view.rerender(tree('System', 36, false));
+  expect(screen.getByLabelText(document.text)).toBe(enlarged);
+  expect(within(enlarged).getByText(document.text)).toBeOnTheScreen();
+});
+
+(Platform.OS === 'ios' ? it : it.skip)('iOS 내용 높이 이벤트가 없어도 측정한 모든 줄을 표시하고 줄 수가 줄면 높이도 줄인다', async () => {
+  const document = createSelectionDocument('article', '기사', '작가', [{ text: '첫 줄 둘째 줄', selectable: true }]);
+  await render(<NativePassageText document={document} index={0} highlights={[]} selecting={false}
+    style={{ lineHeight: 30 }} initialSelection={{ start: 0, end: 0 }} onSelect={() => {}} onClose={() => {}} menu={null} />);
+  const measured = screen.getAllByText(document.text, { includeHiddenElements: true })
+    .find(element => typeof element.props.onTextLayout === 'function');
+  if (!measured) throw new Error('본문 측정 뷰가 필요합니다.');
+  await fireEvent(measured, 'textLayout', { nativeEvent: { lines: [
+    { text: '첫 줄 ', x: 0, y: 0, width: 100, height: 30 },
+    { text: '둘째 줄', x: 0, y: 30, width: 100, height: 30 },
+  ] } });
+  expect(screen.getByLabelText(document.text)).toHaveStyle({ height: 60 });
+  await fireEvent(measured, 'textLayout', { nativeEvent: { lines: [
+    { text: document.text, x: 0, y: 0, width: 200, height: 30 },
+  ] } });
+  expect(screen.getByLabelText(document.text)).toHaveStyle({ height: 30 });
+});
 
 it('메뉴와 문단 터치는 선택을 유지하고 바깥 터치로 닫아도 같은 본문 입력을 유지한다', async () => {
   const document = createSelectionDocument('article', '기사', '작가', [{ text: '한글 선택 문단', selectable: true }]);

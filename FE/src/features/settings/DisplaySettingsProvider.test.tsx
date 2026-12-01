@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useTheme } from '../../shared/theme/ThemeProvider';
 import { deferred } from '../feed/tests/helpers';
 import { DisplaySettingsProvider, ReaderTheme, useDisplaySettings } from './DisplaySettingsProvider';
+import { DisplaySettingsFeedback } from './DisplaySettingsFeedback';
 import { defaultDisplaySettings, type DisplaySettings, type DisplaySettingsSource } from './displayTypes';
 
 function Probe() {
@@ -18,6 +19,27 @@ function Probe() {
   </View>;
 }
 function ReaderProbe() { const { colors } = useTheme(); return <View testID="reader" style={{ backgroundColor: colors.background }} />; }
+
+it('저장 진행 문구 없이 선택을 즉시 반영하고 저장 실패 안내와 재시도를 유지한다', async () => {
+  const pending = deferred<{ owner: string; settings: DisplaySettings }>();
+  const save = jest.fn<ReturnType<DisplaySettingsSource['save']>, Parameters<DisplaySettingsSource['save']>>()
+    .mockImplementationOnce(() => pending.promise)
+    .mockImplementation(async (owner, settings) => ({ owner, settings }));
+  const source: DisplaySettingsSource = { read: async owner => ({ owner, settings: defaultDisplaySettings }), save };
+  await render(<DisplaySettingsProvider userId="A" source={source}><Probe /><DisplaySettingsFeedback /></DisplaySettingsProvider>);
+  await screen.findByText('status:ready/save-error:false');
+  await fireEvent.press(screen.getByRole('button', { name: '어둡게' }));
+  expect(screen.getByText('dark/120')).toBeOnTheScreen();
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/표시 설정 저장 중/)).toBeNull();
+  await act(async () => { pending.reject(new Error('저장 실패')); });
+  expect(screen.getByRole('alert')).toHaveTextContent('표시 설정을 저장하지 못했어요. 선택은 유지돼요.');
+  await fireEvent.press(screen.getByRole('button', { name: '표시 설정 다시 시도' }));
+  await screen.findByText('status:ready/save-error:false');
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('dark/120')).toBeOnTheScreen();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
 
 it('A의 늦은 저장을 B에 노출하지 않고 A 복귀에서 선택과 기사 우선순위를 보존한다', async () => {
   const pending = deferred<{ owner: string; settings: DisplaySettings }>();
