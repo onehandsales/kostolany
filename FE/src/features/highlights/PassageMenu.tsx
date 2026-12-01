@@ -39,7 +39,8 @@ const styles = StyleSheet.create({
   menu: { borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.18)', paddingHorizontal: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch' },
   action: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
-  slot: { width: '20%' },
+  // 글자 길이대로 폭을 나눠 좁은 칸의 불필요한 줄바꿈을 막고 큰 글자는 다음 행으로 보낸다.
+  slot: { flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
   label: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 18, textAlign: 'center' },
   message: { fontFamily: fonts.sans, fontSize: 13, lineHeight: 18, padding: 12 },
 });

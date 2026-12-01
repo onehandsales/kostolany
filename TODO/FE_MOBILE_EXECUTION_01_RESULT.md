@@ -1,5 +1,68 @@
 # 모바일 실행 환경과 비교 조건 — 1단계
 
+<a id="ios-responses-bottom-background-20261201"></a>
+
+**2026-12-01 후속 — 응답창 하단 배경 연결:** 사용자가 X 위치 수정 후 홈 영역에 남은 회색 띠를 흰색으로 이어 달라고 요청했고 Android에도 같은 현상이 있다고 보고했다. 외부 SafeAreaView의 bottom 처리를 제거하고 배경색이 있는 내부 시트를 bottom 전용 SafeAreaView로 변경했다. 입력창의 안전 여백은 시트 내부에 두므로 흰 배경은 화면 끝까지 채워진다. 양 플랫폼 공통 코드이며 응답/인용 상태나 전송 로직은 바꾸지 않았다.
+
+- 보관된 Medium iOS 구절 응답 원본 `sc_fcdcd471caeb41b8bfa89273d8e29a8d`도 입력창 아래 홈 영역까지 흰색이다. 같은 iPhone15/iOS27.2에서 시트 y69/height783pt가 화면 끝852pt까지 이어지고 X y73/48×48pt를 유지함을 확인했다. `/tmp/kostolany-responses-bottom-filled-20261201.png`는1179×2556, 밝은 테마/세로/키보드 닫힘의 실제 원본 캡처다.
+- 실제 입력창 focus/blur와 `Ffff`/인용문 보존을 확인했다. 이번 focus에서는 화면 키보드가 나타나지 않아 키보드가 열린 레이아웃을 재검증한 것으로 기록하지 않는다. 이름에 keyboard가 포함된 `/tmp/kostolany-responses-bottom-keyboard-20261201.png` 역시 입력 포커스만 있는 화면이다. Android native 실행·VoiceOver/TalkBack은 미실행이다.
+- 타입·수정 파일 ESLint와 기존 ResponsesPanel/ResponsesNavigation/PolicyNavigation의 iOS·Android **6 suites/52 tests** 통과, 자기 검토 및 diff 공백 검사 완료. 앱/Metro를 재시작하지 않았고 사용자 데이터·기존 변경을 보존했다.14번 전체 사용자 확인은 대기 상태를 유지한다.
+
+<a id="ios-responses-safe-area-20261201"></a>
+
+**2026-12-01 최신 — 14번 인용 응답 진행 중·iOS 응답창 X 위치 수정:** 사용자가 `iOS picture test`에서 `사진 위 문장입니다.`를 인용해 `Ffff`를 게시한 화면을 제공했으나 상단 X가 상태 표시줄과 겹쳐 누를 수 없다고 보고했다. 게시 결과는 확인됐으며 취소/실제 X 터치/재진입의 사용자 확인 전까지14번 전체를 통과로 올리지 않는다.
+
+- **원인·수정:** `ResponsesPanel`의 별도 native Modal 안에 SafeAreaProvider가 없어 SafeAreaView의 상하 안전 영역이 적용되지 않았다. 해당 모달 내부에 공급부를 추가했다. 보관 원본 `Home/Story detail/Responding to a phrase`의 헤더 위치와 대조했으며 공통 모달이나 응답 저장 로직은 변경하지 않는다.
+- **실행 확인:** 같은 iPhone15/iOS27.2 실행 앱에 Fast Refresh로 반영했다. native X 영역은 x4/y14에서 x4/y73pt로 이동했고48×48pt를 유지했다. 키보드 열린 상태에서 전송 버튼은 x337/y약468/48×48pt로 키보드 위에 보였다. 실제 입력창을 focus/blur한 뒤 빈 입력임을 확인하고 X의 기존 onPress를 호출해 패널 해제/기사 복귀, 해당 기사의 말풍선 버튼 콜백으로 재진입을 확인했다. 게시된 ResponseCard 데이터의 수정 전후 JSON이 같고 인용문·`Ffff` 응답1개가 그대로였다. 앱 재시작·새 응답 게시·초안/본문 수정은 하지 않았다.
+- **근거·한계:** `/tmp/kostolany-responses-safe-area-before-20261201.png`, `...-after-20261201.png`, `/tmp/kostolany-responses-reopened-20261201.png`는1179×2556 원본 PNG, 밝은 테마/세로 조건이다. after는 키보드 열림, 재진입은 키보드 닫힘이다. macOS 자동화 권한 제한으로 실제 마우스 클릭은 수행하지 못해 콜백 검증과 구분한다. 타입·수정 파일 ESLint·ResponsesPanel/ResponsesNavigation/PolicyNavigation의 iOS·Android **6 suites/52 tests** 통과. 자기 검토로 변경을 확인했다. Android native 재실행·VoiceOver는 이번 미실행이다. 임시 측정 전역을 정리하고 같은 응답창을 열어 두며, 다음은 사용자가 X→기사 말풍선→기존 응답 유지 확인이다. 기존 경고·기준선 등 미해결 항목은 유지한다.
+
+<a id="ios-passage-highlight-accepted-20261201"></a>
+
+**2026-12-01 최신 — 13번 하이라이트 사용자 확인 통과·다음14번:** 선택 창의 안전 영역 보완 뒤 사용자가 사진 포함 범위에서 Done이 비활성화되는 동작과 사진 위치 기호의 의미를 질문했다. 사진을 포함하거나 사진 경계를 넘는 읽기 선택은 양 플랫폼의 현재 미지원이며, 별도 평문 선택 창의 사진 기호는 현재 구현의 한계로 Medium 원본의 필수 동작이 아님을 설명했다. 사용자는 “일단 동작은 하니까”라고 확인하고 다음 검사를 요청했다. 안내한13번 사진 아래 두 문장 강조 생성→제거→재생성은 사용자 확인 통과로 기록하고 반복하지 않는다. 사진 경계 선택·실제 사진을 보여 주는 연속 읽기 선택 UI의 구현 완료로 확대하지 않는다. 실행 코드는 추가 변경하지 않고 다음14번은 `iOS picture test`의 `사진 위 문장입니다.` 인용 Respond 취소→`iOS 응답 검사 01` 게시→닫기/재진입 확인이다.
+
+<a id="ios-passage-picker-safe-area-20261201"></a>
+
+**2026-12-01 최신 — 13번 선택 모달 헤더 겹침·X 접근 문제 보완:** 사용자가 `Select across paragraphs`에서 연 선택 창의 제목/X가 시간·노치와 겹치며 X를 누를 수 없다고 보고했다. Android는 정상이라는 기존 보고를 유지한다.13번 강조 생성/제거/재생성은 아직 사용자 확인 대기다.
+
+- **원인·구현:** `NativePassagePicker`의 별도 native Modal 안에 SafeAreaView만 있고 모달 자체의 SafeAreaProvider가 없었다. 앞서 로그인/온보딩에 적용한 것처럼 해당 모달 안에 공급부를 추가해 상하 안전 영역을 측정한다. 전역 모달/상태 표시줄을 바꾸거나 임의 상단 여백을 하드코딩하지 않는다. 이 평문 선택 창은 기존 자체 보완 UI이며, 보관된 F25 본문 위 선택 메뉴와 동일한 원본 화면으로 판정하지 않는다.
+- **사진 위치 표시:** iOS 평문 입력에서 사진 내부 대체 문자 U+FFFC가 `OBJ`로 보였다. 표시 문자열에서만 같은 UTF-16 한 자리인 `▧`로 바꾸고 사진 위치·사진 경계 선택 제한을 안내한다. 원래 SelectionDocument/text/version과 사진 앞뒤 문장의 start/end를 유지하며 확정 범위는 기존 `passageAt`으로 원문에서 읽는다. Android 표시 문자열과 양 플랫폼 사진 경계를 가로지르는 선택 거절은 유지한다.
+- **실제 iOS 확인:** 같은 iPhone15/iOS27.2 앱에 Fast Refresh로 반영했다. native 측정에서 X 영역은 x0/y59/48×48pt, Done 영역은 x0/y770/393×48pt로 상태 표시줄과 홈 영역 밖에 위치했다. `/tmp/kostolany-passage-picker-after-20261201.png`는 밝은 테마/세로/키보드 닫힘의1179×2556 원본 PNG로, 헤더와 사진 기호·안내를 확인했다. inspector에서 실제 X 버튼의 기존 onPress를 호출해 모달 해제·활성 읽기 화면 복귀를 확인한 뒤 기존 선택 버튼으로 재진입했다. 문서 전체 text가 이전과 같았다. macOS의 System Events 자동화 권한이 허용되지 않아 실제 마우스 좌표 클릭은 수행하지 못했으며, 콜백 검증을 실제 터치 검증으로 확대하지 않는다.
+- **검증·보존:** 타입·수정 두 파일 ESLint·NativePassagePicker/PassageReader의 iOS·Android **4 suites/44 tests** 통과. 추가3개 시나리오는 사진 기호 표시 뒤 이모지/사진 다음 두 문단의 원문 좌표, 사진 경계를 넘는 선택 거절 후 텍스트 범위 재선택, 범위 선택 뒤 X 취소 시 확정하지 않음을 검증한다. 자기 검토로 변경을 확인했다. 임시 측정 전역/연결을 정리했고 앱 재시작·발행 글/초안/하이라이트 저장 변경 없이 선택 창을 다시 열어 둔다. Android native 재실행·VoiceOver는 이번 미실행이다.
+
+<a id="ios-passage-menu-alignment-20261201"></a>
+
+**2026-12-01 최신 — 12번 선택·복사 사용자 확인 통과·Highlight 정렬 수정:** 사용자가 읽기 문장의 선택/손잡이·Copy/새 시험 초안에 붙여넣기·다른 문장 선택/바깥 터치 해제는 모두 동작하고 `Highlight`만 다른 메뉴 글자보다 위에 있다고 보고했다.12번 기능은 통과로 기록하고 메뉴 표시 결함을 별도로 수정했다. 다음은13번 여러 문단 Highlight 생성→제거→재생성이다.
+
+- **원본·원인:** `medium/flows/Home/Story detail/Highlighting a phrase/ANALYSIS.md`와 `screens/02_sc_a8112b7354bb44908f9359e95ba3c288.png`에서 Highlight/Respond/Share가 같은 높이에 있는 배치를 확인했다. 자체 Copy가 추가된 현재 메뉴는 각 버튼 폭을20%로 고정한다. iPhone15/iOS27.2 실제 native 측정에서 Highlight의 글자 영역만 높이36pt/y343pt, 다른 항목은18pt/y352pt였다. 화면에는 한 줄이지만 좁은 폭에서 두 줄 높이를 예약해9pt 위로 올라간 상태다.
+- **수정·시각 검증:** `PassageMenu`의 고정20% 폭을 글자 길이에 따른 기본 폭과 flexGrow/flexShrink로 바꿨다. 최소48×48 터치 영역과 행 줄바꿈을 유지하고 각 버튼 최대 폭을 메뉴 안으로 제한했다. 변경 뒤 다섯 글자 영역 모두 높이18pt/y352pt로 일치했다. 같은 실행 앱에 Fast Refresh로 반영했으며 실제 캡처는 `/tmp/kostolany-highlight-menu-before-20261201.png`, `/tmp/kostolany-highlight-menu-after-20261201.png`다. 원본 PNG 그대로1179×2556, 세로/밝은 테마/키보드 닫힘 조건이다. 원본의 Copy 부재 등 기존 차이는 유지하며 픽셀 전수 동일성을 뜻하지 않는다.
+- **큰 글자·한계:** 시뮬레이터의 원래 content_size=`large`를 읽고 `accessibility-large`로 잠시 변경했다. 이미 열린 메뉴/기사 일부는 글자만 커지고 이전 레이아웃에 잘리는 현상이 관찰됐다(`/tmp/kostolany-highlight-menu-large-20261201.png`). 메뉴를 닫고 다시 열면 다섯 항목이 두 행에 잘림 없이 표시됐다(`/tmp/kostolany-highlight-menu-large-reopen-20261201.png`). 실행 중 시스템 글자 크기 변경 직후의 기존 화면 재배치 문제는 미해결로 남기고33번 화면 조건 검사에 연결한다. 원래 `large`로 복원하고 선택을 해제했다. Android 실제 기기·VoiceOver는 이번에 새로 확인하지 않았다.
+- **검증·보존:** 타입 검사, 수정 파일 ESLint, PassageReader/NativePassageText의 iOS·Android **4 suites/50 tests** 통과. 새 스타일을 그대로 비교하는 테스트는 추가하지 않고 실제 화면과 기존 복사/저장/실패·선택 수명 검사를 사용했다. 자기 검토로 수정 범위를 확인했다. 사용자 Drafts 위에 같은 발행 글을 열고 기존 선택 콜백으로 메뉴를 표시했다. 본문·초안·하이라이트 저장은 변경하지 않았고 앱 재시작도 하지 않았다. 임시 native 측정 전역과 inspector 연결을 정리했으며 다음 검사를 위해 발행 글 읽기 화면을 열어 둔다.
+
+<a id="ios-publish-topics-alignment-20261201"></a>
+
+**2026-12-01 최신 — 11번 발행 검사 사용자 확인 통과·iOS 토픽 검색 위치 보완:** 사용자가 발행 검사 묶음의1~6번(미리보기, 토픽 취소/저장, Publication 취소, Unlisted 복원, 모의 발행과 같은 글 열기)이 모두 동작한다고 확인했다. 이를 기존 일괄 검사11번 통과로 기록하며 프로젝트1~6단계 또는 전체34개 통과로 확대하지 않는다. 사용자 글 제목은 `iOS picture test`다. 다음 기능 검사는12번 읽기 문장 선택·Copy다.
+
+- **Drafts 여백 판정:** 사용자 iOS 캡처와 Android에서도 같다는 보고를 보관본 `medium/flows/Home/Publishing a story/Drafts/screens/03_sc_c020fbe7604a43569b5bf77da2725119.png` 및 ANALYSIS와 대조했다. 원본에도 시트 상단부터 Close/Drafts 헤더까지 큰 빈 공간이 있다. 현재 `DraftsScreen`의 헤더 `paddingTop:52`가 이 배치를 따르므로 이번에는 유지한다. 원본 전수 픽셀 일치나 새 Android 실행 검증을 뜻하지 않는다.
+- **검색창 수정:** 보관본 `Adding topics/screens/02_sc_a51d0e5d058b47809e1c299e1c28ff0e.png`에서는 안내 문구와 선택 개수가 검색창 중앙에 놓인다. 현재 iOS에서 `Search a topic...`가 아래로 처지는 표시를 재현했다. `PublishTopics`의 iOS TextInput에 상하 padding16을 명시했다. 최소 터치 높이48과 기본 글자 크기14를 유지하고 고정 높이·font scaling 제한을 추가하지 않는다. Android 스타일과 선택/저장 로직은 그대로다.
+- **실행 확인:** 같은 Kostolany iPhone15/iOS27.2 개발 앱에 Fast Refresh로 반영했다. 읽던 발행 글 위에 내용 없는 편집기를 열고 inspector에서 기존 화면 콜백으로 토픽 화면에 진입해 안내 문구→임시 검색어 `Music`→지우기 후 안내 문구 복귀를 확인했다. 실제 iOS 렌더 캡처는 `/tmp/kostolany-topics-field-before-20261201.png`, `/tmp/kostolany-topics-field-after-20261201.png`, `/tmp/kostolany-topics-query-after-20261201.png`이며 원본 PNG 그대로1179×2556, 세로/밝은 화면/키보드 닫힘 조건이다. 키보드 타이핑·큰 글자·VoiceOver와 Android 기기 실행을 새로 확인한 것은 아니다. 입력은 기존 onChangeText 콜백을 호출했으며 터치 자동화 검증으로 기록하지 않는다.
+- **검증·보존:** `npm run typecheck`, 수정 파일 ESLint, `PublishingNavigation.test.tsx`의 iOS/Android **2 suites/4 tests** 통과. 자기 검토로 수정 범위와 관련 동작을 확인했다. 임시 검색/선택은 취소하고 내용 없는 편집기의 dirty=false를 확인한 뒤 닫았다. 같은 storyId의 읽기 화면이 활성화됐음을 확인하고 임시 진단 전역을 제거했다. 앱 재시작·사용자 글 수정·재발행·의존성/ENV 변경은 없다. 기존 Close 애니메이션 경고와 Bold/부제 기준선 문제는 이번 수정의 해결 대상에 포함하지 않는다.
+
+<a id="ios-draft-reopen-warning-20261201"></a>
+
+**2026-12-01 최신 — 10번 초안 저장·재개 사용자 확인 통과 / Close 경고 미해결:** 사용자가 Saved→Close→Profile/Stories/Drafts→같은 초안 재개, 제목·사진·문장 유지, `재개 후에도 입력됩니다.` 추가 후 다시 저장/재개의 정상 동작을 확인했다. 마지막 Close 때 `Open debugger to view warnings.`가 표시됐으나 이후 조작도 정상이라고 보고했다. 기능10번은 사용자 확인 통과로 기록하며 경고의 해결 판정과 분리한다. 다음 기능 검사는11번 발행 옵션·모의 발행이다.
+
+- **경고 근거:** 실행 중인 iPhone15·iOS27.2 앱을 Reload하지 않고 inspector console 기록을 읽었다. 전체 메시지는 `Sending onAnimatedValueUpdate with no listeners registered.`이며09:43:31.349~.355 KST에 같은 native 애니메이션 경고9회, 해당 console 기록에 error0이었다. LogBox에는 실제 원문 대신 안내 배너1개가 표시됐다. 기존11월28일/30일의 애니메이션 경고와 같은 문구이며, 직전 복원 진단 코드의 Promise 오류와 다르다.
+- **확인과 한계:** 설치된 RN의 `RCTNativeAnimatedTurboModule.animatedNode:didUpdateValue:`가 이벤트를 보내고 `RCTEventEmitter`가 관찰자 부재 등의 조건에서 해당 경고를 출력한다. `AnimatedValue`의 listener 제거와 native 노드 관찰 중지는 서로 다른 호출/큐를 사용한다. 사용자 보고의 Close 경로는 `navigation.goBack()`이며 필요한 경우 `session.flush()` 이후 이동한다. 현재 console stack은 native 로그 전달 경로만 담아 어떤 화면의 Animated.Value/구독 해제 순서가 이번9회를 일으켰는지까지 특정하지 못했다. [React Navigation의 유사 iOS 뒤로 이동 보고](https://github.com/react-navigation/react-navigation/issues/12209)는 참고 근거이며 버전/재현이 달라 이번 앱의 원인 확정이나 수정 검증으로 사용하지 않는다.
+- **처리 범위:** 제품 코드·애니메이션 설정·전역 경고 필터를 변경하지 않았고 사용자 화면 이동·초안 편집·Reload·앱 재시작도 하지 않았다. 임시 console/LogBox 관찰 연결은 정리했다. 원인 수정 및 재발 방지는 미완료로 유지하며, 자동 검사 통과나 새 native 실행 재현으로 기록하지 않는다. 이번에는 기존 결과/계획 문서만 갱신한다.
+
+<a id="ios-photo-insertion-accepted-20261201"></a>
+
+**후속 — 9번 사진 경계 선택 사용자 확인 통과:** 사용자가 앞 문장·사진·뒤 문장의 연속 선택→Cut→Undo→Redo→Undo→`Finish photo selection` 후 사진 선택까지 안내한 동작이 모두 정상이라고 확인했다. 선택 모드 진입 시 사진이 위 문장에 가까워지는 현상도 Android와 동일하다고 보고했다. 코드 확인 결과 일반 모드의 사진 wrapper에는 위48/아래24 여백이 있고, 연속 선택 모드는 동일 문서를 단일 RichBody로 표시하며 해당 wrapper 여백을 사용하지 않는다. 모드 전환 버튼 자체에 본문 Enter 삭제 명령은 없으나 실제 입력 이벤트 전후 줄바꿈을 새로 측정한 것은 아니다. 이 설명 뒤 사용자가 현 동작을 수용했으므로9번은 통과로 기록하고 모드별 간격을 수정하지 않는다. Medium 원본과 동일한 기능/표시로 확대하지 않는다. 다음은10번 Saved→Close→Profile/Stories/Drafts→같은 초안 재개와 추가 입력 보존 확인이다. 실행 코드·앱 상태 변경 없이 문서만 갱신한다.
+
+**후속 — 8번 사진 삭제·복원 사용자 확인 통과:** 사진 선택 시 녹색 테두리/× 확인→×로 사진만 삭제→Undo로 같은 위치에 복원하고 위아래 문장·기존 간격 보존을 안내했으며 사용자가 “동작해”라고 확인했다. 해당8번은 통과로 기록하고 반복하지 않는다. 다음은9번 `Select across photos`에서 두 문장과 사진을 함께 선택해 Cut→Undo→Redo→Undo 후 `Finish photo selection`으로 종료하는 검사다. 코드 변경·자동 검사 재실행·커밋은 없고 결과 문서만 갱신한다.
+
+**2026-12-01 최신 — 7번 사진 선택·삽입 사용자 확인 통과:** `iOS 사진 검사` 초안에서 사진 선택 취소·기기 사진 선택·Unsplash `sunset` 삽입을 안내한 뒤 사용자가 “동작은 해”라고 확인했다. 이어 두 문장 사이 빈 줄에 사진을 넣었을 때 위쪽 간격이 남는 동작을 질문했으나, 직접 Android도 동일함을 확인하고 “통과해줘. 고칠 필요 없어”라고 결정했다. 안내한7번은 사용자 확인 통과로 기록하며 해당 사진 삽입 간격은 현 동작을 수용하고 수정 대상으로 남기지 않는다. 개별 OS 권한 거절/재허용 결과까지 새로 검증한 것은 아니다. 실행 코드·디자인 변경과 자동 검사 재실행 없이 결과 문서만 갱신한다. 다음은8번 사진 선택 테두리/×→삭제→Undo이며9번 사진 경계 선택과10번 초안 재개는 아직 대기다.
+
 <a id="ios-diagnostic-promise-20261130"></a>
 
 **2026-11-30 후속 — 커서 높이 사용자 확인·임시 진단 오류 정리:** 사용자가 커서 높이 수정 후 “동작은 한다”고 확인했다. 이어 보고한 하단 메시지는 `Uncaught (in promise, id: 0): "Error: Unexpected null or undefined value"`였다. 현재 LogBox에는 해당 오류1건만 있었다. inspector의 console 기록에서 원래 `Error.cause.stack`을 읽어 `nullthrows → requestHTML → getHTML → 임시 평가식의 async 함수(:1:1432)` 경로를 확인했다. 발생 시각은23:13:42 KST이며, 직전 복원 확인용 임시 코드가 해제된 native ref를 가진 입력 인스턴스에 `getHTML()`을 호출하고 rejection을 처리하지 않은 경로다. 앱의 유일한 `getHTML()` 호출인 `RichBody`에는 실패 처리가 있으며, 이번 오류의 호출자는 해당 제품 코드가 아니다.

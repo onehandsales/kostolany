@@ -34,7 +34,7 @@ export function PublishTopics({ selected, onSave, onCancel }: { selected: string
         <Text role="heading" style={{ fontSize: 30, fontWeight: '700', color: colors.text }}>Add topics</Text>
         <Text style={{ fontSize: 14, lineHeight: 21, color: colors.text }}>Add or change topics (up to 5) so readers know what your story is about</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 28, marginTop: 10 }}>
-          <View style={{ flex: 1 }}><TextInput style={{ minHeight: 48, paddingHorizontal: 16, fontSize: 14, color: colors.text, outlineWidth: 0 }} placeholderTextColor={colors.secondaryText} accessibilityLabel="발행 토픽 검색" placeholder="Search a topic..." value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} /></View>
+          <View style={{ flex: 1 }}><TextInput style={{ minHeight: 48, paddingHorizontal: 16, ...(Platform.OS === 'ios' ? { paddingVertical: 16 } : {}), fontSize: 14, color: colors.text, outlineWidth: 0 }} placeholderTextColor={colors.secondaryText} accessibilityLabel="발행 토픽 검색" placeholder="Search a topic..." value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} /></View>
           {query ? <IconButton icon="close" label="토픽 검색어 지우기" onPress={() => setQuery('')} /> : <Text accessibilityLabel={`선택 토픽 ${ids.length}/5`} style={{ color: colors.secondaryText, paddingRight: 16 }}>{ids.length}/5</Text>}
         </View>
         {!!ids.length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>

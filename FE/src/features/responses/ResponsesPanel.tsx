@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ResponseManagement } from './ResponseManagement';
 import { PolicyArticle, policyResponseTarget } from './PolicyArticle';
@@ -286,13 +286,16 @@ function ScopedResponsesPanel({
       accessibilityLabel="Responses 패널"
       onRequestClose={policy ? () => setPolicy(false) : onClose}
     >
+      {/* 응답 모달의 별도 native 루트에서 헤더와 입력창의 안전 영역을 측정한다. */}
+      <SafeAreaProvider>
       <SafeAreaView
         style={[styles.backdrop, policy && styles.policyBackdrop]}
-        edges={['top', 'bottom', 'left', 'right']}
+        edges={['top', 'left', 'right']}
         accessibilityViewIsModal
       >
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
-          <View style={[styles.sheet, policy && styles.policySheet]}>
+          {/* 하단 안전 여백은 시트 안에서 확보해 배경이 화면 끝까지 이어지게 한다. */}
+          <SafeAreaView edges={['bottom']} style={[styles.sheet, policy && styles.policySheet]}>
             <View style={[styles.header, policy && styles.hidden]}
               accessibilityElementsHidden={policy}
               importantForAccessibility={policy ? 'no-hide-descendants' : 'auto'}>
@@ -626,9 +629,10 @@ function ScopedResponsesPanel({
                 </View>
               )}
             </View>
-          </View>
+          </SafeAreaView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>
   );
 }
