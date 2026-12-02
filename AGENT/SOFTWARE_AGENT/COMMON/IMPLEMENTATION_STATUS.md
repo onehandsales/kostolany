@@ -12,7 +12,19 @@
 | 모바일 검증 | Android 사용자 확인 및 추가 iOS 안내 검사 순회 종료. 실제 휴대폰·전체 접근성·외부 효과와 구분 | [플랫폼별 요약](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) |
 | 모의 비즈니스 기능 | 인증·발행·반응·목록·멤버십·통계·무음 Listen 등 메모리 source/fixture | [FE 계약](../../../TODO/FE_MEDIUM_BACKEND_HANDOFF.md) |
 | 서버·DB·외부 연동 | 실제 서버/DB·OAuth·발송·결제·업로드·음성 등 미연결/미구현. 설계 규칙 문서와 실행 구현은 별도 | [Q08](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q08) |
-| 별도 잔여 | 편집기 기준선·간헐 경고·세부 미확인·미지원·원본 차이 유지 | [현재 잔여](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) |
+| 별도 잔여와 지원 경계 | 경고·세부 미확인·시각 차이와 선택하지 않은 추가 기능을 구분. 미지원만으로 필수 잔여가 되지 않음 | [현재 잔여](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#current-residuals), [범위 결정](../../PROJECT_SCOPE.md#optional-scope-20261202) |
+
+<a id="functional-review-20261202"></a>
+
+### 기능 흐름 재검토와 제품 범위 결정 — 2026-12-02
+
+사용자는 [현재 FE 전체의 Medium 재현 후 축소](../../PROJECT_SCOPE.md#medium-first-20261202)를 확정했다. 원본에서 미확인인 추가 동작은 [필수 범위 여부](../../PROJECT_SCOPE.md#optional-scope-20261202)를 따르며, 외부 서비스 미연결을 현재 FE 기능 전체의 미구현으로 표현하지 않는다.
+
+이번 대화의 문서 갱신 직전 기능 재검토에서는 HEAD `211ef74`의 FE·medium·TODO를 대조했다. 63개 ANALYSIS의 기능 흐름, FE 이동·상태 처리·통합 검사와 현재 지원 경계를 확인했으며 새로 확정한 주요 흐름 연결 누락은 없었다. 원본의 모든 미수록 분기나 실제 외부 효과까지 통과했다는 의미는 아니다.
+
+`FE`에서 `npm.cmd test -- --silent`를 실행해 **336 suites 통과, 1,939 tests 통과, 1 skipped / 총 1,940 tests**, 종료 코드 0을 확인했다(1,166.651초). 제외 1개는 Android preset에서 실행하지 않는 iOS 전용 본문 높이 검사다. 이는 양 플랫폼 Jest preset 검사이며 실제 에뮬레이터 재실행·OS IME·외부 연동·콘솔 경고 해결 검증은 아니다. 기존 Android·iOS 사용자 기록과 별도로 보존한다.
+
+기능 재검토에서 추적 파일 1,237개의 변경이 없음을 확인했고, 그 이후 사용자의 범위 결정에 따라 이번에는 AGENT·TODO 문서만 갱신한다. 이 문서 수정 때문에 제품 테스트를 다시 실행한 것으로 기록하지 않는다. 7단계 산출물 작성·실제 연동·배포는 아직 수행하지 않았다.
 
 <a id="documentation-refresh-20261202"></a>
 

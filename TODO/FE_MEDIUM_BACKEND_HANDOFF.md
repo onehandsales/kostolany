@@ -6,6 +6,10 @@
 
 읽는 순서는 [지원 경계](FE_MEDIUM_PARITY_22_RESULT.md#boundaries) → [현재 잔여](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) → [H01~H11](FE_MEDIUM_PARITY_22_RESULT.md#handoff) → 아래 FE 계약이다. 원본 관찰 REQUIREMENTS_01~08과 FE 타입/명령을 자체 서비스 정책·서버 endpoint·DB 스키마의 확정안으로 사용하지 않는다. 실제 구현/연동은 관련 설계 이후의 별도 작업이다.
 
+**현재 설계 범위:** [제품 결정](../AGENT/PROJECT_SCOPE.md#medium-first-20261202)에 따라 현재 FE 전체를 요구사항·기능 명세·DB·API로 연결한다. Medium 재현 전에 초기 뉴스 MVP로 기능을 축소하지 않으며, 기능·UX/UI 정리는 이후 별도 제품 결정으로 진행한다.
+
+**용어와 범위:** 앱 내 발행과 공유 링크 생성·복사·OS 공유는 구현돼 있다. 실제 서버 게시·타인의 공개 주소 접근은 연동할 별도 책임이다. 편집 Undo/Redo 및 목록 제거 Undo와 읽기 기록 삭제 후 복구를 구분하고, 작성 사진 선택과 읽기 사진 경계 선택을 구분한다. [현재 필수 범위](../AGENT/PROJECT_SCOPE.md#optional-scope-20261202)에 따라 읽기 기록 복구는 제외하고 원본 미확인 추가 동작은 자동 개발 과제로 삼지 않는다. 아래 11월27일의 미지원 목록은 구현 상태이며 전부를 설계 전 필수 작업으로 해석하지 않는다.
+
 ## 기존 인계 기록과 FE 계약
 
 아래 날짜별 결과는 해당 시점의 계약 조사다. iOS 실행 여부는 [최종 모바일 기록](FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status)을 따르며 기존 필드·소유권·수명·오류 경계는 보존한다.

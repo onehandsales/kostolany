@@ -6,6 +6,8 @@
 
 현재 단계와 다음 작업은 [실행 계획](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 기준으로 확인한다. 1~6단계 진행·판정과 추가 iOS 안내 검사 순회가 종료됐고, 다음 7단계 요구사항 정의·기능 명세·DB·API 설계는 미착수다. 이 README에는 세부 검사 결과를 중복해서 누적하지 않는다.
 
+**현재 제품 결정:** [Medium 재현 후 축소](PROJECT_SCOPE.md#medium-first-20261202)를 따른다. 현재 FE 전체를 7단계 설계 대상으로 삼으며, 초기 뉴스 MVP의 제외 목록으로 기능을 미리 줄이지 않는다. 원본 미확인 추가 동작의 [필수 범위 여부](PROJECT_SCOPE.md#optional-scope-20261202)는 구현 상태와 별도로 기록한다.
+
 | 문서 | 책임 |
 | --- | --- |
 | [구현 현황](SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#current-implementation) | FE 구현·모의 기능·미연결 서비스의 경계와 결과 문서 연결 |
@@ -17,7 +19,7 @@
 
 작성일: 2026-11-17
 
-금융 뉴스를 이해하기 쉽게 전달하는 모바일 앱의 제품 범위, 개발 규칙, 검증 상태를 관리한다. Kotlin/Spring Boot와 React Native로 1차 MVP를 만들고, Supabase는 Auth·PostgreSQL·Storage에 사용한다.
+금융 뉴스를 이해하기 쉽게 전달하는 모바일 앱의 제품 범위, 개발 규칙, 검증 상태를 관리한다. 현재는 Medium의 기능·흐름·UX/UI를 충분히 재현한 뒤 서비스에 맞게 축소하는 순서다. Kotlin/Spring Boot·React Native와 Supabase Auth·PostgreSQL·Storage의 기술 방향은 유지한다.
 
 ## 먼저 읽기
 

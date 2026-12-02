@@ -13,6 +13,8 @@
 
 전체 단계와 다음 작업은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress), 처리할 잔여의 분류는 [백로그](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다. 이번 문서 정리에서는 앱·기기·테스트를 새로 실행하지 않았다.
 
+**현재 범위 해석:** [Medium 재현 후 축소 결정](../AGENT/PROJECT_SCOPE.md#medium-first-20261202)에 따라 현재 FE 전체가 설계 대상이다. 아래 미지원 경계는 [필수 범위 여부](../AGENT/PROJECT_SCOPE.md#optional-scope-20261202)와 구분하며, 편집 Undo/Redo·작성 사진 선택을 미지원으로 읽지 않는다. 시각 차이는 현재 설계 진입의 필수 선행 조건이 아니고, 간헐 경고·입력 세부 미확인은 해결로 승격하지 않는다. 문서 갱신 직전의 [기능 재검토·Jest 검사](../AGENT/SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#functional-review-20261202)는 새 모바일 실행 검증이 아니다.
+
 <a id="mobile-residuals-20261202"></a>
 
 ### 별도 잔여와 근거
