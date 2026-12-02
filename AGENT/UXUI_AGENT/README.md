@@ -2,6 +2,8 @@
 
 ## 기준
 
+**현재 설계 입력:** [요구사항 정의서](../DESIGN/REQUIREMENTS.md)는 UXUI·SOFTWARE_AGENT·현재 FE·보관 Medium을 함께 사용한다. [최신 재현 기준](../PROJECT_SCOPE.md#reproduction-baseline-20261202)에 따라 멤버십·구독·결제·혜택 조건까지 유지하며 무료 서비스에 맞춘 화면 변경을 먼저 하지 않는다.
+
 [현재 제품 결정](../PROJECT_SCOPE.md#medium-first-20261202)은 **Medium과 매우 동일한 기능·흐름·UX/UI를 먼저 만들고, 이후 우리 서비스에 맞게 줄이는 것**이다. 현재 FE 전체가 설계 대상이며 초기 금융 뉴스 MVP의 최소 화면만으로 범위를 제한하지 않는다. 현재 설계 진입 판단은 기능 동작을 우선하며 픽셀·폰트·크기 차이의 완료를 선행 조건으로 삼지 않는다. 2026-11-17 선택 화면 10장 조사에 이어, 2026-11-18 Gummble의 Medium iOS Latest 63개 흐름·273개 단계 참조·고유 화면 200장을 분석하고 R2 재검토했다. [전체 분석](../../medium/README.md)과 [재검토 결과](../../medium/REVIEW_R2.md)에 현재 확인 범위를 기록한다. [최초 조사와 적용 기본안](MEDIUM_REFERENCE.md)은 당시 관찰과 제안의 이력이다. 이는 보관 원본 조사 범위다. 우리 FE의 Android·iOS 실행 결과는 [모바일 결과](../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status)로 따로 확인한다.
 
 CRM 프로젝트의 화면 구조나 제품 기준을 이 앱에 적용하지 않는다. 모의투자 기능을 나중에 도입할 수 있다는 이유로 지금 차트·주문·지갑 탭을 미리 넣지 않는다.

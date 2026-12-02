@@ -2,7 +2,7 @@
 
 ## 현재 인계 위치 — 2026-12-02
 
-이 문서는 **7단계 설계의 입력 자료**다. [전체 진행](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)에 따라 Android·iOS 안내 검사와 6단계 판정을 마쳤고, 요구사항 정의서·기능 명세서·DB 설계·API 설계는 미착수다.
+이 문서는 **7단계 설계의 입력 자료**다. Android·iOS 안내 검사와 6단계 판정 이후 [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)을 작성했다. 다음은 기능 명세이며 DB/API·실제 연동은 미착수다. [최신 기준](../AGENT/PROJECT_SCOPE.md#reproduction-baseline-20261202)에 따라 멤버십·구독·결제·혜택도 그대로 설계·연동하며 무료 전환을 먼저 적용하지 않는다.
 
 읽는 순서는 [지원 경계](FE_MEDIUM_PARITY_22_RESULT.md#boundaries) → [현재 잔여](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) → [H01~H11](FE_MEDIUM_PARITY_22_RESULT.md#handoff) → 아래 FE 계약이다. 원본 관찰 REQUIREMENTS_01~08과 FE 타입/명령을 자체 서비스 정책·서버 endpoint·DB 스키마의 확정안으로 사용하지 않는다. 실제 구현/연동은 관련 설계 이후의 별도 작업이다.
 

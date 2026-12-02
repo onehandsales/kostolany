@@ -4,14 +4,15 @@
 
 ## 진행 문서 안내 — 2026-12-02
 
-현재 단계와 다음 작업은 [실행 계획](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 기준으로 확인한다. 1~6단계 진행·판정과 추가 iOS 안내 검사 순회가 종료됐고, 다음 7단계 요구사항 정의·기능 명세·DB·API 설계는 미착수다. 이 README에는 세부 검사 결과를 중복해서 누적하지 않는다.
+현재 단계와 다음 작업은 [실행 계획](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 기준으로 확인한다. 1~6단계와 추가 iOS 안내 검사 순회는 종료됐다. **7단계의 [요구사항 정의서](DESIGN/REQUIREMENTS.md)를 현재 FE·Medium 기준으로 작성했으며 다음은 기능 명세다.** 멤버십·구독·결제·혜택 조건도 재현 대상이다. 기능 명세·DB/API·실제 연동 완료와 구분하고 세부 검사 결과를 중복 누적하지 않는다.
 
-**설계 전 Web 작업:** [최신 제품 결정](PROJECT_SCOPE.md#public-web-20261202)에 따라 루트 `Web/`에 React 기반 홈·콘텐츠·출시 안내·개인정보·약관·지원/계정 삭제 안내를 구현했다. 흰색·검정색이 중심이며 앱 초록은 포인트로만 사용하고 노란색은 제외한다. 최종 서비스는 무료 `contents` 방향이다. 현재 로컬 초안과 공개 배포·문의 수신·실제 삭제 처리는 구분하며 [Web 결과](../TODO/WEB_SUPPORT_01_RESULT.md)를 따른다.
+**기존 Web 작업:** [당시 결정](PROJECT_SCOPE.md#public-web-20261202)에 따라 루트 `Web/`의 React 홈·콘텐츠·출시 안내·정책/지원을 구현했다. 현재 사이트는 유지하며 실행·운영 경계는 [Web 결과](../TODO/WEB_SUPPORT_01_RESULT.md)를 따른다. 무료 `contents` 전환·AI 추가는 재현 후 별도 작업이며 현재 앱의 멤버십/결제를 제외하는 근거가 아니다.
 
-**현재 제품 결정:** [Medium 재현 후 축소](PROJECT_SCOPE.md#medium-first-20261202)를 따른다. 현재 FE 전체를 7단계 설계 대상으로 삼으며, 초기 뉴스 MVP의 제외 목록으로 기능을 미리 줄이지 않는다. 원본 미확인 추가 동작의 [필수 범위 여부](PROJECT_SCOPE.md#optional-scope-20261202)는 구현 상태와 별도로 기록한다.
+**현재 제품 결정:** [원복 후 재확정한 FE·Medium 전체 재현](PROJECT_SCOPE.md#reproduction-baseline-20261202)을 따른다. 멤버십·구독·결제·혜택을 포함하며 화면이나 기능을 먼저 변경하지 않는다. 원본 미확인 추가 동작의 [필수 범위 여부](PROJECT_SCOPE.md#optional-scope-20261202)는 구현 상태와 별도로 기록한다.
 
 | 문서 | 책임 |
 | --- | --- |
+| [요구사항 정의서](DESIGN/REQUIREMENTS.md), [작성 결과](../TODO/REQUIREMENTS_01_RESULT.md) | 현재 FE·Medium 기능과 멤버십/결제·혜택·수용 기준, 원본/구현 연결 |
 | [구현 현황](SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#current-implementation) | FE 구현·모의 기능·미연결 서비스의 경계와 결과 문서 연결 |
 | [모바일 결과](../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) | Android·iOS 실행과 사용자 확인, 별도 결함·미확인 |
 | [6단계 판정](../TODO/FE_MEDIUM_PARITY_22_RESULT.md#decision) | 원본/FE 연결 감사와 7단계 인계 입력 |
@@ -28,7 +29,7 @@
 
 1. [제품 범위와 결정](PROJECT_SCOPE.md)
 2. [현재 단계와 다음 작업](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress), [구현과 연동 경계](SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#current-implementation)
-3. [전체 기술 구성](SOFTWARE_AGENT/README.md)
+3. [요구사항 정의서](DESIGN/REQUIREMENTS.md), [전체 기술 구성](SOFTWARE_AGENT/README.md)
 4. 담당 영역의 Backend·DB·Frontend·UX 문서
 5. API 변경 시 [계약 규칙](SOFTWARE_AGENT/COMMON/API_CONTRACT.md), 구현 시 [검증·작업 규칙](SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md)
 
@@ -36,7 +37,8 @@
 
 | 영역 | 문서 | 책임 |
 | --- | --- | --- |
-| 제품 | [PROJECT_SCOPE](PROJECT_SCOPE.md) | 사용자 가치, MVP, 미정 정책 |
+| 제품 | [PROJECT_SCOPE](PROJECT_SCOPE.md) | 현재 재현 범위, 후속 서비스 방향과 초기 이력 |
+| 공통 설계 | [REQUIREMENTS](DESIGN/REQUIREMENTS.md) | UXUI·Software·FE·Medium을 연결한 요구사항과 수용 기준 |
 | 전체 구성 | [SOFTWARE_AGENT](SOFTWARE_AGENT/README.md) | 서비스 경계와 기술 선택 |
 | 공통 | [API_CONTRACT](SOFTWARE_AGENT/COMMON/API_CONTRACT.md) | 모바일과 서버가 공유하는 계약 |
 | 공통 | [QUALITY_AND_WORKFLOW](SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md) | 테스트, 관측, 작업·완료 기준 |

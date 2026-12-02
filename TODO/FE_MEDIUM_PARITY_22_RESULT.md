@@ -2,7 +2,9 @@
 
 **문서 적용 범위 — 2026-12-02:** 아래 전수 감사의 대상·수치·세부 판정은 2026-11-27 기록을 보존한다. iOS 추가 실행은 [모바일 결과 요약](FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status)과 [별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#mobile-residuals-20261202)로 연결한다. 전체 진행 상태는 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress), 후속 처리 방향은 [백로그](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다. 이번 문서 정리는 새 전수 감사나 제품 테스트 실행이 아니다.
 
-**2026-12-02 추가 실행 근거 — iOS 사용자 검사 순회 종료:** 기존 Android·전수 연결 판정 이후 사용자가 요청한 iOS 1~34번 안내 검사를 순서대로 진행했고 마지막 33/34번도 정상 확인했다. [iOS 종료 기록과 별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)를 기존 감사에 추가한다. 이는 아래 11월27일의 200화면·전체 요구 재감사를 새로 실행했다는 뜻이 아니며, 편집기 기준선·간헐 경고·세부 미확인 및 원본/외부 연동 차이를 일괄 해결로 바꾸지 않는다. 새로 요청한 사용자 검사 결과 대기는 0개이고 다음 7단계 설계는 미착수다.
+**후속 7단계:** [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)을 작성했다. 멤버십·구독·결제·혜택까지 유지하고 무료화/AI 추가는 이후로 분리한다. 다음은 기능 명세다. 아래 당시 미착수·원본 수치·판정은 과거 근거로 보존한다.
+
+**2026-12-02 추가 실행 근거 — iOS 사용자 검사 순회 종료:** 기존 Android·전수 연결 판정 이후 사용자가 요청한 iOS 1~34번 안내 검사를 순서대로 진행했고 마지막 33/34번도 정상 확인했다. [iOS 종료 기록과 별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)를 기존 감사에 추가한다. 이는 아래 11월27일의 200화면·전체 요구 재감사를 새로 실행했다는 뜻이 아니며, 편집기 기준선·간헐 경고·세부 미확인 및 원본/외부 연동 차이를 일괄 해결로 바꾸지 않는다. 새로 요청한 사용자 검사 결과 대기는 0개다. 당시 미착수였던 7단계의 후속 진행은 위 안내를 따른다.
 
 **2026-12-02 제품 범위 결정:** [현재 FE 전체를 설계하고 Medium 재현 후 축소](../AGENT/PROJECT_SCOPE.md#medium-first-20261202)하는 방향이 확정됐다. [추가 동작의 필수 범위 여부](../AGENT/PROJECT_SCOPE.md#optional-scope-20261202)를 아래 구현 상태와 구분한다. 읽기 기록 복구는 현재 요구에서 제외하며, 초안 직접 삭제·읽기 사진 경계 선택 등 미확인 추가 동작을 자동으로 FE 필수 잔여에 넣지 않는다. 별도 [현재 코드 기능 재검토·자동 검사](../AGENT/SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#functional-review-20261202)는 아래 11월27일 전수 감사의 수치·원본 관찰을 덮어쓰지 않는다.
 
@@ -120,9 +122,9 @@
 
 <a id="handoff"></a>
 
-## 7단계로 넘길 입력 — 설계 미착수
+## 7단계로 넘긴 입력 — 요구사항 연결
 
-7단계의 네 가지 산출물은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#stage7-deliverables-20261127)을 따른다. 선행 선택이었던 iOS 실행·보완·안내 검사 순회와 결과 연결은 [2026-12-02 종료 기록](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)에 반영됐다. 다음은 아래 H01~H11과 FE 계약을 요구사항 정의서·기능 명세서·DB 설계·API 설계로 연결하는 작업이며 아직 미착수다. 기존 Android/6단계 판정과 별도 잔여는 보존한다. 실제 서비스 연동은 관련 설계 이후의 구현 범위다.
+7단계의 네 산출물은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#stage7-deliverables-20261127)을 따른다. iOS 순회 종료 후 아래 H01~H11과 FE 계약을 [재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)에 연결했다. 기능 명세·DB/API·실제 서비스 연동은 후속 작업이다. 기존 Android/6단계 판정과 세부 미지원/미확인·원본 차이는 보존한다.
 
 아래는 기존 [FE 계약 인계](<../TODO/FE_MEDIUM_BACKEND_HANDOFF.md>)의 최신 읽기 순서와 결정 질문이다. 공식 설명의 확인, 제품 정책 채택, 스키마/endpoint/요청·응답 설계는 이번 범위가 아니다. 각 질문의 원본 출처는 아래 U와 원본 분석에 연결된다.
 

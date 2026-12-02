@@ -2,9 +2,9 @@
 
 기준일: 2026-11-17. 이 문서는 목표 구성이다. 실제 구현 상태는 [현황](COMMON/IMPLEMENTATION_STATUS.md)을 따른다.
 
-**제품 범위 적용:** [현재 FE 전체의 Medium 재현 후 축소](../PROJECT_SCOPE.md#medium-first-20261202)가 7단계 설계 기준이다. 아래 기술 구성은 출발점이며 뉴스 읽기만의 범위 제한이 아니다. 인증 제공자·공개 공유 주소·실제 구독 등은 각 기능 명세에서 기존 FE 흐름과 연결해 구체화한다.
+**제품 범위 적용:** [현재 FE·Medium 전체 재현](../PROJECT_SCOPE.md#reproduction-baseline-20261202)이 7단계 기준이다. [요구사항 정의서](../DESIGN/REQUIREMENTS.md)를 작성했으며 멤버십·구독·결제·혜택까지 현재 흐름을 유지해 기능 명세·DB/API·실제 연동으로 연결한다. 아래 기술 구성은 출발점이며 뉴스 읽기만의 범위 제한이 아니다.
 
-**2026-12-02 추가 결정:** [최종 무료 콘텐츠 서비스·공개 안내 Web](../PROJECT_SCOPE.md#public-web-20261202)이 우선한다. 멤버십 화면 재현과 실제 유료 서비스 도입은 구분하며 출시용 결제는 계획하지 않는다. 별도 `Web/`에는 React + TypeScript + Vite로 정책·지원 안내를 구현했으며 [실행·연동 경계](../../Web/README.md)를 따른다.
+**후속 서비스 방향:** 무료 `contents`·AI 추가·멤버십 안내 주석 처리는 현재 재현 이후 별도 작업이다. 이를 이유로 현재의 실제 구독/결제 연동을 제외하지 않는다. 기존 `Web/`은 유지하며 [실행·연동 경계](../../Web/README.md)를 따른다.
 
 ## 확정 방향과 구현 기본안
 
@@ -12,9 +12,9 @@
 | --- | --- | --- |
 | 서버 | Kotlin + Spring Boot | Spring MVC, Spring Security, Spring Data JPA |
 | DB | Supabase PostgreSQL, 서버에서 접근 | PostgreSQL JDBC, HikariCP, Flyway |
-| 인증 | Supabase Auth에 Google 로그인 위임 | Spring Security Resource Server로 Supabase JWT 검증 |
+| 인증 | 현재 FE의 가입·로그인 수단과 흐름 유지 | 기존 Supabase Auth·Google 방향을 출발점으로 제공자별 연동과 Spring JWT 검증 계약 명세 |
 | 트랜잭션 | Spring의 `@Transactional` | 명령을 수행하는 application service가 경계 소유 |
-| 모바일 | React Native, iOS + Android | TypeScript strict, Expo 사용 검토, TanStack Query |
+| 모바일 | React Native, iOS + Android | 현재 TypeScript·Expo 기반 구현. 서버 상태 도구는 실제 연동 설계에서 구체화 |
 | 공개 안내 Web | 별도 `Web/` React + TypeScript | 홈·콘텐츠·출시 안내·개인정보·약관·지원 여섯 페이지 로컬 구현, 실제 운영 정책·호스팅 미확정 |
 | 파일 | Supabase Storage | 버킷 공개 여부·파일 접근 계약은 용도별 결정 |
 | 서버 구조 | 단순한 구성으로 시작 | 하나의 배포 단위인 modular monolith |
