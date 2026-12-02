@@ -1,0 +1,63 @@
+export type Language = 'ko' | 'en';
+
+const ko = {
+  language: '언어', mainNav: '주 메뉴', footerNav: '하단 메뉴', home: 'Kostolany 홈', skip: '본문으로 건너뛰기',
+  contents: '콘텐츠', launch: '출시 안내', support: '고객지원', supportTitle: '서비스 지원', privacy: '개인정보 처리방침', terms: '이용약관', deletion: '계정 삭제 안내',
+  siteTitle: 'Kostolany · 경제, 쉽게 읽다', siteDescription: '경제, 쉽게 읽다. AI 해석과 작가의 글을 만나는 무료 콘텐츠 앱 Kostolany.',
+  notFoundTitle: '페이지를 찾을 수 없습니다.', notFoundDescription: '주소를 확인하거나 서비스 지원 페이지로 이동해 주세요.', backToSupport: '서비스 지원으로 이동',
+  theme: '화면 테마', lightMode: '라이트 모드', darkMode: '다크 모드', light: '라이트', dark: '다크',
+  heroFirst: '경제,', heroSecond: '쉽게 읽다.', heroDescription: 'AI가 풀어주는 경제 이야기.', preview: '미리 보기',
+  homeContentsHeading: '이런 이야기를 만나요.', allContents: '콘텐츠 모두 보기', readingTime: '1분 읽기',
+  launchDescription: '좋은 이야기를, 곧 손안에서.', preparing: '출시 준비 중', readContents: '콘텐츠 먼저 읽기',
+  read: '읽고.', write: '쓰고.', share: '나누고.', contentsDescription: 'AI 해석과 작가의 글을 한곳에서.', contentPreview: '콘텐츠 미리보기', examples: '콘텐츠 예시', readExample: '예시 글 읽기', readAction: '읽기',
+  freeApp: '무료 콘텐츠 앱', comingSoon: '곧 만나요.', platforms: 'iOS · Android 출시 준비 중', serviceInquiry: '서비스 문의', close: '닫기',
+  exampleNotice: '서비스 소개를 위해 작성한 예시입니다. 실제 기사나 투자 조언이 아닙니다.',
+  supportHeading: '무엇을 도와드릴까요?', supportDescription: 'Kostolany 이용에 관한 문의와 계정 관리 안내입니다.', contact: '문의하기', contactDescription: '서비스 이용, 콘텐츠 신고 또는 계정 삭제를 문의할 수 있습니다.',
+  deletionDescription: '삭제할 계정의 가입 이메일과 요청 내용을 작성해 주세요. 계정 소유 여부를 확인하는 절차가 필요합니다.', requestDeletion: '삭제 요청 작성', beforeDeletion: '삭제 요청 전 확인할 내용',
+  deletionScope: '계정·프로필·작성 콘텐츠의 삭제 범위, 법령상 보관 항목과 기간은 공개 전 확정합니다.', deletionDraft: '현재 안내는 초안이며, 이 페이지에서 즉시 계정이 삭제되지는 않습니다.',
+  about: 'Kostolany 소개', aboutDescription: 'Kostolany는 경제·투자에 관한 글을 읽고 쓰는 무료 콘텐츠 서비스를 준비하고 있습니다. AI를 활용한 해석 콘텐츠도 제공합니다.',
+  service: '서비스', operator: '운영자', operatorPending: '공개 전 안내 예정', pricing: '이용 요금', freePlanned: '무료 서비스 예정', serviceTerms: '서비스 이용약관', email: '이메일', channelPending: '문의 채널 준비 중',
+  topicLabel: '문의 유형', topicGeneral: '서비스 이용 문의', topicContent: '콘텐츠·사용자 신고', topicDeletion: '계정 및 개인정보 삭제 요청',
+  replyEmail: '답변받을 이메일', deletionEmail: '삭제할 계정의 이메일', required: '필수', message: '문의 내용',
+  deletionPlaceholder: '삭제할 계정과 요청 내용을 알려 주세요. 비밀번호는 적지 마세요.', messagePlaceholder: '도움이 필요한 내용을 알려 주세요. 신고라면 콘텐츠나 프로필 주소를 함께 적어 주세요.',
+  messageHint: '비밀번호나 인증번호는 적지 마세요.', formNote: '작성한 내용은 이 웹사이트에 저장되지 않습니다. 전송하려면 메일 앱에서 직접 보내 주세요.',
+  channelUnavailable: '문의 채널을 준비하고 있습니다. 현재는 문의를 보낼 수 없습니다.', sendMail: '메일 앱에서 보내기', copy: '내용 복사',
+  emailError: '답변을 받을 수 있는 이메일 주소를 입력해 주세요.', messageError: '문의 내용을 입력해 주세요.',
+  mailOpened: '메일 앱에서 전송을 완료해 주세요. 이 페이지에서는 전송 여부를 확인할 수 없습니다. 메일 앱이 열리지 않으면 내용을 복사해 직접 보내 주세요.',
+  copied: '문의 내용을 복사했습니다. 복사만으로 문의가 접수되지는 않습니다.', copyFailed: '복사하지 못했습니다. 입력한 내용을 직접 선택해 복사해 주세요.', replyEmailHeading: '답변 이메일',
+  draft: '검토 중인 초안', effectiveDate: '시행일 · 공개 전 확정', draftNotice: '공개 전 검토 중인 문서입니다. 실제 운영 정책이 확정되면 갱신합니다.',
+  serviceInfo: '문의 및 서비스 정보', deletionInfo: '계정 및 개인정보 삭제 안내', tableOfContents: '목차', documentNav: '문서 목차',
+};
+
+export type MessageKey = keyof typeof ko;
+
+const en: Record<MessageKey, string> = {
+  language: 'Language', mainNav: 'Main menu', footerNav: 'Footer menu', home: 'Kostolany home', skip: 'Skip to content',
+  contents: 'Contents', launch: 'Launch', support: 'Support', supportTitle: 'Support', privacy: 'Privacy Policy', terms: 'Terms of Use', deletion: 'Account deletion',
+  siteTitle: 'Kostolany · Economics, made simple', siteDescription: 'Economics, made simple. A free reading and writing app with AI insights and independent voices.',
+  notFoundTitle: 'Page not found.', notFoundDescription: 'Check the address or visit our support page.', backToSupport: 'Go to support',
+  theme: 'Appearance', lightMode: 'Light mode', darkMode: 'Dark mode', light: 'Light', dark: 'Dark',
+  heroFirst: 'Economics,', heroSecond: 'made simple.', heroDescription: 'Economic stories, explained with AI.', preview: 'Take a look',
+  homeContentsHeading: 'A different perspective.', allContents: 'Explore contents', readingTime: '1 min read',
+  launchDescription: 'Good stories. Soon in your pocket.', preparing: 'Coming soon', readContents: 'Start reading',
+  read: 'Read.', write: 'Write.', share: 'Share.', contentsDescription: 'AI insights. Independent voices.', contentPreview: 'Content preview', examples: 'Sample stories', readExample: 'Read sample', readAction: 'Read',
+  freeApp: 'A free reading & writing app', comingSoon: 'Coming soon.', platforms: 'Coming to iOS & Android', serviceInquiry: 'Contact us', close: 'Close',
+  exampleNotice: 'An example written to introduce the service. Not a published news article or investment advice.',
+  supportHeading: 'How can we help?', supportDescription: 'Help with Kostolany and managing your account.', contact: 'Contact us', contactDescription: 'Ask a question, report content or request account deletion.',
+  deletionDescription: 'Include the email you used to sign up and the details of your request. We will need to verify account ownership.', requestDeletion: 'Request deletion', beforeDeletion: 'Before you request deletion',
+  deletionScope: 'The scope of account, profile and content deletion, along with any legally required retention periods, will be confirmed before launch.', deletionDraft: 'This guidance is a draft. This page does not immediately delete your account.',
+  about: 'About Kostolany', aboutDescription: 'Kostolany is preparing a free service for reading and writing about economics and investing, including content interpreted with the help of AI.',
+  service: 'Service', operator: 'Operator', operatorPending: 'To be announced before launch', pricing: 'Pricing', freePlanned: 'Planned as a free service', serviceTerms: 'Terms of Use', email: 'Email', channelPending: 'Support channel coming soon',
+  topicLabel: 'Topic', topicGeneral: 'Service question', topicContent: 'Report content or a user', topicDeletion: 'Account and personal data deletion',
+  replyEmail: 'Your reply email', deletionEmail: 'Email of the account to delete', required: 'Required', message: 'Message',
+  deletionPlaceholder: 'Tell us which account to delete and what you need. Do not include your password.', messagePlaceholder: 'How can we help? For reports, include a link to the content or profile.',
+  messageHint: 'Do not include passwords or verification codes.', formNote: 'Your message is not saved on this website. Complete sending in your email app.',
+  channelUnavailable: 'Our support channel is being prepared. Sending is currently unavailable.', sendMail: 'Open email app', copy: 'Copy message',
+  emailError: 'Enter a valid email address so we can reply.', messageError: 'Enter your message.',
+  mailOpened: 'Complete sending in your email app. This page cannot confirm delivery. If your email app does not open, copy the message and send it yourself.',
+  copied: 'Message copied. Copying does not submit your request.', copyFailed: 'Could not copy. Select and copy your message manually.', replyEmailHeading: 'Reply email',
+  draft: 'Draft under review', effectiveDate: 'Effective date · To be confirmed', draftNotice: 'This document is under review before launch. It will be updated when operating policies are finalized.',
+  serviceInfo: 'Contact and service information', deletionInfo: 'Account and personal data deletion', tableOfContents: 'On this page', documentNav: 'Document contents',
+};
+
+export const messages: Record<Language, Record<MessageKey, string>> = { ko, en };

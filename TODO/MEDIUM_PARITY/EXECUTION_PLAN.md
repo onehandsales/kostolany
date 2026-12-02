@@ -6,11 +6,13 @@
 
 이 문서를 전체 진행 상태의 기준으로 사용한다. **1~6단계 진행·판정과 추가 iOS 안내 검사 순회는 종료했고, 다음은 미착수인 7단계 설계다. 새 사용자 검사 결과 대기는 0개다.**
 
+**설계 전 추가 작업 — 공개 안내 Web:** 사용자의 요청으로 루트 `Web/`에 React + TypeScript 기반 홈·콘텐츠·출시 안내·개인정보·약관·지원/계정 삭제 안내 여섯 페이지를 구현했다. 랜딩 누락을 사용자 지적 후 보완했으며 Gummble MCP의 실제 소개 화면을 참고했다. [최종 무료 `contents` 방향과 색상 결정](../../AGENT/PROJECT_SCOPE.md#public-web-20261202), [구현·검증 및 공개 전 잔여](../WEB_SUPPORT_01_RESULT.md)를 따른다. 이는 기존 모바일 1~6단계 판정을 변경하거나 7단계 설계를 완료한 작업이 아니다. 운영 정책 확정은 7단계 요구사항·삭제/보존 설계에 연결한다.
+
 **현재 제품 결정:** [Medium 재현 후 축소](../../AGENT/PROJECT_SCOPE.md#medium-first-20261202)에 따라 현재 FE 전체와 확인된 원본 흐름을 7단계 설계 대상으로 삼는다. 초기 뉴스 MVP로 미리 기능을 줄이지 않는다. 현재 설계 진입은 기능 흐름을 기준으로 하며 픽셀·폰트·크기 보정을 필수 선행 조건으로 삼지 않는다. [미확인 추가 기능의 범위](../../AGENT/PROJECT_SCOPE.md#optional-scope-20261202)와 외부 연동은 FE 필수 잔여와 구분한다.
 
 기존 단계 종료의 진척 근거는 `20ebc81`(2026-12-02)에 포함된 기록이다. 사용자의 `git pull origin main` 직후 로컬 `main`과 `origin/main`이 해당 커밋으로 일치함을 확인하고, AGENT·TODO 진척 문서를 정리해 `211ef74`로 커밋했다. 당시 문서 정리는 제품 실행 검증이나 7단계 설계 작성을 포함하지 않았다.
 
-이후 HEAD `211ef74`에서 실행한 기능 재검토·336 suites/1,939 tests 통과·1 skip은 [별도 실행 근거](../../AGENT/SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#functional-review-20261202)를 따른다. 과거 자동 검사 수치를 새 실행 결과로 사용하지 않는다. 이번 제품 범위 문서 갱신은 AGENT·TODO에 한정하며 제품 코드 변경·새 기기 검사·7단계 설계 산출물 작성은 포함하지 않는다.
+이후 HEAD `211ef74`에서 실행한 기능 재검토·336 suites/1,939 tests 통과·1 skip은 [별도 실행 근거](../../AGENT/SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#functional-review-20261202)를 따른다. 과거 자동 검사 수치를 새 실행 결과로 사용하지 않는다. 당시 제품 범위 문서 갱신은 AGENT·TODO에 한정했으며 이후 별도로 승인된 Web 구현·검증은 위 추가 작업 결과에서 확인한다.
 
 <a id="stage-status-20261127"></a>
 

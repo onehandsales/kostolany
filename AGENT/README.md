@@ -6,6 +6,8 @@
 
 현재 단계와 다음 작업은 [실행 계획](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 기준으로 확인한다. 1~6단계 진행·판정과 추가 iOS 안내 검사 순회가 종료됐고, 다음 7단계 요구사항 정의·기능 명세·DB·API 설계는 미착수다. 이 README에는 세부 검사 결과를 중복해서 누적하지 않는다.
 
+**설계 전 Web 작업:** [최신 제품 결정](PROJECT_SCOPE.md#public-web-20261202)에 따라 루트 `Web/`에 React 기반 홈·콘텐츠·출시 안내·개인정보·약관·지원/계정 삭제 안내를 구현했다. 흰색·검정색이 중심이며 앱 초록은 포인트로만 사용하고 노란색은 제외한다. 최종 서비스는 무료 `contents` 방향이다. 현재 로컬 초안과 공개 배포·문의 수신·실제 삭제 처리는 구분하며 [Web 결과](../TODO/WEB_SUPPORT_01_RESULT.md)를 따른다.
+
 **현재 제품 결정:** [Medium 재현 후 축소](PROJECT_SCOPE.md#medium-first-20261202)를 따른다. 현재 FE 전체를 7단계 설계 대상으로 삼으며, 초기 뉴스 MVP의 제외 목록으로 기능을 미리 줄이지 않는다. 원본 미확인 추가 동작의 [필수 범위 여부](PROJECT_SCOPE.md#optional-scope-20261202)는 구현 상태와 별도로 기록한다.
 
 | 문서 | 책임 |
@@ -14,6 +16,7 @@
 | [모바일 결과](../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) | Android·iOS 실행과 사용자 확인, 별도 결함·미확인 |
 | [6단계 판정](../TODO/FE_MEDIUM_PARITY_22_RESULT.md#decision) | 원본/FE 연결 감사와 7단계 인계 입력 |
 | [잔여 관리](../TODO/FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) | 현재 판정·근거·다음 조치·처리 단계 |
+| [Web 안내](../Web/README.md), [작업 결과](../TODO/WEB_SUPPORT_01_RESULT.md) | React 공개 안내 페이지의 실행·검증·운영 설정 및 미완료 경계 |
 
 아래 제품·개발 규칙은 유지한다. 문서 하단의 날짜별 진행 기록과 최초 출발점은 과거 이력이며 현재 작업 지시로 사용하지 않는다.
 

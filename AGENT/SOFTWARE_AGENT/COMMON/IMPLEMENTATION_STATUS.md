@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | FE 구현 | 화면·탐색·편집·선택·상태/오류 처리와 일부 실제 OS 어댑터 구현. 원본 전수 동일성은 미입증 | [6단계 판정](../../../TODO/FE_MEDIUM_PARITY_22_RESULT.md#boundaries) |
 | 모바일 검증 | Android 사용자 확인 및 추가 iOS 안내 검사 순회 종료. 실제 휴대폰·전체 접근성·외부 효과와 구분 | [플랫폼별 요약](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) |
+| 공개 안내 Web | 별도 React 홈·콘텐츠·출시 안내·정책/지원 여섯 페이지·더미 콘텐츠 피드와 본문 읽기·반응형·Kor/Eng와 라이트/다크 선택 및 유지·문의 메일 전달·복사·계정 삭제 안내 구현. 정책은 초안이며 실제 수신·계정 삭제·공개 배포 미완료 | [Web 결과](../../../TODO/WEB_SUPPORT_01_RESULT.md), [실행 안내](../../../Web/README.md) |
 | 모의 비즈니스 기능 | 인증·발행·반응·목록·멤버십·통계·무음 Listen 등 메모리 source/fixture | [FE 계약](../../../TODO/FE_MEDIUM_BACKEND_HANDOFF.md) |
 | 서버·DB·외부 연동 | 실제 서버/DB·OAuth·발송·결제·업로드·음성 등 미연결/미구현. 설계 규칙 문서와 실행 구현은 별도 | [Q08](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q08) |
 | 별도 잔여와 지원 경계 | 경고·세부 미확인·시각 차이와 선택하지 않은 추가 기능을 구분. 미지원만으로 필수 잔여가 되지 않음 | [현재 잔여](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#current-residuals), [범위 결정](../../PROJECT_SCOPE.md#optional-scope-20261202) |

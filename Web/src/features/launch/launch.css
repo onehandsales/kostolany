@@ -1,0 +1,16 @@
+.launch-page { min-height: 640px; padding-block: 108px 120px; text-align: center; }
+.launch-label { color: var(--green-ink); font-size: 1rem; }
+.launch-page h1 { margin-top: 24px; font-size: clamp(3.5rem, 7vw, 6rem); letter-spacing: -0.055em; line-height: 1.15; }
+.launch-description { margin-top: 24px; color: var(--muted); font-size: 1.125rem; }
+.launch-platforms { display: flex; justify-content: center; flex-wrap: wrap; gap: 24px 56px; margin-top: 48px; }
+.launch-platforms > div { display: flex; flex-direction: column; gap: 4px; min-width: 100px; }
+.launch-platforms span:first-child { font-size: 1.25rem; font-weight: 600; }
+.launch-platforms span:last-child { color: var(--muted); font-size: 0.875rem; }
+.launch-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 20px 28px; margin-top: 48px; }
+.launch-actions > a { font-size: 1rem; }
+@media (max-width: 760px) {
+  .launch-page { min-height: 580px; padding-block: 72px 80px; }
+  .launch-description { font-size: 1rem; }
+  .launch-platforms { gap: 24px; margin-top: 36px; }
+  .launch-actions { margin-top: 36px; }
+}

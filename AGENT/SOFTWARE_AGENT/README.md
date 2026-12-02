@@ -4,6 +4,8 @@
 
 **제품 범위 적용:** [현재 FE 전체의 Medium 재현 후 축소](../PROJECT_SCOPE.md#medium-first-20261202)가 7단계 설계 기준이다. 아래 기술 구성은 출발점이며 뉴스 읽기만의 범위 제한이 아니다. 인증 제공자·공개 공유 주소·실제 구독 등은 각 기능 명세에서 기존 FE 흐름과 연결해 구체화한다.
 
+**2026-12-02 추가 결정:** [최종 무료 콘텐츠 서비스·공개 안내 Web](../PROJECT_SCOPE.md#public-web-20261202)이 우선한다. 멤버십 화면 재현과 실제 유료 서비스 도입은 구분하며 출시용 결제는 계획하지 않는다. 별도 `Web/`에는 React + TypeScript + Vite로 정책·지원 안내를 구현했으며 [실행·연동 경계](../../Web/README.md)를 따른다.
+
 ## 확정 방향과 구현 기본안
 
 | 구분 | 확정 방향 | 구현 기본안 또는 미정 |
@@ -13,6 +15,7 @@
 | 인증 | Supabase Auth에 Google 로그인 위임 | Spring Security Resource Server로 Supabase JWT 검증 |
 | 트랜잭션 | Spring의 `@Transactional` | 명령을 수행하는 application service가 경계 소유 |
 | 모바일 | React Native, iOS + Android | TypeScript strict, Expo 사용 검토, TanStack Query |
+| 공개 안내 Web | 별도 `Web/` React + TypeScript | 홈·콘텐츠·출시 안내·개인정보·약관·지원 여섯 페이지 로컬 구현, 실제 운영 정책·호스팅 미확정 |
 | 파일 | Supabase Storage | 버킷 공개 여부·파일 접근 계약은 용도별 결정 |
 | 서버 구조 | 단순한 구성으로 시작 | 하나의 배포 단위인 modular monolith |
 | 빌드·검증 | 테스트 코드를 작성하고 검증 | Gradle Kotlin DSL, JUnit Jupiter, MockK, Testcontainers |
