@@ -1,0 +1,94 @@
+{
+  "format": "kostolany-codex-session-transfer-v1",
+  "created_at_utc": "2026-12-02T08:58:38.336832+00:00",
+  "session_id": "01a2341c-7809-74c3-a218-94e2a0124bb4",
+  "related_thread_ids": [
+    "01a2341c-7809-74c3-a218-94e2a0124bb4"
+  ],
+  "source_codex_home": "C:\\Users\\leehg\\.codex",
+  "installed_cli_version": "codex-cli 0.172.0",
+  "recorded_session_cli_version": "0.169.1",
+  "project": {
+    "path": "D:\\git_repository\\kostolany_project",
+    "branch": "main",
+    "commit": "e04684423cdc43569957cc3a1c74340b74ac5730",
+    "subject": "docs: define FE and Medium reproduction requirements",
+    "tracked_changes": "",
+    "project_files_included": false,
+    "suggested_mac_path": "~/projects/kostolany_project"
+  },
+  "rollouts": [
+    {
+      "thread_id": "01a2341c-7809-74c3-a218-94e2a0124bb4",
+      "relative_path": "sessions/2026/12/02/rollout-2026-12-02T09-16-51-01a2341c-7809-74c3-a218-94e2a0124bb4.jsonl",
+      "source_path": "C:\\Users\\leehg\\.codex\\sessions\\2026\\12\\02\\rollout-2026-12-02T09-16-51-01a2341c-7809-74c3-a218-94e2a0124bb4.jsonl",
+      "source_snapshot_bytes": 51089976,
+      "source_prefix_sha256": "c7c8250863e6f88eed0d405056bd8a3f1dffa266c852b0415a2bb3510a68bd97",
+      "backup_sha256": "c7c8250863e6f88eed0d405056bd8a3f1dffa266c852b0415a2bb3510a68bd97",
+      "byte_identical": true,
+      "records": 4586,
+      "record_types": {
+        "session_meta": 1,
+        "event_msg": 2275,
+        "response_item": 1677,
+        "world_state": 12,
+        "turn_context": 74,
+        "token_usage_record": 537,
+        "compacted": 10
+      },
+      "embedded_image_nodes": 90,
+      "external_asset_nodes": 0,
+      "history_mode": "paginated",
+      "recorded_cli_version": "0.169.1"
+    }
+  ],
+  "database_files": [
+    "state_5.sqlite",
+    "thread_history_1.sqlite"
+  ],
+  "database_row_counts": {
+    "state_5.sqlite": {
+      "threads": 1,
+      "thread_dynamic_tools": 0,
+      "thread_spawn_edges": 0,
+      "thread_attachments": 0,
+      "guardian_review_feedback": 0,
+      "thread_read_receipts": 1,
+      "session_model_ids": 0
+    },
+    "thread_history_1.sqlite": {
+      "thread_turns": 65,
+      "thread_items": 1527,
+      "thread_history_projection_state": 1,
+      "thread_realtime_items": 0
+    },
+    "goals_1.sqlite": {
+      "thread_goals": 0,
+      "thread_goal_continuation_deferrals": 0
+    },
+    "queue_1.sqlite": {
+      "queued_items": 0,
+      "queued_thread_revisions": 0
+    }
+  },
+  "index_record_counts": {
+    "history.jsonl": 69,
+    "session_index.jsonl": 1
+  },
+  "redactions": [],
+  "credential_files_included": false,
+  "excluded": [
+    "auth.json",
+    "config.toml",
+    "secrets/",
+    ".sandbox-secrets/",
+    "mcp-oauth-locks/",
+    "unrelated sessions and DB rows",
+    "logs DB",
+    "memory DB",
+    "running processes",
+    "project files"
+  ],
+  "snapshot_note": "Live session snapshot through the complete JSONL records captured at the timestamp above. Later backup-tool outputs and the final delivery message are not included. Ongoing source appends are expected.",
+  "restore_policy": "Restore into a NEW isolated CODEX_HOME; preserve original rollout bytes; remap only copied state DB paths; sign in separately with the same account."
+}
