@@ -1,5 +1,15 @@
 # FE 계약 인계 — Goal 53
 
+## 현재 인계 위치 — 2026-12-02
+
+이 문서는 **7단계 설계의 입력 자료**다. [전체 진행](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)에 따라 Android·iOS 안내 검사와 6단계 판정을 마쳤고, 요구사항 정의서·기능 명세서·DB 설계·API 설계는 미착수다.
+
+읽는 순서는 [지원 경계](FE_MEDIUM_PARITY_22_RESULT.md#boundaries) → [현재 잔여](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) → [H01~H11](FE_MEDIUM_PARITY_22_RESULT.md#handoff) → 아래 FE 계약이다. 원본 관찰 REQUIREMENTS_01~08과 FE 타입/명령을 자체 서비스 정책·서버 endpoint·DB 스키마의 확정안으로 사용하지 않는다. 실제 구현/연동은 관련 설계 이후의 별도 작업이다.
+
+## 기존 인계 기록과 FE 계약
+
+아래 날짜별 결과는 해당 시점의 계약 조사다. iOS 실행 여부는 [최종 모바일 기록](FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status)을 따르며 기존 필드·소유권·수명·오류 경계는 보존한다.
+
 **2026-11-27 인계 입력 갱신 — 설계 미착수:** [Parity22 전수 판정](FE_MEDIUM_PARITY_22_RESULT.md#decision)과 [H01~H11 질문/입력](FE_MEDIUM_PARITY_22_RESULT.md#handoff)을 먼저 읽는다. 현재 FE 계약과 공식 기능의 미확인/자체 정책을 구분했고, 이번에 요구사항 확정안·DB/DDL·API 설계를 시작하지 않았다. 기존 표는 로컬 FE 계약이며 실서버 계약이 아니다. 발행 글 Highlight·인용 응답·무음 Listen, 명시적 편집기 사진 경계 선택, 발행 문서/사진의 메모리 다운로드가 구현되어 있다. 정책 발췌 개인 선택·읽기 사진 경계·초안 사용자 삭제·이력 Undo는 미지원이다. 실제 Clipboard/Share/사진 선택·저장/알림 권한/아이콘 어댑터와 모의 URL/인증/발행/구독·외부 미연결을 구분한다. Android 현 상태는 사용자 확정이며 iOS/실기기 필수 대기·아이콘 변경 과제를 추가하지 않는다.
 
 

@@ -1,5 +1,7 @@
 # Parity 2 — 공통 UI 보정과 자체 UI 처리 기준
 
+**보관한 실행 결과:** 아래 검증·촬영·보관 설명은 당시 기록이다. 삭제된 캡처·도구는 경로만 남기고 '현재 파일 없음'으로 표시했으며 복원하거나 재실행하지 않았다. 현재 진행은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 따른다.
+
 **최신 잔여 판정 — 2026-11-24:** [Parity1~8 잔여 정리·보완·재검토](FE_MEDIUM_PARITY_01_08_REVIEW.md). 아래 수치·미커밋·미착수·시각 차이는 해당 실행 당시 기록이다. 후속 해결과 이번 보완, 원본 근거 부족/기기/제외를 최신 표에서 구분하며 과거 증거를 현재 통과로 사용하지 않는다.
 
 **사용자 요청 추가 재검토:** 메뉴 닫기 후 포커스 복귀 결함과 증거 검사기의 누락을 추가로 찾아 수정했다. [추가 재검토 결과](#additional-review)의 현재 검증·32개 새 캡처를 따른다. 아래 최초 실행의53캡처·82테스트·코드 해시는 당시 근거로 보존하며 현재 수정 결과를 대신하지 않는다.
@@ -42,20 +44,20 @@
 
 ## 현재 전후 캡처와 원본 대조
 
-채택 증거는 [manifest](MEDIUM_PARITY/EVIDENCE/PARITY_02/evidence-manifest.json)에 파일·SHA-256·촬영 조건·실행 시각·최종 코드 해시를 보관한다. before는 이번 시작 코드, review는 최종 코드에서 다시 촬영했다. Parity 1의10장이나 Goal53의200장을 이번 촬영으로 합산하지 않았다. 아래10개 원본 PNG를 직접 열고 해당 구현 캡처와 비교했다.
+채택 증거는 manifest (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/evidence-manifest.json` · 현재 파일 없음)에 파일·SHA-256·촬영 조건·실행 시각·최종 코드 해시를 보관한다. before는 이번 시작 코드, review는 최종 코드에서 다시 촬영했다. Parity 1의10장이나 Goal53의200장을 이번 촬영으로 합산하지 않았다. 아래10개 원본 PNG를 직접 열고 해당 구현 캡처와 비교했다.
 
 | 원본·조건 | 이번 수정 전 | 최종 수정 후 | 관찰·남은 차이 |
 | --- | --- | --- | --- |
-| [S069](MEDIUM_PARITY/COMPARISON_BASELINE.md#s069) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S069.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S069.png) | scrollbar 제거·폭 복원. 원본 응답1.3K/529 대비0, 서체·세로 간격·placeholder 잔여 |
-| [S021](MEDIUM_PARITY/COMPARISON_BASELINE.md#s021) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S021.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S021.png) | Trending/가로 칩/작성 버튼 확인. 폰트·행간·OS 영역 차이 |
-| [S004](MEDIUM_PARITY/COMPARISON_BASELINE.md#s004) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S004.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S004.png) | 빈 검색·토픽 목록. focus 밑줄·추가 한국어 토픽·아이콘 가시 크기 잔여 |
-| [S037](MEDIUM_PARITY/COMPARISON_BASELINE.md#s037) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S037.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S037.png) | 본문 폭327→342, 커버 비율1.5. 원본834/현재7 응답, 폰트·간격·OS 바 차이 |
-| [S168](MEDIUM_PARITY/COMPARISON_BASELINE.md#s168) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S168.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S168.png) | 더보기5행·팝오버 진입/닫기. 행/그림자/정확 좌표 잔여 |
-| [S063](MEDIUM_PARITY/COMPARISON_BASELINE.md#s063) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S063.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S063.png) | 100% 가운데 열 양쪽 선·회색 숫자·SVG 선택 표시. 원본 font/OS 토글 렌더와 다름 |
-| [S125](MEDIUM_PARITY/COMPARISON_BASELINE.md#s125) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S125.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S125.png) | 120% 적용·배경 줄바꿈·폭 개선. Q09 과거 문구 판정과 실제 시각 잔여를 구분 |
-| [S119](MEDIUM_PARITY/COMPARISON_BASELINE.md#s119) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S119.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S119.png) | System 체크·3항목. 원본 행 구분/흐림·선택 메뉴 위치와 차이; 큰 글자 동적 anchor는 묶음4 |
-| [S198](MEDIUM_PARITY/COMPARISON_BASELINE.md#s198) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S198.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S198.png) | Dark·120%·on 확인, 흰 웹 scrollbar 없어짐. 서체/색공간/집계 차이 유지 |
-| [S001](MEDIUM_PARITY/COMPARISON_BASELINE.md#s001) | [before](MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S001.png) | [review](MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S001.png) | aria-checked=false와 off 토글 확인. 원본 switch 크기·회색/흰 손잡이 렌더 차이 |
+| [S069](MEDIUM_PARITY/COMPARISON_BASELINE.md#s069) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S069.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S069.png` · 현재 파일 없음) | scrollbar 제거·폭 복원. 원본 응답1.3K/529 대비0, 서체·세로 간격·placeholder 잔여 |
+| [S021](MEDIUM_PARITY/COMPARISON_BASELINE.md#s021) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S021.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S021.png` · 현재 파일 없음) | Trending/가로 칩/작성 버튼 확인. 폰트·행간·OS 영역 차이 |
+| [S004](MEDIUM_PARITY/COMPARISON_BASELINE.md#s004) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S004.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S004.png` · 현재 파일 없음) | 빈 검색·토픽 목록. focus 밑줄·추가 한국어 토픽·아이콘 가시 크기 잔여 |
+| [S037](MEDIUM_PARITY/COMPARISON_BASELINE.md#s037) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S037.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S037.png` · 현재 파일 없음) | 본문 폭327→342, 커버 비율1.5. 원본834/현재7 응답, 폰트·간격·OS 바 차이 |
+| [S168](MEDIUM_PARITY/COMPARISON_BASELINE.md#s168) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S168.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S168.png` · 현재 파일 없음) | 더보기5행·팝오버 진입/닫기. 행/그림자/정확 좌표 잔여 |
+| [S063](MEDIUM_PARITY/COMPARISON_BASELINE.md#s063) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S063.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S063.png` · 현재 파일 없음) | 100% 가운데 열 양쪽 선·회색 숫자·SVG 선택 표시. 원본 font/OS 토글 렌더와 다름 |
+| [S125](MEDIUM_PARITY/COMPARISON_BASELINE.md#s125) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S125.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S125.png` · 현재 파일 없음) | 120% 적용·배경 줄바꿈·폭 개선. Q09 과거 문구 판정과 실제 시각 잔여를 구분 |
+| [S119](MEDIUM_PARITY/COMPARISON_BASELINE.md#s119) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S119.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S119.png` · 현재 파일 없음) | System 체크·3항목. 원본 행 구분/흐림·선택 메뉴 위치와 차이; 큰 글자 동적 anchor는 묶음4 |
+| [S198](MEDIUM_PARITY/COMPARISON_BASELINE.md#s198) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S198.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S198.png` · 현재 파일 없음) | Dark·120%·on 확인, 흰 웹 scrollbar 없어짐. 서체/색공간/집계 차이 유지 |
+| [S001](MEDIUM_PARITY/COMPARISON_BASELINE.md#s001) | before (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/before/S001.png` · 현재 파일 없음) | review (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/review/S001.png` · 현재 파일 없음) | aria-checked=false와 off 토글 확인. 원본 switch 크기·회색/흰 손잡이 렌더 차이 |
 
 전후의 동일 fixture는 우리 앱의 조건을 뜻한다. 이10개는 원본 동일성 통과/비교 준비 전체 완료가 아니다. 가시적인 OS 상하단 영역 차이를 CSS 공백으로 위장하지 않았다.
 
@@ -63,17 +65,17 @@
 
 | 검사 | 이번 결과·증거 |
 | --- | --- |
-| FE 타입 검사·lint | 최종 둘 다 exit0, [로그](MEDIUM_PARITY/EVIDENCE/PARITY_02/checks.txt) |
+| FE 타입 검사·lint | 최종 둘 다 exit0, 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/checks.txt` · 현재 파일 없음) |
 | 관련 Jest | getPopoverFrame/ReferenceArticleView/SettingsScreen/DisplayNavigation/ProfileScreen: iOS·Android 설정 합계10 suites/60 tests,83.5초 |
-| 공통 소비자 추가 회귀 | FollowControl/ResponsesPanel/RecommendationsNavigation:6 suites/22 tests,47.906초, [로그](MEDIUM_PARITY/EVIDENCE/PARITY_02/shared-checks.txt) |
+| 공통 소비자 추가 회귀 | FollowControl/ResponsesPanel/RecommendationsNavigation:6 suites/22 tests,47.906초, 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/shared-checks.txt` · 현재 파일 없음) |
 | 새 회귀 | 짧은 높이·좌우 inset·기본 프레임3케이스×2플랫폼. 브라우저는 이미지 비율·가시 터치 크기·선택 속성을 직접 검사 |
 | 브라우저 | 전후20장 + 작은 폭6장 + CSS확대6장 + 자체 UI13장 + B/응답 메뉴4장 + 짧은 높이4장 =53장.7회 모두 completed, console/runtime error0. DOM assertion47건 중9건은 before |
-| 작은 화면 | [320×568](MEDIUM_PARITY/EVIDENCE/PARITY_02/small/captures.json): 이미지 비율·48px 대상·테마 선택·Escape2회·긴 한국어 검색 |
-| 큰 글자 | [CSS2배](MEDIUM_PARITY/EVIDENCE/PARITY_02/large-text/captures.json): 제목64px와 설정 숫자28px 확인, 줄바꿈/토글/닫기 조작. RN fontScale와 실제 OS 접근성 확대 아님 |
-| 짧은 높이 | [390×240](MEDIUM_PARITY/EVIDENCE/PARITY_02/short/captures.json): 메뉴 내부 스크롤→Dark 선택→Escape 닫기 |
-| 자체 UI/다른 사용처 | [A/guest13상태](MEDIUM_PARITY/EVIDENCE/PARITY_02/own-ui/captures.json), [B 프로필/Lists·응답 메뉴4상태](MEDIUM_PARITY/EVIDENCE/PARITY_02/shared/captures.json) |
-| 플랫폼 번들 | [Android/iOS JS/Hermes export](MEDIUM_PARITY/EVIDENCE/PARITY_02/js-export.txt) exit0. 실제 native 빌드·설치·기기 실행이 아님 |
-| 기준/도구/증거 | [도구 검증 로그](MEDIUM_PARITY/EVIDENCE/PARITY_02/tools-checks.txt). 생성물 drift·기존14개 회귀·Node 문법·증거 해시/누락/위조 검사를 수행 |
+| 작은 화면 | 320×568 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/small/captures.json` · 현재 파일 없음): 이미지 비율·48px 대상·테마 선택·Escape2회·긴 한국어 검색 |
+| 큰 글자 | CSS2배 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/large-text/captures.json` · 현재 파일 없음): 제목64px와 설정 숫자28px 확인, 줄바꿈/토글/닫기 조작. RN fontScale와 실제 OS 접근성 확대 아님 |
+| 짧은 높이 | 390×240 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/short/captures.json` · 현재 파일 없음): 메뉴 내부 스크롤→Dark 선택→Escape 닫기 |
+| 자체 UI/다른 사용처 | A/guest13상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/own-ui/captures.json` · 현재 파일 없음), B 프로필/Lists·응답 메뉴4상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/shared/captures.json` · 현재 파일 없음) |
+| 플랫폼 번들 | Android/iOS JS/Hermes export (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/js-export.txt` · 현재 파일 없음) exit0. 실제 native 빌드·설치·기기 실행이 아님 |
+| 기준/도구/증거 | 도구 검증 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02/tools-checks.txt` · 현재 파일 없음). 생성물 drift·기존14개 회귀·Node 문법·증거 해시/누락/위조 검사를 수행 |
 
 전체 Jest는 실행하지 않았다. 변경 영향8개 테스트 파일을 iOS·Android Jest 설정으로 실행했다. 이 설정을 네이티브 기기 실행으로 표현하지 않는다. 테스트 로그의 PowerShell `NativeCommandError` 포맷은 Jest가 stderr에 PASS를 출력해 감싼 부분이며 최종 exit0/16 suites82 tests가 실제 결과다. Expo의 NO_COLOR/FORCE_COLOR 경고는 보존했다.
 
@@ -127,13 +129,13 @@
 | 발견·재현 | 원인과 수정 | 현재 판정 |
 | --- | --- | --- |
 | 테마 메뉴에서 Escape 후 Appearance 버튼 대신 표시 설정의 닫기 영역에 포커스가 남음 | 모달이 열린 뒤에는 최초 진입 포커스를 잃을 수 있었다. `TopPopover`가 포털 mount 전에 기존 `captureReturnFocus`로 진입 대상을 기억하고 종료 후 복귀하도록 보정 | 테마 취소/선택·글꼴 Tab→Tab→Enter 선택 후 원래 버튼 복귀 확인 |
-| 응답 메뉴에서 Escape 후 화면 밖 기사 제목에 포커스가 이동함 | 동일 공통 팝오버 문제. [수정 전 실패 로그](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/response-before/failure.json)를 보존하고 공통 복귀 처리 적용 | [수정 후](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/focus-final/Q12-response-closed.png) Bérnie 응답 메뉴 버튼에 포커스 복귀 |
+| 응답 메뉴에서 Escape 후 화면 밖 기사 제목에 포커스가 이동함 | 동일 공통 팝오버 문제. 수정 전 실패 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/response-before/failure.json` · 현재 파일 없음)를 보존하고 공통 복귀 처리 적용 | 수정 후 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/focus-final/Q12-response-closed.png` · 현재 파일 없음) Bérnie 응답 메뉴 버튼에 포커스 복귀 |
 | Story options→표시 설정→닫기에서 중간 진입 버튼이 사라져 기사 제목으로 복귀함 | 두 메뉴 사이에 원래 메뉴 항목이 unmount된다. `ReferenceArticleView`가 기존 `useReturnFocus`로 전체 메뉴 연쇄의 최초 Story options 버튼을 기억 | Escape·바깥 닫기·더보기 단독 닫기 후 Story options 복귀 확인 |
 | 캡처 시계를2000년으로 바꾸거나 선언한 화면 크기를 바꿔도 도구가 수용함 | PNG↔snapshot 크기만 검사하고 비교 프로필의 시계/DPR/시간대·run viewport를 확인하지 않았다. 일치 조건을 추가 | 실제 보관53개는 새 조건에도 통과; 잘못된 조건은 회귀에서 거부 |
 | 빈 촬영 목록과 sourceFiles 기록 누락을 수용함 | 요청/촬영 목록의 단순 동등 비교 및 기록된 파일의 해시만 확인했다. 비어 있음·중복·오류 이벤트·assertion 누락과 현재 소스 목록의 추가/삭제를 검사 | 새 파일·빠진 기록·숨겨진 콘솔 오류·빈/중복 목록 거부 |
 | `--write`로 기존 manifest의 촬영 증거에 현재 코드 해시를 다시 붙일 수 있음 | 기존 manifest 덮어쓰기를 금지하고 새 검토는 별도 evidence 폴더에서 기록. Git ignore 검사 자체 실패도 오류로 처리 | 과거53개/525개 소스 기록은 그대로 보존; 새 결과는 별도 manifest |
 
-수정 전 테마 포커스 [실패 로그](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/focus-before/failure.json)와 [검사기 거짓 통과 재현](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/validator-before.txt)을 보관했다. 검사기 재현은 메모리의 로그/manifest 사본만 바꿨고 기존 파일을 조작하지 않았다. 제품 수정은 공통 팝오버와 원문 기사의 포커스 복귀에 한정된다. 첫 시도의 표시 설정 전용 보정은 공통 처리로 통합했으며 최종 `ArticleDisplayPopover`는 최초 Parity 2 구현과 같다.
+수정 전 테마 포커스 실패 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/focus-before/failure.json` · 현재 파일 없음)와 검사기 거짓 통과 재현 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/validator-before.txt` · 현재 파일 없음)을 보관했다. 검사기 재현은 메모리의 로그/manifest 사본만 바꿨고 기존 파일을 조작하지 않았다. 제품 수정은 공통 팝오버와 원문 기사의 포커스 복귀에 한정된다. 첫 시도의 표시 설정 전용 보정은 공통 처리로 통합했으며 최종 `ArticleDisplayPopover`는 최초 Parity 2 구현과 같다.
 
 최초 증거의 파일 해시는 정상이다. 조건 검사의 결함은 새 manifest를 만들기 전에 잘못된 기록을 거부하는 조건이 부족했다는 뜻이며, 이미 고정된 manifest의 해시 검사를 우회했다는 뜻은 아니다. 현재 코드 일치 검사는 소스 목록 자체도 확인하도록 강화했다.
 
@@ -141,14 +143,14 @@
 
 | 범위 | 이번 결과 |
 | --- | --- |
-| 타입·lint·관련 FE 회귀 | [최종 로그](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/frontend-final.txt): 타입/lint exit0, ReferenceArticleView·DisplayNavigation·FollowControl·ResponsesPanel·RecommendationsNavigation의10 suites/30 tests,66.956초. iOS/Android Jest 설정이며 기기 실행 아님 |
-| 도구 회귀 | [검사 로그](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/tool-checks.txt): 기존14개+새6개. 조건 drift·오류 이벤트·빈/중복 촬영·소스 추가/누락·manifest 보존 검증 |
-| 포커스·키보드 | [시나리오](../tools/medium-parity/parity02FocusScenarios.json), [최종10상태](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/focus-final/captures.json). Tab·Enter·Escape·바깥 영역 닫기 후 실제 `:focus`의 aria-label 검사 |
-| 정상 원본 비교 흐름 | [새10캡처](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/standard-final/captures.json). 최초 구현 캡처와9개 PNG 해시 동일, S037은 작성자 아바타 가장자리2픽셀 차이. 제목·이미지·팝오버 배치와 원본 차이 잔여 유지. 이는 이전 구현과의 회귀 비교이며 원본 동일성 점수가 아님 |
-| 작은 폭+큰 글자 | [320×568/CSS2배6상태](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/small-large-final/captures.json). 두 조건을 함께 적용해 제목64px·커버 비율·팝오버·토글·닫기·긴 한국어 검색 확인 |
-| 넓은 화면 | [1280×844/6상태](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/wide-final/captures.json). 본문 최대680px와 커버 비율·팝오버·닫기·검색 확인, 데스크톱 scrollbar 유지 |
-| 플랫폼 번들 | [새 Android/iOS JS export](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/js-export.txt) 모두 exit0. 실제 native 빌드·기기 실행 아님 |
-| 증거 | 새 성공32캡처/4회, DOM assertion35건, console/runtime error0. 별도 실패 재현2회/각1캡처는 성공 수에 합산하지 않음. [추가 검토 manifest](MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/evidence-manifest.json)로 로그·PNG·현재 코드 해시를 보관 |
+| 타입·lint·관련 FE 회귀 | 최종 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/frontend-final.txt` · 현재 파일 없음): 타입/lint exit0, ReferenceArticleView·DisplayNavigation·FollowControl·ResponsesPanel·RecommendationsNavigation의10 suites/30 tests,66.956초. iOS/Android Jest 설정이며 기기 실행 아님 |
+| 도구 회귀 | 검사 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/tool-checks.txt` · 현재 파일 없음): 기존14개+새6개. 조건 drift·오류 이벤트·빈/중복 촬영·소스 추가/누락·manifest 보존 검증 |
+| 포커스·키보드 | 시나리오 (당시 경로: `../tools/medium-parity/parity02FocusScenarios.json` · 현재 파일 없음), 최종10상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/focus-final/captures.json` · 현재 파일 없음). Tab·Enter·Escape·바깥 영역 닫기 후 실제 `:focus`의 aria-label 검사 |
+| 정상 원본 비교 흐름 | 새10캡처 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/standard-final/captures.json` · 현재 파일 없음). 최초 구현 캡처와9개 PNG 해시 동일, S037은 작성자 아바타 가장자리2픽셀 차이. 제목·이미지·팝오버 배치와 원본 차이 잔여 유지. 이는 이전 구현과의 회귀 비교이며 원본 동일성 점수가 아님 |
+| 작은 폭+큰 글자 | 320×568/CSS2배6상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/small-large-final/captures.json` · 현재 파일 없음). 두 조건을 함께 적용해 제목64px·커버 비율·팝오버·토글·닫기·긴 한국어 검색 확인 |
+| 넓은 화면 | 1280×844/6상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/wide-final/captures.json` · 현재 파일 없음). 본문 최대680px와 커버 비율·팝오버·닫기·검색 확인, 데스크톱 scrollbar 유지 |
+| 플랫폼 번들 | 새 Android/iOS JS export (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/js-export.txt` · 현재 파일 없음) 모두 exit0. 실제 native 빌드·기기 실행 아님 |
+| 증거 | 새 성공32캡처/4회, DOM assertion35건, console/runtime error0. 별도 실패 재현2회/각1캡처는 성공 수에 합산하지 않음. 추가 검토 manifest (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_02_RECHECK/evidence-manifest.json` · 현재 파일 없음)로 로그·PNG·현재 코드 해시를 보관 |
 
 보강한 `verifyParity02.py`의 기본 호출은 최초 증거 자체를 검증한다. 최초 manifest에 `--check-code`를 사용하면 이번 수정 때문에 코드 drift가 검출되는 것이 정상이다. 과거 해시를 현재 값으로 갱신해 통과시키지 않는다. 현재 재검토 증거는 다음 명령으로 검사한다.
 

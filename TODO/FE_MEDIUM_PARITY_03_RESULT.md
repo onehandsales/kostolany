@@ -1,5 +1,7 @@
 # Parity 3 — 정책 기사와 Responses 연결
 
+**보관한 실행 결과:** 아래 검증·촬영·보관 설명은 당시 기록이다. 삭제된 캡처·도구는 경로만 남기고 '현재 파일 없음'으로 표시했으며 복원하거나 재실행하지 않았다. 현재 진행은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 따른다.
+
 **최신 잔여 판정 — 2026-11-24:** [Parity1~8 잔여 정리·보완·재검토](FE_MEDIUM_PARITY_01_08_REVIEW.md). 아래 수치·미커밋·미착수·시각 차이는 해당 실행 당시 기록이다. 후속 해결과 이번 보완, 원본 근거 부족/기기/제외를 최신 표에서 구분하며 과거 증거를 현재 통과로 사용하지 않는다.
 
 2026-11-23, Windows 작업 디렉터리 `D:\git_repository\kostolany_project`. 기준 HEAD `d7dd71294ca4c5b815551f13921f73d4f33410c5` 위의 기존 미커밋 Parity 2 변경을 보존했다. 이 문서는 이번 실행을 기록하며 Goal 53·Parity 1/2의 검증을 새 실행으로 대체하지 않는다.
@@ -15,12 +17,12 @@
 - app은 route 연결을 소유하고 feature는 callback으로 복귀한다. `PolicyArticle`은 `ResponsesPanel`을 import하지 않아 순환 의존을 피했다. 도구 상태는 기존 auth/관계/박수/저장/응답/reader/공유/듣기 공급부를 재사용한다. 설명 주석은 한글 한 문장 한 줄로 작성했다.
 - 계정·인증 revision·response source 변경은 정책 화면/직접 연 응답 패널의 초안과 메뉴 수명을 끝낸다. 같은 사용자 ID라도 새 인증 revision은 이전 UI를 재사용하지 않는다.
 - 정책 기사에도 기존 작성자 차단 조회·실패/재시도·차단 상태를 적용했다. 차단 시 본문과 내부 도구를 unmount한다. 정책만 예외로 허용하는 새 제품 정책은 도입하지 않았다.
-- ENV 파일·원본 `medium`·기존 8081 프로세스를 변경하지 않았다. 커밋·push·배포·외부 서비스 연결은 하지 않았다. 초기 상태와 파일 해시는 [preflight](MEDIUM_PARITY/EVIDENCE/PARITY_03/preflight.json)에 보관한다.
+- ENV 파일·원본 `medium`·기존 8081 프로세스를 변경하지 않았다. 커밋·push·배포·외부 서비스 연결은 하지 않았다. 초기 상태와 파일 해시는 preflight (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/preflight.json` · 현재 파일 없음)에 보관한다.
 - 실제 기기·OS IME·VoiceOver/TalkBack 검증을 수행하지 못한 것은 완료 기준의 예외 승인이 아니다. 별도 대기로 남긴다. 독립 리뷰 없이 같은 에이전트가 자기 검토를 두 차례 수행했다.
 
 ## 전체 목록 검사와 직접 원본 검토의 범위
 
-[목록 검사 도구](../tools/medium-parity/verifyParity03.py)의 `--inventory`로 실제 `medium/flows`를 comparisonBaseline의 화면·흐름·단계·R/T/U/C 배정과 대조했다.
+목록 검사 도구 (당시 경로: `../tools/medium-parity/verifyParity03.py` · 현재 파일 없음)의 `--inventory`로 실제 `medium/flows`를 comparisonBaseline의 화면·흐름·단계·R/T/U/C 배정과 대조했다.
 
 | 검사 | 결과와 한계 |
 | --- | --- |
@@ -90,23 +92,23 @@ Q12에 따라 발췌·현재 정책 차이·mock 상호작용 안내와 기존 �
 
 | 검사 | 이번 실행 결과·증거 |
 | --- | --- |
-| 첫 전체 검사 | [frontend-final.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03/frontend-final.txt): 타입/lint exit0, **274 suites / 1,460 tests 통과**, 971.527초. 마지막 미니 플레이어 연결 전의 [FE 코드 기록](MEDIUM_PARITY/EVIDENCE/PARITY_03/first-review-code.json)에 대응 |
-| 마지막 수정 후 검사 | [frontend-review.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03/frontend-review.txt): 타입/lint exit0. PolicyNavigation·ResponsesPanel·ListeningNavigation·DisplayNavigation·BookmarkNavigation **10 suites / 52개 고유 테스트 대상** 중 최초 51통과/1시간초과. 아래 동일 코드 재실행으로 남은 실패 해소 |
-| 시간초과 재검증 | [frontend-review-retry.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03/frontend-review-retry.txt): Android ListeningNavigation **1 suite / 8 tests 통과**, 20.557초. 실패했던 첫 흐름은 1,973ms로 통과. 코드·5초 timeout을 바꾸지 않고 다른 무거운 검사 종료 후 실행. 두 실행의 중복 7개를 새 테스트 수로 더하지 않음 |
+| 첫 전체 검사 | frontend-final.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/frontend-final.txt` · 현재 파일 없음): 타입/lint exit0, **274 suites / 1,460 tests 통과**, 971.527초. 마지막 미니 플레이어 연결 전의 FE 코드 기록 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/first-review-code.json` · 현재 파일 없음)에 대응 |
+| 마지막 수정 후 검사 | frontend-review.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/frontend-review.txt` · 현재 파일 없음): 타입/lint exit0. PolicyNavigation·ResponsesPanel·ListeningNavigation·DisplayNavigation·BookmarkNavigation **10 suites / 52개 고유 테스트 대상** 중 최초 51통과/1시간초과. 아래 동일 코드 재실행으로 남은 실패 해소 |
+| 시간초과 재검증 | frontend-review-retry.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/frontend-review-retry.txt` · 현재 파일 없음): Android ListeningNavigation **1 suite / 8 tests 통과**, 20.557초. 실패했던 첫 흐름은 1,973ms로 통과. 코드·5초 timeout을 바꾸지 않고 다른 무거운 검사 종료 후 실행. 두 실행의 중복 7개를 새 테스트 수로 더하지 않음 |
 | 추가한 회귀 | PolicyNavigation 6사례×2 project: 초안/답글 선택·정렬·접힘/중첩 응답, 링크 늦은 실패·재시도, 팔로우·박수·저장 재열기, Listen/작성자 복귀, 차단, 정책 내부 듣기 실패 재시도/확장/닫기. ResponsesPanel 직접 진입의 A→B→A·같은 A revision 초기화 1사례×2 project |
-| 브라우저 주요 흐름 | [flow-review 22상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/flow-review/captures.json): guest 로그인 취소/성공, 한국어 초안, Most Recent, 200px 스크롤, Rules 복귀, Follow/박수/저장/응답/공유/메뉴, Library 재열기. DOM assertion19 |
-| 작은 화면 | [320×568 7상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/small-review/captures.json), [같은 폭+CSS 글자2배 7상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/large-review/captures.json): 버튼48px/화면 안 배치, 본문 끝 안내/링크 접근, 팝오버/닫기·포커스. 각 assertion8 |
-| 넓은 화면 | [1280×844 7상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/wide-review/captures.json): 최대680px 정책 패널·본문 스크롤/팝오버/복귀. assertion8 |
-| 도구/연결 재검토 | [tools-review 9상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/tools-review/captures.json): Listen/pause·작성자 왕복·Light/Dark·닫기, assertion3. [listening-review 6상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/listening-review/captures.json): 정책 안의 플레이어 확장/접기/닫기, assertion2. [entry-review 3상태](MEDIUM_PARITY/EVIDENCE/PARITY_03/entry-review/captures.json): 본문 shield→Rules→Responses→원래 shield 포커스, assertion1 |
+| 브라우저 주요 흐름 | flow-review 22상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/flow-review/captures.json` · 현재 파일 없음): guest 로그인 취소/성공, 한국어 초안, Most Recent, 200px 스크롤, Rules 복귀, Follow/박수/저장/응답/공유/메뉴, Library 재열기. DOM assertion19 |
+| 작은 화면 | 320×568 7상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/small-review/captures.json` · 현재 파일 없음), 같은 폭+CSS 글자2배 7상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/large-review/captures.json` · 현재 파일 없음): 버튼48px/화면 안 배치, 본문 끝 안내/링크 접근, 팝오버/닫기·포커스. 각 assertion8 |
+| 넓은 화면 | 1280×844 7상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/wide-review/captures.json` · 현재 파일 없음): 최대680px 정책 패널·본문 스크롤/팝오버/복귀. assertion8 |
+| 도구/연결 재검토 | tools-review 9상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/tools-review/captures.json` · 현재 파일 없음): Listen/pause·작성자 왕복·Light/Dark·닫기, assertion3. listening-review 6상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/listening-review/captures.json` · 현재 파일 없음): 정책 안의 플레이어 확장/접기/닫기, assertion2. entry-review 3상태 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/entry-review/captures.json` · 현재 파일 없음): 본문 shield→Rules→Responses→원래 shield 포커스, assertion1 |
 | 현재 코드 캡처 합계 | **7회 / 61 PNG / DOM assertion49**, console/runtime error0. 단순 같은 글자 존재 검사와 실제 value·scrollTop·선택 속성·focus 검사를 구분. 한국어 초안의 selectionStart/End=39도 왕복 전후 유지됨을 로그로 대조 |
-| 원본 비교 전후 | [수정 전 S008](MEDIUM_PARITY/EVIDENCE/PARITY_03/before-final/S008.png), [마지막 수정 후 S008](MEDIUM_PARITY/EVIDENCE/PARITY_03/flow-review/S008.png), [S100 진입](MEDIUM_PARITY/EVIDENCE/PARITY_03/flow-review/S100.png). 최초 전후/재검토 캡처도 보존하며 현재61개에 중복 합산하지 않음 |
-| 도구·목록 | [tool-checks.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03/tool-checks.txt)의 Python20검사/Node 문법 검사·과거 P2/P2_RECHECK archive 무결성 통과. [final-checks.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03/final-checks.txt)는 마지막 FE 코드의 타입별 입력 해시·목록/배정·Python20검사·Node 문법·diff 공백·문서 링크를 확인. 이후 재현 profile의 경로/공급부 목록 보완은 [profile-checks.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03/profile-checks.txt)로 다시 확인 |
-| 플랫폼 | [마지막 Android/iOS JS export](MEDIUM_PARITY/EVIDENCE/PARITY_03/js-export-review.txt) 모두 exit0. [환경](MEDIUM_PARITY/EVIDENCE/PARITY_03/platform.json): Windows, PATH의 adb/emulator/java/xcodebuild 및 기본 Android SDK adb 미발견, native 프로젝트 없음. iOS는 macOS/Xcode/기기, Android는 JDK/SDK·기기 또는 emulator가 필요. 실제 빌드/설치/기기 실행은 하지 못함 |
-| 보존 | [preflight 대비](MEDIUM_PARITY/EVIDENCE/PARITY_03/preservation.json) `medium` 382파일 바이트 해시 일치, 8081 PID29280 유지. 의도한 FE/도구 변경은 별도 목록. ENV 수정·의존성 설치 없음 |
+| 원본 비교 전후 | 수정 전 S008 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/before-final/S008.png` · 현재 파일 없음), 마지막 수정 후 S008 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/flow-review/S008.png` · 현재 파일 없음), S100 진입 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/flow-review/S100.png` · 현재 파일 없음). 최초 전후/재검토 캡처도 보존하며 현재61개에 중복 합산하지 않음 |
+| 도구·목록 | tool-checks.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/tool-checks.txt` · 현재 파일 없음)의 Python20검사/Node 문법 검사·과거 P2/P2_RECHECK archive 무결성 통과. final-checks.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/final-checks.txt` · 현재 파일 없음)는 마지막 FE 코드의 타입별 입력 해시·목록/배정·Python20검사·Node 문법·diff 공백·문서 링크를 확인. 이후 재현 profile의 경로/공급부 목록 보완은 profile-checks.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/profile-checks.txt` · 현재 파일 없음)로 다시 확인 |
+| 플랫폼 | 마지막 Android/iOS JS export (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/js-export-review.txt` · 현재 파일 없음) 모두 exit0. 환경 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/platform.json` · 현재 파일 없음): Windows, PATH의 adb/emulator/java/xcodebuild 및 기본 Android SDK adb 미발견, native 프로젝트 없음. iOS는 macOS/Xcode/기기, Android는 JDK/SDK·기기 또는 emulator가 필요. 실제 빌드/설치/기기 실행은 하지 못함 |
+| 보존 | preflight 대비 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/preservation.json` · 현재 파일 없음) `medium` 382파일 바이트 해시 일치, 8081 PID29280 유지. 의도한 FE/도구 변경은 별도 목록. ENV 수정·의존성 설치 없음 |
 
 Jest 전체 로그에는 VirtualizedList의 `act` 경고가 있으며 브라우저 console error0과 다른 기록이다. 시간초과는 한 번의 실행 실패로 남겼으며 단독 재실행 통과만으로 일반적인 성능 보증을 주장하지 않는다. 마지막 수정 후 전체1,460개를 다시 실행했다고 표현하지 않는다.
 
-[최종 증거 manifest](MEDIUM_PARITY/EVIDENCE/PARITY_03/evidence-manifest.json)는 채택한7회 실행, PNG/로그 및 최종 sourceFiles의 해시를 연결한다. `before-final`은 preflight, 최초 `*-final`/전체 테스트는 first-review-code, 마지막 `*-review`/관련 재검증/JS export는 최종 sourceFiles로 구분한다. 이전 manifest를 덮어쓰지 않았다. 원본 재열람의 정확한 경로/ID는 [reference-review.json](MEDIUM_PARITY/EVIDENCE/PARITY_03/reference-review.json)에 보존한다.
+최종 증거 manifest (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/evidence-manifest.json` · 현재 파일 없음)는 채택한7회 실행, PNG/로그 및 최종 sourceFiles의 해시를 연결한다. `before-final`은 preflight, 최초 `*-final`/전체 테스트는 first-review-code, 마지막 `*-review`/관련 재검증/JS export는 최종 sourceFiles로 구분한다. 이전 manifest를 덮어쓰지 않았다. 원본 재열람의 정확한 경로/ID는 reference-review.json (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/reference-review.json` · 현재 파일 없음)에 보존한다.
 
 ```powershell
 python -X utf8 tools/medium-parity/buildBaseline.py --check
@@ -129,7 +131,7 @@ python -X utf8 tools/medium-parity/verifyParity03.py --check-code
 | 화면 요구에 세 번째 문단 밑줄 세부 누락 | 상위 관찰에 문단 시작만 기록 | R-S008-V에 추가하고 원본에서 보이는 `newsworthiness`만 밑줄 처리 |
 | 새 policy ID를 저장해 일반 기사 route로 열 가능성 | 전용 화면과 catalog/detail fixture 연결이 함께 필요 | ID를 통일하고 Library 재열기에서 같은 본문·작성자·박수·응답 상태 확인 |
 | 직접 열린 중첩 응답의 계정 수명 | ResponseButton 밖에서 여는 패널도 scope 경계 필요 | ResponsesPanel 자체에 scope/target key. A→B→A·같은 A revision 변경 시 입력·정렬 초기화 회귀 |
-| 정책 안에서 듣기 시작 뒤 확장·닫기·재시도 접근 누락 | 기존 미니 플레이어는 부모 기사 화면에 있어 Responses 모달 아래 가려짐; 전용 정책 route에도 미연결 | [수정 전 실제 실패](MEDIUM_PARITY/EVIDENCE/PARITY_03/listening-before/failure.json)를 보존. 정책 안에 기존 미니 플레이어를 재사용해 시작/실패 재시도/확장/접기/닫기를 다시 검증 |
+| 정책 안에서 듣기 시작 뒤 확장·닫기·재시도 접근 누락 | 기존 미니 플레이어는 부모 기사 화면에 있어 Responses 모달 아래 가려짐; 전용 정책 route에도 미연결 | 수정 전 실제 실패 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03/listening-before/failure.json` · 현재 파일 없음)를 보존. 정책 안에 기존 미니 플레이어를 재사용해 시작/실패 재시도/확장/접기/닫기를 다시 검증 |
 
 테스트 준비 과정의 중복 `Listen`/heading query, RNTL matcher 차이, AppState 기본값, 스크롤된 정렬 버튼의 viewport 기대값, 비 ASCII shell 입력 문제는 harness 오류로 구분했다. 실패한 시도를 성공 테스트 수에 합산하지 않았다. 늦은 외부 링크 실패·새 실패 재시도는 controlled Promise로 검증하고 navigation 자체는 mock하지 않았다.
 
@@ -159,14 +161,14 @@ python -X utf8 tools/medium-parity/verifyParity03.py --check-code
 
 ## 추가 재검토 — 화면 이동과 정책 응답 접근권
 
-2026-11-23 추가 요청에 따른 자기 검토다. FRONT_AGENT의 화면 활성 여부와 mount 수명 구분, 입력 소유권·접근권 상실·늦은 응답 격리, 실제 navigation/브라우저 검증 규칙을 적용했다. 독립 리뷰는 수행하지 않았다. 최초 P3 manifest와 현재 코드의 일치를 확인한 뒤 [별도 preflight](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/preflight.json)를 남기고 수정했다.
+2026-11-23 추가 요청에 따른 자기 검토다. FRONT_AGENT의 화면 활성 여부와 mount 수명 구분, 입력 소유권·접근권 상실·늦은 응답 격리, 실제 navigation/브라우저 검증 규칙을 적용했다. 독립 리뷰는 수행하지 않았다. 최초 P3 manifest와 현재 코드의 일치를 확인한 뒤 별도 preflight (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/preflight.json` · 현재 파일 없음)를 남기고 수정했다.
 
 | 발견·재현 | 영향·원인 | 수정·수용 조건 |
 | --- | --- | --- |
 | Rules→Listen→플레이어 확장→더보기→View story | 새 정책 기사 route 위에 이전 Responses 모달이 남아 실제 웹 화면을 가림. navigation 자체는 이동했으나 mounted 상태인 원래 기사가 응답창에 route 활성 여부를 전달하지 않음 | 기존 active 값을 하단 Responses·본문 ResponsePreview·추천 기사 응답과 전용 정책 경로로 전달. 이탈하면 패널을 즉시 숨기고 소유자의 열림 상태를 종료. 원래 기사로 Back 후 모달이 되살아나지 않고 사용자가 다시 열 수 있어야 함 |
 | 직접 연 정책 응답에서 정책 작성자 차단 또는 moderation 조회 실패 | 정책 본문 guard 밖의 형제 ResponsesPanel에 접근 조건이 없어 입력창과 초안이 남음 | 패널 자체에도 기존 기사 차단·조회 실패·정책 초기 조회 조건 적용. 접근 상실 시 내부 수명을 종료하고 소유자에게 닫기를 전달. 복구·재진입에서 이전 초안이 되살아나지 않아야 함 |
 
-첫 결함은 [수정 전 실제 브라우저 실패](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation-before/failure.json)와 [실제 navigation 회귀 실패](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation-test-before.txt)로 재현했다. 두 번째는 실제 moderation store와 제어 가능한 source를 사용한 [조회 실패 회귀](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/access-test-before.txt)로 재현했다. 두 번째의 오류/차단 전환은 브라우저나 실제 서버에서 유발한 증거가 아니다.
+첫 결함은 수정 전 실제 브라우저 실패 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation-before/failure.json` · 현재 파일 없음)와 실제 navigation 회귀 실패 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation-test-before.txt` · 현재 파일 없음)로 재현했다. 두 번째는 실제 moderation store와 제어 가능한 source를 사용한 조회 실패 회귀 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/access-test-before.txt` · 현재 파일 없음)로 재현했다. 두 번째의 오류/차단 전환은 브라우저나 실제 서버에서 유발한 증거가 아니다.
 
 원래 Responses 안에서 Rules 뒤로 버튼만 누르는 경우는 route 이탈이 아니므로 초안·정렬·스크롤·포커스 보존 정책을 유지한다. View story로 새 route에 이동하면 응답창/초안을 닫는 것은 기존 작성자 프로필 이동과 같은 mock 수명 정책이며 Medium 원본에서 관찰한 결과로 간주하지 않는다. 정책 전용 화면의 비활성 메뉴·공유도 폐기한다. 새 저장소·전역 navigation·외부 연동은 추가하지 않았다.
 
@@ -178,24 +180,24 @@ python -X utf8 tools/medium-parity/verifyParity03.py --check-code
 
 | 검사 | 이번 재검토의 실제 결과 |
 | --- | --- |
-| 타입·lint | [frontend-review.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/frontend-review.txt), 각각 exit0 |
+| 타입·lint | frontend-review.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/frontend-review.txt` · 현재 파일 없음), 각각 exit0 |
 | 관련 회귀 | 같은 로그의 14 suites/70개 고유 테스트 대상. PolicyNavigation·ResponsesPanel·ReferenceArticleView·ModerationNavigation·DisplayNavigation·BookmarkNavigation의 12 suites/54개는 통과. ListeningNavigation 2 suites/16개 중 첫 실행은 11통과/5실패로 아래 별도 진단 수행 |
-| 듣기 재실행 | [기본 제한 재실행](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/listening-retry.txt): Android8 통과, iOS는 5초 시간초과 뒤 overlapping act/Missing auth 후속 실패. [실행 제한15초 진단](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/listening-timeout-diagnostic.txt): 같은 소스의 iOS/Android 16개 모두 통과, 106.518초. 테스트 파일·기본 timeout 설정은 변경하지 않음 |
-| 첫 수정 확인 | [targeted-first.txt](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/targeted-first.txt): iOS 15개 중14통과/기존 계정 전환1개 5초 초과. 이후 위 frontend-review의 동일 계정 전환 사례는 기본 제한으로 통과. 첫 실행 실패도 보존 |
+| 듣기 재실행 | 기본 제한 재실행 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/listening-retry.txt` · 현재 파일 없음): Android8 통과, iOS는 5초 시간초과 뒤 overlapping act/Missing auth 후속 실패. 실행 제한15초 진단 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/listening-timeout-diagnostic.txt` · 현재 파일 없음): 같은 소스의 iOS/Android 16개 모두 통과, 106.518초. 테스트 파일·기본 timeout 설정은 변경하지 않음 |
+| 첫 수정 확인 | targeted-first.txt (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/targeted-first.txt` · 현재 파일 없음): iOS 15개 중14통과/기존 계정 전환1개 5초 초과. 이후 위 frontend-review의 동일 계정 전환 사례는 기본 제한으로 통과. 첫 실행 실패도 보존 |
 | 새 회귀 | 실제 navigation을 사용하는 Responses/본문 shield 두 진입→View story→Back→응답 재열기 2사례와 직접 정책 응답의 차단/조회 오류→초안 폐기→복구 2사례. iOS/Android 각각 실행. 입력·뒤로·계정 전환·늦은 응답·저장·표시·차단 공통 회귀도 함께 실행 |
 
 듣기 기본5초 실행의 안정성은 이번에 보장하지 않는다. 실행 당시 별도 작업의 테스트 프로세스가 병행 중인 것은 확인했지만 부하가 유일한 원인이라고 확정하지 않는다. 15초 진단의 통과를 기본 검사 일괄 통과나 기기 성능의 증거로 바꾸지 않는다. 묶음12/C58~61의 후속 검토에서는 해당 로그를 근거로 테스트 수명·제한·실행 부하를 함께 확인한다. 이번에는 해당 기능의 정책이나 테스트 제한을 영구 변경하지 않았다. 최초 P3 전체1,460개 테스트를 이번 코드에서 다시 실행하지 않았다.
 
 | 추가 증거 | 실제 결과·범위 |
 | --- | --- |
-| route 이동/복귀 | [navigation-final](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation-final/captures.json): 10상태/assertion8, 하단 Responses와 본문 shield에서 정책→플레이어→View story→원래 기사 복귀. 이전 모달 미노출·재진입 확인 |
-| 기존 연결 회귀 | [flow](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/flow/captures.json): 22상태/assertion19, 로그인 취소/성공·긴 한국어 초안·정렬·scrollTop200·포커스 복귀·팔로우/박수/저장/별도 응답·공유·Library 재열기 |
-| 작은 화면/큰 글자 | [320×568](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/small/captures.json), [320×568 CSS2배](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/large/captures.json), 각각7상태/assertion8. 스크롤 끝 링크·48px 조작점·팝오버·닫기/포커스 확인. OS 글자 확대·IME·native Safe Area 검증 아님 |
+| route 이동/복귀 | navigation-final (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation-final/captures.json` · 현재 파일 없음): 10상태/assertion8, 하단 Responses와 본문 shield에서 정책→플레이어→View story→원래 기사 복귀. 이전 모달 미노출·재진입 확인 |
+| 기존 연결 회귀 | flow (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/flow/captures.json` · 현재 파일 없음): 22상태/assertion19, 로그인 취소/성공·긴 한국어 초안·정렬·scrollTop200·포커스 복귀·팔로우/박수/저장/별도 응답·공유·Library 재열기 |
+| 작은 화면/큰 글자 | 320×568 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/small/captures.json` · 현재 파일 없음), 320×568 CSS2배 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/large/captures.json` · 현재 파일 없음), 각각7상태/assertion8. 스크롤 끝 링크·48px 조작점·팝오버·닫기/포커스 확인. OS 글자 확대·IME·native Safe Area 검증 아님 |
 | 채택 브라우저 합계 | 현재 FE 코드로 **4회/46 PNG/assertion43, console/runtime error0**. CP-WEB-01의 fixture·모의 A/guest·고정 시간/UTC·DPR1 조건이며 각 로그에 기록 |
-| 도구/문서 | [tool-checks](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/tool-checks.txt): 비교 기준 생성/검사·전수 목록/배정·기존 P3 archive·Python20검사·Node 문법·diff 공백 검사 exit0. baseline의 previousReviews에 최초 P3 연결을 보존하고 latestReview는 이번 실행에 연결 |
-| 보존 | [preservation](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/preservation.json): 원본 medium382파일 바이트 해시·기존 P3 manifest·HEAD 동일, staging 없음. 이번 수정 파일은 별도 목록으로 기록. ENV 수정과 8081 재시작을 수행하지 않음 |
+| 도구/문서 | tool-checks (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/tool-checks.txt` · 현재 파일 없음): 비교 기준 생성/검사·전수 목록/배정·기존 P3 archive·Python20검사·Node 문법·diff 공백 검사 exit0. baseline의 previousReviews에 최초 P3 연결을 보존하고 latestReview는 이번 실행에 연결 |
+| 보존 | preservation (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/preservation.json` · 현재 파일 없음): 원본 medium382파일 바이트 해시·기존 P3 manifest·HEAD 동일, staging 없음. 이번 수정 파일은 별도 목록으로 기록. ENV 수정과 8081 재시작을 수행하지 않음 |
 
-브라우저 [navigation 첫 시도](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation/failure.json)는 본문 shield에서 돌아온 뒤에도 상단 헤더가 보여야 한다는 잘못된 진단 기대값 때문에 마지막 assertion에 실패했다. 본문 스크롤 위치를 보존하면 기존 `chromeHidden` 정책이 상단 헤더를 숨기는 것이 맞다. 제품 코드를 변경하지 않고 원래 본문 shield와 이전 모달 부재를 검사하도록 수정한 후 `navigation-final`을 다시 실행했다. 실패한9캡처·중간 `navigation-after`7캡처는 채택46개에 합산하지 않는다. 캡처 이미지는 가공하지 않았으며 F34 원본 두 PNG와 현재 S008/S100을 직접 보았다. V21 및 부모 S100의 글자·간격·수치 차이는 미완료로 유지한다.
+브라우저 navigation 첫 시도 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/navigation/failure.json` · 현재 파일 없음)는 본문 shield에서 돌아온 뒤에도 상단 헤더가 보여야 한다는 잘못된 진단 기대값 때문에 마지막 assertion에 실패했다. 본문 스크롤 위치를 보존하면 기존 `chromeHidden` 정책이 상단 헤더를 숨기는 것이 맞다. 제품 코드를 변경하지 않고 원래 본문 shield와 이전 모달 부재를 검사하도록 수정한 후 `navigation-final`을 다시 실행했다. 실패한9캡처·중간 `navigation-after`7캡처는 채택46개에 합산하지 않는다. 캡처 이미지는 가공하지 않았으며 F34 원본 두 PNG와 현재 S008/S100을 직접 보았다. V21 및 부모 S100의 글자·간격·수치 차이는 미완료로 유지한다.
 
 8081의 추가 재현 순서는 다음과 같다.
 
@@ -205,9 +207,9 @@ python -X utf8 tools/medium-parity/verifyParity03.py --check-code
 4. 원래 기사의 본문 아래 shield에서도 같은 경로를 실행한다. Back 후 기존 본문 스크롤 위치에 복귀하며 모달이 없어야 한다. 이 위치에서는 원래 스크롤 정책에 따라 상단 헤더가 숨겨질 수 있다.
 5. 별도로 초안·정렬을 바꾸고 Rules의 뒤로 버튼만 눌러 원래 Responses로 돌아오면 초안·정렬·스크롤·포커스를 유지해야 한다. 차단/조회 오류의 강제 전환은 위 자동 회귀 로그로 구분한다.
 
-[이번 Android/iOS JS export](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/js-exports.txt)는 모두 exit0이다. 실제 기기 빌드·설치·OS 입력/스크린리더 검증은 수행하지 않았으며 앞서 기록한 Windows/SDK·기기 환경의 한계를 유지한다. 외부 서비스와 새 기능은 연결하지 않았고 커밋·push·배포도 하지 않았다.
+이번 Android/iOS JS export (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/js-exports.txt` · 현재 파일 없음)는 모두 exit0이다. 실제 기기 빌드·설치·OS 입력/스크린리더 검증은 수행하지 않았으며 앞서 기록한 Windows/SDK·기기 환경의 한계를 유지한다. 외부 서비스와 새 기능은 연결하지 않았고 커밋·push·배포도 하지 않았다.
 
-[추가 검토 manifest](MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/evidence-manifest.json)는 채택한4회 실행과 현재 sourceFiles를 연결한다. 최초 P3 및 이번의 수정 전/실패/중간 캡처는 현재 성공 증거로 승격하지 않는다. `navigation-after`는 첫 수정 직후의 진단이며 최종 공유 수명 보완 전이다. 기본 제한에서 실패한 테스트 로그도 삭제하지 않는다. 새 증거·도구가 Git ignore 대상이 아님을 확인하며 staging은 하지 않는다.
+추가 검토 manifest (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_03_RECHECK/evidence-manifest.json` · 현재 파일 없음)는 채택한4회 실행과 현재 sourceFiles를 연결한다. 최초 P3 및 이번의 수정 전/실패/중간 캡처는 현재 성공 증거로 승격하지 않는다. `navigation-after`는 첫 수정 직후의 진단이며 최종 공유 수명 보완 전이다. 기본 제한에서 실패한 테스트 로그도 삭제하지 않는다. 새 증거·도구가 Git ignore 대상이 아님을 확인하며 staging은 하지 않는다.
 
 ```powershell
 python -X utf8 tools/medium-parity/buildBaseline.py --check

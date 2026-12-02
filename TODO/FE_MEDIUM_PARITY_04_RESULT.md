@@ -1,9 +1,11 @@
 # Parity 4 — 읽기 설정·이력·발행 링크
 
+**보관한 실행 결과:** 아래 검증·촬영·보관 설명은 당시 기록이다. 삭제된 캡처·도구는 경로만 남기고 '현재 파일 없음'으로 표시했으며 복원하거나 재실행하지 않았다. 현재 진행은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 따른다.
+
 **최신 잔여 판정 — 2026-11-24:** [Parity1~8 잔여 정리·보완·재검토](FE_MEDIUM_PARITY_01_08_REVIEW.md). 아래 수치·미커밋·미착수·시각 차이는 해당 실행 당시 기록이다. 후속 해결과 이번 보완, 원본 근거 부족/기기/제외를 최신 표에서 구분하며 과거 증거를 현재 통과로 사용하지 않는다.
 
 기준: 2026-11-23, Windows, 시작 `47c18dbde2c926edd72cb78d8adc39b419eb57b3`의 깨끗한 `main`.
-[실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#batch-04) · [보완 목록](FE_MEDIUM_PARITY_BACKLOG.md) · [증거 폴더](MEDIUM_PARITY/EVIDENCE/PARITY_04/).
+[실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#batch-04) · [보완 목록](FE_MEDIUM_PARITY_BACKLOG.md) · 증거 폴더 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/` · 현재 파일 없음).
 
 **구현 범위:** D01/D03/D05의 mock 연결과 수명 보호를 보완했다. Q05는 근거 대기, Q11은 도구별 부분 판정이다. V12/V16의 원본 시각 잔여와 실제 기기 검증은 완료가 아니다. 다음은 묶음 5이며 이번에 시작하지 않는다.
 
@@ -53,7 +55,7 @@ Public/Unlisted는 기존 mock 정책을 유지한다. Public은 공개 목록�
 
 ## 원본·요구사항·누락 대조
 
-전체 목록 검사는 63흐름/273단계/고유200화면·59개 D/Q/V·22묶음·분석 문서 링크를 검사한다. 이는 모든 기능과 200 PNG를 새로 실행·시각 검토했다는 뜻이 아니다. 직접 이미지 검토는 25단계·고유 PNG 22개이며 [원본 목록/해시](MEDIUM_PARITY/EVIDENCE/PARITY_04/source-review.json)와 [57개 R 요구별 판정](MEDIUM_PARITY/EVIDENCE/PARITY_04/requirement-review.json)에 범위를 남긴다. 공식 설명은 기존 ANALYSIS/SOURCES의 당시 기록을 참고했으며 이번에 공식 사이트나 실제 Medium 계정을 새로 검증하지 않았다.
+전체 목록 검사는 63흐름/273단계/고유200화면·59개 D/Q/V·22묶음·분석 문서 링크를 검사한다. 이는 모든 기능과 200 PNG를 새로 실행·시각 검토했다는 뜻이 아니다. 직접 이미지 검토는 25단계·고유 PNG 22개이며 원본 목록/해시 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/source-review.json` · 현재 파일 없음)와 57개 R 요구별 판정 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/requirement-review.json` · 현재 파일 없음)에 범위를 남긴다. 공식 설명은 기존 ANALYSIS/SOURCES의 당시 기록을 참고했으며 이번에 공식 사이트나 실제 Medium 계정을 새로 검증하지 않았다.
 
 직접 범위 F12 Refine recommendations 5단계, F14 Reading history 2단계, F15 Clearing history 2단계, F24 Changing display 9단계의 ANALYSIS와 단계 PNG를 대조했다. 부모·관련 Publishing a story/Story detail/Library/Profile/Settings dark/Notifications의 분석에서 진입·종료·미수록 분기를 확인하고, 연결에 필요한 발행 공개범위/프로필 결과, 일반 기사 상단/본문, Library Highlighted/이력 탭, F34 두 단계 PNG를 추가 확인했다. 직접 이미지 목록은 `source-review.json`에 별도 보관한다. 관련 부모의 나머지 단계 전체 시각 보정은 이번 범위가 아니며 해당 묶음에서 다시 검토해야 한다.
 
@@ -99,12 +101,12 @@ T-F12-03, T-F14-01/02, T-F15-01/02, T-F24-02~07을 직접 대조했다. U-S001/S
 
 | 실제 실행 | 결과·증거 |
 | --- | --- |
-| `npm.cmd run typecheck`, `npm.cmd run lint` (FE) | 최종 모두 exit 0, [checks-reviewed.json](MEDIUM_PARITY/EVIDENCE/PARITY_04/checks-reviewed.json)과 각각 로그 |
-| `npm.cmd test` (FE) | **284 suites / 1504 tests 통과**, 실패·skip 0, Jest 929.169초 / subprocess 931.834초, [전체 로그](MEDIUM_PARITY/EVIDENCE/PARITY_04/full-tests.log) |
-| 최종 본문 수명 관련 검사 | `DocumentReader WrittenStoryScreen WrittenStoryLifecycle` **6 suites / 26 tests 통과**, [로그](MEDIUM_PARITY/EVIDENCE/PARITY_04/document-reviewed.log). 전체 검사 중 수명 identity 표현을 state로 정리한 뒤 종료 후 관련군과 타입/lint를 별도 재검사했다. |
+| `npm.cmd run typecheck`, `npm.cmd run lint` (FE) | 최종 모두 exit 0, checks-reviewed.json (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/checks-reviewed.json` · 현재 파일 없음)과 각각 로그 |
+| `npm.cmd test` (FE) | **284 suites / 1504 tests 통과**, 실패·skip 0, Jest 929.169초 / subprocess 931.834초, 전체 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/full-tests.log` · 현재 파일 없음) |
+| 최종 본문 수명 관련 검사 | `DocumentReader WrittenStoryScreen WrittenStoryLifecycle` **6 suites / 26 tests 통과**, 로그 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/document-reviewed.log` · 현재 파일 없음). 전체 검사 중 수명 identity 표현을 state로 정리한 뒤 종료 후 관련군과 타입/lint를 별도 재검사했다. |
 | 추가 회귀 검사 | 카탈로그·seed·계정 전환·내 Highlight 보존·접근 철회 **10 suites / 18 tests**, 초기 실제 navigation 군 **2 suites / 8 tests** 통과. 현재 전체 검사에도 포함된다. |
-| `npm.cmd run export:android`, `export:ios` | 양쪽 exit 0, 각각 Hermes 3.6MB와 metadata 출력. [명령·경과 시간](MEDIUM_PARITY/EVIDENCE/PARITY_04/checks-recheck.json), 실제 native 빌드 아님 |
-| 최종 Chrome/8081 | 아래 **8실행 / 77캡처 / 39상태 검사**, 각 console/exception 0. [실행 기록](MEDIUM_PARITY/EVIDENCE/PARITY_04/browser-runs.json), [작은 한국어 화면](MEDIUM_PARITY/EVIDENCE/PARITY_04/browser-small.json) |
+| `npm.cmd run export:android`, `export:ios` | 양쪽 exit 0, 각각 Hermes 3.6MB와 metadata 출력. 명령·경과 시간 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/checks-recheck.json` · 현재 파일 없음), 실제 native 빌드 아님 |
+| 최종 Chrome/8081 | 아래 **8실행 / 77캡처 / 39상태 검사**, 각 console/exception 0. 실행 기록 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/browser-runs.json` · 현재 파일 없음), 작은 한국어 화면 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/browser-small.json` · 현재 파일 없음) |
 | 원본/배정·문서·증거 | buildBaseline write/check, inventory, 링크·PNG·텍스트/source 해시·Git ignore·medium 보존을 최종 integrity 기록으로 확인 |
 
 새 테스트는 링크의 두 요청 순서 역전/재시도·document/source/focus/unmount, Public/Unlisted×본인/타인·접근 복구 시 설정 폐기, 일반/발행/정책 실제 navigation, 동적 카탈로그/차단 조회 실패, 개발 seed 제한을 다룬다. PublishedLibrarySession과 HighlightsNavigation에는 실제 계정 전환의 이력 분리와 타인 강조를 꺼도 내 Highlight 유지 검증을 추가했다. navigation 자체를 mock하지 않았고 native 의존성 대역과 controllable mock source를 사용했다.
@@ -132,7 +134,7 @@ PowerShell 초기 로그는 stderr를 NativeCommandError로 포장한 실행도 
 
 before-display는 시작 코드의 전후 기준이다. before-history/display-large-before 및 초기 진단은 구현 중간 상태로 별도 분류한다. 중간 캡처를 최종 source hash에 재배정하지 않는다. 최종 채택 캡처는 `capture-code-checkpoint.json`과 새 `evidence-manifest.json`으로 연결한다. 과거 P1/P2/P3 manifest는 수정하지 않는다. PNG는 raw SHA-256, 텍스트는 UTF-8/BOM 제거·LF 기준이다.
 
-[최종 integrity](MEDIUM_PARITY/EVIDENCE/PARITY_04/integrity.json): 현재 source 550개와 채택 촬영 시점 해시 차이 0, medium 382파일 보존, 직접 검토 PNG 해시 오류 0, 문서 상대 링크 658개 오류 0, 과거 증거 변경 0이다. [이번 manifest](MEDIUM_PARITY/EVIDENCE/PARITY_04/evidence-manifest.json)는 새로 생성해 채택 8실행과 진단/실패 파일을 구분한다. `python -X utf8 tools/medium-parity/verifyParity02.py --evidence=TODO/MEDIUM_PARITY/EVIDENCE/PARITY_04 --check-code`로 이후 체크아웃에서도 검증할 수 있다.
+최종 integrity (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/integrity.json` · 현재 파일 없음): 현재 source 550개와 채택 촬영 시점 해시 차이 0, medium 382파일 보존, 직접 검토 PNG 해시 오류 0, 문서 상대 링크 658개 오류 0, 과거 증거 변경 0이다. 이번 manifest (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_04/evidence-manifest.json` · 현재 파일 없음)는 새로 생성해 채택 8실행과 진단/실패 파일을 구분한다. `python -X utf8 tools/medium-parity/verifyParity02.py --evidence=TODO/MEDIUM_PARITY/EVIDENCE/PARITY_04 --check-code`로 이후 체크아웃에서도 검증할 수 있다.
 
 현재 환경에서 adb/emulator/java/xcodebuild와 SDK 환경 변수가 확인되지 않았다. iOS 실제 빌드는 macOS/Xcode와 기기가, Android 실제 빌드는 JDK/Android SDK·기기 또는 emulator가 필요하다. JS/Hermes export와 Jest의 iOS/Android 프로젝트는 기기 실행이 아니다. OS 글자 확대·VoiceOver/TalkBack·실제 Safe Area·native IME/키보드·외부 앱 전환은 미검증이다. CSS 확대와 합성 텍스트 입력을 실제 OS 검증으로 표현하지 않는다.
 

@@ -7,7 +7,7 @@
 ## 적용 범위와 우선순위
 
 1. 최신 사용자 지시와 이미 승인된 범위를 먼저 따른다. 일상적인 구현 선택에 형식적 승인을 추가하지 않는다.
-2. 현재 작업 범위는 [FE Goal 계획](../../../TODO/FE_GOALS.md), 구현 상태는 [현재 상태](../COMMON/IMPLEMENTATION_STATUS.md)와 실제 코드로 확인한다.
+2. 현재 작업 범위는 [실행 계획](../../../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress), 구현 상태는 [구현 현황](../COMMON/IMPLEMENTATION_STATUS.md#current-implementation)과 실제 코드로 확인한다. [FE Goal 계획](../../../TODO/FE_GOALS.md)은 초기 계획 이력이다.
 3. 이 폴더는 프론트엔드 설계·작성·검토 기준이다. [프로젝트 범위](../../PROJECT_SCOPE.md), [UX 규칙](../../UXUI_AGENT/README.md), [공통 검증 규칙](../COMMON/QUALITY_AND_WORKFLOW.md)과 함께 적용한다.
 4. 과거 문서의 하단 메뉴 3개·검색 제외·Expo 도입 검토 문구보다 현재 승인된 4개 메뉴·검색·Expo 기반 구현을 우선한다. 제품의 새 정책을 이 규칙에서 임의로 확정하지 않는다.
 

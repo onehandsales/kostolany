@@ -1,5 +1,7 @@
 # Parity 1 — 비교 기준 고정과 실행 단위 정리
 
+**보관한 실행 결과:** 아래 검증·촬영·보관 설명은 당시 기록이다. 삭제된 캡처·도구는 경로만 남기고 '현재 파일 없음'으로 표시했으며 복원하거나 재실행하지 않았다. 현재 진행은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 따른다.
+
 **최신 잔여 판정 — 2026-11-24:** [Parity1~8 잔여 정리·보완·재검토](FE_MEDIUM_PARITY_01_08_REVIEW.md). 아래 수치·미커밋·미착수·시각 차이는 해당 실행 당시 기록이다. 후속 해결과 이번 보완, 원본 근거 부족/기기/제외를 최신 표에서 구분하며 과거 증거를 현재 통과로 사용하지 않는다.
 
 2026-11-23 KST, Windows, 시작 HEAD `82968fe`, 시작 작업 트리 clean. **비교 조건·추적·실행 배정과 재사용 도구 작성 완료 / Q01의 200화면 동일 fixture 재현은 미완료 / Q02 실제 UI 보정은 미착수.** 항목의 담당을 정한 사실과 실제 재현·동일성 완료를 구분한다. 이번 요청의 후반에 2번 묶음 실행 예시도 포함되어 범위를 질의했고, 응답이 없는 동안 앞의 명시적인 종료 조건에 따라 Parity 1까지 진행했다. 묶음2는 시작하지 않았다.
@@ -13,9 +15,9 @@
 | [기계 판독 기록](MEDIUM_PARITY/comparisonBaseline.json) | 원본/코드 해시, S/R/T/U/C 연결, 63흐름·273단계, source 후보와 실제 캡처 정보 |
 | [공통 자산 기준](MEDIUM_PARITY/ASSET_BASELINE.md) | 대체 폰트·토큰·SVG·81개 출처 연결 crop·별도 앱 자산·미확보/시각 잔여 |
 | [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md) | 묶음1~22의 대상·선행·범위·검증·종료·결과 경로와 D/Q/V 전체 배정 |
-| [생성·검사 도구](../tools/medium-parity/buildBaseline.py) | 원본을 다시 파싱하고 누락·중복·작업 배정·PNG 해시·crop·생성물 drift 검사 |
-| [촬영 도구](../tools/medium-parity/capturePreview.mjs) | Node24/CDP, 기존 Chromium, 실제 previewLink/navigation/UI click과 캡처 |
-| [이번 증거 요약](../tools/medium-parity/currentEvidence.json) | 코드 기준·환경·계정·시각·10개 PNG 경로/해시·관찰과 차이 |
+| 생성·검사 도구 (당시 경로: `../tools/medium-parity/buildBaseline.py` · 현재 파일 없음) | 원본을 다시 파싱하고 누락·중복·작업 배정·PNG 해시·crop·생성물 drift 검사 |
+| 촬영 도구 (당시 경로: `../tools/medium-parity/capturePreview.mjs` · 현재 파일 없음) | Node24/CDP, 기존 Chromium, 실제 previewLink/navigation/UI click과 캡처 |
+| 이번 증거 요약 (당시 경로: `../tools/medium-parity/currentEvidence.json` · 현재 파일 없음) | 코드 기준·환경·계정·시각·10개 PNG 경로/해시·관찰과 차이 |
 
 원본 REQUIREMENTS/FLOWS/UNKNOWN/SCOPE/CONTRACTS 및 medium 분석·PNG를 수정하지 않았다. 기존 보완 목록과 FE/현재 상태 진입 문서에는 이번 결과 링크를 추가했다. Goal1~53 번호와 당시 검증·승인 이력을 유지한다.
 
@@ -41,20 +43,20 @@
 
 HeadlessChrome148.0.0.0, Windows, guest 세션. 로컬 앱의 previewLink로 `medium-brain`을 열고 실제 UI click을 사용했다. source·navigation을 mock으로 교체하지 않았다. 비교 브라우저에서만 Date를 고정했고 원래 앱 설정/fixture는 보존했다. guest DisplaySettings는 JSON null 소유 범위의 기존 store를 사용한다.
 
-최종 증거는 [captures.json](MEDIUM_PARITY/EVIDENCE/PARITY_01/captures.json)과 아래 PNG다. 재검토에서 기존 gitignore 대상인 작업용 출력과 채택 증거의 보관 위치를 분리했다. 10개 PNG와 촬영 로그를 추적되는 `MEDIUM_PARITY/EVIDENCE/PARITY_01/`에 함께 보관해 다른 checkout에서도 검사할 수 있다. 최초 네 장 촬영과 selector 오류가 난 중간 실행은 최종 증거로 합산하지 않았다. 표시 문자열 `Display settings` 대신 실제 접근성 label `기사 표시 설정`을 사용했다.
+최종 증거는 captures.json (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/captures.json` · 현재 파일 없음)과 아래 PNG다. 재검토에서 기존 gitignore 대상인 작업용 출력과 채택 증거의 보관 위치를 분리했다. 10개 PNG와 촬영 로그를 추적되는 `MEDIUM_PARITY/EVIDENCE/PARITY_01/`에 함께 보관해 다른 checkout에서도 검사할 수 있다. 최초 네 장 촬영과 selector 오류가 난 중간 실행은 최종 증거로 합산하지 않았다. 표시 문자열 `Display settings` 대신 실제 접근성 label `기사 표시 설정`을 사용했다.
 
 | 대상 | 이번 조작/관찰 | 남은 차이 |
 | --- | --- | --- |
-| [S069](MEDIUM_PARITY/EVIDENCE/PARITY_01/S069.png) | 홈 For you, 첫 두 기사/박수 표시 | 원본 응답1.3K/529 대비 현재0; 웹 scrollbar·폰트·카드 높이·자체 placeholder |
-| [S021](MEDIUM_PARITY/EVIDENCE/PARITY_01/S021.png) | Explore Trending 상위 기사 순서 | 서체·행간·세로 위치·OS 영역/scrollbar |
-| [S004](MEDIUM_PARITY/EVIDENCE/PARITY_01/S004.png) | 검색 진입·빈 검색·토픽 | 한국어 금융 토픽 추가, focus 밑줄, 크기/간격; Q12/V02 |
-| [S037](MEDIUM_PARITY/EVIDENCE/PARITY_01/S037.png) | 기사 상단·작가·커버 | 원본 응답834 대비 현재7, 부제 줄바꿈·본문 크기 |
-| [S168](MEDIUM_PARITY/EVIDENCE/PARITY_01/S168.png) | Story options 다섯 행동 | popover 위치·행 분리·서체 대조 잔여 |
-| [S063](MEDIUM_PARITY/EVIDENCE/PARITY_01/S063.png) | Display100%/Default/System Light/others on | 팝오버 크기·열 구획·서체·응답 집계 |
-| [S125](MEDIUM_PARITY/EVIDENCE/PARITY_01/S125.png) | 120%로 변경, 배경 제목 줄바꿈 변경 | 정확 배치·원본 계정/집계 미일치 |
-| [S119](MEDIUM_PARITY/EVIDENCE/PARITY_01/S119.png) | System/Light/Dark 메뉴 | 정확 좌표·폰트·OS 렌더 미검증 |
-| [S198](MEDIUM_PARITY/EVIDENCE/PARITY_01/S198.png) | Dark120%/others on | 흰 웹 scrollbar·부제 줄바꿈·반응7·서체 |
-| [S001](MEDIUM_PARITY/EVIDENCE/PARITY_01/S001.png) | others off 토글 실제 확인 | 강조 데이터 삭제 여부는 이번 검사 아님; 원본 배치/집계 차이 |
+| S069 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S069.png` · 현재 파일 없음) | 홈 For you, 첫 두 기사/박수 표시 | 원본 응답1.3K/529 대비 현재0; 웹 scrollbar·폰트·카드 높이·자체 placeholder |
+| S021 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S021.png` · 현재 파일 없음) | Explore Trending 상위 기사 순서 | 서체·행간·세로 위치·OS 영역/scrollbar |
+| S004 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S004.png` · 현재 파일 없음) | 검색 진입·빈 검색·토픽 | 한국어 금융 토픽 추가, focus 밑줄, 크기/간격; Q12/V02 |
+| S037 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S037.png` · 현재 파일 없음) | 기사 상단·작가·커버 | 원본 응답834 대비 현재7, 부제 줄바꿈·본문 크기 |
+| S168 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S168.png` · 현재 파일 없음) | Story options 다섯 행동 | popover 위치·행 분리·서체 대조 잔여 |
+| S063 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S063.png` · 현재 파일 없음) | Display100%/Default/System Light/others on | 팝오버 크기·열 구획·서체·응답 집계 |
+| S125 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S125.png` · 현재 파일 없음) | 120%로 변경, 배경 제목 줄바꿈 변경 | 정확 배치·원본 계정/집계 미일치 |
+| S119 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S119.png` · 현재 파일 없음) | System/Light/Dark 메뉴 | 정확 좌표·폰트·OS 렌더 미검증 |
+| S198 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S198.png` · 현재 파일 없음) | Dark120%/others on | 흰 웹 scrollbar·부제 줄바꿈·반응7·서체 |
+| S001 (당시 경로: `MEDIUM_PARITY/EVIDENCE/PARITY_01/S001.png` · 현재 파일 없음) | others off 토글 실제 확인 | 강조 데이터 삭제 여부는 이번 검사 아님; 원본 배치/집계 차이 |
 
 최초 실행의 PNG10개를 직접 열어 확인했다. 그중 S069/S021/S004/S037/S063/S198 원본6개를 다시 열어 쌍으로 대조했다. 나머지4개는 현재 조작 결과만 확인했으며 원본 재대조 완료로 합산하지 않았다. 재검토에서는 보강한 도구로 10개를 다시 촬영했고 최초 10개와 PNG SHA-256이 모두 일치했다. 글자 크기100/120%, System/Dark 선택, 하이라이트 on/off의 실제 DOM 상태9건도 통과했다. 최종 실행의 console error/page exception은0개다. info/log4개는 오류로 세지 않았다. 기존 Goal53의200캡처/테스트 수치를 재사용하지 않았다.
 

@@ -1,5 +1,33 @@
 # 현재 상태와 다음 작업
 
+<a id="current-implementation"></a>
+
+## 구현·연동 경계와 문서 기준 — 2026-12-02
+
+전체 단계와 다음 작업은 [실행 계획](../../../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)이 기준이다. 이 문서는 구현/모의/미연결 경계와 과거 결과를 연결한다.
+
+| 구분 | 확인된 기록과 경계 | 상세 근거 |
+| --- | --- | --- |
+| FE 구현 | 화면·탐색·편집·선택·상태/오류 처리와 일부 실제 OS 어댑터 구현. 원본 전수 동일성은 미입증 | [6단계 판정](../../../TODO/FE_MEDIUM_PARITY_22_RESULT.md#boundaries) |
+| 모바일 검증 | Android 사용자 확인 및 추가 iOS 안내 검사 순회 종료. 실제 휴대폰·전체 접근성·외부 효과와 구분 | [플랫폼별 요약](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) |
+| 모의 비즈니스 기능 | 인증·발행·반응·목록·멤버십·통계·무음 Listen 등 메모리 source/fixture | [FE 계약](../../../TODO/FE_MEDIUM_BACKEND_HANDOFF.md) |
+| 서버·DB·외부 연동 | 실제 서버/DB·OAuth·발송·결제·업로드·음성 등 미연결/미구현. 설계 규칙 문서와 실행 구현은 별도 | [Q08](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q08) |
+| 별도 잔여 | 편집기 기준선·간헐 경고·세부 미확인·미지원·원본 차이 유지 | [현재 잔여](../../../TODO/FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) |
+
+<a id="documentation-refresh-20261202"></a>
+
+### 이번 진행 문서 정리의 기준
+
+사용자의 `git pull origin main` 이후 로컬 `main`과 `origin/main`이 `20ebc81`로 일치하고 작업 트리가 깨끗한 상태에서 문서 정리를 다시 시작했다. 해당 커밋의 iOS 수정·검사 기록을 확인하고 AGENT·TODO 기존 Markdown만 정리한다. FE·medium 및 기존 개발 규칙의 의미는 유지하며 과거 검사 결과를 이번 작업의 새 실행 증거로 사용하지 않는다.
+
+검증 결과: AGENT·TODO Markdown 130개의 로컬 링크/앵커 오류 0개, 변경 문서의 기존 명시적 앵커 보존 및 새 중복 0개를 확인했다. REQUIREMENTS_01~08·FLOWS·SCOPE·UNKNOWN·CONTRACTS의 표와 기존 모바일 실행 기록을 보존했다. 삭제된 캡처·도구 링크 123곳은 당시 경로와 현재 파일 부재를 표시했다. 변경은 기존 Markdown 31개이며 그 외 추적 파일 1,206개의 바이트는 pull 직후 기준과 동일하다. 문서 상태·diff를 검토했고 공백 검사도 통과했다.
+
+제품 테스트·앱/에뮬레이터 재실행·새 원본 조사·7단계 설계·커밋/push는 수행하지 않았다. 개발 규칙의 내용은 유지하고 FRONT_AGENT의 현재 작업 문서 연결만 갱신했다.
+
+## 날짜별 구현·검증 이력
+
+아래 '현재·최신·다음·대기'는 각 작성일의 상태이며 당시 수치·실패·미실행 범위를 유지한다. 현재 단계와 미해결 항목은 위 연결을 따른다.
+
 **Git 반영 요청(2026-12-02):** 사용자가 iOS 누적 수정·회귀 테스트·진행 문서의 커밋과 `git push origin main`, iOS 시뮬레이터 종료를 요청했다. [반영 범위·다음 재개 위치](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#ios-git-handoff-20261202)를 따른다. 현재 검사 종료 및 7단계 미착수 판정은 아래와 같으며 과거 커밋/push 미수행 문구는 당시 이력이다.
 
 **2026-12-02 현재 위치 — 1~6단계와 추가 iOS 사용자 검사 종료, 다음은 7단계:** [iOS 1~34번 안내 검사 종료](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)에 마지막 OS 큰 글자와 로그아웃/모의 로그인 정상 확인을 기록했다. 기존 Android 및 6단계 전수 연결·판정은 유지하고 iOS 실행 근거를 추가했다. 별도 미해결 경고·편집기 기준선·세부 미확인과 외부 미연결을 완료로 올리지 않는다. 7단계 요구사항 정의·기능 명세·DB·API 설계는 미착수이며 이번에는 진행 문서만 갱신했다. 아래 날짜별 현재/다음 표현은 당시 이력이다.
@@ -131,7 +159,9 @@ Goal37~40 당시 시작 HEAD는 `66f1041`이었다. 과거 Goal41 실행 시작 
 후속 커밋 요청: 소스·자산·테스트·결과 문서·검증 증거를 `feat(fe): implement Medium reference UI for goals 15-21` 커밋으로 함께 기록한다. 이전 단계의 미커밋 표기는 당시 이력이며 push·배포는 수행하지 않는다.
 기준일: 2026-11-19
 
-## 상태
+<a id="상태"></a>
+
+## 2026-11-19 당시 상태
 
 Goal21 당시 FE 결과: [Goal21 보고](../../../TODO/FE_GOAL_21_RESULT.md). Goal14~21을 연속 수행했고 최종638 tests/84 suites·typecheck·lint·JS/Hermes·8081 사용자 흐름과 원본31쌍 비교를 확인했다. Goal14 로컬 커밋 `d016c06`;15~21은 후속 사용자 요청에 따라 로컬 커밋으로 보관한다. 원본 폰트/아이콘/일부 배치 차이와 실제 Xcode/Android SDK 검증은 대기다. 아래 Goal13 등 수치와 단계별 진행 메모는 당시 이력이다. 외부 인증/서비스 연결·배포는 수행하지 않았다.
 

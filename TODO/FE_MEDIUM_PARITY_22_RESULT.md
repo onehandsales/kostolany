@@ -1,5 +1,7 @@
 # Parity 22 — 6단계 전수 판정 및 7단계 인계 입력
 
+**문서 적용 범위 — 2026-12-02:** 아래 전수 감사의 대상·수치·세부 판정은 2026-11-27 기록을 보존한다. iOS 추가 실행은 [모바일 결과 요약](FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status)과 [별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#mobile-residuals-20261202)로 연결한다. 전체 진행 상태는 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress), 후속 처리 방향은 [백로그](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다. 이번 문서 정리는 새 전수 감사나 제품 테스트 실행이 아니다.
+
 **2026-12-02 추가 실행 근거 — iOS 사용자 검사 순회 종료:** 기존 Android·전수 연결 판정 이후 사용자가 요청한 iOS 1~34번 안내 검사를 순서대로 진행했고 마지막 33/34번도 정상 확인했다. [iOS 종료 기록과 별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)를 기존 감사에 추가한다. 이는 아래 11월27일의 200화면·전체 요구 재감사를 새로 실행했다는 뜻이 아니며, 편집기 기준선·간헐 경고·세부 미확인 및 원본/외부 연동 차이를 일괄 해결로 바꾸지 않는다. 새로 요청한 사용자 검사 결과 대기는 0개이고 다음 7단계 설계는 미착수다.
 
 2026-11-27 · 검토 코드 기준 `3d73d19` · 문서만 변경.
@@ -9,6 +11,8 @@
 <a id="decision"></a>
 
 ## 최종 판정
+
+**감사 시점과 후속 구분:** 아래 단계 표는 11월27일 감사 당시 판정이다. 12월2일 iOS 종료를 포함한 현재 단계는 [전체 상태표](MEDIUM_PARITY/EXECUTION_PLAN.md#stage-status-20261127)를 따른다.
 
 **6단계의 전수 연결·항목별 판정·인계 정리는 완료했다. 전체 원본과 100% 동일한 서비스 구현 완료는 아니다.** 원본 200화면·63흐름·273단계, 세부 요구 1,395개, 원본 미확인 263묶음, 기존 공통 계약 72개와 Goal 계약 53개를 연결했다. 미지원·모의 기능·외부 미연결·알려진 차이·근거 부족을 아래 항목에 그대로 남겼다.
 
@@ -114,7 +118,7 @@
 
 ## 7단계로 넘길 입력 — 설계 미착수
 
-7단계의 네 가지 산출물은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#stage7-deliverables-20261127)을 따른다. 최신 사용자 결정에 따라 [iOS 검사8묶음](MEDIUM_PARITY/EXECUTION_PLAN.md#ios-checklist-20261127)과 필요한 보완을 먼저 진행하고, 이 문서에 해당 지원 범위/실행 근거를 추가한 뒤 요구사항 정의서·기능 명세서·DB 설계·API 설계로 연결한다. 이번 6단계 종료와 Android 통과는 보존한다. 실제 서비스 연동은 관련 설계 이후 구현 범위이며, 이번 기존 문서 갱신은 iOS 실행 통과나7단계 설계 착수가 아니다.
+7단계의 네 가지 산출물은 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#stage7-deliverables-20261127)을 따른다. 선행 선택이었던 iOS 실행·보완·안내 검사 순회와 결과 연결은 [2026-12-02 종료 기록](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)에 반영됐다. 다음은 아래 H01~H11과 FE 계약을 요구사항 정의서·기능 명세서·DB 설계·API 설계로 연결하는 작업이며 아직 미착수다. 기존 Android/6단계 판정과 별도 잔여는 보존한다. 실제 서비스 연동은 관련 설계 이후의 구현 범위다.
 
 아래는 기존 [FE 계약 인계](<../TODO/FE_MEDIUM_BACKEND_HANDOFF.md>)의 최신 읽기 순서와 결정 질문이다. 공식 설명의 확인, 제품 정책 채택, 스키마/endpoint/요청·응답 설계는 이번 범위가 아니다. 각 질문의 원본 출처는 아래 U와 원본 분석에 연결된다.
 
@@ -3983,6 +3987,8 @@ C의 요구 원문·담당 G 링크는 [SCOPE](<../TODO/MEDIUM_PARITY/SCOPE.md>)
 
 ## D/Q/V 59개 최신 잔여 판정
 
+아래는 2026-11-27 항목별 감사 판정이며 Q07에 12월2일 iOS 실행 근거를 추가했다. 각 V의 Android 수용 기록을 iOS의 모든 하위 조작 통과로 바꾸지 않는다. 후속 iOS 결함·세부 미확인은 [모바일 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#mobile-residuals-20261202), 처리 방향은 [현재 백로그](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다.
+
 원래 재현·작업·종료 조건은 [기존 Backlog](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md>)에 보존한다. D의 로컬 결함 보완과 V의 시각 동일성은 별도다. 아래 ‘정리 완료’가 원본 정책 해결 또는 외부 구현을 뜻하지 않는다.
 
 | 항목 | 현재 판정 |
@@ -4006,7 +4012,7 @@ C의 요구 원문·담당 G 링크는 [SCOPE](<../TODO/MEDIUM_PARITY/SCOPE.md>)
 | <a id="q04"></a>[Q04 초안 사용자 삭제의 범위 판정](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q04>) | 미지원 유지: 초안 사용자 삭제 명령/버튼 없음. 발행 후 자동 초안 제거와 구분. 원본 삭제 동작 미확인, 7단계 범위 결정 입력. |
 | <a id="q05"></a>[Q05 읽기 이력 삭제 후 Undo의 범위 판정](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q05>) | 미지원 유지: 읽기 이력 삭제 후 Undo 없음. 확인/취소만 지원; 원본 Undo 근거 미확인. 편집기 Undo와 목록 Remove Undo는 별개. |
 | <a id="q06"></a>[Q06 이미지 경계를 넘는 편집 선택](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q06>) | 편집기 구현·사용자 통과: 명시적 Select across photos 모드. 일반 모드와 동일 조작은 아니며 읽기의 사진/구분선 경계 선택은 미지원. |
-| <a id="q07"></a>[Q07 실제 iOS/Android 기기 검증](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q07>) | 사용자 확정 Android 에뮬레이터 기준으로 종료. 실제 iOS/휴대폰 미실행 이력만 유지하고 필수 대기/반복 검사에서 제외. |
+| <a id="q07"></a>[Q07 실제 iOS/Android 기기 검증](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q07>) | 기존 Android 사용자 확인과 [추가 iOS 안내 검사 순회](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202) 종료. 새 사용자 검사 결과 대기 0개. 실제 휴대폰·전체 접근성·외부 효과는 별도 미검증이며 기존 결함·세부 미확인은 유지한다. |
 | <a id="q08"></a>[Q08 실제 외부 서비스와 mock 경계](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q08>) | 실제 구현·모의·외부 미연결 경계 기록 완료. 서버/DB/OAuth/발송/업로드/결제/TTS/영속 캐시는 미구현; 실제 OS 어댑터와 구분. |
 | <a id="q09"></a>[Q09 Goal53 세 중간 증거 문구의 최종 판정](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q09>) | 기존 Goal53 중간 증거 문구의 최종 판정 연결 완료. 과거 실행·현재 코드·현존하지 않는 캡처를 구분하고 오래된 증거를 새 실행으로 승격하지 않음. |
 | <a id="q10"></a>[Q10 보완 구현 뒤 전수 종료 판정](<../TODO/FE_MEDIUM_PARITY_BACKLOG.md#q10>) | 6단계 전수 판정 작업 완료: S200/F63/T273/R1395/U263/C72/G53 및 D/Q/V59 모두 연결. 미지원/차이/미확인 잔존을 포함한 감사 종료이며 전체 동일성 통과 아님. |

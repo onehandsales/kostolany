@@ -1,6 +1,8 @@
 # Medium Parity — 200개 화면 비교 조건
 
-**2026-11-27 현재 판정 — 6단계 전수 감사 완료:** [Parity22 결과](../FE_MEDIUM_PARITY_22_RESULT.md#decision)의 S200/F63/T273/R1395/U263/C72/G53 및 D/Q/V59 연결과 항목별 판정을 우선한다. Android 현 화면/조작은 사용자 확정 상태이며 같은 검사·iOS/실기기 필수 대기를 만들지 않는다. FE 코드/디자인/아이콘은 유지하고 Android 기본 선택 메뉴 제거는 보류한다. 모의/외부 미연결·미지원·원본 차이/미확인은 완료로 올리지 않았다. **7단계는 인계 입력만 정리했으며 설계 미착수다.** 아래 이전 ‘현재/다음/미착수/기기 대기’와 검사 수치는 당시 이력이다. 이 문서와 comparisonBaseline.json의 과거 readiness/해시/86개 자산 수치는 스냅샷으로 유지한다. [현재 검증](../FE_MEDIUM_PARITY_22_RESULT.md#coverage): 고유200/단계273 PNG 해시 불일치0·현재102개 자산 crop 일치·원본 서체0. 오래된 캡처10개 부재와 codeInputs61개 변경을 기록했으며 새 동일 조건 FE 캡처를 만들지 않았다.
+**문서의 역할:** 원본 관찰·비교 조건·계약과 감사 시점의 판정을 보존한다. 현재 단계는 [실행 계획](EXECUTION_PLAN.md#current-progress), 후속 iOS 근거는 [모바일 결과](../FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status), 처리할 잔여는 [백로그](../FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다. 아래 날짜별 '현재·최신·미실행'은 당시 기록이며 자체 서비스의 7단계 설계 완료를 뜻하지 않는다.
+
+**2026-11-27 감사 시점의 판정 — 6단계 전수 감사 완료:** [Parity22 결과](../FE_MEDIUM_PARITY_22_RESULT.md#decision)의 S200/F63/T273/R1395/U263/C72/G53 및 D/Q/V59 연결과 항목별 판정을 우선한다. Android 현 화면/조작은 사용자 확정 상태이며 같은 검사·iOS/실기기 필수 대기를 만들지 않는다. FE 코드/디자인/아이콘은 유지하고 Android 기본 선택 메뉴 제거는 보류한다. 모의/외부 미연결·미지원·원본 차이/미확인은 완료로 올리지 않았다. **7단계는 인계 입력만 정리했으며 설계 미착수다.** 아래 이전 ‘현재/다음/미착수/기기 대기’와 검사 수치는 당시 이력이다. 이 문서와 comparisonBaseline.json의 과거 readiness/해시/86개 자산 수치는 스냅샷으로 유지한다. [현재 검증](../FE_MEDIUM_PARITY_22_RESULT.md#coverage): 고유200/단계273 PNG 해시 불일치0·현재102개 자산 crop 일치·원본 서체0. 오래된 캡처10개 부재와 codeInputs61개 변경을 기록했으며 새 동일 조건 FE 캡처를 만들지 않았다.
 
 
 **이번 코드와 과거 비교 자료의 구분(2026-11-25):** [잔여 통합 검토·현재 검사](../FE_MEDIUM_PARITY_01_20_REVIEW.md).200개 원본 PNG의 SHA-256·63흐름/273단계 등록을 확인했다. comparisonBaseline.json의 codeInputs/evidenceContext는 기존 커밋의 기록으로 보존한다. 이번 editorModel과 회귀 테스트 변경을 과거 캡처의 증거로 연결하지 않으며 실제 렌더·console 검증은 연결 가능한 브라우저가 없어 미실행이다.
@@ -57,7 +59,7 @@
 
 - 담당: V16 / 묶음 4. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: others 토글 off 확인; 강조 데이터 삭제 여부는 이번 검증 대상 아님; 배경·서체·반응 집계 차이 유지.; 현재 공통 보정과 잔여는 Parity 2 결과 참조; Parity 4 새 실행은 latestReview 참조; 과거 캡처를 현재 코드 증거로 승격하지 않음
 - 실제 FE 진입 절차(정적 확인): Article 더보기 → Display settings → 100/120%, font, appearance, highlights
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S001.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S001.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDisplayPopover.tsx](<../../FE/src/features/settings/ArticleDisplayPopover.tsx>), [useReaderTypography.ts](<../../FE/src/features/settings/useReaderTypography.ts>)
 - 계정·권한: reader 설정 A; 앱 전역 theme와 별도
 - fixture 구성: DisplaySettingsSource; S063 기본관찰값, S125=120%, S198=Dark120%, S001=others off
@@ -124,7 +126,7 @@
 
 - 담당: V02 / 묶음 17. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: 빈 검색과 토픽 목록 진입. 원본에 없는 한국어 금융 토픽과 focus 밑줄·글자/간격 차이; Q12와 V02.; 현재 공통 보정과 잔여는 Parity 2 결과 참조
 - 실제 FE 진입 절차(정적 확인): Main/Explore → 검색 진입·Mindfulness 입력·Stories; Staff Picks/Who to follow 위치까지 세로·가로 이동
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S004.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S004.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [CatalogSearchResults.tsx](<../../FE/src/features/search/CatalogSearchResults.tsx>), [ExploreSections.tsx](<../../FE/src/features/search/ExploreSections.tsx>), [SearchScreen.tsx](<../../FE/src/features/search/SearchScreen.tsx>)
 - 계정·권한: 공개 열람; 관계 조작은 A
 - fixture 구성: mediumFeedFixtures / SearchScreen·CatalogSearchResults; 칩·캐러셀 위치는 화면별 설정
@@ -503,7 +505,7 @@
 
 - 담당: V02 / 묶음 17. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: Trending 상위 기사 순서는 대응. OS 영역·웹 스크롤바·제목/행간·세로 배치 차이; 전수 동일성 아님.; 현재 공통 보정과 잔여는 Parity 2 결과 참조
 - 실제 FE 진입 절차(정적 확인): Main/Explore → 검색 진입·Mindfulness 입력·Stories; Staff Picks/Who to follow 위치까지 세로·가로 이동
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S021.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S021.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [CatalogSearchResults.tsx](<../../FE/src/features/search/CatalogSearchResults.tsx>), [ExploreSections.tsx](<../../FE/src/features/search/ExploreSections.tsx>), [SearchScreen.tsx](<../../FE/src/features/search/SearchScreen.tsx>)
 - 계정·권한: 공개 열람; 관계 조작은 A
 - fixture 구성: mediumFeedFixtures / SearchScreen·CatalogSearchResults; 칩·캐러셀 위치는 화면별 설정
@@ -856,7 +858,7 @@
 
 - 담당: V13 / 묶음 10. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: medium-brain 상단 진입. 제목/작가/커버 대응, 원본834와 현재7 응답·부제 줄바꿈·본문 크기 차이.; 현재 공통 보정과 잔여는 Parity 2 결과 참조
 - 실제 FE 진입 절차(정적 확인): Home/Explore 기사 → Article(articleId); 본문·말미·응답 미리보기까지 스크롤; 박수 조작
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S037.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S037.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDetailScreen.tsx](<../../FE/src/features/article/ArticleDetailScreen.tsx>), [ReferenceArticleView.tsx](<../../FE/src/features/article/ReferenceArticleView.tsx>), [ClapControl.tsx](<../../FE/src/features/reactions/ClapControl.tsx>)
 - 계정·권한: 공개 읽기와 회원 제한 상태 분리; 반응은 A
 - fixture 구성: medium-brain 기본 기사; F16의834와 박수 흐름832는 독립 response fixture
@@ -1428,7 +1430,7 @@
 
 - 담당: V16 / 묶음 4. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: guest 표시 설정100%/Default/System Light/others on 실제 확인; 원본 직접 대조에서 팝오버 글자·열 구획·OS 영역·응답7 차이.; 현재 공통 보정과 잔여는 Parity 2 결과 참조; Parity 4 새 실행은 latestReview 참조; 과거 캡처를 현재 코드 증거로 승격하지 않음
 - 실제 FE 진입 절차(정적 확인): Article 더보기 → Display settings → 100/120%, font, appearance, highlights
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S063.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S063.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDisplayPopover.tsx](<../../FE/src/features/settings/ArticleDisplayPopover.tsx>), [useReaderTypography.ts](<../../FE/src/features/settings/useReaderTypography.ts>)
 - 계정·권한: reader 설정 A; 앱 전역 theme와 별도
 - fixture 구성: DisplaySettingsSource; S063 기본관찰값, S125=120%, S198=Dark120%, S001=others off
@@ -1560,7 +1562,7 @@
 
 - 담당: V01 / 묶음 17. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: guest/기본 feed 실제 진입. 원본 1.3K·529 응답 대신 현재0; OS 영역·폰트·카드 높이·자체 잘린 기사 안내 차이. 원본과 같은 상태 아님.; 현재 공통 보정과 잔여는 Parity 2 결과 참조
 - 실제 FE 진입 절차(정적 확인): Main/Home → For you·Featured 선택; S026은 헤더가 접힌 하단 카드, S176은 Featured 빈 상태
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S069.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S069.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [FollowingFeed.tsx](<../../FE/src/features/community/FollowingFeed.tsx>), [HomeFeedScreen.tsx](<../../FE/src/features/feed/HomeFeedScreen.tsx>)
 - 계정·권한: 공개 열람; 원본 개인화 상태 비교는 A
 - fixture 구성: mediumFeedFixtures / feedPreviewScenario(normal); Featured empty는 별도 feedSource 필요
@@ -2667,7 +2669,7 @@
 
 - 담당: V16 / 묶음 4. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: 기사 테마 선택 메뉴 실제 열림; System/Light/Dark 선택지 확인; 원본과 같은 좌표·서체 미확정.; 현재 공통 보정과 잔여는 Parity 2 결과 참조; Parity 4 새 실행은 latestReview 참조; 과거 캡처를 현재 코드 증거로 승격하지 않음
 - 실제 FE 진입 절차(정적 확인): Article 더보기 → Display settings → 100/120%, font, appearance, highlights
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S119.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S119.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDisplayPopover.tsx](<../../FE/src/features/settings/ArticleDisplayPopover.tsx>), [useReaderTypography.ts](<../../FE/src/features/settings/useReaderTypography.ts>)
 - 계정·권한: reader 설정 A; 앱 전역 theme와 별도
 - fixture 구성: DisplaySettingsSource; S063 기본관찰값, S125=120%, S198=Dark120%, S001=others off
@@ -2799,7 +2801,7 @@
 
 - 담당: V16 / 묶음 4. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: 글자 크기 키우기 실제 조작으로120%, 배경 제목 줄바꿈 변경 확인; 원본 동일 배치·집계 미확정.; 현재 공통 보정과 잔여는 Parity 2 결과 참조; Parity 4 새 실행은 latestReview 참조; 과거 캡처를 현재 코드 증거로 승격하지 않음
 - 실제 FE 진입 절차(정적 확인): Article 더보기 → Display settings → 100/120%, font, appearance, highlights
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S125.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S125.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDisplayPopover.tsx](<../../FE/src/features/settings/ArticleDisplayPopover.tsx>), [useReaderTypography.ts](<../../FE/src/features/settings/useReaderTypography.ts>)
 - 계정·권한: reader 설정 A; 앱 전역 theme와 별도
 - fixture 구성: DisplaySettingsSource; S063 기본관찰값, S125=120%, S198=Dark120%, S001=others off
@@ -3744,7 +3746,7 @@
 - 담당: V16 / 묶음 4. 상태: **historical-web-capture-parity-01**. Parity 5에서 mock 연결/웹 부분 대조를 수행함; 원본 차이·미확인·native 대기. 사용자 지시로 캡처 파일을 저장하지 않았으며 원본 동일성이나 ready로 승격하지 않음
 - 최신 검토: [Parity 5 결과](<../FE_MEDIUM_PARITY_05_RESULT.md>); 관계 카탈로그·관리 목록·동작 및 웹 부분 비교; 원본 시각 차이·U 미확인·native 대기
 - 실제 FE 진입 절차(정적 확인): Article 더보기 → Display settings → 100/120%, font, appearance, highlights
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S168.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S168.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDisplayPopover.tsx](<../../FE/src/features/settings/ArticleDisplayPopover.tsx>), [useReaderTypography.ts](<../../FE/src/features/settings/useReaderTypography.ts>)
 - 계정·권한: reader 설정 A; 앱 전역 theme와 별도
 - fixture 구성: DisplaySettingsSource; S063 기본관찰값, S125=120%, S198=Dark120%, S001=others off
@@ -4410,7 +4412,7 @@
 
 - 담당: V16 / 묶음 4. 상태: **historical-web-capture-parity-01**. Parity 1 당시 관찰: Dark 선택 후120%/others on 확인; 원본 직접 대조에서 흰 웹 스크롤바·부제 줄바꿈·폰트·반응7 차이.; 현재 공통 보정과 잔여는 Parity 2 결과 참조; Parity 4 새 실행은 latestReview 참조; 과거 캡처를 현재 코드 증거로 승격하지 않음
 - 실제 FE 진입 절차(정적 확인): Article 더보기 → Display settings → 100/120%, font, appearance, highlights
-- Parity 1 당시 증거: [과거 웹 캡처](<EVIDENCE/PARITY_01/S198.png>). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
+- Parity 1 당시 증거: 과거 웹 캡처 (당시 경로: `EVIDENCE/PARITY_01/S198.png` · 현재 파일 없음). 캡처의 실제 계정은 guest이며 아래 A 비교 기본안과 구분한다.
 - 코드: [ArticleDisplayPopover.tsx](<../../FE/src/features/settings/ArticleDisplayPopover.tsx>), [useReaderTypography.ts](<../../FE/src/features/settings/useReaderTypography.ts>)
 - 계정·권한: reader 설정 A; 앱 전역 theme와 별도
 - fixture 구성: DisplaySettingsSource; S063 기본관찰값, S125=120%, S198=Dark120%, S001=others off

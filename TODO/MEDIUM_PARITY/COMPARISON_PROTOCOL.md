@@ -1,6 +1,10 @@
 # Medium 원본 비교 프로토콜 — Parity 1
 
-**2026-11-27 현재 적용:** [Parity22 전수 판정](../FE_MEDIUM_PARITY_22_RESULT.md#decision)을 우선한다. 원본200/흐름63/단계273과 기존 검증을 연결했고 Android 현 상태는 사용자 확정으로 수용한다. 이번 문서 감사에서 신규 FE 캡처/overlay·제품 테스트를 수행하지 않았으며 과거 기준의 누락 캡처/해시 변경은 [근거 한계](../FE_MEDIUM_PARITY_22_RESULT.md#evidence)에 기록했다. iOS/실기기를 필수 대기로 만들거나 같은 검사를 요청하지 않는다. 기존 콘텐츠/테마/스크롤 조건은 비교 기준으로 유지하고, FE 코드·디자인·아이콘·사용자 데이터/환경을 보존한다. 7단계는 인계 입력만 준비했고 설계 미착수다. 아래 ‘현재/다음’ 및 장치 요구는 당시 이력이다.
+**도구 보관 상태:** 아래 코드 블록의 생성·촬영 명령은 삭제된 도구를 사용하던 당시 실행 예다. 현재 실행 가능한 명령으로 안내하지 않는다. 삭제된 캡처·로그·도구는 경로와 보관 한계만 남기며 복원하지 않는다.
+
+**문서의 역할:** 원본 관찰·비교 조건·계약과 감사 시점의 판정을 보존한다. 현재 단계는 [실행 계획](EXECUTION_PLAN.md#current-progress), 후속 iOS 근거는 [모바일 결과](../FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status), 처리할 잔여는 [백로그](../FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다. 아래 날짜별 '현재·최신·미실행'은 당시 기록이며 자체 서비스의 7단계 설계 완료를 뜻하지 않는다.
+
+**2026-11-27 감사 시점의 적용 기록:** [Parity22 전수 판정](../FE_MEDIUM_PARITY_22_RESULT.md#decision)을 우선한다. 원본200/흐름63/단계273과 기존 검증을 연결했고 Android 현 상태는 사용자 확정으로 수용한다. 이번 문서 감사에서 신규 FE 캡처/overlay·제품 테스트를 수행하지 않았으며 과거 기준의 누락 캡처/해시 변경은 [근거 한계](../FE_MEDIUM_PARITY_22_RESULT.md#evidence)에 기록했다. iOS/실기기를 필수 대기로 만들거나 같은 검사를 요청하지 않는다. 기존 콘텐츠/테마/스크롤 조건은 비교 기준으로 유지하고, FE 코드·디자인·아이콘·사용자 데이터/환경을 보존한다. 7단계는 인계 입력만 준비했고 설계 미착수다. 아래 ‘현재/다음’ 및 장치 요구는 당시 이력이다.
 
 **Parity20 현재 결과:** [글 통계·날짜 선택·미집계와 현재 검사](../FE_MEDIUM_PARITY_20_RESULT.md). V34의3화면·15 R/3 T/4 U/15 C를 대조하고 웹 그래프/포커스·부분집계 안내·원형 범례를 보완했다. 실제8081 고정 UTC snapshot 부분 비교·자동 검사·원본/시각/native 잔여를 구분한다.9~19 잔여는 기존 담당에 유지한다. 승인 조건 충족 후20 로컬 커밋으로16~20 연속 작업 종료;21·22/push/배포 제외. 아래는 각 당시 이력이다.
 
@@ -38,11 +42,11 @@
 
 [200개 화면 조건](COMPARISON_BASELINE.md) · [실행 계획](EXECUTION_PLAN.md) · [결과](../FE_MEDIUM_PARITY_01_RESULT.md)
 
-**Parity 2 보강:** [자체 UI 노출·비교 처리](OWN_UI_POLICY.md)와 [현재 전후/회귀 증거](../FE_MEDIUM_PARITY_02_RESULT.md)를 추가했다. 캡처 도구의 `--viewport`/`--text-scale=2`는 별도 웹 진단 조건이며 CSS 확대를 RN/OS fontScale 검증으로 사용하지 않는다. PNG는 raw SHA-256, 텍스트는 UTF-8 BOM 제거·LF 정규화 SHA-256으로 보관하며 [증거 검사 도구](../../tools/medium-parity/verifyParity02.py)가 이후 checkout의 파일·로그·해시를 검증한다. 기존 Parity 1 증거와 현재 실행은 분리한다.
+**Parity 2 보강:** [자체 UI 노출·비교 처리](OWN_UI_POLICY.md)와 [현재 전후/회귀 증거](../FE_MEDIUM_PARITY_02_RESULT.md)를 추가했다. 캡처 도구의 `--viewport`/`--text-scale=2`는 별도 웹 진단 조건이며 CSS 확대를 RN/OS fontScale 검증으로 사용하지 않는다. PNG는 raw SHA-256, 텍스트는 UTF-8 BOM 제거·LF 정규화 SHA-256으로 보관하며 증거 검사 도구 (당시 경로: `../../tools/medium-parity/verifyParity02.py` · 현재 파일 없음)가 이후 checkout의 파일·로그·해시를 검증한다. 기존 Parity 1 증거와 현재 실행은 분리한다.
 
 ## 범위와 상태
 
-**Parity 3 보강:** [새 결과](../FE_MEDIUM_PARITY_03_RESULT.md)는 S008/S100 연결과 정책 도구의 별도 증거다. `capturePreview.mjs`는 input value·선택 위치와 실제 scrollTop을 기록하고 시나리오에서 검증한다. RN Web ref의 `scrollTo({top})`가 실제 위치를 바꾸지 않는 경우를 발견해 DOM scrollTop을 사용하도록 수정했다. 이전 캡처를 새 스크롤 검증으로 간주하지 않는다. [verifyParity03.py](../../tools/medium-parity/verifyParity03.py)의 `--inventory`는 63/273/200의 등록·링크·배정 검사이며 기능 전수 검증이 아니다.
+**Parity 3 보강:** [새 결과](../FE_MEDIUM_PARITY_03_RESULT.md)는 S008/S100 연결과 정책 도구의 별도 증거다. `capturePreview.mjs`는 input value·선택 위치와 실제 scrollTop을 기록하고 시나리오에서 검증한다. RN Web ref의 `scrollTo({top})`가 실제 위치를 바꾸지 않는 경우를 발견해 DOM scrollTop을 사용하도록 수정했다. 이전 캡처를 새 스크롤 검증으로 간주하지 않는다. verifyParity03.py (당시 경로: `../../tools/medium-parity/verifyParity03.py` · 현재 파일 없음)의 `--inventory`는 63/273/200의 등록·링크·배정 검사이며 기능 전수 검증이 아니다.
 
 추가 재검토에서는 실행 조건의 시계/DPR/시간대/viewport, 빈·중복 촬영, 실제 콘솔 오류와 소스 목록의 누락까지 검사한다. 채택한 manifest는 덮어쓰지 않는다. 후속 코드 변경 후 과거 증거는 기본 무결성 검사로 확인하고, 새 증거는 별도 `--evidence` 폴더와 manifest에 연결한다. [재검토 명령과 한계](../FE_MEDIUM_PARITY_02_RESULT.md#additional-review)를 따른다.
 
@@ -115,7 +119,7 @@ node tools/medium-parity/capturePreview.mjs --browser=C:/path/to/chrome.exe --ou
 
 출력 폴더는 비어 있어야 한다. 재실행 시 새 `--out` 경로를 사용해 이전 실행의 PNG와 실패 로그를 섞지 않는다. `captures.json`의 run에는 실제 UTC 시작·종료 시각, 요청 화면 목록, completed/failed와 console 오류 수가 기록된다. snapshot.date는 고정된 비교용 시각이며 capturedAt은 실제 촬영 시각이다. 표시 설정 시나리오는 화면 안의 글자 크기·테마·스위치 상태를 별도로 검사한다. DOM text/labels 목록은 화면 밖 요소를 포함할 수 있으며 접근성 트리 전체의 가시성 검증이 아니다. assertion 실패나 runtime/console 오류가 있으면 성공 종료하지 않는다.
 
-도구는 자신이 시작한 Chromium만 닫는다. 기존 사용자 브라우저·8081을 종료하지 않는다. 브라우저 프로필은 OS 임시 폴더에 남기며 사용자 프로필을 재사용하지 않는다. `TODO/evidence/`는 기존 gitignore 대상인 작업용 출력 위치다. 이번에 채택한 10개 PNG와 최종 촬영 로그는 [EVIDENCE/PARITY_01](EVIDENCE/PARITY_01/captures.json)에 함께 보관해 Git 추적 대상에 포함했다. 이후 채택할 증거도 별도로 보관하고 currentEvidence에 경로·해시를 연결해야 한다.
+도구는 자신이 시작한 Chromium만 닫는다. 기존 사용자 브라우저·8081을 종료하지 않는다. 브라우저 프로필은 OS 임시 폴더에 남기며 사용자 프로필을 재사용하지 않는다. `TODO/evidence/`는 기존 gitignore 대상인 작업용 출력 위치다. 이번에 채택한 10개 PNG와 최종 촬영 로그는 EVIDENCE/PARITY_01 (당시 경로: `EVIDENCE/PARITY_01/captures.json` · 현재 파일 없음)에 함께 보관해 Git 추적 대상에 포함했다. 이후 채택할 증거도 별도로 보관하고 currentEvidence에 경로·해시를 연결해야 한다.
 
 ## Q01/Q02 잔여와 종료
 
