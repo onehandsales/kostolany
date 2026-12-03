@@ -9,6 +9,7 @@
 | 구분 | 확인된 기록과 경계 | 상세 근거 |
 | --- | --- | --- |
 | 7단계 요구사항·기능 명세 | 요구사항에 이어 전체 기능 명세 작성·문서 검토 완료. 멤버십·구독·결제·혜택 유지. DB/API 상세 설계·실제 연동은 미완료 | [요구사항](../../DESIGN/REQUIREMENTS.md), [기능 명세](../../DESIGN/FUNCTIONAL_SPEC.md), [작성·검토 근거](../../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md) |
+| 7단계 데이터 관계 | 전체 범위의 논리 객체·소유권·ERD·공개/삭제 효과 초안 작성·문서 대조 검토 완료. 물리 테이블/API 계약/실제 DB 적용은 미완료 | [관계 초안](../../DESIGN/DATA_MODEL.md), [요구 ID별 근거](../../../TODO/DATA_MODEL_CHECKLIST.md) |
 | FE 구현 | 화면·탐색·편집·선택·상태/오류 처리와 일부 실제 OS 어댑터 구현. 원본 전수 동일성은 미입증 | [6단계 판정](../../../TODO/FE_MEDIUM_PARITY_22_RESULT.md#boundaries) |
 | 모바일 검증 | Android 사용자 확인 및 추가 iOS 안내 검사 순회 종료. 실제 휴대폰·전체 접근성·외부 효과와 구분 | [플랫폼별 요약](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) |
 | 공개 안내 Web | 별도 React 홈·콘텐츠·출시 안내·정책/지원 여섯 페이지·더미 콘텐츠 피드와 본문 읽기·반응형·Kor/Eng와 라이트/다크 선택 및 유지·문의 메일 전달·복사·계정 삭제 안내 구현. 정책은 초안이며 실제 수신·계정 삭제·공개 배포 미완료 | [Web 결과](../../../TODO/WEB_SUPPORT_01_RESULT.md), [실행 안내](../../../Web/README.md) |
