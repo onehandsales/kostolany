@@ -8,7 +8,7 @@
 
 현재 상세 동작은 [전체 기능 명세](../DESIGN/FUNCTIONAL_SPEC.md), 작성·검토 근거는 [TODO 체크리스트](../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md)를 따른다. 이 명세를 입력으로 DB·API를 설계하며 화면 타입만으로 서버 계약을 확정하지 않는다.
 
-**데이터 관계 설계 — 2026-12-03:** [전체 재현 범위의 논리 초안](../DESIGN/DATA_MODEL.md)과 [요구 ID별 작성·검토](../../TODO/DATA_MODEL_CHECKLIST.md)를 추가했다. 아래 초기 구성의 예시 모델보다 현재 기능 명세에 연결한 관계를 우선한다. 다음은 전체 API 윤곽과 DB·API 상세 설계이며 실제 테이블·서버 구현은 미완료다.
+**데이터 관계 설계 — 2026-12-03:** [전체 재현 범위의 논리 초안](../DESIGN/DATA_MODEL.md)과 [요구 ID별 작성·검토](../../TODO/DATA_MODEL_CHECKLIST.md)를 추가했다. 아래 초기 구성의 예시 모델보다 현재 기능 명세에 연결한 관계를 우선한다. [전체 API 윤곽](../DESIGN/API_OUTLINE.md)과 [작성·검토 근거](../../TODO/API_OUTLINE_CHECKLIST.md)를 추가했고 API 대조에 따라 이력 삭제 경계를 보완했다. 다음은 DB·API 상세 설계이며 실제 테이블·서버 구현은 미완료다.
 
 ## 확정 방향과 구현 기본안
 

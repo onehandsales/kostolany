@@ -1,8 +1,8 @@
 # 데이터 관계 초안 — 현재 FE·Medium 전체 재현
 
-기준일: 2026-12-03 · 입력 HEAD: `83432a8` · 상태: 논리 초안 작성·문서 검토 완료 · 추가 재검토 3~5차 반영
+기준일: 2026-12-03 · 입력 HEAD: `83432a8` · 상태: 논리 초안 작성·문서 검토 완료 · 추가 재검토 3~5차 및 API 대조 보완 반영(API 기준 HEAD `49751cb`)
 
-[요구사항](REQUIREMENTS.md) → [전체 기능 명세](FUNCTIONAL_SPEC.md) → **데이터 관계 초안** → API 윤곽 → DB·API 상세 설계·전체 검토
+[요구사항](REQUIREMENTS.md) → [전체 기능 명세](FUNCTIONAL_SPEC.md) → **데이터 관계 초안** → [API 윤곽](API_OUTLINE.md) → DB·API 상세 설계·전체 검토
 
 [작성·검토 및 요구 ID별 추적](../../TODO/DATA_MODEL_CHECKLIST.md)에서 진행과 발견 사항을 관리한다. 이 문서는 Medium의 내부 DB를 추정한 결과가 아니라, 확인한 사용자 동작을 구현하기 위한 **우리 서비스의 설계 제안**이다. 현재 기능 계약은 유지하고 데이터 구성은 다음 API 설계에서 검증·조정한다.
 
@@ -139,8 +139,9 @@ AssetReference를 저장해 조회를 빠르게 하더라도 Profile/DocumentRef
 | StoryList | 소유자 정확히 1개: AppUser 또는 Publication. kind reading/custom, 제목·설명·public/private·version | 개인 생성/수정은 본인 AppUser 목록. Publication 목록은 현재 공개 카탈로그 조회만 지원하며 편집 권한을 자동 부여하지 않음 |
 | ListItem | StoryList 1 → 0..N 항목, 각 항목은 Story 1개. `(list, story)` 유일, 목록 내 순서·선택적 note | 소유자가 추가/제거/순서/메모 변경. 한 Story는 여러 목록에 속할 수 있고 메모는 목록별 독립 |
 | SavedList | AppUser ↔ 타인 공개 StoryList N:M, `(user, list)` 유일 | 비소유자의 목록 전체 저장. ListItem 복사/내 Reading list 추가와 다름. private/삭제 시 저장 관계 철회; 재공개해도 자동 복원 안 함 |
-| Highlight | AppUser 1 → 0..N, Story 및 정확한 본문 표현 버전·UTF-16 start/end·일치 텍스트·저장 시각 | 본인 강조. 다른 사람 강조 표시 설정과 구분. 동일 소유자/글/버전/범위의 반복 저장은 한 강조로 수렴 |
+| Highlight | AppUser 1 → 0..N, Story 및 정확한 본문 표현 버전·UTF-16 start/end·일치 텍스트·저장 당시 제목/작가명·저장 시각 | 본인 강조. 다른 사람 강조 표시 설정과 구분. 동일 소유자/글/버전/범위의 반복 저장은 한 강조로 수렴하며 기존 내용/시각 보존. 표시용 제목/작가명은 소유자 식별 키가 아님 |
 | ReadingHistory | `(user, story)`별 최근 방문 0..1, lastVisitedAt | 본인 조회/삭제. 재방문 갱신, 삭제 후 새 방문 가능. 원문 불가 시 제목을 숨기되 이력 삭제는 가능. 삭제 Undo 없음 |
+| HistoryMutationBoundary | 사용자 전체 clear 세대와 필요한 글별 방문/삭제 판정 근거의 논리 값. ReadingHistory가 0개여도 이전 명령을 식별할 수 있어야 함 | library 소유. 삭제 이전 방문 재전송과 삭제 이후 새 방문을 구분하고, 같은 삭제 재전송이 새 방문까지 재삭제하지 않게 함. 별도 테이블 여부·실제 수명은 T04/T08 |
 
 ```mermaid
 erDiagram
@@ -166,9 +167,13 @@ StoryList의 두 소유 관계는 **XOR**다. 양쪽 소유자가 모두 있거�
 
 개인 Highlight를 타인에게 그대로 공개하는 관계는 만들지 않는다. 현재 타인 강조 표시는 [원본 본문 데이터](../../FE/src/features/article/data/referenceArticleContent.ts)의 `block.highlight`를 [본문 화면](../../FE/src/features/article/ReferenceArticleView.tsx)이 표시 설정에 따라 보여주는 경로다. 이 보관 표시 데이터와 계정 소유 Highlight는 다른 원본이며, 표시 off는 본인 강조를 삭제/숨김 처리하지 않는다. 실제 사용자 강조를 수집해 공개 인기 구절을 만드는 새 집계 정책도 이번 설계에 추가하지 않는다.
 
+개인 강조의 인용·제목·작가명은 [HighlightList](../../FE/src/features/highlights/HighlightList.tsx)가 사용하는 저장 내용이다. [현재 source](../../FE/src/features/highlights/data/createMockHighlightSource.ts)는 본인의 저장 내용을 읽고, 새 저장에만 원문 접근을 검사한다. 이후 작가 차단만으로 개인 강조를 제거/비노출 처리하지 않으며 원문 이동과 새 선택은 현재 권한·버전을 별도로 확인한다. 제목/작가명은 저장 시 확인한 원본에서 구성하고 권한 판단용 author ID와 혼용하지 않는다. 같은 범위의 제거→재저장에서는 범위 기반 ID만으로 저장 세대를 구분할 수 없으므로 이전 삭제의 명령 영수증과 version 경계를 보존한다. 실제 키/수명은 T04/T08이며, 이번 범위에 없는 발행 후 삭제·공개 철회에 대한 별도 인용 보존 정책을 확정하지 않는다. [API 대조에 따른 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다.
+
 항목 제거 Undo의 임시 snapshot은 해당 계정·목록·제거 명령과 note/인접 항목/위치를 포함한다. 복구는 현재 접근/목록 존재를 확인하고 다음 항목 앞→이전 항목 뒤→이전 index의 순서로 중복 없이 삽입한다. 삭제된 **목록 전체**나 물리 삭제한 오프라인 파일을 복구하는 명령이 아니다. 서버가 클라이언트의 임의 복구 snapshot을 신뢰하지 않도록 제거 영수증 또는 검증 가능한 복구 자료를 둘지는 API 상세 설계에서 정한다.
 
 목록 삭제는 원문 Story·작성자의 프로필을 지우지 않는다. 해당 항목/메모와 SavedList는 더 이상 조회/복구 대상으로 남기지 않고, 목록의 토론/박수/신고 기록은 공개 접근을 막는다. 이 연결 기록을 실제로 언제 purge할지는 보존 계약에서 정한다. ReadingHistory 삭제도 통계 측정 원본·다른 개인 관계 삭제로 확장하지 않는다.
+
+**API 대조 보완:** [방문/삭제 후보](API_OUTLINE/LIBRARY.md#api-lib-020)는 FE 전체 이력 snapshot 저장을 서버에 그대로 복제하지 않는다. 동일 방문 operation의 재전송, 실제 새 방문, 개별 삭제, 전체 clear의 확정 경계를 구분한다. HistoryMutationBoundary는 삭제 뒤에도 필요한 중복/순서 판정을 보존하는 논리 근거이며 전체 읽기 이력을 영구 보존하는 모델이 아니다. 계정 세대·글별 tombstone·명령 결과 등 구현 대안을 T04/T08에서 비교하고 같은 사용자/같은 글/같은 삭제 경계에 결속한다. API 상세 설계에서 보존 수명을 정하기 전에 근거를 지워 과거 요청을 새 방문으로 인정하지 않는다. [재개·재검토 근거](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-review)를 따른다.
 
 원문을 조회할 수 없어도 남겨야 하는 읽기 이력·알림·신고의 참조를 함께 고려한다. 기본안은 최소한의 대상 식별 근거를 보존하고 unavailable 투영을 반환하는 방식이며, Story의 본문/작성자 정보를 임의 노출하거나 참조 행을 일괄 cascade하지 않는다. 대상 보존과 실제 FK의 삭제 동작은 물리 설계에서 맞춘다. 이는 사용자용 발행 글 삭제 기능을 새로 만드는 결정이 아니다.
 
@@ -201,7 +206,7 @@ erDiagram
     APP_USER ||--o{ RESPONSE_REACTION : reacts
 ```
 
-Discussion의 대상도 XOR다. 그림의 0..1은 저장 행의 선택 여부이며 접근 가능한 대상의 토론 조회는 논리 기본 상태를 반환할 수 있다. 답글은 자기 참조로 모델링하고 자료에 없는 한 단계 제한을 새로 만들지 않는다. 숨긴 부모/삭제 부모/차단에 의해 가려지는 하위 스레드에는 현재 권한대로 새 작성을 제한한다.
+Discussion의 대상도 XOR다. 그림의 0..1은 저장 행의 선택 여부이며 접근 가능한 대상의 토론 조회는 논리 기본 상태를 반환할 수 있다. 답글은 자기 참조로 모델링하고 자료에 없는 한 단계 제한을 새로 만들지 않는다. 새 답글의 **직접 부모**는 같은 토론의 비삭제·비숨김 응답이어야 한다. 삭제된 조상 아래에 보존된 정상 자식은 다른 권한 조건을 만족하면 답글 대상이 될 수 있다. 개별 hidden과 그 하위는 일반 목록에서 제외하며, 조회자=토론 소유자인 경우 그 조회자가 차단한 작성자/하위를 해당 조회자에게만 가린다. 소유자의 개인 Block을 다른 독자에게 전역 숨김으로 적용하지 않는다. 쓰기 시 상위 대상·직접 부모 작성자의 행위자별 Block을 검사하고, 행위자가 토론 소유자이면 조상 작성자의 Block도 검사한다. 근거는 [responseVisibility](../../FE/src/features/responses/responseVisibility.ts)와 [응답 source](../../FE/src/features/responses/data/createMockResponseSource.ts)이며 API의 [조회](API_OUTLINE/COMMUNITY.md#api-com-011)·[작성](API_OUTLINE/COMMUNITY.md#api-com-014)에서 같은 경계를 사용한다.
 
 응답 삭제는 body/quote를 제거하고 삭제 자리로 전환한다. 자식이 있으면 **작성자 표시가 남은 자리 아래 타인 답글 유지**, 없으면 화면에서 제외한다. 전체 답글 cascade 삭제나 무조건 익명화는 현재 계약과 다르다. 자식이 없는 삭제 행을 즉시 물리 삭제할지는 재시도/알림 참조/보존 계약과 함께 결정한다. 개별 숨김과 토론 hidden은 데이터 삭제가 아니며, closed는 기존 읽기를 유지하고 새 작성/편집을 막는다.
 
@@ -400,7 +405,7 @@ Copy·OS Share·앱 평가/정책 안내로 이동·OS 설정 열기·댓글 펼
 | T08 | 소유 책임·확정 단위·명령/이벤트 기록 | PK/FK/unique/check/index, 시간/단위/null, migration, 로그 보호·보존·성능/복구 |
 | T09 | Web/외부 목적지의 설정값 경계 | 운영자/문의·정책·스토어 주소와 현재 서비스 상태 일치 |
 
-T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/COMMON.md#design-handoff)다. 실제 상품·연락처 같은 운영 값은 자료에 없으므로 여전히 미확정이지만 논리 관계 작성을 막는 새로운 제품 질문은 발견하지 않았다. 사용자 권리를 바꾸는 결정이 실제로 필요해질 때 근거와 영향을 제시한다. 이번에 공급자 공식 계약·실제 설정을 조회했다고 주장하지 않는다.
+T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/COMMON.md#design-handoff)다. 실제 상품·연락처 같은 운영 값은 자료에 없으므로 여전히 미확정이지만 논리 관계 작성을 막는 새로운 제품 질문은 발견하지 않았다. 사용자 권리를 바꾸는 결정이 실제로 필요해질 때 근거와 영향을 제시한다. 관계 초안 작성 당시에는 공급자 공식 계약·실제 설정을 조회하지 않았다. 후속 API 윤곽의 일부 공식 경계 확인은 [별도 E01~E05](API_OUTLINE.md#providers)를 따르며 실제 설정/실거래 검증은 여전히 미완료다.
 
 <a id="review"></a>
 
@@ -413,4 +418,4 @@ T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/C
 
 실제 수행 결과와 발견/보완 기록은 [최초 검토](../../TODO/DATA_MODEL_CHECKLIST.md#review-evidence) 및 [추가 재검토 3~5차](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261203)를 따른다. 이 문서만으로 FK/동시성/결제·OS·외부 효과가 검증됐다고 보지 않는다.
 
-**다음은 전체 API 윤곽**이다. 요구 ID별 조회/명령·권한·주요 입력/결과·실패/재시도·연결 데이터를 목록화하고 이 관계 초안을 함께 보정한다. 이어 DB의 물리 스키마와 API 상세 계약을 맞춰 작성·전체 검토한 뒤 구현한다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.
+**전체 API 윤곽을 [별도 문서](API_OUTLINE.md)로 작성·대조했고 이력 삭제 경계·댓글의 직접 부모/조상·조회자별 차단, 개인 강조의 저장 정보/원문 접근·재저장 경계도 보완했다.** [최신 API 추가 대조](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)와 [관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다. 다음은 DB의 물리 스키마와 API 상세 계약을 맞춰 작성·전체 검토한 뒤 구현하는 단계다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.

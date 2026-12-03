@@ -1,10 +1,10 @@
 # 데이터 관계 초안 작성·검토
 
-기준일: 2026-12-03 · 시작 HEAD: `83432a8` · 상태: 논리 초안 작성 80/80 · 추가 재검토 80/80 완료(3~5차)
+기준일: 2026-12-03 · 시작 HEAD: `83432a8` · 상태: 논리 초안 작성 80/80 · 검토 80/80 완료(API 5차 추가 대조 포함)
 
 [데이터 관계 초안](../AGENT/DESIGN/DATA_MODEL.md) · [현재 진행](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress) · [기능 명세 검토](FUNCTIONAL_SPEC_CHECKLIST.md)
 
-최신 검토는 [사용자 요청 추가 재검토](#recheck-20261203)를 따른다. 아래 최초 작성의 1·2차 검토 및 검사 수치는 당시 이력으로 보존한다.
+최신 검토는 [API 5차 대조에 따른 관계 재검토](#api-outline-fifth-review)를 따른다. [앞선 댓글 관계 재검토](#api-outline-recheck)도 보존한다. 앞선 [이력 삭제 경계 재검토](#api-outline-review)도 보존한다. 이전 [사용자 요청 추가 재검토](#recheck-20261203)는 이력으로 보존한다. 아래 최초 작성의 1·2차 검토 및 검사 수치는 당시 이력으로 보존한다.
 
 이번 작업은 전체 기능 명세를 논리 데이터·관계·소유권·수명으로 연결하는 단계다. 테이블 수, DDL, endpoint, 실제 외부 연동 완료를 확정하지 않는다.
 
@@ -50,9 +50,9 @@
 | [REQ-DISC-005 — Show less와 Undo](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005) | [HiddenStory와 해당 숨김 해제; 원문 삭제 아님](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 명령/Undo 계약 |
 | [REQ-READ-001 — 본문과 공통 행동](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-001) | [Story·PublishedRevision·작성자/토픽/이미지·읽기 이력](../AGENT/DESIGN/DATA_MODEL.md#content) | [x] | [x] | T02 본문 투영; [재검토 DM-R14](#recheck-20261203) |
 | [REQ-READ-002 — 설명 수준과 기본 수준](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-002) | [LevelContent·ReadingPreference; 기사 선택은 임시값](../AGENT/DESIGN/DATA_MODEL.md#content) | [x] | [x] | T02 표현 version; [재검토 DM-R14](#recheck-20261203) |
-| [REQ-READ-003 — 개인 하이라이트](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-003) | [Highlight의 계정·글·표현 버전·UTF-16 범위](../AGENT/DESIGN/DATA_MODEL.md#library) | [x] | [x] | T02/T04 선택 무결성; [재검토 DM-R13, DM-R15](#recheck-20261203) |
-| [REQ-READ-004 — 구절 Copy·Respond·Share](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-004) | [선택은 임시; 제출 인용은 ResponseQuote·공유 카드 별개](../AGENT/DESIGN/DATA_MODEL.md#sharing) | [x] | [x] | T02/T07 버전/범위 검증; [재검토 DM-R13](#recheck-20261203) |
-| [REQ-READ-005 — 읽기 기록과 삭제](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-005) | [ReadingHistory user+story 최근 방문; 통계와 별도](../AGENT/DESIGN/DATA_MODEL.md#library) | [x] | [x] | T04 삭제/불가 원문·T08 보존 |
+| [REQ-READ-003 — 개인 하이라이트](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-003) | [Highlight의 계정·글·표현 버전·UTF-16 범위](../AGENT/DESIGN/DATA_MODEL.md#library) | [x] | [x] | T02/T04 선택 무결성; [재검토 DM-R13, DM-R15](#recheck-20261203); [API 5차 관계 재검토 완료](#api-outline-fifth-review) |
+| [REQ-READ-004 — 구절 Copy·Respond·Share](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-004) | [선택은 임시; 제출 인용은 ResponseQuote·공유 카드 별개](../AGENT/DESIGN/DATA_MODEL.md#sharing) | [x] | [x] | T02/T07 버전/범위 검증; [재검토 DM-R13](#recheck-20261203); [API 5차 관계 재검토 완료](#api-outline-fifth-review) |
+| [REQ-READ-005 — 읽기 기록과 삭제](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-005) | [ReadingHistory user+story 최근 방문; 통계와 별도](../AGENT/DESIGN/DATA_MODEL.md#library) | [x] | [x] | T04 삭제/불가 원문·T08 보존; [API-R05 영향 재검토 완료](#api-outline-review) |
 | [REQ-WRITE-001 — 문서 입력·서식](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-001) | [Draft 문서 payload·version·이미지/멘션 참조](../AGENT/DESIGN/DATA_MODEL.md#content) | [x] | [x] | T02 문서/저장 형식; [재검토 DM-R13](#recheck-20261203) |
 | [REQ-WRITE-002 — Undo/Redo·작성 사진 경계](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-002) | [편집 Undo/Redo는 세션; 복원 문서는 새 version·Asset 수명](../AGENT/DESIGN/DATA_MODEL.md#storage) | [x] | [x] | T02 임시 파일/참조 정리; [재검토 DM-R10](#recheck-20261203) |
 | [REQ-WRITE-003 — 사진·멘션 삽입](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-003) | [Asset·DocumentReference의 이미지/멘션 occurrence](../AGENT/DESIGN/DATA_MODEL.md#content) | [x] | [x] | T02 업로드/권한/정리; [재검토 DM-R10](#recheck-20261203) |
@@ -68,13 +68,13 @@
 | [REQ-LIST-006 — 목록 소유자·방문자 행동](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-006) | [user/publication 소유 XOR·Discussion 대상 관리권](../AGENT/DESIGN/DATA_MODEL.md#library) | [x] | [x] | T04 소유권/FK; [재검토 DM-R06, DM-R16](#recheck-20261203) |
 | [REQ-SOC-001 — 프로필 편집·작가 상세·관계 목록](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-001) | [Profile·공개 신원·Story/목록/관계 투영·프로필 Asset](../AGENT/DESIGN/DATA_MODEL.md#account) | [x] | [x] | T01/T02/T04 공개 표시; [재검토 DM-R10](#recheck-20261203) |
 | [REQ-SOC-002 — 팔로우·작가 이메일 구독](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-002) | [Follow typed target·작가 이메일; topic 관심사 공통 원본](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 제약/해제 원자성 |
-| [REQ-SOC-003 — 음소거·차단·해제](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-003) | [Mute/Block 별도 개인 관계·하위 스레드 접근 투영](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 접근 경계; [재검토 DM-R08](#recheck-20261203) |
+| [REQ-SOC-003 — 음소거·차단·해제](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-003) | [Mute/Block 별도 개인 관계·하위 스레드 접근 투영](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | [API 추가 대조](#api-outline-recheck) 완료: 직접 부모/조상·개인 Block·hidden 경계. 상세 인계 T04/T08. |
 | [REQ-SOC-004 — 글·목록 박수](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-004) | [ClapContribution 계정+대상 0..50·집계](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 증가/중복/전체 취소; [재검토 DM-R16](#recheck-20261203) |
-| [REQ-SOC-005 — 댓글·답글 작성·정렬·편집·삭제](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-005) | [Discussion·Response 부모/작성자·ResponseQuote·삭제 자리](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 부모/삭제/정렬; [재검토 DM-R08, DM-R13, DM-R16](#recheck-20261203) |
-| [REQ-SOC-006 — 토론 관리·이용 원칙](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-006) | [토론 상태·개별 숨김·소유자와 작성자 권한 구분](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 관리/참조 무결성; [재검토 DM-R16](#recheck-20261203) |
+| [REQ-SOC-005 — 댓글·답글 작성·정렬·편집·삭제](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-005) | [Discussion·Response 부모/작성자·ResponseQuote·삭제 자리](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | [API 추가 대조](#api-outline-recheck) 완료: 직접 부모/조상·개인 Block·hidden 경계. 상세 인계 T04/T08. |
+| [REQ-SOC-006 — 토론 관리·이용 원칙](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-006) | [토론 상태·개별 숨김·소유자와 작성자 권한 구분](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | [API 추가 대조](#api-outline-recheck) 완료: 직접 부모/조상·개인 Block·hidden 경계. 상세 인계 T04/T08. |
 | [REQ-SOC-007 — 신고·선택적 차단](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-007) | [Report와 선택적 Block을 함께 확정](../AGENT/DESIGN/DATA_MODEL.md#consistency) | [x] | [x] | T04 신고 재시도/원자성; [재검토 DM-R08, DM-R16](#recheck-20261203) |
 | [REQ-SOC-008 — 댓글·답글 반응](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-008) | [ResponseReaction 계정별 on/off; 박수와 독립](../AGENT/DESIGN/DATA_MODEL.md#community) | [x] | [x] | T04 삭제/숨김 접근 검증 |
-| [REQ-SOC-009 — 긴 댓글·답글 펼침](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-009) | [Read more/답글 펼침·개수는 화면 상태; 원본 Response 유지](../AGENT/DESIGN/DATA_MODEL.md#storage) | [x] | [x] | API 답글 조회·정렬 계약 |
+| [REQ-SOC-009 — 긴 댓글·답글 펼침](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-009) | [Read more/답글 펼침·개수는 화면 상태; 원본 Response 유지](../AGENT/DESIGN/DATA_MODEL.md#storage) | [x] | [x] | [API 추가 대조](#api-outline-recheck) 완료: 직접 부모/조상·개인 Block·hidden 경계. 상세 인계 T04/T08. |
 | [REQ-SHARE-001 — 대상별 링크·OS 공유](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-001) | [ShareAddress·typed 대상·현재 공개 범위](../AGENT/DESIGN/DATA_MODEL.md#sharing) | [x] | [x] | T07 실제 주소/경로; [재검토 DM-R13, DM-R16](#recheck-20261203) |
 | [REQ-SHARE-002 — Friend Link 자격](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-002) | [FriendLinkGrant의 발급자·Story·자격 근거](../AGENT/DESIGN/DATA_MODEL.md#sharing) | [x] | [x] | T07 실제 발급/검증 방식 |
 | [REQ-SHARE-003 — 링크 열기·현재 권한](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-003) | [현재 존재/공개·차단·소유권 재검증](../AGENT/DESIGN/DATA_MODEL.md#sharing) | [x] | [x] | T07 대상 해석/접근; [재검토 DM-R16](#recheck-20261203) |
@@ -96,14 +96,14 @@
 | [REQ-WEB-001 — 홈·Contents·Launch·정책·Support](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-001) | [기존 정적 경로/안내/더미 콘텐츠; 서버 Story 쓰기 없음](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | T09 정책/출시 설정 |
 | [REQ-WEB-002 — 푸터 언어·테마](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-002) | [브라우저 ko/en·테마; AppUser 설정과 별개](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | 제품 기능 변경 없음 |
 | [REQ-WEB-003 — 문의 작성·메일 전달·삭제 안내](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-003) | [브라우저 폼→메일/복사; 문의/삭제 신청 테이블 없음](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | T09 운영 연락처 |
-| [NFR-001 — 인증·소유권·공개 범위·자격](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-001) | [각 객체의 소유자/수신자·typed 대상·공개/자격](../AGENT/DESIGN/DATA_MODEL.md#ownership) | [x] | [x] | API별 권한 재검증; [재검토 DM-R06, DM-R08, DM-R10, DM-R12, DM-R13, DM-R15, DM-R16](#recheck-20261203) |
-| [NFR-002 — 확정 데이터·임시 상태·설치 상태](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-002) | [서버 확정·화면 임시·설치/브라우저 데이터 분리](../AGENT/DESIGN/DATA_MODEL.md#storage) | [x] | [x] | T06/T08 영속성·보존; [재검토 DM-R09, DM-R14, DM-R15](#recheck-20261203) |
-| [NFR-003 — 중복·동시 수정·응답 유실](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-003) | [명령 식별·unique·version·receipt·이벤트 근거](../AGENT/DESIGN/DATA_MODEL.md#consistency) | [x] | [x] | T08 SQL/동시성/재처리; [재검토 DM-R07, DM-R08, DM-R10, DM-R11, DM-R13, DM-R16](#recheck-20261203) |
+| [NFR-001 — 인증·소유권·공개 범위·자격](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-001) | [각 객체의 소유자/수신자·typed 대상·공개/자격](../AGENT/DESIGN/DATA_MODEL.md#ownership) | [x] | [x] | [API 추가 대조](#api-outline-recheck) 완료: 직접 부모/조상·개인 Block·hidden 경계. 상세 인계 T04/T08.; [API 5차 관계 재검토 완료](#api-outline-fifth-review) |
+| [NFR-002 — 확정 데이터·임시 상태·설치 상태](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-002) | [서버 확정·화면 임시·설치/브라우저 데이터 분리](../AGENT/DESIGN/DATA_MODEL.md#storage) | [x] | [x] | T06/T08 영속성·보존; [재검토 DM-R09, DM-R14, DM-R15](#recheck-20261203); [API-R05 영향 재검토 완료](#api-outline-review); [API 5차 관계 재검토 완료](#api-outline-fifth-review) |
+| [NFR-003 — 중복·동시 수정·응답 유실](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-003) | [명령 식별·unique·version·receipt·이벤트 근거](../AGENT/DESIGN/DATA_MODEL.md#consistency) | [x] | [x] | T08 SQL/동시성/재처리; [재검토 DM-R07, DM-R08, DM-R10, DM-R11, DM-R13, DM-R16](#recheck-20261203); [API-R05 영향 재검토 완료](#api-outline-review); [API 5차 관계 재검토 완료](#api-outline-fifth-review) |
 | [NFR-004 — 로딩·오류·취소·복귀](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-004) | [pending/결과 불명과 확정 데이터 분리](../AGENT/DESIGN/DATA_MODEL.md#consistency) | [x] | [x] | API 오류/복귀/재조회; [재검토 DM-R11](#recheck-20261203) |
-| [NFR-005 — 본문·선택·파일 수명](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-005) | [본문 표현 version·Asset/Reference·임시/확정/기기 파일](../AGENT/DESIGN/DATA_MODEL.md#content) | [x] | [x] | T02/T06 참조/파일 정리; [재검토 DM-R10, DM-R13](#recheck-20261203) |
+| [NFR-005 — 본문·선택·파일 수명](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-005) | [본문 표현 version·Asset/Reference·임시/확정/기기 파일](../AGENT/DESIGN/DATA_MODEL.md#content) | [x] | [x] | T02/T06 참조/파일 정리; [재검토 DM-R10, DM-R13](#recheck-20261203); [API 5차 관계 재검토 완료](#api-outline-fifth-review) |
 | [NFR-006 — iOS·Android·접근성](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-006) | [설치 상태/OS 효과와 계정 데이터 분리](../AGENT/DESIGN/DATA_MODEL.md#media) | [x] | [x] | 후속 iOS/Android 실제 검증 |
 | [NFR-007 — 결과 추적·민감 정보 보호](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-007) | [명령/이벤트의 결과·상관 식별; 민감 payload 로그 제외](../AGENT/DESIGN/DATA_MODEL.md#consistency) | [x] | [x] | T08 로그 접근/보존 |
-| [NFR-008 — 성능·호환·복구 조건](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-008) | [query/index·문서 호환·복구는 물리/API 설계에서 구체화](../AGENT/DESIGN/DATA_MODEL.md#decisions) | [x] | [x] | T08 부하/마이그레이션 |
+| [NFR-008 — 성능·호환·복구 조건](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-008) | [query/index·문서 호환·복구는 물리/API 설계에서 구체화](../AGENT/DESIGN/DATA_MODEL.md#decisions) | [x] | [x] | T08 부하/마이그레이션; [API-R05 영향 재검토 완료](#api-outline-review) |
 | [NFR-009 — 명세·mock·제품·외부 증거 구분](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-009) | [요구→명세→관계와 변경 영향/검토 재개 연결](../AGENT/DESIGN/DATA_MODEL.md#review) | [x] | [x] | API·DDL·실행 근거 후속 |
 
 <a id="review-evidence"></a>
@@ -234,7 +234,29 @@
 ## 완료 범위·남은 작업·재개 규칙
 
 - 완료 범위: 현재 기능 71개·품질 9개에 논리 관계 또는 서버 저장 불필요 사유 연결, 개수/선택·소유권·공개/삭제·저장 위치·확정 단위와 다섯 ERD 작성·문서 대조.
-- 남은 작업: 전체 API 윤곽, 이후 DB 물리 스키마와 API 상세 계약·외부 공급자 계약·전체 설계 검토. 실제 상품/가격·운영 주소 등 미확정 운영 값은 그대로 남긴다.
+- 남은 작업: 전체 API 윤곽 작성·추가 대조는 완료했다. 다음은 DB 물리 스키마와 API 상세 계약·외부 공급자 계약·전체 설계 검토다. 실제 상품/가격·운영 주소 등 미확정 운영 값은 그대로 남긴다.
 - 자료가 없는 정책을 새로 채택하지 않았다. 이번 초안 완성을 위해 새로 받아야 하는 제품 결정은 발견하지 않았으며 기존 T01~T09의 기술/운영 사항은 관계 초안 15절에서 연결한다.
 - 관계/공개 범위/삭제/버전/외부 계약 변경 시 영향받는 요구 ID의 검토를 `[ ]`로 되돌리고 원인·근거·보완·재검토 결과를 남긴다. 요구 동작이 달라지는 경우 기능 명세 체크리스트도 함께 재개한다.
 - FE·medium·Web과 기존 요구사항/기능 상세는 보존한다. 문서 작성 완료를 실제 저장·권한·동시성·결제·출시 완료로 올리지 않는다.
+
+<a id="api-outline-review"></a>
+
+## API 윤곽 대조에 따른 관계 재검토 — 2026-12-03
+
+REQ-READ-005·NFR-002/003/008의 검토를 다시 열었다. API-LIB-020~022에서 삭제 전 방문의 늦은 재전송과 삭제 뒤 새로운 방문을 구분해야 하나, 기존 ReadingHistory 행 삭제 후 유지할 판정 근거가 관계 설명에 명시되지 않았다. 해당 논리 경계를 보완하고 재검토한다. 상세 ID·저장 기간·DDL은 확정하지 않는다.
+
+**재검토 완료:** HistoryMutationBoundary의 사용자/글·세대 범위와 이력 원본/통계 분리, 삭제 이전 방문 재전송·삭제 이후 새 방문·같은 clear 재전송을 [LIB-020~022](../AGENT/DESIGN/API_OUTLINE/LIBRARY.md#api-lib-020) 및 현재 source와 대조했다. 4개 요구의 검토를 다시 완료로 표시했다. 기존 관계의 cardinality/ERD·삭제 자리·발행/구매 관계 변경은 없다. 실제 동시성/DB 구현 검증은 T04/T08에 남기고, 전체 API 재검토 근거는 [API 체크리스트](API_OUTLINE_CHECKLIST.md#cross-review)에 연결한다.
+
+<a id="api-outline-recheck"></a>
+
+## API 윤곽 추가 검토에 따른 관계 재검토 — 2026-12-03
+
+REQ-SOC-003/005/006/009·NFR-001의 검토를 재개했다. 삭제된 직접 부모에 새 답글을 금지하는 조건과 삭제된 조상 아래 정상 자식의 상태를 분리하고, 토론 소유자의 개인 Block을 조회자 본인에게 적용하는 경계를 명시했다. 논리 객체·관계 개수·ERD의 변경은 없으며 기존 기능의 권한 설명을 명확히 한다. **재검토 완료:** [API-R14/R15와 최종 사례](API_OUTLINE_CHECKLIST.md#fourth-review)를 responseVisibility·응답 source·기능 명세와 다시 대조했다. 기존 댓글 테스트의 Android/iOS Jest 4 suites·32 tests도 통과했으며 실제 DB/서버 검증과 구분한다. 5개 요구를 다시 완료로 표시했고 관계 80/80 상태를 유지한다. 삭제된 조상 아래 정상 자식의 추가 답글은 source 분기 대조 근거이며 신규 테스트를 작성하지 않았다.
+
+<a id="api-outline-fifth-review"></a>
+
+## API 5차 추가 검토에 따른 개인 강조 관계 재검토 — 2026-12-03
+
+REQ-READ-003/004·NFR-001/002/003/005의 검토 6개를 다시 열었다. HighlightList/types/source에서 쓰는 저장 당시 제목·작가명을 논리 값에 보충하고, 작가 차단 이후 본인 저장 인용 조회/제거와 현재 원문 접근·새 강조 저장의 권한을 구분했다. 표시 이름을 작성자 식별 키로 사용하지 않고, 같은 범위를 제거 후 다시 저장할 때 범위 기반 ID가 재사용될 수 있어 옛 삭제 명령의 중복 판정/세대 경계를 보존하도록 설명했다. 원문 삭제·공개 철회의 새 보존 정책이나 실제 컬럼·키·기간은 확정하지 않았다.
+
+**재검토 완료:** [API-R19 및 5차 최종 사례](API_OUTLINE_CHECKLIST.md#fifth-review)를 LIB-016~018·CNT-001/002·FE source·기능 명세와 다시 대조했다. 본인 인용 저장과 원문/타인 강조의 소유권, 현재 접근, 반복 저장의 기존 내용/시각, 제거 후 재저장의 명령 수명을 재확인했다. 관계 객체/cardinality/ERD의 변경은 없다. 6개 요구를 다시 완료로 표시하여 관계 작성·검토 80/80을 유지한다. 기존 테스트 실행과 단독 재실행 결과, source로만 확인한 사례는 연결된 API 검토 기록에서 구분한다.

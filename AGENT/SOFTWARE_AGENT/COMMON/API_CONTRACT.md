@@ -10,7 +10,7 @@
 
 기능 동작의 입력은 [전체 기능 명세](../../DESIGN/FUNCTIONAL_SPEC.md)와 [기술 인계 T01~T09](../../DESIGN/FUNCTIONAL_SPEC/COMMON.md#design-handoff)다. [작성·검토 체크리스트](../../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md)의 요구 ID를 API 계약에도 유지한다.
 
-계약의 기본 위치는 이 폴더 하위 `API_SPEC/<기능명>.md`로 제안한다. 아직 이 경로에 endpoint 명세나 실행 API는 없다. OpenAPI를 도입하면 생성 명세와 사람이 읽는 정책 설명의 역할을 나누고 필드 정의를 중복 관리하지 않는다.
+현재 프로젝트의 API 윤곽 위치는 사용자 지정에 따라 [AGENT/DESIGN/API_OUTLINE.md](../../DESIGN/API_OUTLINE.md)와 그 하위 상세 문서다. [TODO/API_OUTLINE_CHECKLIST.md](../../../TODO/API_OUTLINE_CHECKLIST.md)에서 작성·검토를 추적한다. 기존 `COMMON/API_SPEC/<기능명>.md` 위치 제안은 채택하지 않으며 같은 계약을 두 곳에 중복 작성하지 않는다. 이후 최종 상세 계약도 AGENT/DESIGN의 기존 구조와 연결하고, OpenAPI를 도입하면 생성 명세와 사람이 읽는 정책 설명의 역할을 나누어 필드 정의를 중복 관리하지 않는다. 윤곽 문서는 실행 API나 최종 상세 계약 완료가 아니다.
 
 ### 기능별 명세의 필수 항목
 

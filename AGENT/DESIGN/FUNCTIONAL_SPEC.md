@@ -2,7 +2,7 @@
 
 기준일: 2026-12-03 · 대조 코드 HEAD: `3c905ea` · 상태: 작성 80/80 · 문서 검토 80/80 · 추가 반복 검토 4회차 완료
 
-후속 설계: [데이터 관계 초안](DATA_MODEL.md) · [관계 작성·검토 체크리스트](../../TODO/DATA_MODEL_CHECKLIST.md). 기존 기능 계약과 검토 근거를 입력으로 사용하며 논리 관계 작성과 DB·API 상세 설계 완료를 구분한다.
+후속 설계: [데이터 관계 초안](DATA_MODEL.md) · [관계 작성·검토 체크리스트](../../TODO/DATA_MODEL_CHECKLIST.md) · [전체 API 윤곽](API_OUTLINE.md) · [API 작성·검토](../../TODO/API_OUTLINE_CHECKLIST.md). 기존 기능 계약과 검토 근거를 입력으로 사용하며 논리 관계 작성과 DB·API 상세 설계 완료를 구분한다.
 
 [요구사항 정의서](REQUIREMENTS.md)의 기능 71개와 품질 9개를 구체화한다. [체크리스트](../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md)에서 요구 ID별 작성·검토를 관리한다. 전체 기능 명세와 검토를 마친 뒤 DB·API 설계로 진행하며 이번 문서는 테이블·endpoint·외부 공급자 설정을 확정하지 않는다.
 
