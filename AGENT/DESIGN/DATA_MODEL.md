@@ -418,4 +418,4 @@ T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/C
 
 실제 수행 결과와 발견/보완 기록은 [최초 검토](../../TODO/DATA_MODEL_CHECKLIST.md#review-evidence) 및 [추가 재검토 3~5차](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261203)를 따른다. 이 문서만으로 FK/동시성/결제·OS·외부 효과가 검증됐다고 보지 않는다.
 
-**전체 API 윤곽을 [별도 문서](API_OUTLINE.md)로 작성·대조했고 이력 삭제 경계·댓글의 직접 부모/조상·조회자별 차단, 개인 강조의 저장 정보/원문 접근·재저장 경계도 보완했다.** [최신 API 추가 대조](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)와 [관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다. 다음은 DB의 물리 스키마와 API 상세 계약을 맞춰 작성·전체 검토한 뒤 구현하는 단계다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.
+**전체 API 윤곽을 [별도 문서](API_OUTLINE.md)로 작성·대조했고 이력 삭제 경계·댓글의 직접 부모/조상·조회자별 차단, 개인 강조의 저장 정보/원문 접근·재저장 경계도 보완했다.** [최신 API 추가 대조](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)와 [관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다. 후속 [공통 설계 기준·전체 테이블 구성](DB_API_FOUNDATION.md) 및 [대조 기록](../../TODO/DB_API_FOUNDATION_CHECKLIST.md)을 작성했다. 논리 객체의 물리 후보/조회/비서버 배치는 그 문서를 따르며 다음은 영역별 물리 스키마와 API 상세 계약을 맞춰 작성·전체 검토한 뒤 구현하는 단계다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.

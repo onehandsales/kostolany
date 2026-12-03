@@ -10,6 +10,8 @@
 
 **기능 명세 진척:** [전체 명세](../AGENT/DESIGN/FUNCTIONAL_SPEC.md)의 작성·문서 검토를 마쳤다. 요구별 상태·발견/보완·재개는 [전용 체크리스트](FUNCTIONAL_SPEC_CHECKLIST.md), 후속 기술 계약은 [T01~T09](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#design-handoff)에서 관리하며 기존 Q08의 실제 연동 미완료는 유지한다.
 
+**DB·API 설계 진척 — 2026-12-03:** [공통 기준·전체 테이블 구성](../AGENT/DESIGN/DB_API_FOUNDATION.md) 작성·문서 검토를 마쳤다. [전용 체크리스트](DB_API_FOUNDATION_CHECKLIST.md)의 남은 영역별 컬럼/JSON·공급자/운영값을 이어 처리한다. 전체 상세 설계·Q08 실제 연동은 미완료이며 이 문서에 같은 작업표를 복제하지 않는다.
+
 **분류 기준:** `구현 상태`와 `현재 필수 범위 여부`를 분리한다. 발행·공유·편집 Undo/Redo·작성 사진 선택은 이미 구현된 FE 동작이다. 읽기 기록 삭제 후 Undo는 현재 요구에서 제외하며, 초안 직접 삭제·읽기 사진 경계 선택 등 원본 미확인 추가 동작도 자동 개발 과제로 삼지 않는다. [항목별 제품 결정](../AGENT/PROJECT_SCOPE.md#optional-scope-20261202)에 따라 범위 제외와 실제 구현 완료를 구분한다. 아래 과거 판정은 해당 시점의 근거로 보존한다.
 
 | 항목 | 구현·검증 상태 | 근거 | 현재 필수 범위·다음 조치 | 처리 시점 |

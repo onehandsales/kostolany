@@ -12,6 +12,8 @@
 
 현재 프로젝트의 API 윤곽 위치는 사용자 지정에 따라 [AGENT/DESIGN/API_OUTLINE.md](../../DESIGN/API_OUTLINE.md)와 그 하위 상세 문서다. [TODO/API_OUTLINE_CHECKLIST.md](../../../TODO/API_OUTLINE_CHECKLIST.md)에서 작성·검토를 추적한다. 기존 `COMMON/API_SPEC/<기능명>.md` 위치 제안은 채택하지 않으며 같은 계약을 두 곳에 중복 작성하지 않는다. 이후 최종 상세 계약도 AGENT/DESIGN의 기존 구조와 연결하고, OpenAPI를 도입하면 생성 명세와 사람이 읽는 정책 설명의 역할을 나누어 필드 정의를 중복 관리하지 않는다. 윤곽 문서는 실행 API나 최종 상세 계약 완료가 아니다.
 
+후속 공통 기준·전체 저장 구성은 [AGENT/DESIGN/DB_API_FOUNDATION.md](../../DESIGN/DB_API_FOUNDATION.md), 작성/검토는 [전용 체크리스트](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md)에 둔다. 이번 첫 작업의 문서 완료를 아래 기능별 최종JSON/OpenAPI 상세 완료로 해석하지 않는다.
+
 ### 기능별 명세의 필수 항목
 
 | 항목 | 기록할 내용 |

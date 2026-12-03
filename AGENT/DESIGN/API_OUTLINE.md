@@ -4,6 +4,8 @@
 
 [요구사항](REQUIREMENTS.md) · [기능 명세](FUNCTIONAL_SPEC.md) · [데이터 관계](DATA_MODEL.md) · [작성·검토 체크리스트](../../TODO/API_OUTLINE_CHECKLIST.md) · [양방향 대조](API_OUTLINE/TRACEABILITY.md)
 
+후속 상세 설계 첫 작업: [공통 기준·전체 테이블 구성](DB_API_FOUNDATION.md) · [체크리스트](../../TODO/DB_API_FOUNDATION_CHECKLIST.md). 전체 컬럼·최종JSON·DDL/OpenAPI는 미완료다. 아래 윤곽의 선택지는 후속 기준과 함께 읽는다.
+
 <a id="scope"></a>
 
 ## 범위와 상태
@@ -48,6 +50,8 @@
 진입점마다 대상 ID를 직접 신뢰하지 않는다. 검증된 Supabase access token의 subject에서 AppUser를 찾고 application이 소유권·현재 접근·혜택을 검사한다. 공개 조회에서 로그인 신원을 사용하는 경우 잘못된 토큰을 조용히 guest로 바꾸어 차단을 우회하지 않는다. 개별 authorId/ownerId는 대상 정보이며 행위자 인증 대체값이 아니다. 공개 프로필·읽기와 개인 변경 권한을 분리한다.
 
 HTTP 초안은 인증 문제 `401`, 인증 후 권한 부족 `403`, 존재 은닉이 필요한 개인 자원 `404` 선택, 상태/버전/명령 충돌 `409`, 입력 검증 `400` 또는 `422` 중 상세 계약에서 통일한다. 공급자 실패/제한/일시 장애는 안정적인 code와 재시도 가능성을 별도 제공한다. 오류 기본안은 `code/message/requestId`; 원시 오류·SQL·토큰·서명 URL·구매 증거를 노출하지 않는다. 정확한 success/error JSON·필수/null/생략·최대값·상태 코드 확정은 다음 상세 설계의 완료 조건이다.
+
+후속 [BASE-04](DB_API_FOUNDATION.md#base-04)에서 일반 입력 검증은400으로 통일하는 기술안을 선택했다. 위400/422는 윤곽 작성 당시 선택지이며 API별 최종 오류JSON·code는 아직 상세화 전이다.
 
 요청/응답은 camelCase DTO, 시각은 의미를 밝힌 ISO 8601 UTC를 기본으로 한다. ID는 opaque 값이며 로컬 `reading-list`, `owned:…`, `membership-1`, 숫자 commandId를 무검증 영속 키로 사용하지 않는다. 한국어 이름의 코드 포인트와 댓글/검색/인증 입력의 UTF-16 길이를 섞지 않는다. 허용 enum·문서 schema·URL scheme·외부 파일 출처를 검증하며 entity/proxy/provider SDK 객체를 직접 노출하지 않는다.
 
