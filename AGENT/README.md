@@ -2,9 +2,11 @@
 
 <a id="progress-entry"></a>
 
-## 진행 문서 안내 — 2026-12-02
+## 진행 문서 안내 — 2026-12-03
 
-현재 단계와 다음 작업은 [실행 계획](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 기준으로 확인한다. 1~6단계와 추가 iOS 안내 검사 순회는 종료됐다. **7단계의 [요구사항 정의서](DESIGN/REQUIREMENTS.md)를 현재 FE·Medium 기준으로 작성했으며 다음은 기능 명세다.** 멤버십·구독·결제·혜택 조건도 재현 대상이다. 기능 명세·DB/API·실제 연동 완료와 구분하고 세부 검사 결과를 중복 누적하지 않는다.
+현재 단계와 다음 작업은 [실행 계획](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)을 기준으로 확인한다. 1~6단계와 추가 iOS 안내 검사 순회는 종료됐다. **7단계의 요구사항에 이어 [전체 기능 명세](DESIGN/FUNCTIONAL_SPEC.md) 작성·문서 검토를 완료했으며 다음은 DB·API 설계 및 검토다.** 멤버십·구독·결제·혜택 조건도 재현 대상이다. 문서 검토와 DB/API·실제 연동 완료를 구분하고 세부 검사 결과를 중복 누적하지 않는다.
+
+**진행 방식 — 2026-12-03:** [전체 기능 명세 → 전체 검토 → DB·API 설계·검토 → 기능별 구현·연동 → 전체 통합 검증 → 수정·재검증 → 출시 준비 → 배포·심사·출시 → 운영·개선](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261203)을 따른다. 누락은 어느 단계에서든 발견될 수 있으므로 [지속 검증 규칙](SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md#continuous-verification)에 따라 관련 요구사항·명세·설계·코드와 검증 근거를 함께 갱신한다. [작성·검토 체크리스트](../TODO/FUNCTIONAL_SPEC_CHECKLIST.md)에 근거를 기록했으며 이 서비스 순서의 번호와 기존 모바일 재현 1~7단계를 구분한다.
 
 **기존 Web 작업:** [당시 결정](PROJECT_SCOPE.md#public-web-20261202)에 따라 루트 `Web/`의 React 홈·콘텐츠·출시 안내·정책/지원을 구현했다. 현재 사이트는 유지하며 실행·운영 경계는 [Web 결과](../TODO/WEB_SUPPORT_01_RESULT.md)를 따른다. 무료 `contents` 전환·AI 추가는 재현 후 별도 작업이며 현재 앱의 멤버십/결제를 제외하는 근거가 아니다.
 
@@ -13,6 +15,7 @@
 | 문서 | 책임 |
 | --- | --- |
 | [요구사항 정의서](DESIGN/REQUIREMENTS.md), [작성 결과](../TODO/REQUIREMENTS_01_RESULT.md) | 현재 FE·Medium 기능과 멤버십/결제·혜택·수용 기준, 원본/구현 연결 |
+| [전체 기능 명세](DESIGN/FUNCTIONAL_SPEC.md), [체크리스트](../TODO/FUNCTIONAL_SPEC_CHECKLIST.md) | 요구 ID별 상세 행동·수용 기준·원본/FE 역대조·기술 인계·검토/재개 기록 |
 | [구현 현황](SOFTWARE_AGENT/COMMON/IMPLEMENTATION_STATUS.md#current-implementation) | FE 구현·모의 기능·미연결 서비스의 경계와 결과 문서 연결 |
 | [모바일 결과](../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) | Android·iOS 실행과 사용자 확인, 별도 결함·미확인 |
 | [6단계 판정](../TODO/FE_MEDIUM_PARITY_22_RESULT.md#decision) | 원본/FE 연결 감사와 7단계 인계 입력 |

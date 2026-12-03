@@ -2,13 +2,13 @@
 
 <a id="current-implementation"></a>
 
-## 구현·연동 경계와 문서 기준 — 2026-12-02
+## 구현·연동 경계와 문서 기준 — 2026-12-03
 
 전체 단계와 다음 작업은 [실행 계획](../../../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress)이 기준이다. 이 문서는 구현/모의/미연결 경계와 과거 결과를 연결한다.
 
 | 구분 | 확인된 기록과 경계 | 상세 근거 |
 | --- | --- | --- |
-| 7단계 요구사항 | 현재 FE·보관 Medium의 전체 재현 요구사항 작성. 멤버십·구독·결제·혜택 유지와 실제 연동 목표 포함. 기능 명세·DB/API·실제 구현은 미완료 | [요구사항](../../DESIGN/REQUIREMENTS.md), [작성 결과](../../../TODO/REQUIREMENTS_01_RESULT.md) |
+| 7단계 요구사항·기능 명세 | 요구사항에 이어 전체 기능 명세 작성·문서 검토 완료. 멤버십·구독·결제·혜택 유지. DB/API 상세 설계·실제 연동은 미완료 | [요구사항](../../DESIGN/REQUIREMENTS.md), [기능 명세](../../DESIGN/FUNCTIONAL_SPEC.md), [작성·검토 근거](../../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md) |
 | FE 구현 | 화면·탐색·편집·선택·상태/오류 처리와 일부 실제 OS 어댑터 구현. 원본 전수 동일성은 미입증 | [6단계 판정](../../../TODO/FE_MEDIUM_PARITY_22_RESULT.md#boundaries) |
 | 모바일 검증 | Android 사용자 확인 및 추가 iOS 안내 검사 순회 종료. 실제 휴대폰·전체 접근성·외부 효과와 구분 | [플랫폼별 요약](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) |
 | 공개 안내 Web | 별도 React 홈·콘텐츠·출시 안내·정책/지원 여섯 페이지·더미 콘텐츠 피드와 본문 읽기·반응형·Kor/Eng와 라이트/다크 선택 및 유지·문의 메일 전달·복사·계정 삭제 안내 구현. 정책은 초안이며 실제 수신·계정 삭제·공개 배포 미완료 | [Web 결과](../../../TODO/WEB_SUPPORT_01_RESULT.md), [실행 안내](../../../Web/README.md) |

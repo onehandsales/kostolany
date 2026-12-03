@@ -1,8 +1,8 @@
 # FE 계약 인계 — Goal 53
 
-## 현재 인계 위치 — 2026-12-02
+## 현재 인계 위치 — 2026-12-03
 
-이 문서는 **7단계 설계의 입력 자료**다. Android·iOS 안내 검사와 6단계 판정 이후 [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)을 작성했다. 다음은 기능 명세이며 DB/API·실제 연동은 미착수다. [최신 기준](../AGENT/PROJECT_SCOPE.md#reproduction-baseline-20261202)에 따라 멤버십·구독·결제·혜택도 그대로 설계·연동하며 무료 전환을 먼저 적용하지 않는다.
+이 문서는 **7단계 설계의 입력 자료**다. Android·iOS 안내 검사와 6단계 판정 이후 [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)을 작성했다. [전체 기능 명세](../AGENT/DESIGN/FUNCTIONAL_SPEC.md)의 작성·문서 검토를 마쳤고 다음은 DB/API 설계 및 검토다. [T01~T09 인계](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#design-handoff)와 기존 H01~H11을 함께 사용한다. DB/API·실제 연동은 미착수다. [최신 기준](../AGENT/PROJECT_SCOPE.md#reproduction-baseline-20261202)에 따라 멤버십·구독·결제·혜택도 그대로 설계·연동하며 무료 전환을 먼저 적용하지 않는다.
 
 읽는 순서는 [지원 경계](FE_MEDIUM_PARITY_22_RESULT.md#boundaries) → [현재 잔여](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals) → [H01~H11](FE_MEDIUM_PARITY_22_RESULT.md#handoff) → 아래 FE 계약이다. 원본 관찰 REQUIREMENTS_01~08과 FE 타입/명령을 자체 서비스 정책·서버 endpoint·DB 스키마의 확정안으로 사용하지 않는다. 실제 구현/연동은 관련 설계 이후의 별도 작업이다.
 
@@ -57,7 +57,7 @@
 | 공개 목록/목록 저장 | `read(userId\|null)` → version/lists/savedIds | save({userId,ownerId,listId,saved,commandId}); 타인 공개 목록 전체 저장과 개인 기사 저장을 구분. private/delete 즉시 접근권 및 savedIds 갱신. | [public-lists/types](../FE/src/features/public-lists/types.ts), `data/createMockPublicListSource.ts` |
 | 내 목록 반응 | owner/listId → owned 공개 투영 target | Goal53 기본 목록도 강제 private 투영으로 공통 반응을 읽음. guest/B 조회 불가, 외부 공유 불가. 명칭이 PublicListSource여도 모든 반환 대상이 공개라는 뜻은 아님. | [ownedPublicList](../FE/src/features/public-lists/ownedPublicList.ts), `bookmarks/ReadingListScreen.tsx` |
 | Digest | 발행 issue 목록/선택 issue의 기사 | 날짜 선택은 Done 전 초안. 최근10개 **발행분**이며 비어 있는 달력일을 자동 생성하지 않음. 빈도 설정 변경이 과거 발행 데이터를 삭제하지 않음. | [digest/types](../FE/src/features/digest/types.ts), `createDigestStore.ts` |
-| 작성 초안 | list(userId), read(userId,draftId,signal) → Draft[]/Draft|null | save({draftId,userId,document,publishing?,operationId},signal). 자동 저장/실패 초안 보존; back은 필요한 flush를 기다림. | [editor/draftSource](../FE/src/features/editor/draftSource.ts), `createDraftSession.ts` |
+| 작성 초안 | list(userId), read(userId,draftId,signal) → Draft[]/Draft\|null | save({draftId,userId,document,publishing?,operationId},signal). 자동 저장/실패 초안 보존; back은 필요한 flush를 기다림. | [editor/draftSource](../FE/src/features/editor/draftSource.ts), `createDraftSession.ts` |
 | 발행 | stories(userId,signal,visibility?,viewerId?), story(storyId), publicStories?, getPublishedSnapshot() | publish({draftId,userId,document,publishing,authorName,operationId}) → PublishedStory. 불명확 성공은 같은 명령으로 확인. draft와 발행 결과의 ID·소유권을 연결. | [editor/publishing](../FE/src/features/editor/publishing.ts), `WrittenStoriesProvider.tsx` |
 | 내 Stories/Public/Unlisted | 확정 발행 저장소의 같은 결과 | public은 공개 탐색/프로필, unlisted는 링크 접근 정책과 개인 목록을 구분. 비공개 개인 초안은 publicStories에 포함하지 않음. | `editor/draftSource.ts`, `profile/ProfileStories.tsx`, `editor/WrittenStoryScreen.tsx` |
 | Story stats | readMonthly(userId,YYYY-MM,signal), readLifetime(userId,sort,signal) | 쓰기/이벤트 수집 없음. canonical 발행 목록과 연결한 mock 조회. 새 글 초기0/0. 기간·정렬 선택은 화면 상태. | [story-stats/types](../FE/src/features/story-stats/types.ts), `createMockStoryStatsSource.ts` |

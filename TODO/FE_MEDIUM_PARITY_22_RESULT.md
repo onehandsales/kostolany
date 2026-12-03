@@ -2,7 +2,7 @@
 
 **문서 적용 범위 — 2026-12-02:** 아래 전수 감사의 대상·수치·세부 판정은 2026-11-27 기록을 보존한다. iOS 추가 실행은 [모바일 결과 요약](FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status)과 [별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#mobile-residuals-20261202)로 연결한다. 전체 진행 상태는 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress), 후속 처리 방향은 [백로그](FE_MEDIUM_PARITY_BACKLOG.md#current-residuals)를 따른다. 이번 문서 정리는 새 전수 감사나 제품 테스트 실행이 아니다.
 
-**후속 7단계:** [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)을 작성했다. 멤버십·구독·결제·혜택까지 유지하고 무료화/AI 추가는 이후로 분리한다. 다음은 기능 명세다. 아래 당시 미착수·원본 수치·판정은 과거 근거로 보존한다.
+**후속 7단계:** [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)에 이어 [전체 기능 명세](../AGENT/DESIGN/FUNCTIONAL_SPEC.md) 작성·문서 검토를 마쳤다. 멤버십·구독·결제·혜택까지 유지하고 무료화/AI 추가는 이후로 분리한다. 다음은 DB·API 설계 및 검토이며 [검토 근거](FUNCTIONAL_SPEC_CHECKLIST.md)를 따른다. 아래 당시 미착수·원본 수치·판정은 과거 근거로 보존한다.
 
 **2026-12-02 추가 실행 근거 — iOS 사용자 검사 순회 종료:** 기존 Android·전수 연결 판정 이후 사용자가 요청한 iOS 1~34번 안내 검사를 순서대로 진행했고 마지막 33/34번도 정상 확인했다. [iOS 종료 기록과 별도 잔여](FE_MOBILE_EXECUTION_01_RESULT.md#ios-user-checks-finished-20261202)를 기존 감사에 추가한다. 이는 아래 11월27일의 200화면·전체 요구 재감사를 새로 실행했다는 뜻이 아니며, 편집기 기준선·간헐 경고·세부 미확인 및 원본/외부 연동 차이를 일괄 해결로 바꾸지 않는다. 새로 요청한 사용자 검사 결과 대기는 0개다. 당시 미착수였던 7단계의 후속 진행은 위 안내를 따른다.
 
