@@ -1,6 +1,6 @@
 # Medium 원본 동일 재현을 위한 보완 작업
 
-**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](../AGENT/DESIGN/DB_API_DETAIL.md)의 첫 계정 영역의 문서를 작성하고 확인 가능한 범위를 대조했다. 제품/공급자 분기3개는 미완료 검토로 남겼다. 기능별 작성/검토·규칙 준수와 조건부 계약의 최신 판정은 [전용 체크리스트](DB_API_DETAIL_CHECKLIST.md)를 따른다. 서비스 10단계의5 진행 중이며 기존 모바일7단계와 구분한다. 아래 이전 날짜의 설계 미착수/다음 작업은 당시 이력이다. 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동은 미완료다.
+**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](../AGENT/DESIGN/DB_API_DETAIL.md)의 첫 계정 영역의 문서를 작성하고 확인 가능한 범위를 대조했다. 사용자 결정 대기3개 분류를 현 FE·공식 자료로 정정했다. 기능 계약 대조11/12이며 Facebook 외부 실행의 P01 기술 상세는 남아 있다. 기능별 작성/검토·규칙 준수와 조건부 계약의 최신 판정은 [전용 체크리스트](DB_API_DETAIL_CHECKLIST.md)를 따른다. 서비스 10단계의5 진행 중이며 기존 모바일7단계와 구분한다. 아래 이전 날짜의 설계 미착수/다음 작업은 당시 이력이다. 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동은 미완료다.
 
 <a id="current-residuals"></a>
 
@@ -34,7 +34,7 @@
 
 <a id="service-followups"></a>
 
-계정 상세 후속 추적 `DETAIL-ACC-01`: U01~03/P01~03/T08/T-PORT/E01~02의 근거·영향·완료 제한은 [계정 잔여](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#open-items), 발견/조치 이력은 [상세 체크리스트](DB_API_DETAIL_CHECKLIST.md#review-log) 한 곳에서 관리한다. 현재 단계는5이며 실제 연동 미해결 상태다.
+계정 상세 후속 추적 `DETAIL-ACC-01`: U01~03의 분류 정정과 P01~03/T08/T-PORT/E01~02의 근거·영향·완료 제한은 [계정 잔여](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#open-items), 발견/조치 이력은 [상세 체크리스트](DB_API_DETAIL_CHECKLIST.md#review-log) 한 곳에서 관리한다. 현재 단계는5이며 실제 연동 미해결 상태다.
 
 ### 설계·구현·운영에서 발견한 후속 항목 — 2026-12-03
 

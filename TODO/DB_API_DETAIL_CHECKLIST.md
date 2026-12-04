@@ -1,6 +1,6 @@
 # DB·API 영역별 상세 설계 작성·검토 체크리스트
 
-기준일: 2026-12-04 · 시작 HEAD: `5b1cb46` · 상태: 반복 검토 R7 보완·R8/R9 재검토 완료. 기존 제품/공급자 분기3개는 보류 유지.
+기준일: 2026-12-04 · 최초 시작 HEAD: `5b1cb46` · 이번 대조 HEAD: `f5fafbf` · 상태: U01~03 분류 정정·영향 항목 재대조 완료. 작성12/12·기능 계약 대조11/12, SET-002의 P01 기술 상세 미완료. 이전 R1~R9는 당시 기록이다.
 
 이번 범위는 계정·프로필·온보딩·표시/읽기 설정·인증 연결의 문서 설계다. 전체 상세 설계·DDL/OpenAPI 통합·제품 구현·실제 DB/공급자 검증은 완료하지 않았다. 작성과 기능 대조, 규칙 준수 검토는 각각 근거가 있을 때만 체크한다.
 
@@ -18,20 +18,20 @@
 
 설계 변경으로 이전 판단이 달라지면 해당 검토를 미완료로 다시 열고, 발견 원인·영향·조치·재검토 근거를 기록한다. 후속 환경 검증을 문서 체크로 대신하지 않는다. 기능별·규칙별 표와 실제 검토 기록은 작성 과정에서 이 문서에 추가한다.
 
-작성 중 발견: OTP 5분·예시 계정 이름·가입 월은 fixture이며 운영 값으로 채택하지 않는다. Supabase local signOut의 로컬 선삭제는 현재 FE의 실패 시 세션 유지와 다르므로 adapter 순서를 별도로 설계한다. Facebook 연결 의미·이름 없는 공급자·이메일 로그인 신규 가입은 U01~03으로 질문했으며 답변 전 임의 확정하지 않는다.
+작성 중 발견: OTP 5분·예시 계정 이름·가입 월은 fixture이며 운영 값으로 채택하지 않는다. Supabase local signOut의 로컬 선삭제는 현재 FE의 실패 시 세션 유지와 다르므로 adapter 순서를 별도로 설계한다. U01~03을 사용자 결정 대기로 분류한 것은 근거 확인 부족이었다. 현재 FE·공식 Medium·Supabase 자료를 대조해 정정하며 후속 기술/실제 환경 과제와 구분한다.
 
 ## 기능별 작성·대조
 
-R7 재개 이력: AUTH-004/005/006·SOC-001·READ-002·SET-001과 API-WRITE/API-COMPAT/BE-TX/DB-SCHEMA/FRONT 상태 규칙을 미완료로 열었다. 첫 편집 기준·재시도 총예산·replay 검증 순서·연결 동시성을 보완하고 R8/R9에서 재대조해 체크를 복구했다. 기능12행의 현재 판정은 작성12/검토9이며, 근거와 한계는 아래 R7~R9를 따른다.
+R7 재개 이력: AUTH-004/005/006·SOC-001·READ-002·SET-001과 API-WRITE/API-COMPAT/BE-TX/DB-SCHEMA/FRONT 상태 규칙을 미완료로 열었다. 첫 편집 기준·재시도 총예산·replay 검증 순서·연결 동시성을 보완하고 R8/R9에서 재대조해 체크를 복구했다. 당시 기능12행 판정은 작성12/검토9였다. 현재 판정은 아래 기능표와 R10 이후 결과를 따른다.
 
-R5 추가 검토에서 AUTH-004·SOC-001·READ-002·SET-001과 API-SEC·API-WRITE·BE-TX-001/002/004 검토를 다시 열었다. 공급자 장애 시 작업 복구, 대기 중 쓰기의 버전 재사용,401 재시도의 계정 결속을 보완한 뒤 R6에서 재대조해 해당 체크를 복구했다. AUTH-001/002·SET-002의 제품/공급자 미정은 계속 미체크다. R1~R6의 기록·수치는 당시 결과로 보존하며 최신 결과는 아래 R9이다.
+R5 추가 검토에서 AUTH-004·SOC-001·READ-002·SET-001과 API-SEC·API-WRITE·BE-TX-001/002/004 검토를 다시 열었다. 공급자 장애 시 작업 복구, 대기 중 쓰기의 버전 재사용,401 재시도의 계정 결속을 보완한 뒤 R6에서 재대조해 해당 체크를 복구했다. 당시 AUTH-001/002·SET-002는 미체크였다. R1~R9의 기록·수치는 과거 결과로 보존하며 최신 분류/판정은 R10 이후를 따른다.
 
 원본: [상세 목차](../AGENT/DESIGN/DB_API_DETAIL.md), [계정 상세](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md), [근거 파일](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#evidence). 아래 `작성`은 미결정 영향까지 문서화한 상태다. `검토`는 현재 근거로 완결된 기능 계약의 대조이며, 일부 분기 미정은 체크하지 않는다. 실제 환경 실행은 모든 행에서 미수행이다. F번호는 기존 Medium 흐름 ID, 코드명은 연결된 근거 절의 파일이다.
 
 | 요구사항·기능 | 테이블 / API | 상세 링크 | 작성 | 검토 | FE·Medium·기존 문서 근거 / 발견·조치·잔여 |
 | --- | --- | --- | --- | --- | --- |
-| REQ-AUTH-001 가입·로그인 | DB-ACC-01/02 / ACC-001/002, Auth N01 | [인증](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#auth) | [x] | [ ] | createAuthStore/AuthDialogs·F52·AUTH 명세. provider4/5 유지, email 병합 금지. U01(연결 연계)/U02 이름 없는 공급자 분기 미정 |
-| REQ-AUTH-002 이메일 코드 | DB-ACC-01/02 / ACC-002, Auth N01 | [초기화](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-002) | [x] | [ ] | createEmailAttempt/emailAuth.test·F52·AUTH. 40 UTF-16/6자리·재전송/만료/세대 대조. fixture5분 제거, U03 신규주소 분기·P02 설정 남음 |
+| REQ-AUTH-001 가입·로그인 | DB-ACC-01/02 / ACC-001/002, Auth N01 | [인증](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#auth) | [x] | [x] | R10/R11 대조: createAuthStore 빈 이름 거부·기존 error/Retry 유지; 기본 이름/새 화면 없음. U01 공식 로그인 연결 의미 확인. 최신 Medium 이름 화면 차이는 U02에 기록. P01 외부 연결은 SET-002 별도 |
+| REQ-AUTH-002 이메일 코드 | DB-ACC-01/02 / ACC-002, Auth N01 | [초기화](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-002) | [x] | [x] | R10/R11 대조: createEmailAttempt/emailAuthSource·F52·공식 Medium 로그인·Supabase OTP 대조. Login 미가입 자동 생성 없음/Signup 분리, fixture allowlist 제외. 실제 템플릿/오류 매핑·기기 검증은 P02/E01 |
 | REQ-AUTH-003 원래 맥락 복귀 | DB-ACC-01 / ACC-001 | [조회](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-001) | [x] | [x] | createAuthStore·AUTH-003. 취소 유지·로그인 후 자동 변경 재실행 없음·늦은 결과 격리 |
 | REQ-AUTH-004 로그아웃·복원 | DB-ACC-01/02, NOT 인계 / ACC-001/002 | [인증/로그아웃](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#auth) | [x] | [x] | createAuthStore.test·F61·AUTH-004. local 선삭제 충돌 보완, 외부 revoke 불명 구별. R5/R6:401 재시도 session_id/revision 결속 대조. P03/E01 실제 SDK·기기 검증 별도 |
 | REQ-AUTH-005 온보딩 진행 | DB-ACC-03, CAT/COM 참조 / ACC-005/006 | [전이](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-006) | [x] | [x] | onboarding source/session/test·F53/54·AUTH-005. same-step 시작·flags·관심사 부분성공·추천0·미구매완료, T-PORT 실제 관계 잠금 인계 |
@@ -39,15 +39,15 @@ R5 추가 검토에서 AUTH-004·SOC-001·READ-002·SET-001과 API-SEC·API-WRIT
 | REQ-SOC-001 프로필 편집·표시 | DB-ACC-02, AST/CAT 조회 / ACC-003/004 | [프로필 Save](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-004) | [x] | [x] | profileValidation/editor/store/photo·F55~57·SOC. 50/160·대명사·자식Done/Save·제출후Close·사진참조 atomic. R5/R6:유실 뒤 대기 편집과 다른 기기 변경을 구분. 공개 전체 DTO는 DIS/AST 후속 |
 | REQ-READ-002 기본 설명 수준 | DB-ACC-05 / ACC-007/008 | [기본 수준](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-008) | [x] | [x] | DefaultLevelSheet/store·READ-002. 본문 임시값과4개기본값·Close후저장·가상0→1. R5/R6:기준값을 잃은 대기 Save의 자동 덮어쓰기 금지. Medium 미수록인 자체 요소 |
 | REQ-SET-001 표시 설정 | DB-ACC-04 / ACC-009/010 | [전체 저장](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#api-acc-010) | [x] | [x] | displayTypes/store.test·F24/F62·SET-001. 초기GET중patch·5필드snapshot·테마상속·하이라이트미삭제. R5/R6:원래 편집 기준으로 충돌 없는 필드만 병합, 충돌은 재확정 |
-| REQ-SET-002 계정·Facebook | DB-ACC-06/07 / ACC-011~013; NOT/COM/MEM 인계 | [조건부 연결](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#connections) | [x] | [ ] | accountConnectionSource/test/SettingsExtras·F58·SET. 미확인을false로바꾸지않음. U01/P01 의미·handoff·마지막수단·복구분기 미정 |
+| REQ-SET-002 계정·Facebook | DB-ACC-06/07 / ACC-011~013; NOT/COM/MEM 인계 | [조건부 연결](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#connections) | [x] | [ ] | accountConnectionSource/test/SettingsExtras·F58·공식 Medium 소셜 연결 대조. U01 의미 확인; 미확인을 false로 바꾸지 않음. P01 handoff·마지막수단·복구 상세가 남아 미체크 유지 |
 | REQ-SET-003 외부 안내 | 추가 테이블/API 없음 / N03 | [비서버](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#non-server) | [x] | [x] | SettingsExtras·F58·SET-003. 내부안내→명시적외부열기·허용목적지·오류·복귀, 운영URL은출시후속 |
 | REQ-SET-004 More controls | 추가 테이블/API 없음 / N03, MEM-002 | [비서버](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#non-server) | [x] | [x] | SettingsExtras·F58·SET-004. OS앱/알림/아이콘진입·혜택조건, 계정삭제기능추가없음 |
 
-**현재 문서 판정:** 작성12/12(조건부 포함), 기능 계약 대조9/12, 나머지3개는 확인한 부분의 대조를 마쳤으나 제품/공급자 분기 확정 대기다. 모든13개 API·7개 테이블에 상세 항목은 있으나 ACC-011~013의 외부 handoff 및 ACC-002의 U02 분기는 최종 구현 계약이 아니다. 이 구분을 숨겨12/12 검토 완료 또는 전체 계정 구현 준비 완료라고 표시하지 않는다.
+**현재 문서 판정:** 작성12/12(조건부 포함)·기능 계약 대조11/12. AUTH-001/002는 R10의 근거 보충 후 현 FE 기준으로 재대조했고 SET-002는 P01 기술 상세 미완료다. U01~03을 사용자 답변 대기로 보지 않는다. 모든13개 API·7개 테이블에 상세 항목이 있어도 ACC-011~013의 외부 handoff는 최종 구현 계약이 아니다. 계정 전체 구현 준비 완료 또는 실제 연동 통과로 표시하지 않는다.
 
 ## 공통 품질 대조
 
-NFR-001~009 각각 [품질 대응표](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#quality)의13개 API/7개 테이블 적용·후속 시나리오를 검토했다. 인증/소유권, 영속/임시, 멱등/충돌, 취소/재진입, 파일수명, 플랫폼, 추적/비밀, 성능/복구, 증거구분을 연결했다. **문서 적용 대조9/9, 실제 환경 검증0/9**이며 기능 미정 분기는 위 세 행에 유지한다.
+NFR-001~009 각각 [품질 대응표](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#quality)의13개 API/7개 테이블 적용·후속 시나리오를 검토했다. 인증/소유권, 영속/임시, 멱등/충돌, 취소/재진입, 파일수명, 플랫폼, 추적/비밀, 성능/복구, 증거구분을 연결했다. **문서 적용 대조9/9, 실제 환경 검증0/9**이며 SET-002의 P01 기술 상세는 미완료로 유지한다.
 
 ## 규칙 준수 체크리스트
 
@@ -56,7 +56,7 @@ NFR-001~009 각각 [품질 대응표](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#q
 | 규칙 ID/절 | 적용 이유 | 반영 위치 | 준수 검토 결과·근거 | 예외·미해결/비대상 이유 |
 | --- | --- | --- | --- | --- |
 | ENG-RULE-001/002 | 지시 우선·규칙 예외·상태 | ACCOUNT §1/19/22 | [x] 현재 전체 재현이 초기 Google/MVP 예시보다 우선, 조건부·실제 미검증 표시 | 규칙 위반을 숨기는 예외 승인 없음 |
-| ENG-DESIGN-001 | 선택 이유·대안·영향 | §19 D01~15 | [x] 기존/새 기술/제품 미정을 구분, R5/R7의 조회 결과·세션 결속·편집 기준·재시도·관찰 token 선택 근거 추가 | U01~03 미결정 |
+| ENG-DESIGN-001 | 선택 이유·대안·영향 | §19 D01~15 | [x] R11: U01~03 근거 보충/분류 정정·현 FE 유지와 최신 Medium 차이·identity linking 기술 대응의 이유/영향 대조. 기존 D01~15 유지 | P01 기술 상세·P02/E01 실행 검증 잔여 |
 | API-SPEC-001 | 기능과 상세 계약 | §6~18 | [x] 기능/DB/API/FE·JSON·실패·수용 연결 | ACC-011~013 handoff는 조건부이며 미완료 명시 |
 | API-SEC-001, BE-SEC-001 | 본인·JWT·안전 오류 | §2/4/6/17 | [x] R6 재대조: sub/owner·401 세션 결속·타인작업404·민감원문미노출 | E01 실제 토큰/키설정 미검증 |
 | API-WRITE-001, BE-TX-003 | 유실·중복·동시수정 | §2.1/2.2/5/17 | [x] R9 재대조: 첫 편집 기준·receipt 우선 검증·CAS·재시도 총예산·외부결과조회 | T08 보존/키재사용 정책 미완료 |
@@ -73,12 +73,12 @@ NFR-001~009 각각 [품질 대응표](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#q
 | DB-DOC-001 | 테이블/컬럼 한글 한 줄 주석 | §3 | [x] 각 역할/의미를 COMMENT 원문으로 작성 | SQL COMMENT 적용 검사는 DDL후속 |
 | DB-INDEX-001/DB-MIG-001 | 조회근거·재현 가능한 배포 | §3/22 | [x] PK/unique/partial조회근거, migration생성/적용하지않음 | 실행계획·통합migration·롤백검증후속 |
 | SB-CONFIG-001/SB-DB-001 | 실제연결과문서분리 | §5/20/22 | [x] 미접속·최소권한·환경변경없음 | 프로젝트/SSL/접속예산/backup는 E01/02 |
-| SB-AUTH-001/SB-FILE-001 | Auth와파일외부계약 | §4/5/20 | [x] 공식문서출처/날짜·사진참조/업로드경계 | P01~03·T-PORT 실제실행미검증 |
+| SB-AUTH-001/SB-FILE-001 | Auth와파일외부계약 | §4/5/20 | [x] R11: Auth 원본/앱 snapshot·Login/Signup 옵션·초기화 실패 경계·공식 출처/날짜 대조. 사진참조 경계 유지 | P01~03·T-PORT 실제실행미검증 |
 | QLT-WORK-001/QLT-LOOP-001 | 범위/추적/재검토 | 본 체크리스트·실행계획 | [x] 시작상태·발견/수정·재개·10단계/과거9단계분리 | 마지막 파일검사 결과는 아래 추가 |
 | QLT-TEST-001/002/GATE-001 | 의미 있는 검증·격리 | §21/22·검토기록 | [x] 문서JSON/링크/소유권대조와후속PG테스트분리 | 제품무변경으로FE/BE전체테스트미실행;과거통과재사용없음 |
 | QLT-OPS-001/DONE-001 | 진단/완료증거 | §2.2/21/22 | [x] requestId·retry·비밀미노출·환경잔여보고 | 수치기술초기값을운영성능달성으로표현안함 |
 | UXUI README/MEDIUM_REFERENCE 기준·화면조사 | 관찰/채택/미확인 분리 | §1/20 | [x] FE행동+보관ANALYSIS+관련PNG표본대조 | Gummble재조사·전수픽셀비교미실행 |
-| FRONT ARCHITECTURE/STATE_AND_DATA | store·화면·source·수명 | §2.1/4/7~17 | [x] R9:편집 기준/세션revision 분리·Close 뒤 제출 저장 지속·늦은결과격리 | store/adapter실제변경후관련테스트필요 |
+| FRONT ARCHITECTURE/STATE_AND_DATA | store·화면·source·수명 | §2.1/4/7~17 | [x] R11: 기존 오류/입력 보존·시도 격리·provider 재시도와 bootstrap 재시도 경계 대조. 편집 기준/세션revision·Close 뒤 저장·늦은결과격리 유지 | store/adapter실제변경후관련테스트필요 |
 | FRONT CODE_CONVENTIONS/MOBILE_UI_AND_PLATFORM/TESTING_AND_DELIVERY/PERFORMANCE_AND_SECURITY | 필드명·폼·기기·증거 | §2/4/18/21 | [x] UTF-16/codepoint·허용callback·보안저장·플랫폼별후속 | 레이아웃/코드주석/빌드검사는제품무변경으로비대상 |
 
 <a id="review-log"></a>
@@ -96,7 +96,7 @@ NFR-001~009 각각 [품질 대응표](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#q
 
 ## 변경에 따른 재개 기준
 
-U01 답변→REQ-SET-002/REQ-AUTH-001 및API-ACC-011~013·DB-ACC-06/07·보안/외부TX 규칙 재개. U02/U03→AUTH-001/002·ACC-002·가입/로그인수용조건 재개. assets/community상세→SOC-001/AUTH-005·T-PORT 재개. T08확정→모든계정쓰기·API-WRITE/BE-TX-003 재개. SDK/provider변경→AUTH-004·SB-AUTH·기기검증 재개. 이전 체크는 변경 영향 검토가 끝날 때까지 해제한다.
+재현 범위/공식 근거 변경→REQ-AUTH-001/002·SET-002 및 ACC-002/011~013·DB-ACC-06/07의 영향 항목 재개. U02 이름 화면을 범위에 추가할 경우 현 FE·기능·상세를 함께 재검토한다. P01 handoff 변경→연결/보안/외부TX 재개. assets/community상세→SOC-001/AUTH-005·T-PORT 재개. T08확정→모든계정쓰기·API-WRITE/BE-TX-003 재개. SDK/provider변경→AUTH-004·SB-AUTH·기기검증 재개. 이전 체크는 변경 영향 검토가 끝날 때까지 해제한다.
 
 R3 재개: onboardingSource 원문을 다시 대조해 notifications 전진에는 기존 선택이 있어도 이번 요청의 notificationChoice가 필수임을 확인했다. AUTH-005/006 검토를 다시 열었고 상세 입력표를 수정했다. 기존 step 비nullable DTO와 새 eligible/step=null, 사진 Asset 참조, selectedTopicIds 전달 차이도 adapter 소비자 표로 명시했다. 이때 AUTH-005/006 체크를 해제하고 집계를 잠정 무효화했다. 아래 R4에서 재검토 후 다시 체크하여 최종9/12로 복구했다.
 
@@ -174,4 +174,28 @@ R8 이후 아래 순서를 다시 읽어 현재 계약을 추적했다: v1 첫 �
 
 ### 미해결·다음 작업
 
-원본은 [계정 상세22절](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#open-items)이다. U01 Facebook 연결 의미, U02 초기 이름 없는 계정, U03 로그인 미가입 주소를 먼저 결정하면 해당3행의 미완료 검토를 재개한다. P01 handoff/실제 공급자 계약, P02~03 인증 설정/SDK, T08 명령 보존, T-PORT 이웃 영역, E01~02 실제 환경은 각각 담당 단계에서 검증한다. 나머지 독립 작업은 콘텐츠·카탈로그·파일 상세부터 이어갈 수 있다. 현재는 서비스5/기존 모바일7 진행 중이며 전체 상세 설계 완료가 아니다.
+원본은 [계정 상세22절](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#open-items)이다. U01~03은 현재 FE와 공식 자료로 분류를 정정했으며 사용자 답변 대기가 아니다. P01 로그인 연결 handoff 기술 상세, P02~03 인증 설정/SDK, T08 명령 보존, T-PORT 이웃 영역, E01~02 실제 환경은 각각 담당 단계에서 검증한다. 다음 독립 상세 설계는 콘텐츠·카탈로그·파일이다. 현재는 서비스5/기존 모바일7 진행 중이며 전체 상세 설계 완료가 아니다.
+
+
+### R10 — 사용자 결정 대기 분류 정정(2026-12-04)
+
+시작 HEAD `f5fafbf`, 작업 트리 clean, 추적/비무시 파일1323개 해시를 임시 기준으로 보관했다. 기존 U01~03을 다시 결정하라는 질문이 PROJECT_SCOPE의 현 FE·보관 Medium 재현 방침에 맞는지 검토했다. AUTH-001/002·SET-002와 ENG-DESIGN/SB-AUTH/FRONT의 영향 부분을 다시 열었다. 최초 분류를 과거 기록에서 지우지 않고 현재 근거로 정정한다.
+
+| 발견 | 이번에 읽은 근거 | 정정·영향·남은 제한 |
+| --- | --- | --- |
+| Facebook 의미를 선택해야 한다고 분류 | 현 SettingsExtras/accountConnectionSource는 모의 연결; 보관 Settings는 Social Facebook Connect까지만 있음. 공식 Medium 소셜 연결은 같은 앱 경로와 로그인 수단임을 명시 | U01 의미 확인. DB-ACC-06은 Auth identity의 마지막 검증 snapshot, 독립 Meta 연동 제외. Supabase link/unlink 대응은 기술 선택. P01 handoff/취소/회수는 여전히 상세 미완료 |
+| 이름 없는 공급자를 기본 이름/새 화면 선택으로 질문 | createAuthStore는 빈 이름 응답을 거부하고 기존 로그인 error로 전환. 이메일 Signup에는 기존 필수 이름 입력이 있음. 최신 Medium 계정 생성 도움말에는 Almost there!가 존재 | U02는 현 FE 오류 경로 유지. ACC-002 신규 이름 부재409, 앱 사용자/프로필 미생성, 기존 Profile 유지. 새 이름 화면/기본 이름 미도입. 최신 Medium과의 차이 및 가입 불가 한계 공개 |
+| 미가입 이메일 Login을 새 제품 선택으로 분류 | emailAuthSource fixture는 가입·로그인 모두 두 예시만 허용하므로 실제 가입 정책 근거가 아님. 공식 Medium 로그인은 미가입 주소 오류; Supabase OTP는 shouldCreateUser=false 제공 | U03 Login 자동 생성 금지/명시적 Signup 허용 분리. Auth 성공 후 AppUser 실패는 bootstrap 재시도로 구분. 별도 주소 조회API 없음. 실제 프로젝트 오류 매핑·SMTP/기기 실행은 P02/E01 |
+
+공식 출처·확인일은 [계정 근거20절](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#evidence)에 기록했다. 이번에는 기존 소스/분석 본문을 읽고 공식 웹 문서를 확인했으며 Gummble 재조회·새 이미지 전수검사·FE 테스트 실행·Supabase 연결을 수행하지 않았다. 상위 안내와 구성표의 현재 사용자 결정 대기 표현도 함께 정정한다.
+
+### R11 — 분류 정정 후 영향 대조·최종 확인
+
+R10 수정 후 AUTH-001/002·SET-002의 기능 명세와 createAuthStore/AuthDialogs/createEmailAttempt/emailAuthSource 및 기존 테스트의 실패·재시도·입력 보존을 다시 읽었다. 이름 없는 신규/이름 있는 기존 Profile, 미가입 이메일 Login/명시적 Signup, Auth 성공 뒤 bootstrap 실패, Facebook 상태 조회/로그인 identity 연결을 각각 추적했다. 오류표·DB-ACC-01/02/06/07·ACC-002/011~013·D11·AC02/AC02-E/AC10·잔여 표의 설명을 대조했다. 최신 Medium 이름 입력 화면과 현 FE의 차이를 없었던 것으로 처리하지 않았다.
+
+ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권한·초기화 실패 분리, FRONT의 기존 오류·시도 수명 유지와 대조해 영향받은 규칙 체크를 복구했다. 검토 중 남아 있던 품질 표의 ‘위 세 행 미정’ 표현을 SET-002/P01로 수정하고 추가 공식 출처 표의 헤더를 보완했다. 재대조한 이번 변경 범위에서 추가 문서 모순을 발견하지 않았다. P01 기술 상세와 실제 환경 검증을 완료한 판정은 아니다.
+
+- 현재 작성12/12·기능 계약 대조11/12. AUTH-001/002는 현 기준의 근거가 확보되어 검토 체크, SET-002는 P01 미완료로 미체크. 규칙25행 중23행 문서 반영·2행 비대상, 품질9행 문서 적용/실제 실행0 유지.
+- 변경13개 Markdown의 로컬 링크/앵커2586개와 계정 JSON41블록 파싱을 확인했다. 의도적 잘못된 요청6개는 별도 음성 사례로 분리했다. API13개의 method/path를 윤곽과 대조했고 DB7개/API13개 식별자, 온보딩3·외부 작업3개 예시 및 observation_token 컬럼 중복 검사를 통과했다.
+- `git diff --check` 통과. 시작1323개 파일 해시와 대조해 지정한 AGENT/TODO13개 외 변경·추가·삭제 없음. FE·medium·Web·제품 코드·환경변수·Supabase 설정/DB는 그대로이며 Git HEAD도 `f5fafbf` 그대로다. 이번 커밋은 하지 않았다.
+- 이번 확인은 세 항목의 근거 보충·분류 정정과 그 영향 범위다. 전체 설계를 새로 전수 검증하거나 실제 앱/메일/OAuth/PostgreSQL 실행을 검증한 결과로 확대하지 않는다. 다음 독립 영역은 콘텐츠·카탈로그·파일 상세 설계이며 P01·T08 및 실제 환경 과제는 관련 구현 전까지 별도로 닫아야 한다.

@@ -1,6 +1,6 @@
 # 전체 테이블·조회 구성표
 
-**계정 후속 상세 — 2026-12-04:** [DB-ACC-01~07](../DB_API_DETAIL/ACCOUNT.md#database)에서 컬럼/제약/인덱스를 구체화했다. onboarding의 accountKind는 AppUser 조회값이며 진행 테이블에 중복 저장하지 않는다. external_connection의 실제 provider subject/credential 보관은 U01/P01에 따라 결정하며 기본 행에 중복 저장하지 않는다. 후보 개수는 유지하고 외부 연결 의미가 정해지면 해당 구성을 재검토한다.
+**계정 후속 상세 — 2026-12-04:** [DB-ACC-01~07](../DB_API_DETAIL/ACCOUNT.md#database)에서 컬럼/제약/인덱스를 구체화했다. onboarding의 accountKind는 AppUser 조회값이며 진행 테이블에 중복 저장하지 않는다. external_connection은 Facebook 로그인 identity의 마지막 검증 snapshot이며 원본은 Supabase Auth다. provider subject/credential을 기본 행에 중복 저장하지 않는다. U01 의미는 공식 근거로 확인했고 P01 handoff의 일시 검증자료/수명은 기술 상세에서 보완한다. 후보 개수를 유지하려고 필요한 구성을 생략하지 않는다.
 
 [공통 기준](../DB_API_FOUNDATION.md) · [저장 위치](STORAGE_MAP.md) · [양방향 추적](TRACEABILITY.md) · [작성·검토](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md)
 
