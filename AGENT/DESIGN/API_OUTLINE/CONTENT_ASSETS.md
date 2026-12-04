@@ -1,5 +1,7 @@
 # 본문·초안·발행·이미지 API 윤곽
 
+**후속 상세 — 2026-12-04:** [파일 수명](../DB_API_DETAIL/CONTENT_ASSETS.md#retention)에 맞춰 AST-002/003/007의 기한·만료, AST-005/006의 expired/CAS 갱신·replay를 구체화했다. 기존17개 method/path는 유지한다. [외부 event](../DB_API_DETAIL/CONTENT_ASSETS.md#provider-event)의 결과 불명을 재실행 성공으로 바꾸지 않는다.
+
 **후속 상세 — 2026-12-04:** 기존17개 후보의 method/path를 유지한 [HTTP·JSON 상세](../DB_API_DETAIL/CONTENT_ASSETS/API.md)와 [DB 상세](../DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md)를 작성했다. 초안 최초 expectedStoredVersion=0, 준비/파일 가용성, local 확인 명령, 보호 이전을 구체화했다. 완료·조건부 판정은 [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-assets-progress)를 따른다.
 
 기준일: 2026-12-03 · 기준 HEAD: `49751cb` · 상태: API 윤곽 작성 / 문서 대조 검토 완료

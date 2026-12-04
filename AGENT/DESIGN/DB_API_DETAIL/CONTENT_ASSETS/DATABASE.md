@@ -164,7 +164,7 @@ PK(topic_id,curation_id), unique(topic_id,position), 역참조(curation_id). 변
 | created_at, updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 최초 저장/마지막 확정 시각이다. |
 | terminal_at | timestamptz(3) | Y | null | 발행 종결 시각이다. |
 
-PK(id), unique(id,author_id)로 receipt의 소유 복합 FK를 지원한다. CHECK: editable이면 document 필수·terminal_at null, published이면 document null·terminal_at 필수, 문서 schemaVersion=3·document.version=document_version, 시각/version 범위다. 발행 종결은 stored_version+1이며 document_version은 발행 직전 값이다. publication/unlisted는 결과 연결용으로 남기고 draft 토픽/사진 참조는 해제한다. 인덱스는 `(author_id,updated_at DESC,id ASC) WHERE state='editable'`, non-null publication FK다. 본문 JSON GIN은 조회 근거가 없어 만들지 않는다. 직접 삭제·복구 API는 없고 T08 확정 전 terminal purge도 없다.
+PK(id), unique(id,author_id)로 receipt의 소유 복합 FK를 지원한다. CHECK: editable이면 document 필수·terminal_at null, published이면 document null·terminal_at 필수, 문서 schemaVersion=3·document.version=document_version, 시각/version 범위다. 발행 종결은 stored_version+1이며 document_version은 발행 직전 값이다. publication/unlisted는 결과 연결용으로 남기고 draft 토픽/사진 참조는 해제한다. 인덱스는 `(author_id,updated_at DESC,id ASC) WHERE state='editable'`, non-null publication FK다. 본문 JSON GIN은 조회 근거가 없어 만들지 않는다. 직접 삭제·복구 API는 없다. terminal은 [보존 계약](../CONTENT_ASSETS.md#retention)에 따라 Story/소유 식별자 수명 동안 유지하여 늦은 생성/save를 차단한다.
 
 <a id="db-cnt-02"></a>
 
@@ -270,7 +270,7 @@ PK(story_id,topic_id), unique(story_id,position), CHECK position>=0, 조회 인�
 | story_id, revision_id | uuid | N | — | 확정 발행 결과다. |
 | published_at | timestamptz(3) | N | — | story 와 같은 발행 처리 시각이다. |
 
-PK(id), unique(draft_id), unique(actor_id,operation_id), unique(story_id). FK(draft_id,actor_id)→draft(id,author_id), FK(story_id,actor_id)→story(id,author_id), FK(story_id,revision_id)→revision(story_id,id). CHECK: hash32byte·version 범위·terminal=expected+1. 불변 본문 비교 근거는 revision에서 복원하며 응답 JSON을 중복 저장하지 않는다. 실패/processing 행은 없고 commit 전 GET의 미관찰은 unresolved다. T08 확정 전 purge는 비활성이다.
+PK(id), unique(draft_id), unique(actor_id,operation_id), unique(story_id). FK(draft_id,actor_id)→draft(id,author_id), FK(story_id,actor_id)→story(id,author_id), FK(story_id,revision_id)→revision(story_id,id). CHECK: hash32byte·version 범위·terminal=expected+1. 불변 본문 비교 근거는 revision에서 복원하며 응답 JSON을 중복 저장하지 않는다. 실패/processing 행은 없고 commit 전 GET의 미관찰은 unresolved다. [보존 계약](../CONTENT_ASSETS.md#retention)에 따라 Story/revision 수명에 맞춰 최소 결과 연결을 유지하며 시간 기준 purge를 도입하지 않는다.
 
 <a id="db-cnt-08"></a>
 
@@ -328,7 +328,7 @@ asset/preparation/hold 의 변경은 모두 [파일프로토콜](../CONTENT_ASSE
 
 PK(id), uploader FK, unique(id,uploader_id,purpose)로 준비/hold의 소유 일치를 강제한다. non-null storage 위치는 unique다. Unsplash는 purpose=editor, provider_asset_id 필수, Storage 위치 null이며 local은 provider 필드가 null이다. ready와 그 이후 deleting/deleted의 local은 검증한 MIME/size/치수/hash/Storage 위치를 유지하고 external은 provider metadata/치수를 유지한다. provider_metadata는 imageUrl/photographerName/photographerUrl/providerName/providerUrl만 허용하는16KiB 객체다. 문자열 한도는 API와 같고 HTTPS 허용 host만 사용한다. CHECK: state enum, size/hash 범위, ready_at은 ready/deleting/deleted에서 필수, deleted_at은 deleted에서만 필수, deleting이면 delete_token/delete_lease_until 필수다. failed 파일의 부분 객체 정리는 preparation의 예약 위치로 수행한다.
 
-인덱스는 `(uploader_id,created_at,id)`, `(delete_next_attempt_at,id) WHERE state='deleting'`, `id WHERE state='ready'`와 사용처 anti-join이다. reference_count 원본 컬럼은 없다. title/문서 원문도 저장하지 않는다. 바이트 삭제 이후 최소 ID/상태/명령 증거의 purge는 T08이며 FK 참조 행을 먼저 지우지 않는다.
+인덱스는 `(uploader_id,created_at,id)`, `(delete_next_attempt_at,id) WHERE state='deleting'`, `id WHERE state='ready'`와 사용처 anti-join이다. reference_count 원본 컬럼은 없다. title/문서 원문도 저장하지 않는다. 바이트 삭제 이후 ID/상태/owner/hash/예약 위치의 최소 증거는 [보존 계약](../CONTENT_ASSETS.md#retention)을 따른다. Unsplash ready metadata는 hold 만료로 삭제하지 않으며 실제 외부 bytes 삭제 API를 호출하지 않는다. 재사용 가능 metadata와 삭제된 local 파일의 표식을 구분한다.
 
 <a id="db-ast-02"></a>
 
@@ -340,6 +340,7 @@ PK(id), uploader FK, unique(id,uploader_id,purpose)로 준비/hold의 소유 일
 | --- | --- | --- | --- | --- |
 | id, actor_id, asset_id | uuid | N | — | 준비/소유자/미리 예약한 asset 이다. |
 | operation_id | uuid | N | — | 준비 시작 명령 ID 다. |
+| recovery_asset_id | uuid | Y | null | 동일 bytes 복구의 이전 local asset. 같은 actor/purpose/origin의 검증 이력이 있는 자산만 허용한다. |
 | request_fingerprint | bytea | N | — | 준비 시작 고정 입력 32bytehash 다. |
 | purpose | varchar(16) | N | — | asset 과 같은 editor/profile 이다. |
 | state | varchar(24) | N | — | awaiting_upload/verifying/ready/failed 다. |
@@ -350,16 +351,24 @@ PK(id), uploader FK, unique(id,uploader_id,purpose)로 준비/hold의 소유 일
 | declared_size | bigint | Y | null | local 입력 bytes 상한 검사용 크기다. |
 | declared_width, declared_height | integer | Y | null | local 입력 치수이며 서버 decode 로 재검증한다. |
 | declared_sha256 | bytea | Y | null | confirmation 에서 고정한 업로드 bytes hash 다. |
-| transform_version | smallint | Y | null | local 준비의 고정 변환 규칙 버전이며 현재 1 이다. 외부 사진은 null 이다. |
+| transform_version | smallint | Y | null | local 검증/변환 규칙 버전이며 현재1이다. recovery_asset_id가 있으면 검증된 최종 bytes 보존 분기이며 재압축하지 않는다. 외부 사진은 null이다. |
 | reserved_final_bucket, reserved_final_key | text | Y | null | 외부 final 쓰기 전에 예약하는 위치이며 128/1024 ASCII 이하다. |
 | reserved_final_sha256 | bytea | Y | null | 예약된 최종 바이트의 32byte hash 다. 세 예약 필드는 함께 null/nonnull 이다. |
 | confirmation_operation_id | uuid | Y | null | 최초 완료 확인 명령 ID 다. |
 | confirmation_fingerprint | bytea | Y | null | 확인 입력/대상 결속 32bytehash 다. |
 | provider_selection | jsonb | Y | null | 검증한 UnsplashID/download_location/attribution 의 16KiB 이하 준비 자료다. |
-| provider_event_state | varchar(16) | N | 'not_required' | not_required/pending/sending/sent/unknown 이다. |
+| provider_event_state | varchar(16) | N | 'not_required' | not_required/pending/sending/sent/unknown/blocked 이다. |
 | provider_event_token | uuid | Y | null | 사용 기록 호출의 claim 식별자다. |
-| provider_event_started_at, provider_event_completed_at | timestamptz(3) | Y | null | 사용 기록 전송 시작·확정 시각이다. sending 만료는 unknown 으로 조정하고 재전송하지 않는다. |
-| protection_state | varchar(16) | N | 'active' | active/transferred/released 다. |
+| provider_event_started_at, provider_event_completed_at | timestamptz(3) | Y | null | event 시작·HTTP200 확인 시각이다. unknown 운영 종결은 completed_at을 채우지 않는다. |
+| provider_event_attempts | integer | N | 0 | event worker의 총 호출 시도 횟수이며 0..5다. 수동 재큐잉도 초기화하지 않는다. 준비 attempts와 별개다. |
+| provider_event_first_failed_at | timestamptz(3) | Y | null | 최초 미전송 실패/unknown/blocked 시각. 재시도에도 바뀌지 않는 운영 종결 기준이다. |
+| provider_event_next_attempt_at | timestamptz(3) | Y | null | 미전송 재시도 또는429 후 허용 최초 시각이다. |
+| provider_event_error_code | varchar(64) | Y | null | 전송 오류의 안전한 분류다. URL/응답 원문을 저장하지 않는다. |
+| provider_event_closed_at | timestamptz(3) | Y | null | unknown/blocked를 확인 불가로 운영 종결한 시각이다. 성공 시각이 아니다. |
+| provider_selection_purged_at | timestamptz(3) | Y | null | event 자료를 정리한 시각이며 상태/명령 표식은 보존한다. |
+| protection_state | varchar(16) | N | 'active' | active/transferred/released/expired 다. |
+| deadline_at | timestamptz(3) | N | — | 생성+24시간의 준비 마감이며 처음 확정한 값을 유지한다. |
+| protection_expires_at | timestamptz(3) | N | — | 진행 중 deadline_at, ready 전이 시 ready 시각+7일이다. 보호 이전/종결 후에도 마지막 기한을 보존한다. |
 | lease_token | uuid | Y | null | 현재준비 worker 의 결과 반영 권한이다. |
 | lease_until, next_attempt_at | timestamptz(3) | Y | null | worker 확보 만료와 재시도 시각이다. |
 | attempts | integer | N | 0 | 준비 외부 단계 시도 수다. |
@@ -367,7 +376,7 @@ PK(id), uploader FK, unique(id,uploader_id,purpose)로 준비/hold의 소유 일
 | created_at, updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 시작·마지막 상태 변경 시각이다. |
 | completed_at | timestamptz(3) | Y | null | ready/failed 종결 시각이다. |
 
-PK(id), unique(actor_id,operation_id), unique(asset_id), actor FK, 복합 FK(asset_id,actor_id,purpose)→asset(id,uploader_id,purpose). confirmation 은(actor_id,confirmation_operation_id) non-null unique, staging 과 예약 final 위치도 non-null unique 다. CHECK: enum/version/hash32, 선언 size1..6291456·각 변 1..8192·width*height<=16000000, confirmation ID/fingerprint/declared_sha256 셋은 함께 null 또는 nonnull, 예약 위치/hash 셋도 함께 존재, lease token/until 은 쌍이며 terminal⇔completed_at 이다. local 은 선언값·staging·transform_version=1 필수이고 provider_selection=null 이다. Unsplash 는 초기 verifying 이며 선언/확인/예약 final/transform 필드는 null 이다. not_required event 는 local 만, 나머지 event 상태는 Unsplash 만 가능하다. sending 은 token/started_at 필수, sent 는 completed_at 필수이며 unknown 은 결과 불명을 보존한다. 준비 worker 인덱스 `(next_attempt_at,id) WHERE state='verifying'`, event worker 인덱스 `(provider_event_state,provider_event_started_at,id) WHERE provider_event_state IN ('pending','sending')`, staging 정리는 `(upload_not_after,id) WHERE staging_key IS NOT NULL`. ready 이후에도 pending event 를 처리할 수 있다. 보호 변경은 preparation.version 을 증가시키며 명령 증거 삭제와 분리한다.
+PK(id), unique(actor_id,operation_id), unique(asset_id), actor FK, 복합 FK(asset_id,actor_id,purpose)→asset(id,uploader_id,purpose). recovery_asset_id는 nullable 복합 FK(recovery_asset_id,actor_id,purpose)→asset(id,uploader_id,purpose) RESTRICT이며 역참조 인덱스를 둔다. CHECK(recovery_asset_id IS NULL OR recovery_asset_id<>asset_id). 같은 local origin·검증 이력/최종 hash 일치·immutable bytes 보존은 application에서 재검증한다. 새 asset의 description/credit은 기존 검증 metadata에서 복사하며 recovery_asset_id는 API recoveryOfAssetId를 저장한다. Unsplash는 recovery_asset_id=null이다. confirmation 은(actor_id,confirmation_operation_id) non-null unique, staging 과 예약 final 위치도 non-null unique 다. CHECK: enum/version/hash32, 선언 size1..6291456·각 변 1..8192·width*height<=16000000, confirmation ID/fingerprint/declared_sha256 셋은 함께 null 또는 nonnull, 예약 위치/hash 셋도 함께 존재, lease token/until 은 쌍이며 terminal⇔completed_at 이다. local 은 선언값·staging·transform_version=1 필수이고 provider_selection=null 이다. Unsplash는 초기 verifying이며 선언/확인/예약 final/transform 필드는 null이다. provider_selection은 Unsplash에서 필요하되 provider_selection_purged_at이 nonnull이면 null이다. local은 둘 다 null이다. deadline_at=created_at+24시간, protection_expires_at>=created_at CHECK. 만료는 awaiting_upload/verifying→failed/PREPARATION_EXPIRED, 보호 expired 및 asset.failed를 같은 잠금 transaction으로 확정한다. 일반 검증 실패는 failed+protection.released+asset.failed이며 만료 실패의 expired와 구분한다. ready 이력은 보호 만료만으로 failed로 바꾸지 않는다. not_required event 는 local 만, 나머지 event 상태는 Unsplash 만 가능하다. sending은 token/started_at 필수, sent만 completed_at 필수, unknown/blocked는 completed_at null이다. pending은 next_attempt_at nonnull·attempts<5이고 closed_at/purged_at은 null이다. sending의 attempts는1..5이고 next_attempt_at=null이다. unknown/blocked는 first_failed_at nonnull이며 최초 실패 이후 상태 변경에도 이를 보존한다. closed_at은 unknown/blocked에서만 허용하며 closed_at>=first_failed_at+30일이다. 미전송 상태에서 장기 지연 종결한 blocked는 started_at이 null일 수 있다. 모든 event 시각은 created_at 이상, first_failed_at은 최초 실패 이후 불변이며 완료/종결 시각은 그보다 작을 수 없다. event 자료 purge 후 token/nextAttemptAt/provider_selection은 null이며 과거 started/completed/closed 시각·상태·횟수·오류 분류는 남긴다. purge 이전 sent/unknown은 원래 token을 유지한다. unknown의 동일 token 늦은200은 closed_at/purged_at 모두 null일 때만 sent로 확정한다. sent는 completed_at+30일, unknown/blocked는 first_failed_at+30일 운영 종결과 함께 자료를 purge하며 preparation은 이미 terminal이어야 한다. local not_required는 event token/시각/selection이 전부 null·attempts=0이다. 준비 state/version과 event 상태를 별도로 취급한다. event/state/version 및 횟수는 [전송 계약](../CONTENT_ASSETS.md#provider-event)과 함께 검증한다. 준비 worker 인덱스 `(next_attempt_at,id) WHERE state='verifying'`, event worker 인덱스 `(provider_event_next_attempt_at,id) WHERE provider_event_state='pending'`, 회수 인덱스 `(provider_event_started_at,id) WHERE provider_event_state='sending'`, 운영 점검용 `(provider_event_first_failed_at,id) WHERE provider_event_state IN ('unknown','blocked') AND provider_event_closed_at IS NULL`이다. 만료 인덱스 `(deadline_at,id) WHERE state IN ('awaiting_upload','verifying')`, `(protection_expires_at,id) WHERE protection_state='active' AND state='ready'`를 두며 staging 정리는 `(upload_not_after,id) WHERE staging_key IS NOT NULL`. sent purge용 `(provider_event_completed_at,id) WHERE provider_event_state='sent' AND provider_selection_purged_at IS NULL`도 둔다. ready 이후에도 pending event 를 처리할 수 있다. 보호 변경은 preparation.version 을 증가시키며 명령 증거 삭제와 분리한다.
 
 <a id="db-ast-03"></a>
 
@@ -379,12 +388,14 @@ PK(id), unique(actor_id,operation_id), unique(asset_id), actor FK, 복합 FK(ass
 | --- | --- | --- | --- | --- |
 | id, actor_id, editing_session_id | uuid | N | — | hold/소유자/화면 또는 제출 세션 ID 다. |
 | purpose | varchar(16) | N | — | editor/profile 이다. |
-| state | varchar(16) | N | 'active' | active/released 다. |
+| state | varchar(16) | N | 'active' | active/released/expired 다. |
 | version | bigint | N | 1 | CAS 세대이며 해제도 증가한다. |
 | created_at, updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 시작·마지막 명령 시각이다. |
 | released_at | timestamptz(3) | Y | null | 명시 종료 시각이다. |
+| expires_at | timestamptz(3) | N | — | 마지막 승인 PUT+30일의 서버 보유 기한이며 terminal에서도 마지막 값을 유지한다. |
+| expired_at | timestamptz(3) | Y | null | 서버가 만료 종결을 확정한 시각이며 expires_at 이상이다. |
 
-PK(id), actor FK, unique(id,actor_id,purpose), CHECK: state/version·released⇔released_at nonnull. 만료 의미가 정해지지 않은 expiry 컬럼을 운영하지 않는다. T08에서 자동 만료를 정하면 DB/API와 검토를 함께 다시 연다. 인덱스 `(actor_id,editing_session_id,id) WHERE state='active'`. released 행은 재활성화하지 않고 새 세션은 새 ID를 사용한다.
+PK(id), actor FK, unique(id,actor_id,purpose). CHECK: state/version, expires_at>created_at, released⇔released_at nonnull, expired⇔expired_at nonnull, expired_at>=expires_at. active는 두 종료 시각 모두 null이다. 인덱스 `(actor_id,editing_session_id,id) WHERE state='active'`, `(expires_at,id) WHERE state='active'`. 새 승인 PUT만 기한/version을 갱신한다. 만료는 version+1·item 제거·state=expired를 원자 확정하며 released/expired는 재활성화하지 않는다. version 상한은 상태 전이 실패로 경보하고 GC를 막아 안전하게 보존한다. 수명과 기기 복구는 [보존 계약](../CONTENT_ASSETS.md#retention)을 따른다.
 
 <a id="db-ast-04"></a>
 
@@ -398,7 +409,7 @@ hold 가 보호하는 중복 없는 사진 집합이다. REQ-WRITE-002~004·SOC-
 | actor_id | uuid | N | — | 양쪽 소유자 일치를 제약하기 위한 검증 투영이다. |
 | purpose | varchar(16) | N | — | 양쪽 용도 일치를 제약하기 위한 검증 투영이다. |
 
-PK(hold_id,asset_id), 복합 FK(hold_id,actor_id,purpose)→hold(id,actor_id,purpose) ON DELETE CASCADE, 복합 FK(asset_id,actor_id,purpose)→asset의 같은 unique RESTRICT. 역조회 인덱스(asset_id,hold_id). 집합1000개는 hold lock 아래 application에서 검사한다. 문서200개와 Undo 합집합의 크기를 구분한다. active hold·ready asset도 같은 잠금 규약으로 검사한다. 해제는 item 삭제+hold terminal이며 파일 삭제가 아니다.
+PK(hold_id,asset_id), 복합 FK(hold_id,actor_id,purpose)→hold(id,actor_id,purpose) ON DELETE CASCADE, 복합 FK(asset_id,actor_id,purpose)→asset의 같은 unique RESTRICT. 역조회 인덱스(asset_id,hold_id). 집합1000개는 hold lock 아래 application에서 검사한다. 문서200개와 Undo 합집합의 크기를 구분한다. active hold·ready asset도 같은 잠금 규약으로 검사한다. 명시 해제/만료는 item 삭제+hold terminal이며 파일 삭제가 아니다. GC는 active 상태를 보호로 간주하고 만료 worker의 원자 전이 후에만 보호가 없다고 판단한다. 시각 비교만으로 item 관계를 무시하지 않는다.
 
 ## 저장·삭제·원본 요약
 

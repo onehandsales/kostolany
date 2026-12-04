@@ -1,5 +1,7 @@
 # 데이터 관계 초안 — 현재 FE·Medium 전체 재현
 
+**파일 수명 후속 — 2026-12-04:** [CA-T01/CA-P02/CA-P03 보완](DB_API_DETAIL/CONTENT_ASSETS.md#retention)은 임시 보호의 만료/기기 복구와 명령 최소 표식을 분리한다. 공개/Unlisted·발행 원본 관계는 유지한다. 현재 공유 카드에는 본문 사진이 없으며 Unsplash 영속 오프라인 허용 확인만 공급자 잔여다.
+
 **콘텐츠 물리 상세 연결 — 2026-12-04:** [콘텐츠·카탈로그·사진/파일](DB_API_DETAIL/CONTENT_ASSETS.md)에서 이 관계의 컬럼·JSON·트랜잭션을 구체화했다. Draft 종결 payload 해제, 별도 저장/편집 version, 필수 예약 Asset과 준비 보호, 보관 표지/미상 날짜, topic self 칩의 query 투영을 명시했다. 사용자 기능 범위 변경이나 실제 DB 적용은 아니다.
 
 기준일: 2026-12-03 · 입력 HEAD: `83432a8` · 상태: 논리 초안 작성·문서 검토 완료 · 추가 재검토 3~5차 및 API 대조 보완 반영(API 기준 HEAD `49751cb`)

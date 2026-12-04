@@ -1,5 +1,7 @@
 # 서버 API 외 경계와 내부 처리
 
+**INT-04 후속 — 2026-12-04:** 사진 자동 만료·정리의 시간/소유권/재검증은 [보존 계약](../DB_API_DETAIL/CONTENT_ASSETS.md#retention)에 연결한다. active hold/준비 보호를 worker가 원자적으로 끝내기 전 GC가 단순 시각 비교로 건너뛰지 않는다. 늦은 외부 객체는 prefix inventory로 재조정한다.
+
 [전체 윤곽](../API_OUTLINE.md) · [추적표](TRACEABILITY.md) · [검토](../../../TODO/API_OUTLINE_CHECKLIST.md)
 
 <a id="n01"></a>

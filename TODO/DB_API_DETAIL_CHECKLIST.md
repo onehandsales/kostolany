@@ -1,6 +1,8 @@
 # DB·API 영역별 상세 설계 작성·검토 체크리스트
 
-**현재 작업 — 콘텐츠·카탈로그·사진/파일(2026-12-04, HEAD `5405fd5`):** 19개 테이블·17개 API를 작성하고 별도 대조 검토했다. 콘텐츠 기능은 작성17/17·계약 대조14/17,3행은 기술/공급자 조건부다. 아래 계정의12/12·11/12는 계정 영역의 판정이며 새 영역의 완료 수치가 아니다. 새 영역은 [진행 항목](#content-assets-progress)에 작성·검토를 구분해 기록한다.
+**현재 후속 판정 — 2026-12-04, 입력 HEAD `571908f`:** CA-T01/T08의 현재 파일·명령 수명과 CA-P02의 제한된 복구 계약을 보완·재검토했다. CA-P03은 현재 공유 카드 범위를 해소했으며 Unsplash 영속 오프라인 허용만 공급자 확인 잔여다. 콘텐츠 작성17/17·계약 대조16/17, CA-F17은 미체크다. [후속 검토 기록](#content-followup)이 최신 판정이며 실제 환경 검증·제품/DB 변경·커밋은 미수행이다.
+
+**최초 작성 당시 — 콘텐츠·카탈로그·사진/파일(2026-12-04, HEAD `5405fd5`):** 19개 테이블·17개 API를 작성하고 별도 대조 검토했다. 콘텐츠 기능은 작성17/17·계약 대조14/17,3행은 기술/공급자 조건부다. 아래 계정의12/12·11/12는 계정 영역의 판정이며 새 영역의 완료 수치가 아니다. 새 영역은 [진행 항목](#content-assets-progress)에 작성·검토를 구분해 기록한다.
 
 기준일: 2026-12-04 · 최초 시작 HEAD: `5b1cb46` · 이번 대조 HEAD: `f5fafbf` · 상태: U01~03 분류 정정·영향 항목 재대조 완료. 작성12/12·기능 계약 대조11/12, SET-002의 P01 기술 상세 미완료. 이전 R1~R9는 당시 기록이다.
 
@@ -61,7 +63,7 @@ NFR-001~009 각각 [품질 대응표](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#q
 | ENG-DESIGN-001 | 선택 이유·대안·영향 | §19 D01~15 | [x] R11: U01~03 근거 보충/분류 정정·현 FE 유지와 최신 Medium 차이·identity linking 기술 대응의 이유/영향 대조. 기존 D01~15 유지 | P01 기술 상세·P02/E01 실행 검증 잔여 |
 | API-SPEC-001 | 기능과 상세 계약 | §6~18 | [x] 기능/DB/API/FE·JSON·실패·수용 연결 | ACC-011~013 handoff는 조건부이며 미완료 명시 |
 | API-SEC-001, BE-SEC-001 | 본인·JWT·안전 오류 | §2/4/6/17 | [x] R6 재대조: sub/owner·401 세션 결속·타인작업404·민감원문미노출 | E01 실제 토큰/키설정 미검증 |
-| API-WRITE-001, BE-TX-003 | 유실·중복·동시수정 | §2.1/2.2/5/17 | [x] R9 재대조: 첫 편집 기준·receipt 우선 검증·CAS·재시도 총예산·외부결과조회 | T08 보존/키재사용 정책 미완료 |
+| API-WRITE-001, BE-TX-003 | 유실·중복·동시수정 | §2.1/2.2/5/17 | [x] R9 재대조: 첫 편집 기준·receipt 우선 검증·CAS·재시도 총예산·외부결과조회 | 계정4종 receipt는 후속 T08 계약으로 해소. Facebook P01 수명은 별도 |
 | API-LIST-001, BE-QUERY-001 | 단건조회·권한·인덱스 | §2/3/7~17 | [x] 검색/정렬/페이지 N/A 이유, PK/unique/worker partial 근거 | 공개 목록/검색 전체 계약은 다른 영역 |
 | API-COMPAT-001 | 기존 FE mock→실제 DTO | §2.1/6/19 | [x] R9:첫 편집 version 전달·WriteResult ID/결과 불명·온보딩 완료 replay·과거 연결 결과 대조 | 아직 제품 코드 변경 안 함, 통합 OpenAPI 후속 |
 | BE-ARCH-001/002 | 모듈·계층·교체 경계 | §5 | [x] account application TX·Auth/assets/community public port·repository 격리 | 실제 모듈/port 구현은 후속 |
@@ -212,7 +214,7 @@ ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권�
 | --- | --- | --- | --- |
 | 범위·요구사항·API·테이블·비서버 동작 대조 | [x] | [x] | 현재 직접 초안 삭제 추가 없음; 발행 종결과 목록 제외를 구분 |
 | 콘텐츠·초안·발행·분류 DB/API 상세 | [x] | [x] | 본문/저장/발행 버전과 원자성·응답 유실을 함께 설계 |
-| 사진·파일·외부 검색 DB/API 상세 | [x] | [ ] | 준비/보유/참조/정리·Storage 외부 실패 경계  CA-T01/P02/P03 조건부 계약은 아래 미체크 유지 |
+| 사진·파일·외부 검색 DB/API 상세 | [x] | [ ] | CA-T01/P02 보완·재검토 완료. CA-P03의 Unsplash 영속 오프라인 분기만 조건부여서 전체 행은 미체크 |
 | 계정 사진·관심사 및 다른 영역 계약 | [x] | [x] | 계정 P01은 별도 기술 잔여; T08/자산 port 영향 재검토 |
 | 규칙 준수·양방향 대조·문서 검사 | [x] | [x] | 실제 DB/공급자/기기 실행은 이번 완료에 포함하지 않음 |
 
@@ -225,20 +227,20 @@ ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권�
 | CA-F01 REQ-READ-001/003/004·REQ-WRITE-007·REQ-MEM-012 | 공개·Unlisted 본문 | CNT-03/04/06/08·CAT-01/03 / CNT-001 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-001) | [x] | [x] | article/types·articleSelectionDocument·READING·본문 흐름; 정책 글 구절 기능, missing, 공개 권한과 표시를 구분 |
 | CA-F02 REQ-READ-002 | 수준별 설명·기본 수준 연결 | CNT-05·ACC-05 / CNT-002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-002) | [x] | [x] | explanationTypes·useExplanation·ACCOUNT READ-002; 설명 없는 written에 생성/자동 기본값 저장 없음 |
 | CA-F03 REQ-WRITE-004/007 | 초안 목록·재개 | CNT-01/02/07 / CNT-003/004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-003) | [x] | [x] | draftSource·draftSession.test·Drafts 분석; 처음 빈 화면과 기존 빈 저장, 발행 종결을 구분 |
-| CA-F04 REQ-WRITE-001/002/003/004/005 | 본문·서식·사진·멘션 저장 | CNT-01/02/08·SYS-01 / CNT-005 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-005) | [x] | [x] | editorModel·createDraftSession·Changing text format 분석; UTF-16·JSONB·정규 참조·CAS와 저장 receipt |
-| CA-F05 REQ-WRITE-002/003/004 | 편집 Undo·Redo·선택·이탈 | AST-03/04, 기기/세션 / CNT-005·AST-005/006 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#document) | [x] | [x] | editorModel/history·기기 사진 테스트·WRITING; Undo 이력 서버 저장 없음, 사진 합집합 보유 |
-| CA-F06 REQ-WRITE-005/006/007 | 발행·중복·유실 결과 확인 | CNT-01~08 / CNT-006/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-006) | [x] | [x] | publishing·draftSource·publishing.test·Publishing 분석; 원자 발행·종결 draft·동일 명령 조회 |
+| CA-F04 REQ-WRITE-001/002/003/004/005 | 본문·서식·사진·멘션 저장 | CNT-01/02/08·SYS-01 / CNT-005 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-005) | [x] | [x] | editorModel·createDraftSession·Changing text format 분석; UTF-16·JSONB·정규 참조·CAS와 저장 receipt ; 후속 RF2: 옛 receipt 우선·alias 교체의 새 document.version, 전송 payload 불변 대조 |
+| CA-F05 REQ-WRITE-002/003/004 | 편집 Undo·Redo·선택·이탈 | AST-03/04, 기기/세션 / CNT-005·AST-005/006 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#document) | [x] | [x] | editorModel/history·기기 사진 테스트·WRITING; Undo 이력 서버 저장 없음, 사진 합집합 보유 ; 후속 RF2: 30일 중단 복귀·기기 final bytes·Undo 합집합·무손실 복구 대조 |
+| CA-F06 REQ-WRITE-005/006/007 | 발행·중복·유실 결과 확인 | CNT-01~08 / CNT-006/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-006) | [x] | [x] | publishing·draftSource·publishing.test·Publishing 분석; 원자 발행·종결 draft·동일 명령 조회 ; 후속 RF2: 결과 불명 발행 선확인·published terminal/receipt 보존 대조 |
 | CA-F07 REQ-WRITE-005·REQ-AUTH-005·REQ-DISC-003/004 | 토픽·온보딩 사전 | CAT-03/04/07·CNT-02/06 / CNT-008·ACC-006 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-008) | [x] | [x] | PublishTopics·Topic types·Adding topics·ACCOUNT; 발행0~5와 관심사 최소3은 서로 다른 조건 |
 | CA-F08 REQ-WRITE-005/006 | Publication 자격·선택 | CAT-01/02 / CNT-009·CNT-005/006 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-009) | [x] | [x] | PublishPreview·publishing·발행 분석; 모의2곳을 실제 권한으로 사용하지 않음 |
 | CA-F09 REQ-WRITE-003 | 멘션 후보·신원 | ACC-02·CAT-05·CNT-08 / CNT-010 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-010) | [x] | [x] | MentionSuggestions·Mentioning a user 분석; writer만, 이름 snapshot과 현재 신원 구분 |
 | CA-F10 REQ-DISC-001/002/003/004·REQ-SOC-001/003·REQ-LIST-006 | 추천·관련 토픽·큐레이션 | CAT-01~07 / CNT-008/009/010·DIS 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md#catalog-tables) | [x] | [x] | community/types·topics/types·Topic detail/curated list 분석; typed FK·목록/미리보기 순서·표시 label 분리 |
-| CA-F11 REQ-WRITE-003 | 외부 사진 검색·선택 | AST-01/02 / AST-001/002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-001) | [x] | [ ] | imageSource·ImagePicker·Unsplash 공식 자료; fixture 검색과 공급자 검색, 선택 사용 기록 분리; CA-P02 미완료, 사용자 결정 대기 아님 |
-| CA-F12 REQ-WRITE-003·REQ-SOC-001 | 업로드·검증·준비 결과 | AST-01/02 / AST-002/003/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-003) | [x] | [x] | device image/profilePhoto·Storage 공식 자료; staging/final·확인 명령·worker fence·늦은 결과 |
-| CA-F13 REQ-READ-001·REQ-WRITE-003·REQ-SOC-001 | 파일 접근·소유권 | AST-01/02·CNT-08·ACC-02 / AST-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-004) | [x] | [x] | NFR-001/005·Storage 권한·ACCOUNT photo; 현재 참조 문맥, private URL 수명과 철회 한계 |
-| CA-F14 REQ-WRITE-002/003/004·REQ-SOC-001 | 파일 보유·참조 확정·명시 해제 | AST-01~04·CNT-08·ACC-02 / AST-005/006·ACC-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-005) | [x] | [x] | 기기 사진/프로필 사진 테스트·ACCOUNT; 제출 중 Close·Undo·GC 경합 잠금 |
-| CA-F15 NFR-002/003/005/007/008 | 방치 파일·증거 보존과 자동 정리 | AST-01~04·SYS-01 / AST-002~007·INT-04 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | 공통 T08·QRY-01·파일 수명 계약; CA-T01 자동 보호 만료/보존 경계 미완료; CA-T01, 사용자 결정 대기 아님 |
-| CA-F16 REQ-SOC-001·REQ-AUTH-005/006 | 계정 사진·관심사 port 영향 | ACC-02/03·CAT-03·AST / ACC-004/006·CNT-008·AST | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] | [x] | ACCOUNT·profilePhoto·온보딩 자료; 사진/토픽 인계만 갱신, P01·Follow 상세 잔여 |
-| CA-F17 REQ-MEDIA-001/002/003·REQ-SHARE-004·REQ-MEM-009 | 미디어·공유·혜택 경계 | CNT-03~05·AST-01 / AST-004·MED/SHR 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | MEDIA·SHARING·MEMBERSHIP·Unsplash 공식 자료; CA-P03 외부 사진 오프라인/캡처 권리 확인 잔여; CA-P03 미완료, 사용자 결정 대기 아님 |
+| CA-F11 REQ-WRITE-003 | 외부 사진 검색·선택 | AST-01/02 / AST-001/002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-001) | [x] | [x] | imageSource·ImagePicker·Unsplash 공식 자료; fixture 검색과 공급자 검색, 선택 사용 기록 분리; 후속 RF2: 미전송/unknown·총5회·30일 종결·purge를 대조해 CA-P02 기술 계약 해소. 실전달 보장/production 검증은 별도 |
+| CA-F12 REQ-WRITE-003·REQ-SOC-001 | 업로드·검증·준비 결과 | AST-01/02 / AST-002/003/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-003) | [x] | [x] | device image/profilePhoto·Storage 공식 자료; staging/final·확인 명령·worker fence·늦은 결과 ; 후속 RF2: 24h 준비·7d 보호·서명 기한·recoveryOfAssetId/실제 hash 검증 대조 |
+| CA-F13 REQ-READ-001·REQ-WRITE-003·REQ-SOC-001 | 파일 접근·소유권 | AST-01/02·CNT-08·ACC-02 / AST-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-004) | [x] | [x] | NFR-001/005·Storage 권한·ACCOUNT photo; 현재 참조 문맥, private URL 수명과 철회 한계 ; 후속 RF2: 복구 원본 same owner/purpose/origin·현재 문맥 접근 대조 |
+| CA-F14 REQ-WRITE-002/003/004·REQ-SOC-001 | 파일 보유·참조 확정·명시 해제 | AST-01~04·CNT-08·ACC-02 / AST-005/006·ACC-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-005) | [x] | [x] | 기기 사진/프로필 사진 테스트·ACCOUNT; 제출 중 Close·Undo·GC 경합 잠금 ; 후속 RF2: 만료 CAS·active 참조/GC 순서·terminal 재활성화 금지 대조 |
+| CA-F15 NFR-002/003/005/007/008 | 방치 파일·증거 보존과 자동 정리 | AST-01~04·SYS-01 / AST-002~007·INT-04 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [x] | 공통 T08·QRY-01·파일 수명 계약; 후속 RF2: CA-T01/현재 T08 최소 표식·만료·기기 복구·정리 계약 해소. CA-E01 실행 전 자동 만료 활성화 금지 |
+| CA-F16 REQ-SOC-001·REQ-AUTH-005/006 | 계정 사진·관심사 port 영향 | ACC-02/03·CAT-03·AST / ACC-004/006·CNT-008·AST | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] | [x] | ACCOUNT·profilePhoto·온보딩 자료; 사진/토픽 인계만 갱신, P01·Follow 상세 잔여 ; 후속 RF2: 프로필 복구/제출 후 Close·기존 관심사와 Facebook 범위 불변 대조 |
+| CA-F17 REQ-MEDIA-001/002/003·REQ-SHARE-004·REQ-MEM-009 | 미디어·공유·혜택 경계 | CNT-03~05·AST-01 / AST-004·MED/SHR 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | MEDIA·SHARING·MEMBERSHIP·Unsplash 공식 자료; 후속 RF2: 현재 카드의 본문 사진 미포함 확인. Unsplash 영속 오프라인만 공급자 확인 잔여·사용자 결정 대기 아님; 미완료 유지 |
 
 ### CA-R1 — 초안 작성 후 별도 계약 검토 시작
 
@@ -251,10 +253,10 @@ ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권�
 | 규칙 ID/절 | 적용 이유 | 반영 위치 | 문서 대조 결과·근거 | 예외·미해결/비대상 |
 | --- | --- | --- | --- | --- |
 | ENG-RULE-001/002 | 현재 전체 재현이 오래된 MVP/RSS 예시보다 우선 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#scope) | [x] 멤버십·결제 유지, 기능 추가/삭제 없음 | 없음 |
-| ENG-DESIGN-001 | 이번 기술 선택의 근거·대안·영향 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#choices) | [x] CA-D01~11과 기존 결정 구분 | CA-T01·P02/P03 조건부 |
+| ENG-DESIGN-001 | 이번 기술 선택의 근거·대안·영향 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#choices) | [x] CA-D01~14와 기존 결정 구분, 후속 보존/복구 대안 대조 | CA-P03 오프라인 공급자 확인 잔여 |
 | API-SPEC-001 | 행동에서 DB/API로 추적 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] 17 API의 입력/결과/실패/수용 기준,19 테이블 연결 | 최종 OpenAPI 후속 |
 | API-SEC-001·BE-SEC-001 | 공개/본인·사진 context·안전 오류 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#assets) | [x] JWT/owner, 현재 참조, 서명 URL·token 로그 제외 | 실제 RLS/SDK 미검증 |
-| API-WRITE-001·BE-TX-003 | 유실·중복·저장 경합 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] receipt 재검사, 저장/문서 version, 확인 명령 고정 | T08 증거 purge 미완료 |
+| API-WRITE-001·BE-TX-003 | 유실·중복·저장 경합 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] receipt 재검사, 저장/문서 version, 확인 명령 고정 | 현재 명령 최소 표식 보존·오래된 요청 차단 재대조. 다른 영역 T08 별도 |
 | API-LIST-001·BE-QUERY-001 | 정렬·페이지·현재 권한 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] 초안 keyset, 사전 fingerprint, 선택값 보존 | 실제 EXPLAIN/사전 규모 검증 후속 |
 | API-COMPAT-001 | mock와 실제 adapter 차이 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#document) | [x] v3·UTF-16·canonical UUID·저장 version, 보관 표지/요약 표현 | 현재 제품 코드 미수정 |
 | BE-ARCH-001/002 | 모듈/원본과 공개 port | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] content/catalog/assets/account 책임, 타 repository 직접 호출 없음 | 구현 구조 검증 후속 |
@@ -278,7 +280,7 @@ ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권�
 
 ### 콘텐츠 공통 품질 대조
 
-NFR-001~009를 [수용 기준 CA-AC01~14](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#acceptance)에 연결했다. 001 인증/공개,002 원본/세션,003 멱등/경합,004 실패/취소,005 본문/파일,006 기기,007 추적/비밀,008 성능/복구,009 증거 구분 각각의 적용 위치를 대조했다. **문서 적용9/9, 실제 환경 실행0/9**다. NFR-005 등의 전체 구현 준비 완료는 CA-T01/P02/P03 해결 전까지 주장하지 않는다.
+NFR-001~009를 [수용 기준 CA-AC01~18](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#acceptance)에 연결했다. 001 인증/공개,002 원본/세션,003 멱등/경합,004 실패/취소,005 본문/파일,006 기기,007 추적/비밀,008 성능/복구,009 증거 구분 각각의 적용 위치를 대조했다. **문서 적용9/9, 실제 환경 실행0/9**다. 후속 CA-AC15~18은 만료/복구/event/오프라인 경계를 보완한다. CA-P03과 실제 환경 검증이 남아 전체 구현 준비 완료는 주장하지 않는다.
 
 ### CA-R1 결과 — DB/API·동시성·파일 수명 보완
 
@@ -322,12 +324,67 @@ CA-R2 변경 후 Story/ReferenceBlock/EditorDocument/Preparation/Hold와19개 DB
 - 안내/진척: AGENT README·PROJECT_SCOPE·SOFTWARE_AGENT README·COMMON IMPLEMENTATION_STATUS, TODO의 상세/공통 체크리스트·백엔드 인계·잔여 백로그·EXECUTION_PLAN.
 - 요구사항·기능 명세 원본의 제품 범위는 유지했다. 이전 계정/공통 검토 기록과 서비스9단계의 과거 표도 보존했다.
 
-**현재 판정:** 콘텐츠 작성17/17, 기능 계약 대조14/17·조건부3(CA-F11/F15/F17), 규칙 문서 반영23/25·비대상2, NFR 문서 적용9/9·실제 실행0/9. 다음 독립 영역은 목록·소통·탐색·공유이며 T08·공급자 조건은 해당 구현 전에 별도로 닫는다. 전체 상세 설계·DDL/OpenAPI·연동 구현 완료는 아니다.
+**CA-R3 당시 판정:** 콘텐츠 작성17/17, 기능 계약 대조14/17·조건부3(CA-F11/F15/F17), 규칙 문서 반영23/25·비대상2, NFR 문서 적용9/9·실제 실행0/9. 다음 독립 영역은 목록·소통·탐색·공유이며 T08·공급자 조건은 해당 구현 전에 별도로 닫는다. 전체 상세 설계·DDL/OpenAPI·연동 구현 완료는 아니다.
 
-### 최종 문서 검사 — 2026-12-04
+### 최초 작성 최종 문서 검사 — 2026-12-04
 
 - 변경 문서21개(신규3·기존18)의 로컬 링크/앵커5,412건을 검사했고 깨진 대상은 없었다. HTTP 공급자 링크의 실제 환경 동작을 검사했다는 뜻은 아니다.
 - 신규 상세3개 문서의 JSON 예시28개를 파싱하고 중복 키·UUID·오류 코드·버전·편집 좌표·준비 상태별 필드를 검사했다. 테이블/API 후보19개/17개의 ID·경로를 기존 윤곽과 대조했고 오류는 없었다.
 - 기능 체크리스트17행과 규칙 체크리스트25행의 완료/조건부/비대상 구분을 현재 판정과 대조했다. 문서에 명시한 모든 미래 실행 시나리오를 실행한 것은 아니다.
 - `git diff --check` 통과. 시작 시점 파일1,323개의 해시와 비교하여 허용한 문서 변경 외 기존 파일 변경·누락이 없음을 확인했다. 추가 파일은 위 상세3개뿐이다.
 - 입력 HEAD `5405fd5`를 유지했다. FE·medium·Web·제품 코드·환경변수·실제 DB/Supabase 설정 변경, DDL/OpenAPI 실행, Git 커밋은 하지 않았다.
+
+<a id="content-followup"></a>
+
+## 콘텐츠 잔여 후속 — 2026-12-04, HEAD `571908f`
+
+시작은 clean이며 추적 파일1,326개의 SHA-256을 임시 검증 자료로 보관했다. 이전 CA-R1~R3 기록은 보존한다. CA-F11/F15/F17의 미완료 원인을 먼저 확인했고, 변경 영향의 CA-F04/F05/F06/F12/F13/F14/F16·계정 SOC-001/공통 receipt·SYS-01/QRY-01·INT-04·MED-004/005 인계를 다시 열어 별도 대조했다. 이전 완료 체크를 이번 실행 증거로 세지 않는다.
+
+| 항목 | 미완료 원인·기존 결정 | 이번 보완·근거 | 작성 | 계약 대조 | 남은 완료 조건 |
+| --- | --- | --- | --- | --- | --- |
+| CA-T01 / 현재 T08 | 준비 보호/hold에 방치 만료가 없었고 UUID v4 명령 증거 purge 후 옛 요청 거절 기준이 없었음. Undo·저장·발행·프로필 사진 보존은 기존 결정 | [§5.4](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#retention), DB-AST-01~04/SYS-01, AST-002~007·CNT-005~007·ACC-004. 24h/7d/30d 기술 임대+기기 final bytes·최소 표식 ID 수명 | [x] | [x] | CA-E01에서 기기 자료·복구·DB/Storage 경합 실행 검증. 다른 영역 T08 미포함 |
+| CA-P02 | event unknown은 있었으나 전송 여부별 재시도·운영 종결·자료 정리 불명확 | [§5.5](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#provider-event), DB-AST-02, AST-002/007. 공식 GET 효과/조회 한계와 총5회·늦은200·30일 정리 대조 | [x] | [x] | CA-P01/CA-E01의 통신 분류·production 승인·운영 경보 검증. 정확히1회 외부 집계 보장 없음 |
+| CA-P03 | 모든 캡처/오프라인을 한 공급자 조건으로 묶었음 | [§5.6](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#offline-sharing), AST-004·MED-004/005·SHARE-004. 현재 카드는 본문 사진 미포함, offlineDisposition/evidenceRef 인계 | [x] | [ ] | Unsplash 원본 영속 오프라인의 사용 조건을 공식 설명 또는 우리 사용 사례의 공급자 답변으로 확인. 현재 카드/다음 독립 상세는 진행 가능 |
+
+### RF1 — 보완안 작성 후 별도 검토·수정
+
+1. **오래된 요청:** 계정4종/draft.save/hold 명령의 receipt를 임의 TTL로 지우면 UUID 요청이 새로 실행될 수 있다. 본문/응답 전문과 최소 표식을 분리해 ID 수명 동안 유지하고 logout/파일 GC가 ID를 되살리지 않게 했다. publish terminal·receipt를 같은 기준으로 재대조했다.
+2. **만료와 Undo:** 서버 hold만 만료하면 장기 offline의 Undo/프로필 복구가 깨진다. 기기 검증 final bytes와 임대 갱신을 필수 동반 계약으로 정의하고 자동 만료 활성화의 선행조건으로 기록했다. 새 영구 Undo 기능/사용자 보존 정책은 추가하지 않았다.
+3. **복구 품질:** 새 업로드가 JPEG를 반복 변환할 수 있었다. recoveryOfAssetId·같은 actor/purpose/origin·이전 검증 hash/FK를 추가하고 동일 bytes·새 key로 복구하도록 수정했다. 원본이 ready인 경합에서도 복구 가능하되 정상 재사용을 우선한다. 전송된 Save/Publish payload는 불변이다.
+4. **GC 경합:** 외부 ready metadata까지 local 정리에 들어갈 여지, active hold를 시간만으로 무시할 여지를 수정했다. 원자 만료 전에는 active 보호를 존중하고 Unsplash metadata는 보존한다. 기한은 잠금 후 DB 실제 시각으로 판정한다. version 상한은 보호 유지/경보이며 다른 작업을 막지 않는다.
+5. **event 불명:** 부분 전송/timeout/5xx/worker 소실은 unknown·재전송 중지, 입증된 미전송만 제한 재시도로 구체화했다. 4xx/429도 자동 미집계 보장으로 삼지 않는다. 수동 재큐잉이 총5회 예산을 리셋하지 않게 했다.
+6. **event 보존 모순:** 종결 후30일과 실패 후30일 표현을 통일했다. 최초 실패 시각은 불변, unknown/blocked는 그때부터30일 후 종결·자료 정리, sent는 완료+30일이다. 준비 진행 중 자료 삭제를 금지하고 상태/시각/claim/부분 인덱스를 DB와 맞췄다. unknown 운영 종결을 sent/completedAt으로 위장하지 않는다.
+7. **캡처 범위:** articleShareTarget→ShareSheet→ShareCard의 avatar 경로와 사진 picker를 확인했다. 현재 SHARE-004는 본문/표지 사진을 내보내지 않아 해당 공급자 확인과 분리했다. Unsplash의 창작 합성 예외를 원본 오프라인 허용으로 확대하지 않았다.
+8. **타입·오류·진척:** expired/deadlineAt/protectionExpiresAt·복구 요청/실패 JSON을 DB/API에 반영했다. release 경합은 E-CONFLICT 예시의 실제 code=VERSION_CONFLICT를 사용한다. 계정/공통/윤곽과 현재 진행표를 갱신하고 과거 판정은 과거 기록으로 남겼다.
+
+### RF2 — 수정 후 양방향 대조
+
+검토 입력: REQUIREMENTS의 WRITE-002~007/SOC-001/MEDIA-003/SHARE-004와 NFR-001~009, FUNCTIONAL_SPEC의 WRITING/MEDIA/SHARING/COMMON, DATA_MODEL의 ownership/asset/receipt, API_OUTLINE의 CONTENT_ASSETS·MEMBERSHIP_MEDIA·INT-04, FOUNDATION의 SYS-01/QRY-01·보존/잠금, ACCOUNT의 ACC-004와 receipt/P01. 콘텐츠 상세3개 문서의 바뀐 타입·제약·17 API 경로·19 DB 후보 및 연결 범위를 대조했다. 미변경된 전체 기능/전 서비스의 새 전수 검토로 확대하지 않는다.
+
+실제 FE 근거: editor의 createDeviceEditorImageSource·동명 test·imageSource, profile/profilePhoto.test, sharing/ShareCard·articleShareTarget·ShareSheet, downloads/publishedDownload·동명 test의 본문. 보관 medium은 Publishing a story, Downloading a list, Downloading an image의 ANALYSIS에 있는 관찰/취소/미수록을 읽었다. fixture의 메모리 이미지 참조가 실제 bytes 보관/사용권 확인이라는 뜻이 아님을 대조했다. PNG 신규 시각 검증·Gummble 재조회·앱 테스트 실행은 하지 않았다.
+
+순서별 추적: 준비 기한 직전/직후 재서명·늦은 upload/worker →7일 미인수 정리; active hold30일 경계의 갱신/Save/GC; 장기 중단→Undo/프로필의 기기 자료→새 asset/alias; Save/발행 응답 유실→원래 명령 확인→확정 결과 채택; event의 미전송/200 후 DB 실패/불명/늦은200/429/예산 소진/정리; offline 권리 미확인→부분 실패/Retry/remove. 모든 흐름에서 새 명령 ID와 새 asset ID의 역할을 분리했다. 수정한 범위에서 추가 계약 보완사항은 발견하지 않았다. CA-P03의 공급자 확인과 CA-E01 실제 실행은 여전히 완료하지 않았다.
+
+### 후속 규칙 준수·완료 제한
+
+| 규칙·적용 이유 | 반영 위치·검토 근거 | 결과·한계 |
+| --- | --- | --- |
+| ENG-RULE-001/002·ENG-DESIGN-001: 재현 범위와 기술 기본값 구분 | §5.4~5.6·CA-D12~14, 임대/복구 대안과 공급자 미확인 구분 | 문서 준수. 새 사용자 결정 대기 없음 |
+| API-SPEC/WRITE/SEC·BE-SEC/TX: 동일 요청·소유·부분 실패 | AST-002~007, ACC-004, receipt·외부 호출/DB 분리·늦은 응답·epoch 대신 최소 표식 | 문서 준수. HTTP/DB 실제 실행 미수행 |
+| DB-MODEL/SCHEMA/INDEX·SB-FILE: 데이터/JSON·원본·삭제 경계 | recovery FK·hash, event 시각/CAS/인덱스, active 보호와 local만 GC, 공식 Storage API 삭제 | 문서 준수. DDL·EXPLAIN·RLS·버킷/SDK는 후속 |
+| FRONT STATE_AND_DATA·UXUI 근거: 기기/세션과 관찰 구분 | final bytes·alias/Undo·제출 snapshot, ShareCard 입력·실제 다운로드 fixture 한계 | 문서 준수. adapter 이행/OS 검증 전 자동 만료 활성화 금지 |
+| QLT-LOOP/DONE/OPS: 반복 검토·증거·실패 보존 | RF1→RF2·CA-AC15~18, event unknown/경보/종결, P03와 환경 검증 분리 | 문서 준수. 코드 주석/AI pipeline 규칙은 기존 비대상 유지 |
+
+최신 판정: 콘텐츠 **작성17/17·기능 계약 대조16/17**, CA-F11/F15를 닫고 영향7행/계정 사진·공통 receipt를 재검토했다. CA-F17은 Unsplash 영속 오프라인 확인 잔여로 미체크다. 콘텐츠 규칙25행 중23행 문서 반영·2행 비대상, NFR9행 문서 적용·실제 실행0은 유지한다. 계정은11/12(P01 잔여)이며 서비스5단계 진행 중이다. 다음 **목록·소통·탐색·공유** 상세 설계는 진행 가능하다. 공급자 확인이 필요한 offline 구현 완료/출시까지 가능하다는 뜻은 아니다.
+
+### RF3/RF4 — 최종 필드 대조와 재검토
+
+RF3에서 복구 자산의 bytes뿐 아니라 origin/credit/description도 기존 문서 metadata 검증과 일치해야 한다는 점을 명시했다. 기존 자산 검증값을 복사하고 문서 description snapshot은 보존한다. 오류 예시 이름 E-CONFLICT와 JSON code VERSION_CONFLICT를 구분하고 released/expired 각각의 오류를 공통 표에 맞췄다. 해당 변경으로 CA-F04/F12/F14와 API-SPEC/DB-SCHEMA를 다시 열어 관련 원본·복구 요청/실패·저장 검증·만료 응답에 재대조했다(RF4). 이 최종 변경 영향 범위에서 추가 보완사항은 발견하지 않았다. 앞의 공급자/실제 환경 완료 제한은 유지한다.
+
+### 후속 정적 문서 검사
+
+- 기존 문서23개를 갱신했으며 새 파일은 만들지 않았다. 핵심은 CONTENT_ASSETS 본문/DB/API, ACCOUNT, FOUNDATION 4개 문서, DATA_MODEL/API 윤곽, 상세/공통 체크리스트와 안내·백엔드 인계다.
+- 변경 문서의 로컬 링크/앵커5,682건과 콘텐츠 상세 JSON31개를 검사했다. 중복 키·UUID·준비/hold 만료 필드·복구 요청·오류·버전·편집 좌표를 확인했고 오류는 없었다. 이 검사는 원격 공급자 응답 검증이 아니다.
+- 기존 API17개 method/path·DB19개 식별자·추가 컬럼/중복 여부를 대조했다. 작성17/검토16·조건부 CA-F17, 규칙23/비대상2 집계를 검사했다.
+- git diff --check 통과. 시작 파일1,326개 해시 대조에서 위 AGENT/TODO 문서 외 변경·누락·추가가 없고 HEAD는571908f 그대로다.
+- 실제 Supabase/Storage·Unsplash event·iOS/Android·에뮬레이터 실행은 미수행이다. FE·medium·Web·환경변수·제품 코드·실제 DB/설정·DDL·최종 OpenAPI·Git 커밋은 변경하지 않았다.

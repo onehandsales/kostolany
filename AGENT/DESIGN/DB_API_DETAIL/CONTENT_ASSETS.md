@@ -1,6 +1,6 @@
 # 콘텐츠·카탈로그·사진/파일 DB·API 상세 설계
 
-기준일: 2026-12-04 · 입력 HEAD: `5405fd5` · 상태: 작성·별도 대조 검토 수행. 기능17행 중14행 계약 대조 완료·3행 기술/공급자 조건부.
+기준일: 2026-12-04 · 최초 입력 HEAD: `5405fd5` · 후속 입력 HEAD: `571908f` · 상태: CA-T01/CA-P02 기술 계약 보완, CA-P03의 현재 공유 범위 해소·Unsplash 영속 오프라인 공급자 확인 잔여. 최종 대조 판정은 [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-followup) 참조.
 
 [전체 목차](../DB_API_DETAIL.md) · [DB 컬럼/제약](CONTENT_ASSETS/DATABASE.md) · [HTTP 계약/JSON](CONTENT_ASSETS/API.md) · [작성·검토 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-assets-progress)
 
@@ -67,7 +67,7 @@ version이 최대 안전 정수이면 추가 변경은409 VERSION_EXHAUSTED다. 
 
 CNT-005/AST-005/006 은 DB-SYS-01 최소 receipt 를 사용한다. 공통 기본 열은 ACCOUNT §2.1 에 있고, 이 영역 command_kind 는 `content.draft.save`, `assets.hold.put`, `assets.hold.release`, target_id 는 draft/hold ID 다. 이 종류에는 account 의 target=actor CHECK 를 적용하지 않는다. target FK 는 kind 별 application 소유권 검증이며 범용 receipt 에 무효한 단일 FK 를 만들지 않는다. result discriminator 와 applied version 만 추가 해석한다. 전문 발행/준비 행이 있는 CNT-006/AST-002/003 은 같은 원문을 공통 receipt 에 중복 저장하지 않는다.
 
-**T08 제한:** receipt·종결 draft·종결 hold·준비 명령의 증거 purge 와 키 재사용 거절 기간은 아직 전체 공통 기술 과제다. 이번에는 TTL 을 추측하여 지우지 않는다. 구현 전 보존/만료 거절을 확정해야 하며 자동 purge 비활성 상태를 무기한 개인정보 보관 정책 승인으로 표현하지 않는다. 독립된 성공·충돌·명시 해제 계약은 이 기간과 무관하게 설계한다.
+**T08 후속 결정:** 현재 계정·초안 저장·발행·사진 명령의 최소 중복/종결 표식은 해당 AppUser 식별자 수명 동안 보존한다. 파일 bytes·외부 호출 자료의 정리와 분리하며, 시간만으로 명령 ID를 새 요청으로 되살리지 않는다. 보존 대상과 삭제 조건은 [§5.4](#retention)에 정의했다. 이는 결제·신고·개인 이력 등 아직 상세화하지 않은 모든 T08 과제의 완료가 아니다.
 
 ### 2.2 오류·재시도·조회 일관성
 
@@ -149,27 +149,107 @@ AST-002 는 준비·asset UUID 와 서버 전용 staging key 를 먼저 DB 에 �
 
 worker 는 actor→preparation 순서로 claim 후 leaseToken(UUID)/leaseUntil(30 초 초기값)을 기록한다. 한 외부 단계 10 초 예산, 실행 중 heartbeat 로 연장; 결과 확정은 동일 token·현재상태를 검사한다. lease 회수는 DB 결과 권한만 회수하므로 final key 불변/동일 hash 대조로 옛 작업의 외부 쓰기도 무해하게 한다. nextAttemptAt 은 1/5/30/300 초 최대간격의 초기 backoff, 자동 5 회 이후 stalled 오류를 반환하고 운영 재조정 대상으로 남긴다. 같은 확인 명령 재요청은 exhausted 작업을 자동 무한 실행하지 않고 동일 결과와 Retry 안내를 반환한다. 실패 검증 파일은 새 선택·새 준비가 필요하다.
 
+일반 검증 실패는 preparation.failed·protection.released·asset.failed로 원자 종결하고, 준비 기한 초과는 failed·protection.expired·asset.failed로 종결한다. 두 실패 모두 final 참조를 만들지 않는다. 현재 ready의7일 보호만 만료한 경우에는 준비/자산을 실패로 바꾸지 않는다.
+
 ### 5.2 외부 사진
 
 AST-001 빈 검색은 Unsplash 사진 목록, 값이 있으면 search/photos 다. NFC/trim 한 query 를 공급자에 전달한다. 현재 fixture 의 로컬 부분일치와 공급자 검색 관련도는 다르며 동일 검색결과를 보장하지 않는다. 후보에는 provider ID·image URL·작가명/프로필 URL·UnsplashURL·download_location 을 결속한 서버 서명 selectionToken 을 반환한다. 임의 host/path 입력은 받지 않는다. token 에는 actor·purpose/editor·providerID·만료 10 분을 결속한다(선택 capability 의 기술 수명). 만료는 다시 검색·선택, 이미 접수된 준비 replay 에는 token 만료를 소급 적용하지 않는다.
 
 선택한 Unsplash 사진은 Storage 로 복사하지 않고 provider 이미지 URL 로 표시한다. 이름만 있는 FE credit 을 **사진가/Unsplash 링크까지 갖는 attribution**으로 확장하는 adapter 인계다. metadata 는 서버가 공급자에서 확인하고 본문 client credit 으로 바꿀 수 없다. 프로필 picker 는현재 camera/library 만이므로 Unsplash profile 준비는 400 이다.
 
-선택 사용 기록은 준비 행에 pending→sending→sent|unknown 으로 기록한다. 별도 event worker 가 pending 행을 token/started_at 과 함께 claim 한 뒤 download_location 을 호출한다. 준비가 ready 여도 이 worker 의 대상이며 사진 파일 요청과 다른 사건이다. 결과 DB 확정은 같은 event token 으로 제한한다. sending 이 호출 예산을 넘기면 unknown 으로 보수적으로 전환하고 자동 재전송하지 않는다. 공급자의 idempotency key/결과 조회 지원을 확인하지 못했기 때문이다. timeout 뿐 아니라 응답 성공 후 DB 기록 실패도 unknown 재조정 대상이다. metadata 가 확인되면 UI 준비는 완료할 수 있으나 event unknown 처리의 완결은 CA-P02 다. 즉시 자동 exactly-once 를 주장하지 않고 production adapter 승인 전 공급자와 재조정 방식을 확인한다.
+선택 사용 기록은 준비 행이 소유하고 별도 worker가 처리한다. [§5.5](#provider-event)는 미전송이 입증된 실패와 결과 불명을 구분하고 claim·재시도·운영 종결을 정한다. metadata 준비/글 발행과 외부 집계의 성공은 별개다. 공급자 결과 조회나 멱등 키가 문서화되지 않은 상황에서 정확히 한 번 전달/집계를 보장하지 않는다.
 
-Unsplash hotlink/출처 의무와 MEDIA-003 의 실제 영속 오프라인 이미지 보관·공유 캡처의 공급자 허용 범위는 **CA-P03**에서 별도 확인한다. 지금 임의 재호스팅 허가나 모든 사진 offlineReady=true 를 반환하지 않는다. 기능을 제거한 것이 아니며 media 상세의 완료 제한이다.
+Unsplash 영속 오프라인 저장은 공개 공식 자료만으로 허용을 확정하지 않았다. 반면 현재 공유 카드는 Unsplash 본문 사진을 넣지 않는 것으로 FE를 확인했다. [§5.6](#offline-sharing)의 자산별 인계와 CA-P03 완료 제한을 적용한다. 기능을 제거하거나 이미지 누락 상태를 전체 다운로드 성공으로 표시하지 않는다.
 
 ### 5.3 hold·참조·접근
 
-hold 는 편집 세션 ID UUID·purpose·owner·version 과 자산 집합이다. 현재 문서뿐 아니라 Undo/Redo stack·제출 대기 snapshot 의 합집합을 보유한다. 부모 Save 의 결과 불명 동안 제출용 별도 hold 를 유지할 수 있다. 새로운 집합은 CAS PUT, 종료는 CAS DELETE 로행 terminal `released`를 남긴다. 동일 ID 를 새 세션에 재사용하지 않는다. 오래된 PUT 이해제 행을 활성화하지 못하며  늦은 DELETE 가새 hold 를 해제하지 못한다.
+hold 는 편집 세션 ID UUID·purpose·owner·version 과 자산 집합이다. 현재 문서뿐 아니라 Undo/Redo stack·제출 대기 snapshot 의 합집합을 보유한다. 부모 Save 의 결과 불명 동안 제출용 별도 hold 를 유지할 수 있다. 새로운 집합은 CAS PUT, 종료는 CAS DELETE로 terminal `released`를, 서버 임시 보유 만료는 `expired`를 남긴다. 동일 ID 를 새 세션에 재사용하지 않는다. 오래된 PUT이 해제 행을 활성화하지 못하며 늦은 DELETE가 새 hold를 해제하지 못한다.
 
-**현재 선택: 명시적 release 까지만 확정하고 비활동 만료/자동 purge 는 T08 로 인계한다.** 화면이 background/offline 인 시간만으로 Undo 파일을 삭제하지 않는다. 준비의 보호를 처음 hold 나 profile/document 참조로 넘기는 transaction 은 부모 aggregate→preparation→asset 순서로 잠그고 protection=transferred 로 변경한다. 참조 확보와 보호 해제 사이 공백은 없다. 이후 실제 참조와 다른 active hold 가 보호 원본이다. 준비/hold version 은 보호 변화 시에도 증가한다. 아직 preparing 인 선택을 취소하면 준비 ID 를 세션에 남겨 terminal 확인 후 짧은 hold 를 생성·해제하여 명시 정리를 완료한다. PUT 결과 불명은 동일 PUT 을 확인한 뒤 확정 version 으로 DELETE 하며, 생성 전에 DELETE 부터 보내지 않는다. 네트워크 단절/앱 제거로 끝내 확인하지 못한 방치 준비는 CA-T01 의 자동 회수 미완료로 남긴다.
+**후속 선택:** hold의 갱신 가능한 30일 임대와 기기 복구 자료를 함께 도입한다([§5.4](#retention)). 화면 background/offline만으로 편집 이력을 지우지 않는다. 서버 임대 만료와 기기 파일/Undo 수명은 다르다. 준비의 보호를 처음 hold 나 profile/document 참조로 넘기는 transaction 은 부모 aggregate→preparation→asset 순서로 잠그고 protection=transferred 로 변경한다. 참조 확보와 보호 해제 사이 공백은 없다. 이후 실제 참조와 다른 active hold 가 보호 원본이다. 준비/hold version 은 보호 변화 시에도 증가한다. 아직 preparing 인 선택을 취소하면 준비 ID 를 세션에 남겨 terminal 확인 후 짧은 hold 를 생성·해제하여 명시 정리를 완료한다. PUT 결과 불명은 동일 PUT 을 확인한 뒤 확정 version 으로 DELETE 하며, 생성 전에 DELETE 부터 보내지 않는다. 네트워크 단절/앱 제거로 끝내 확인하지 못한 준비는 준비 기한과 보호 기한으로 회수한다. 실제 adapter의 기기 복구 보장 검증 전에는 자동 만료 worker를 활성화하지 않는다.
 
 확정 참조는 profile.photo_asset_id 와 document_reference 다. 카탈로그의 bundled 이미지는 배포 manifest 의 정적 키로 개인 업로드 정리 대상이 아니다. 보관 이미지를 실제 Storage 로 옮길 때는 문서/소유자의 명시적 참조에 연결해야 하며 URL metadata 만 저장하고 GC 대상으로 남기지 않는다. 다운로드·구절 캡처는 기기 파일이며 별도 수명이다.
 
 AST-004 는 context=`profile|story|draft|preparation`와 contextId 를 받아 해당 자산이 현재 참조에 포함되는지 확인한다. Story 는 현재 revision/정확 contentVersion, profile 은 현재 사진, 준비는 본인 자원이다. uploader 도 다른 사용자 context 의 접근권을 우회하지 않는다. private Storage read URL 은 초기 기술 수명 60 초와 expiresAt 을 반환하고 로그에서 제외한다. 권한 철회 이후 이미 발급된 URL 과 받은 bytes 의 즉시 회수는 보장하지 못한다. 새 발급은 현재 권한을 검사한다. Unsplash 의 공개 원본 URL 도 앱 차단으로 철회할 수 없다. 오프라인 권한은 media 가 별도 판정한다.
 
-정리 worker 는 ready 자산에 최종 참조·active hold·준비 보호가 없을 때 asset lock 안에서 deleting 으로 전이한다. 새 attach 도 같은 asset lock 과 ready 검사를 사용하므로 먼저 정리가 확보되면 409 ASSET_NOT_ATTACHABLE 이다. 참조 조회는 lock 을 획득한 뒤 READ COMMITTED 의 새 statement snapshot 으로 수행하며 잠금 없는 refCount 캐시로 대체하지 않는다. deleteToken/deleteLeaseUntil(초기 30 초)로 claim 하고 외부 삭제 후 같은 token 만 결과를 확정한다. lease 만료 작업은 새 token 으로 회수하되 final key 를 재사용하지 않으므로 늦은 삭제가 새 파일을 지우지 못한다. 재시도는 준비와 같은 backoff/자동 5 회 예산이며 초과는 deleting+DELETE_STALLED 로 남겨 운영 재조정한다. 객체 없음은 삭제 성공, timeout 은 존재 재확인 후 재시도다. Storage API 로 삭제하고 managed schema 의 SQL DELETE 로 대신하지 않는다. staging 은 upload_not_after 뒤에 정리하되 이미 진행 중인 업로드가 뒤늦게 완료할 수 있으므로 예약 prefix inventory 로 고아를 반복 회수한다. 준비 실패의 예약 final 도 같은 방식으로 정리한다. 실제 객체 버전 보존 설정은 CA-E01 에서 확인한다.
+정리 worker는 local(camera/library) ready 자산에 최종 참조·active hold·active 준비 보호가 없을 때 asset lock 안에서 deleting 으로 전이한다. 새 attach 도 같은 asset lock 과 ready 검사를 사용하므로 먼저 정리가 확보되면 409 ASSET_NOT_ATTACHABLE 이다. 참조 조회는 lock 을 획득한 뒤 READ COMMITTED 의 새 statement snapshot 으로 수행하며 잠금 없는 refCount 캐시로 대체하지 않는다. deleteToken/deleteLeaseUntil(초기 30 초)로 claim 하고 외부 삭제 후 같은 token 만 결과를 확정한다. lease 만료 작업은 새 token 으로 회수하되 final key 를 재사용하지 않으므로 늦은 삭제가 새 파일을 지우지 못한다. 재시도는 준비와 같은 backoff/자동 5 회 예산이며 초과는 deleting+DELETE_STALLED 로 남겨 운영 재조정한다. 객체 없음은 삭제 성공, timeout 은 존재 재확인 후 재시도다. Storage API 로 삭제하고 managed schema 의 SQL DELETE 로 대신하지 않는다. staging 은 upload_not_after 뒤에 정리하되 이미 진행 중인 업로드가 뒤늦게 완료할 수 있으므로 예약 prefix inventory 로 고아를 반복 회수한다. 준비 실패의 예약 final 도 같은 방식으로 정리한다. 실제 객체 버전 보존 설정은 CA-E01 에서 확인한다.
+
+
+<a id="retention"></a>
+
+### 5.4 CA-T01 — 보존·자동 만료·오래된 요청
+
+**이번 기술 선택이며 Medium의 보관 정책이 아니다.** 무제한 원문/응답 보관 대신 작은 중복 표식과 실제 파일을 구분한다. UUID v4에는 신뢰할 발급 시각이 없으므로 receipt를 며칠 뒤 삭제하는 것만으로 옛 요청을 안전하게 거절할 수 없다. 전체 명령용 발급 서버/서명 epoch 도입보다 현재 API를 유지하는 최소 표식 보존을 택한다. 비용은 표식 행의 증가이며 실제 크기/인덱스 측정은 CA-E01이다.
+
+| 대상 | 보존·정리 기준 | 늦은 요청/조회 효과 |
+| --- | --- | --- |
+| SYS-01 계정4종·draft.save·hold.put/release | 기존 actor/kind/operation/target/hash/appliedVersion/completedAt만 AppUser ID 수명 동안 보존. 과거 본문·사진·프로필·토큰 응답 전문은 저장하지 않음 | 같은 키/hash는 과거 적용 version+현재값. 다른 hash는409. GC나 로그아웃으로 키 재사용 허용 안 함 |
+| published draft·publish_receipt | Story/revision 및 소유 ID 수명에 맞춰 최소 terminal/결과 연결 보존. draft 본문/관계는 발행 transaction에서 해제 | 같은 발행 결과를 복구하고 늦은 save/다른 발행은 거절. 새 글 생성으로 대체 안 함 |
+| hold | active는 마지막 승인 PUT 시각+30일. expiresAt 이전 새 operation/CAS PUT으로 갱신. GET/동일 operation replay는 연장 안 함 | 명시 release 또는 만료 후 item 제거, terminal ID/owner/session/purpose/version/시각 유지. 옛 PUT으로 부활 불가 |
+| 준비 진행 | 생성+24시간까지 awaiting_upload/verifying. 시각은 DB 기준이고 재시도로 전체 기한을 재시작하지 않음 | 기한 경과는 failed/PREPARATION_EXPIRED. 같은 시작/확인 명령은 실패 결과만 조회. 새 선택은 새 준비 |
+| ready지만 미인수 준비 | ready 시각+7일 임시 보호. 최초 hold/부모 참조 확정에서 transferred. GET/replay로 보호 연장 안 함 | active→expired 뒤 local 무참조 bytes만 GC 후보. 현재 참조/다른 hold는 보존 |
+| local final·staging | final은 확정 참조·active hold·active 준비 보호가 모두 없을 때만 삭제. 만료 시각만으로 active 관계를 무시하지 않음. staging은 준비 종결 및 upload_not_after+15분 이후. 예약 final 실패 객체도 worker 종료/fence 확인 후 정리 | Storage 삭제와 DB 상태의 부분 실패는 기존 delete lease로 재확인. 키 재사용·삭제 후 ready 부활 없음 |
+| 준비 명령·삭제 자산 표식 | ID/owner/purpose/hash/명령·상태/version 및 예약 키/검증 hash는 식별자 수명 동안 최소 증거로 유지. 외부 event 호출 자료는 sent의 completedAt+30일 또는 unknown/blocked의 firstFailedAt+30일 운영 종결 때 제거(§5.5) | 준비 상태 조회는 남고 정리된 파일은 unavailable. 같은 operation으로 새 파일/외부 event 생성 안 함 |
+| Unsplash ready metadata | 바이트를 보관하지 않는다. 소유·원본ID·표시 URL/출처·치수는 같은 asset ID 수명 동안 유지하며 hold 만료만으로 삭제하지 않음 | 장기 중단한 편집 세션이 같은 자산에 새 hold를 만들 수 있다. 새로운 선택 event나 CDN 재호스팅을 만들지 않음 |
+
+`AppUser ID 수명`은 로그아웃/토큰 만료/휴면이 아니라 해당 식별자와 업무 관계를 유효하게 복원할 수 있는 기간이다. 현재 계정 삭제 API는 범위 밖이므로 표식의 주기적 물리 purge를 도입하지 않는다. 이후 탈퇴/익명화에서 ID 영구 폐기·재사용 금지·백업 복구와 접근 차단을 함께 정해야 삭제할 수 있다. 결제 법정 보존 기간이나 사용자 활동 전체의 영구 보관을 이 표로 결정하지 않는다. Unsplash metadata도 임의 원문 검색 결과 전량 저장이 아니라 실제 선택한 자산만이다.
+
+**기기 복구가 임대 도입의 필수 동반 계약이다.** local 사진은 삽입/프로필 선택 성공 전에 재업로드 가능한 검증 bytes와 hash·표시 metadata를 계정/편집 세션별로 확보한다. 새 선택은 원본 picker 자료를 검증하며, 서버 사진을 Undo 대상으로 쓰기 전에는 AST-004의 현재 접근으로 사본을 확보한다. 이미지만 보이는 decode cache나 만료 URL은 복구 자료가 아니다. 현재 문서·Undo/Redo·제출 중 snapshot 중 어느 하나라도 쓰는 동안 기기의 복구 자료를 자동 청소하지 않는다. 신규 사진의 원본 보유만으로 끝내지 않고 ready 후 서버의 검증된 final bytes/hash를 확보한 뒤 선택 성공을 확정한다. 이후 복구는 아래 동일 bytes 계약을 쓴다. 기기 저장 실패는 선택 준비 실패이며 기존 사진/문서를 보존한다. native는 OS가 임의 제거하는 cache만 믿지 않는 앱 전용 보관, Web은 살아 있는 편집 세션의 byte 소유가 검증된 adapter를 사용한다. 구체 SDK/경로와 OS 강제 종료·저장소 소실은 실제 구현 검증 대상이다.
+
+기기 자료는 새 영구 초안/Undo 복원 기능이 아니다. 편집 세션 종료 시 마지막 로컬 참조를 해제하고, 앱 재시작에는 현재 FE처럼 서버 저장 초안에서 재개한다. 프로세스가 사라져 참조할 수 없는 기기 고아 자료는 다음 시작에서 정리한다. OS가 앱 데이터를 삭제하는 상황까지 복원 보장을 만들지 않는다. Unsplash는 오프라인 복구를 이유로 bytes 복사를 추가하지 않고 URL/출처/ID를 유지한다. CDN 자체의 가용성 실패는 기존 사진 재시도 처리다.
+
+**갱신·복귀 순서:** foreground에서 마지막 확인 후24시간 또는 expiresAt까지24시간 이하이면 AST-005에 새 operation으로 현재 합집합을 보낸다. pending 쓰기와 같은 세션 큐에서 직렬화한다. 만료 시각 이상이면 갱신/새 attach 전에 terminal expired를 먼저 확정하며 동일 시각에는 만료가 우선이다. 만료 후 새 hold ID로 아직 ready인 자산을 보호한다. 이미 정리한 local 사진은 AST-002의 recoveryOfAssetId와 검증된 final bytes로 새 준비/새 asset을 만들고 세션 resolver의 alias를 교체한다. 재압축하지 않아 같은 사진의 품질/hash를 유지한다. Undo의 이미지 occurrence·텍스트·선택은 보존하며 다음 저장 문서는 새 asset metadata에 맞춰 새 document.version을 얻는다. 이전에 전송한 immutable operation payload는 바꾸지 않는다.
+
+**복구 입력:** recoveryOfAssetId는 본인이 소유한 같은 purpose/origin의 local 자산을 가리킨다. 검증 이력/최종 hash가 있는 ready/deleting/deleted만 허용하고 타인/미검증/Unsplash는 거절한다. 기존 자산이 ready이면 새 hold로 재사용하는 것이 우선이지만 가용성 경합 때문에 복구 생성 자체는 ready에서도 허용한다. 실제 업로드 hash·MIME·크기·치수가 보존된 검증값과 일치해야 한다. 현재 보안 한도로 decode 재검증하되 손실 재압축·추가 회전은 하지 않는다. 새 final key에 같은 bytes를 쓰고 옛 asset/key를 부활시키지 않는다. origin·description·credit 등 자산 metadata는 원본의 검증값을 복사하고 문서의 description snapshot/occurrence/offset은 보존한다. asset ID/version만 새 결과로 매핑하여 저장의 metadata 검증을 통과시킨다. 신규 입력 검증/변환(version1)과 검증된 복구의 바이트 보존 분기를 구분한다. 불일치 또는 안전하게 재검증할 수 없는 파일은 RECOVERY_BYTES_MISMATCH/FILE_INVALID로 실패시키고 기존 화면/이력을 보존한다. 새 사용 event는 만들지 않는다. 이는 새 endpoint/테이블이 아닌 기존 준비의 선택 필드다. 원본을 매번 재압축하는 대안은 반복 복구 시 품질 저하 때문에 배제했다.
+
+**제출 결과 불명:** 먼저 같은 operation의 결과를 확인한다. 성공이면 현재 서버 참조/버전을 채택하고 새 저장으로 중복 확정하지 않는다. 확정 실패/ASSET_NOT_ATTACHABLE이면 입력과 로컬 bytes를 보존해 새 준비 후 새 명령을 구성한다. 결과를 아직 모르면 복구한 사진이 있어도 기존 명령의 ID/payload를 바꾸거나 새 발행을 만들지 않는다. 아직 서버에 도착하지 않은 늦은 쓰기가 있더라도 새 명령의 CAS와 파일 attach 잠금이 충돌을 막으며 둘 다 성공해 서로 다른 버전으로 묵시 덮어쓰지 못한다.
+
+**서버 worker:** 5분 간격·후보100개를 초기 운영값으로 삼되 처리 지연을 만료 연장으로 해석하지 않는다. 후보 조회 후 actor→hold/preparation→asset 순으로 한 aggregate씩 잠그고 DB 시각·version·참조를 재검사한다. 만료/갱신 시각은 잠금 획득 뒤 clock_timestamp()의 UTC 밀리초 값으로 평가하여 오래 기다린 transaction의 시작 시각을 사용하지 않는다. 만료와 Save가 경합하면 Save가 참조를 먼저 확정했을 때 그 파일은 남는다. worker가 보호를 먼저 끝냈어도 asset GC가 아직 확보되지 않았으면 새 정상 attach가 보호할 수 있다. GC는 §5.3처럼 asset만 잠그고 최신 statement로 참조를 읽는다. 카운트 캐시나 expiresAt만 보고 참조 파일을 삭제하지 않는다. version 상한으로 만료 전이가 불가능한 행은 보호를 유지하고 경보한다. 배치에서 해당 행을 건너뛰어 다른 만료 작업을 막지 않으며 운영 처리 전 강제 item 삭제를 하지 않는다.
+
+준비24시간이 지나면 활성 lease를 fence하고 failed/보호 expired를 같은 transaction으로 확정한다. 늦은 worker는 성공을 반영하지 못한다. signed upload는 발급 전 `now+2시간+10초 <= 준비 기한`을 검사하고 불가하면409 UPLOAD_WINDOW_CLOSED로 새 선택을 안내한다. 만료된 준비에 capability를 재발급하지 않는다. 하루1회 staging/final의 제한된 prefix inventory를 페이지 처리해 늦게 생긴 객체도 현재 DB와 대조한다. Storage의 나이 기준 bucket 삭제 정책으로 final의 참조 검사를 우회하지 않는다. 준비/삭제 실패5회는 자동 반복을 멈추고 운영 경보/제한된 재처리를 남긴다.
+
+이 24시간/7일/30일/15분은 업로드·사용 중 복구 여유와 무참조 bytes 비용을 분리하는 초기 기술값이다. heartbeat만 믿는 짧은 TTL, 모든 bytes의 무기한 보관, 서버 Undo 원문 저장을 대안으로 검토했으나 채택하지 않았다. 기간 단축은 이미 발급한 expiresAt을 소급 변경하지 않고 계약 버전/클라이언트 복구 검증 후 신규 임대부터 적용한다. 실제 복구 adapter 없이 자동 만료만 먼저 배포하는 것은 허용하지 않는다.
+
+<a id="provider-event"></a>
+
+### 5.5 CA-P02 — 외부 사용 기록의 전달·불명 결과
+
+**공식 확인(2026-12-04):** [download endpoint](https://unsplash.com/documentation#track-a-photo-download)와 [선택 사용 기록 안내](https://help.unsplash.com/en/articles/2511258-guideline-triggering-a-download)는 사용 행동의 event 호출을 요구한다. 개별 event의 멱등 키/조회·취소 API는 확인한 문서에 제시되지 않았다. 사진 통계의 합계는 우리 event의 처리 증거가 아니다. 이를 공급자 내부에 기능이 절대 없다는 단정으로 확장하지 않는다.
+
+앱은 AST-002의 검증된 실제 선택 하나당 준비와 event 근거 하나를 원자적으로 만든다. 검색/미리보기/동일 시작 replay/저장·발행 replay/Undo·hold 복구는 새 event가 아니다. 다른 실제 선택에는 새 preparation이 가능하다. 선택 이후 취소도 이미 전송한 사용 기록을 취소했다고 하지 않는다. 공급자 GET이 효과를 일으키므로 일반 GET 자동 재시도·HTTP proxy retry/cache를 이 endpoint에 적용하지 않는다. download_location의 허용 HTTPS host/path와 원래 query를 보존하고 서버 인증 헤더를 사용한다.
+
+| 관찰 | DB 전이·후속 처리 |
+| --- | --- |
+| pending | nextAttemptAt 도달·attempts<5에서 event 전용 claim token/startedAt/attempt를 저장한 뒤 transaction 밖에서 호출(10초 예산). 준비가 ready/failed여도 이미 접수한 선택 event는 별도 처리 |
+| DNS/TLS 등 요청 미전송이 입증됨 | pending으로 되돌려1/5/30/300초 backoff, 총5회까지. SDK/프록시가 전송 여부를 보장하지 못하면 이 분류를 쓰지 않음 |
+| HTTP200 확인 | 같은 token으로 sent·completedAt. 응답 URL은 표시/추가 다운로드에 사용하지 않음. DB 기록만 실패하면 HTTP를 다시 보내지 않고 같은 token의 DB 확정을 재시도 |
+| 요청 일부 전송·timeout·5xx·worker 소실 | unknown. 새 worker가 event를 다시 보내지 않음. 전송 전 crash도 입증할 자료가 없으면 unknown |
+| 명확한4xx/429 또는 미전송5회 소진 | blocked·안전한 오류/허용 재시도 시각 기록. 미접수 근거와 원인 수정이 확인되고 attempts<5일 때만 운영 재큐잉. 단순4xx라는 이유로 미집계를 보장하지 않음. 429의 Retry-After 이전 금지, 한 event의 총5회 예산은 수동 처리에서도 초기화하지 않음 |
+| sending 시작30초 경과 | 같은 token의 unknown으로 전환. 기존 실행자가 뒤늦은200을 확실히 가진 경우 closedAt/purgedAt이 null인 원래 token에 한해 sent 기록 가능. 재claim/추가 HTTP 호출 아님 |
+| unknown/blocked 운영 종결 | 발생 즉시 경보, 다음 운영 점검(목표1영업일)에서 비밀 없는 식별자/시각/status 검토. event 확인 API가 없으면 unknown을 sent로 고치지 않음. 최초 실패 firstFailedAt+30일에 아직 unknown/blocked이면 unconfirmed 종결 표식·종결 시각을 남기고 재전송 자료를 같은 transaction에서 정리 |
+
+보존: firstFailedAt은 최초 미전송 실패/unknown/blocked에서 한 번 정하고 후속 재시도에 변경하지 않는다. sent는 completedAt+30일에 호출 자료를 정리한다. unknown/blocked는 firstFailedAt+30일 종결과 동시에 정리하며 추가30일을 기다리지 않는다. provider_selection·claim token·nextAttemptAt만 제거하고 명령 ID/hash·state·attempts·최초 실패/완료/종결/정리 시각은 유지한다. 준비의 metadata 처리가 아직 진행 중이면 자료 purge를 지연하고 준비24시간 만료가 먼저 종결되도록 한다. 장기 worker 중단으로 pending이 생성+30일을 넘긴 경우에는 전송 없이 blocked/EVENT_DISPATCH_EXPIRED로 전환하고 즉시 경보하되 첫 실패부터30일의 같은 종결 규칙을 쓴다. pending 상태에서 호출 자료만 삭제하는 경로는 없다. event 상태 변경은 preparation.version과 사용자용 준비 오류/보호 기한을 바꾸지 않는다(내부 claim CAS로 통제).
+
+unknown의 수동 재전송도 기본 금지다. 공급자가 해당 event의 미접수 또는 중복 안전성을 확인한 근거가 생겼을 때만 별도 계약 재검토 후 허용한다. 자동 최소1회 전달과 중복 집계 금지를 동시에 보장할 수 없으므로 **잠재적으로 전달된 호출의 재전송을 중단하고 불명을 보존**한다. 영구 실패를 성공으로 숨기지 않으며 글 발행/사진 준비를 외부 집계 복구와 묶어 재실행하지 않는다. CA-P02의 앱 복구 알고리즘은 이 한계까지 포함해 설계되었다. 실제 전달률·production 승인·timeout 분류 검증은 CA-P01/CA-E01에 남는다.
+
+<a id="offline-sharing"></a>
+
+### 5.6 CA-P03 — 오프라인·공유에 전달하는 조건
+
+**공식 확인(2026-12-04):** [API Terms §6/§8](https://unsplash.com/api-terms), [Hotlinking 안내](https://help.unsplash.com/en/articles/2511271-guideline-hotlinking-images), [일반 License](https://unsplash.com/license)를 함께 읽었다. 일반 라이선스의 다운로드/수정 허용만으로 API의 직접 URL 사용·event·출처 의무가 없어지는 것은 아니다. Hotlinking 안내에는 창작 합성 결과의 예외와 별도 인프라 협의 경로가 있지만, 우리 앱의 원본 사진 영속 오프라인 표시까지 자동 허용한다는 근거는 확인하지 못했다. 공개 문서 검토이며 개별 사용 승인/법률 판정이 아니다.
+
+**현재 캡처의 범위를 바로잡았다.** [ShareCard](../../../FE/src/features/sharing/ShareCard.tsx)는 제목/구절·색상·작성자 avatar를 캡처하며 본문/표지 사진을 받지 않는다. [프로필 사진](../../../FE/src/features/profile/profilePhotoPicker.ts)은 camera/library이고 Unsplash profile은 AST-002에서 거절한다. 그러므로 현재 SHARE-004를 Unsplash 본문 이미지 허용 대기로 묶지 않는다. 실제 avatar와 bundle의 출처·저장 권한/OS 검증은 그대로 필요하다. 기사 전체 캡처·사진 단독 저장을 새로 추가하지 않는다.
+
+| 자료/행동 | 소유 영역으로 넘길 조건 |
+| --- | --- |
+| local 사용자 사진의 오프라인 사본 | 현재 접근·Member/Friend·content/asset version·hash·완전성 검증 후 media가 기기 저장. 서버 GC와 이미 받은 개인 사본의 수명은 별개 |
+| bundle | 배포 자산의 검증된 사용 근거와 manifest 키로 처리. 보관 캡처가 있다는 이유만으로 운영 사용권을 확정하지 않음 |
+| Unsplash 온라인 표시 | 공식 CDN URL/출처 연결 유지. OS의 일반 HTTP cache는 영속 오프라인 완료의 증거가 아님 |
+| Unsplash 원본의 영속 오프라인 표시 | 공급자 확인 전 rightsStatus=unverified. MED-004/005는 필요한 사진이 미확인인 글을 완전 완료로 표시하지 않고 ASSET_OFFLINE_RIGHTS_UNVERIFIED로 미완료 이유를 전달. 이미 받은 허용 사본/사용자 Retry·remove는 보존 |
+| 현재 공유 카드 | 본문 사진은 포함하지 않음. 작성자 avatar와 접근을 확인한 뒤 기존 캡처/권한 거부/임시파일 해제 계약 적용. 공급자 예외를 추측해 새 사진 합성 기능을 만들지 않음 |
+
+assets→media port는 `assetId/version/origin/attribution`과 `offlineDisposition: eligible|providerConfirmationRequired`, `evidenceRef:string|null`을 전달한다. local은 해당 접근 검증 후 eligible, unsplash는 확인 전 providerConfirmationRequired다. 이 값은 다운로드 완료나 멤버십 자격이 아니며 assetMetadata의 온라인 공개 응답에 불필요하게 권한 정책을 확장하지 않는다. media가 별도 manifest·현재 권한·완전성을 함께 판정한다. 최종 MED DTO는 영역4에서 작성한다.
+
+CA-P03의 **남은 확인 질문은 공급자 대상**이다: (1) CDN URL로 얻은 원본을 앱 전용 기기에 보관하여 네트워크 없이 읽는 사용 허용, (2) offline view/download 통지의 빈도·재연결 전달·출처 표시, (3) 삭제·접근 종료 시 사본 처리, (4) 별도 beacon/계약 필요 여부. 확인된 공식 설명 또는 우리 사용 사례에 대한 공급자 답변과 적용일을 evidenceRef로 남겨야 해소한다. 공개 문서만으로 답을 만들어내거나 사용자 제품 결정으로 돌리지 않는다. 이번에 메일/문의는 발송하지 않았다. 다음 목록·소통·탐색·현재 공유 설계는 진행 가능하고 Unsplash 포함 영속 오프라인의 구현 완료/출시 판정만 제한된다.
 
 <a id="catalog"></a>
 
@@ -187,7 +267,7 @@ Publication 자격 철회와 발행은 같은 Publication→access 잠금 규약
 | 온보딩 | 토픽 ID·활성 여부·사전 fingerprint | Follow 부분 성공·최소 3 개·단계 전이는 account/community. 사전 snapshot 으로 기존 관계 삭제 금지 |
 | 목록·소통 | storyId/revisionId/contentVersion, SelectionDocument, 현재 접근 조회 | 구절 검증·차단·읽기 기록·목록 Undo·박수·응답의 전체 상세는 영역 3 |
 | 탐색 | public/unlisted, 발행 시각·작성자·Publication·토픽·선정 원본 | 공개 탐색에서 초안/Unlisted 제외, 개인 필터·정렬·count·DIS DTO 는 영역 3 |
-| 멤버십·미디어 | memberOnly 표시와 entitlement 의 분리, 불변 본문·asset version·출처 | 듣기·다운로드·복원 혜택 유지. CA-P03/T06 의 오프라인 권리·manifest |
+| 멤버십·미디어 | memberOnly 표시와 entitlement 의 분리, 불변 본문·asset version·출처 | 듣기·다운로드·복원 혜택 유지. §5.6의 offlineDisposition을 T06 manifest에 반영 |
 | 알림·통계 | 발행 receipt 의 stable event ID 와 명시적 contentVersion | 수신자·outbox 최종 컬럼·View/Read 정의는 영역 5. 본문 GET 과 분리 |
 
 <a id="choices"></a>
@@ -201,12 +281,15 @@ Publication 자격 철회와 발행은 같은 Publication→access 잠금 규약
 | CA-D03 | 발행 후 draft payload 를 해제하고 terminal ID·receipt 를 보존한다. | 행 전체 삭제는 늦은 저장의 부활 위험이 있다. 원문을 중복 보관할 필요는 없다. |
 | CA-D04 | 불변 revision·복합 deferred FK·표현 ID 를 사용한다. | nullable current revision 보다 commit 의 완결성을 강제한다. 실제 PostgreSQL/JPA flush 검증이 필요하다. |
 | CA-D05 | private staging→검증→서버 전용 final 객체를 사용한다. | 직접 공개 업로드는 초안 노출, 검증 전 바이트 공개는 메타데이터 노출·변경 위험이 있다. |
-| CA-D06 | Unsplash hotlink·출처·선택 사용 기록을 구분한다. | 임의 재호스팅이나 fixture 성공을 실제 연동으로 대체하지 않는다. 공급자 등록·불명 결과·오프라인 조건이 남는다. |
+| CA-D06 | Unsplash hotlink·출처·선택 사용 기록을 구분하고 불명 재전송을 막는다. | 정확히1회 집계는 보장하지 않는다. 공급자 등록/실제 전달 및 영속 오프라인 허용 확인은 별도. §5.5/5.6 참조. |
 | CA-D07 | 준비 행이 worker/event 상태를, asset 행이 cleanup 상태를 소유한다. | API 마다 잡 테이블을 만들지 않는다. 별도 queue 를 쓰더라도 DB 상태를 원본으로 유지한다. |
-| CA-D08 | 명시적 hold 해제는 정의하고 자동 만료는 T08 에 남긴다. | 근거 없는 짧은 TTL 로 Undo·제출 사진을 삭제하지 않는다. 방치 준비/hold 의 회수는 구현 전 잔여다. |
+| CA-D08 | 30일 갱신 임대와 세션 기기 복구를 함께 설계한다. | heartbeat만으로 offline Undo를 삭제하지 않는다. 실제 adapter 검증 전 자동 만료 활성화 금지. §5.4 참조. |
 | CA-D09 | keyset·사전 fingerprint·명시적 선정 순서를 사용한다. | fixture 페이지 크기나 무제한 전체 조회를 서버 정책으로 강제하지 않는다. 선택 ID 와 현재 사전의 별도 대조가 필요하다. |
 | CA-D10 | 보관 표현 JSON 과 typed FK 를 구분한다. | 업무값을 범용 EAV 에 넣지 않는다. 미수록 원문·고정 표시 숫자를 실제 활동 집계로 바꾸지 않는다. |
 | CA-D11 | 미상 발행일은 null, publishedLabel 은 원문 표시로 둔다. | 날짜 label 로 가짜 timestamp 를 만들지 않는다. 작성 발행은 시각 필수이며 날짜 정렬의 NULLS LAST 를 명시한다. |
+| CA-D12 | 명령 최소 표식을 식별자 수명 동안 유지하고 호출 자료/파일만 기한에 맞춰 정리한다. | 임의 receipt TTL보다 옛 UUID 요청 차단을 우선. 행 증가 비용과 미래 탈퇴·ID 폐기 검토가 필요하다. §5.4 참조. |
+| CA-D13 | local 복구는 recoveryOfAssetId·검증 final bytes로 새 자산을 만든다. | 매번 재압축하는 대안은 품질 저하, 옛 key 부활은 늦은 삭제 충돌이 있어 배제. 원본 FK/hash와 기기 자료 확보 비용이 추가된다. |
+| CA-D14 | event는 입증된 미전송만 제한 재시도하고 불명은 재전송하지 않는다. | 무조건 at-least-once 전송은 중복 집계 위험. 전달 여부를 모르는 event가 남을 수 있고 운영 경보/공급자 연동 검증이 필요하다. §5.5 참조. |
 
 <a id="evidence"></a>
 
@@ -226,6 +309,10 @@ Publication 자격 철회와 발행은 같은 Publication→access 잠금 규약
 | [Storage 접근](https://supabase.com/docs/guides/storage/security/access-control), [버킷](https://supabase.com/docs/guides/storage/buckets/fundamentals), [삭제](https://supabase.com/docs/guides/storage/management/delete-objects) | private/public·서명 권한 경계·API 삭제. 실제 bucket/RLS·버전 보존 설정은 미확인 |
 | [Unsplash API](https://unsplash.com/documentation), [선택 사용 기록](https://help.unsplash.com/en/articles/2511258-guideline-triggering-a-download), [출처](https://help.unsplash.com/en/articles/2511315-guideline-attribution) | hotlink·선택 event·사진가/Unsplash 링크. 실제 키·production 승인·불명 event·오프라인 조건은 미확인 |
 | [PostgreSQL 제약](https://www.postgresql.org/docs/current/ddl-constraints.html), [잠금](https://www.postgresql.org/docs/current/explicit-locking.html) | NOT NULL·unique·FK·행간 CHECK 한계, NO KEY UPDATE/KEY SHARE 호환. 실제 DB 버전·DDL 적용 검증이 아님 |
+
+후속 공식 확인(2026-12-04): [download event endpoint](https://unsplash.com/documentation#track-a-photo-download), [선택 통지](https://help.unsplash.com/en/articles/2511258-guideline-triggering-a-download)는 event의 효과/호출 시점 근거다. 문서에서 event별 조회/멱등 키를 확인하지 못했다는 한계와 앱의 재시도 선택을 구분했다. [Hotlinking](https://help.unsplash.com/en/articles/2511271-guideline-hotlinking-images), [API Terms §6/8/9](https://unsplash.com/api-terms), [일반 License](https://unsplash.com/license)를 대조해 합성 예외와 원본 오프라인 허용을 동일하게 보지 않았다. [서명 업로드2시간](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl)과 [Storage API 삭제](https://supabase.com/docs/guides/storage/management/delete-objects)는 수명 경계의 공급자 근거이며 우리 프로젝트의 실제 설정을 확인한 것이 아니다.
+
+후속 FE 근거: [사진 수명 검사](../../../FE/src/features/editor/createDeviceEditorImageSource.test.tsx), [프로필 사진 검사](../../../FE/src/features/profile/profilePhoto.test.ts), [공유 입력](../../../FE/src/features/sharing/articleShareTarget.ts), [공유 시 프로필 대체](../../../FE/src/features/sharing/ShareSheet.tsx), [현재 카드](../../../FE/src/features/sharing/ShareCard.tsx), [다운로드 사본/실패 검사](../../../FE/src/features/downloads/publishedDownload.test.ts). 본문을 읽은 대조이며 테스트 실행 결과가 아니다.
 
 <a id="acceptance"></a>
 
@@ -249,6 +336,10 @@ Publication 자격 철회와 발행은 같은 Publication→access 잠금 규약
 | CA-AC12 | 변동 초안 목록의 중복·새로고침, 사전 변경 cursor, 긴 문서·큰 사진·실제 EXPLAIN/잠금 예산 | NFR-008 |
 | CA-AC13 | 사진 준비·권한·background 복귀, Android back/iOS swipe. source 변경 영향 범위만 재검증 | NFR-006/009 |
 | CA-AC14 | 보관 missing·고정 강조와 개인 상태 분리, 일반 written 에 4 수준 AI 생성 없음 | NFR-002/009 |
+| CA-AC15 | 30일 offline Undo/프로필 복귀→만료 hold→새 hold/동일 final bytes 복구. alias·hash·텍스트 유지, 타인 복구 거절 | NFR-003/005/006 |
+| CA-AC16 | 준비24h/보호7d/hold30d 경계의 Save·갱신·GC, 오래된 worker/서명/요청 replay, version 상한과 staging 지연 객체 | NFR-003/005/008 |
+| CA-AC17 | event 전송 전 crash/부분 전송/200 후 DB 실패/4xx/429/늦은200/5회 소진/30일 purge. 추가 전송·가짜 sent 없음 | NFR-003/007/009 |
+| CA-AC18 | local·bundle·Unsplash별 offlineDisposition, 필요한 이미지 미확인 시 다운로드 전체 완료 금지. 현재 카드에 본문 사진 유입 없음 | NFR-005/009 |
 
 <a id="open-items"></a>
 
@@ -256,11 +347,11 @@ Publication 자격 철회와 발행은 같은 Publication→access 잠금 규약
 
 | ID·분류 | 남은 사항·영향 | 완료 조건·담당 |
 | --- | --- | --- |
-| CA-T01 / 공통 T08 기술 | receipt·종결 hold·준비 보호의 보존/자동 만료·옛 명령 거절. 명시 해제와 무참조 삭제는 정의했지만 방치 세션 회수는 미완료 | 명시 해제로 무참조가 된 파일 정리는 허용한다. 방치 보호의 자동 만료와 증거 purge만 T08 확정 전 비활성이다. 파일 수명 전체 구현 준비 완료로 표시하지 않음 |
+| CA-T01 / 공통 T08 기술 | 현재 계정/콘텐츠/사진의 최소 표식·준비/hold 만료·복구 계약은 §5.4로 해결 | 실제 adapter·경합·정리 worker 검증은 CA-E01. 다른 영역의 T08까지 완료한 것은 아님 |
 | CA-P01 공급자 | 실제 Unsplash 등록/한도·Storage 서명/제약 | 선택 환경의 설정·호출 검증. 키는 문서에 기입하지 않음 |
-| CA-P02 공급자 | Unsplash 사용 event 의 유실·중복·재확인 지원 | unknown 재조정 방식 확인 전 정확히 1 회 전달을 보장하지 않음. 사진/발행 DB 원자성과 구분 |
-| CA-P03 공급자·영역 인계 | Unsplash 오프라인 보관·캡처 파일의 허용 범위 | MEDIA-003/SHARE-004 실제 연동 전 공식 조건 추가 확인. 기능을 삭제하지 않음 |
-| CA-E01 실제 환경 | 미연결 Supabase 의 bucket/RLS/server role·한도·변환·SDK·실제 PG 제약·worker 복구 | 구현 후 격리 환경 검증. 문서 검사로 대체 불가 |
+| CA-P02 기술·공급자 경계 | 공식 지원 한계 안의 전송·불명·종결 알고리즘은 §5.5로 해결 | 정확히1회 집계 보장은 없음. 실제 통신 분류/운영 경보는 CA-P01/CA-E01 검증 |
+| CA-P03 공급자·영역 인계 | 현재 SHARE-004는 본문 사진 미포함으로 해소. Unsplash 영속 오프라인은 공식 사용 허용 확인 잔여 | §5.6의 공급자 질문/evidenceRef 충족 전 해당 이미지의 오프라인 전체 완료 불가. 사용자 제품 결정 대기 아님 |
+| CA-E01 실제 환경 | 미연결 Supabase의 bucket/RLS/server role·한도·변환·SDK·실제 PG 제약·worker 복구·DB 시각 경계, 기기 final bytes/alias 복구, event 전송 분류/경보 | 구현 후 CA-AC15~18 포함 격리 환경 검증. 복구 adapter 검증 전 자동 만료 활성화 금지. 문서 검사로 대체 불가 |
 | CA-E02 운영 자료 | 초기 토픽/Publication 자격·보관 작성자와 날짜·source bundle 이관 | 실제 계정에 대한 검증된 seed/import. 새 제품 정책 질문이 아님 |
 | 계정 P01 기존 기술 | Facebook handoff·마지막 로그인 수단·복구 | ACCOUNT 의 미완료 유지. 콘텐츠 상세는 독립 진행 |
 | T-PORT 부분 해소 | 사진 attach/정리 잠금·토픽 공통 ID·발행 자격 | 계정의 영향 항목 재검토. Follow/block/DIS 전체 query·MEM/NOT 최종 연결은 다음 영역 |

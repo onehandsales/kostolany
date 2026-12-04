@@ -1,6 +1,6 @@
 # 데이터 저장 위치·원본·파생값
 
-**파일 상세 연결 — 2026-12-04:** [파일 준비·참조·정리](../DB_API_DETAIL/CONTENT_ASSETS.md#assets)는 PostgreSQL의 보호/명령 원본, private Storage의 staging/final, 외부 사진의 hotlink, 기기/편집 세션 상태를 구분한다. QRY-01은 확정 참조·active hold뿐 아니라 준비의 임시 보호도 검사한다. 방치 보호 자동 만료는 T08 미완료이며 실제 Storage 설정은 변경하지 않았다.
+**파일 상세 연결 — 2026-12-04:** [파일 준비·참조·정리](../DB_API_DETAIL/CONTENT_ASSETS.md#assets)는 PostgreSQL의 보호/명령 원본, private Storage의 staging/final, 외부 사진의 hotlink, 기기/편집 세션 상태를 구분한다. QRY-01은 확정 참조·active hold뿐 아니라 준비의 임시 보호도 검사한다. 방치 보호 자동 만료·기기 복구·최소 표식 수명은 [후속 보존 계약](../DB_API_DETAIL/CONTENT_ASSETS.md#retention)에 정했다. active 보호는 만료 worker의 원자 종결 전까지 GC에서 유효하며 실제 Storage 설정은 변경하지 않았다.
 
 [공통 기준](../DB_API_FOUNDATION.md) · [전체 구성표](TABLE_CATALOG.md) · [양방향 추적](TRACEABILITY.md) · [검토 기록](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md#review-evidence)
 

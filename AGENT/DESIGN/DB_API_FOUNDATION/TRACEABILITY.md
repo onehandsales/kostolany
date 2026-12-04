@@ -1,5 +1,7 @@
 # 요구사항·API·저장 구성 양방향 추적
 
+**후속 영향 대조 — 2026-12-04:** SYS-01의 계정/draft/hold 최소 표식, AST-02의 준비/보호 기한·event, AST-03의 갱신/expired, QRY-01의 active 보호를 [상세 수명](../DB_API_DETAIL/CONTENT_ASSETS.md#retention)에 연결했다. INT-04와 MED-004/005·SHARE-004의 인계도 재검토한다. 후보 테이블/API를 추가하지 않았다.
+
 [공통 기준](../DB_API_FOUNDATION.md) · [전체 구성](TABLE_CATALOG.md) · [저장 지도](STORAGE_MAP.md) · [체크리스트](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md)
 
 71개 기능+9개 품질과 116개 HTTP 후보를 연결한다. 요구와 테이블은 다대다이며 주요 API 경유 조회 의존성과 내부 전용 후보의 직접 요구 근거를 포함한다. 전체 JOIN/권한검사 목록은 아니며 HTTP가 필요 없는 내부 처리는 아래에 따로 연결한다. API의 권한/FE 사용 지점은 연결된 기존 상세 문서가 원본이다. 원본 흐름 F01~F63·FE 27영역·C01~C72는 기존 [기능 대조 색인](../FUNCTIONAL_SPEC/TRACEABILITY.md)의 식별자를 보존한다. 이번 문서는 새 기능 ID나 두 번째 FE 대응표를 만들지 않는다.

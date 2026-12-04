@@ -1,5 +1,7 @@
 # 구매·구독·혜택·듣기·오프라인·공유 API 윤곽
 
+**콘텐츠 영역 인계 — 2026-12-04:** MED-004/005는 [오프라인 자산 조건](../DB_API_DETAIL/CONTENT_ASSETS.md#offline-sharing)의 offlineDisposition/evidenceRef와 현재 자격·완전성을 함께 검사한다. Unsplash 권리 미확인 사진을 누락한 채 전체 완료로 표시하지 않는다. SHR-001~003/SHARE-004의 현재 카드는 본문 사진을 받지 않으므로 해당 공급자 확인과 독립이다. 미디어·공유 전체 상세 DTO는 여기서 추가하지 않는다.
+
 기준일: 2026-12-03 · 기준 HEAD: `49751cb` · 상태: API 윤곽 작성 / 문서 대조 검토 완료
 
 [전체 윤곽·공통 규칙](../API_OUTLINE.md#rules) · [품질 요구](../API_OUTLINE.md#quality) · [진행·검토](../../../TODO/API_OUTLINE_CHECKLIST.md) · [역대조](TRACEABILITY.md)

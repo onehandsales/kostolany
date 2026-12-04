@@ -78,7 +78,7 @@ WriteResult는 성공 처리 전에 응답 operationId=전송 명령 ID, current
 
 명령 receipt의 최소 필요 열은 기존 DB-SYS-01의 `actor_id uuid`, `command_kind varchar(32)`, `operation_id uuid` 복합 PK, `target_id uuid`, `request_fingerprint bytea`(32byte), `applied_version bigint`, `completed_at timestamptz(3)`다. 모두 NOT NULL, 시각 외 자동 기본값 없음, actor FK는 AppUser RESTRICT/NO ACTION. target은 계정 명령에서 actor_id와 동일하다는 CHECK를 해당 command_kind에 적용한다. 종류는 `account.profile.save`, `account.onboarding.transition`, `account.reading.save`, `account.display.save`다. 반환 원본의 별도 과거 snapshot·토큰·이메일·OTP·전체 응답 JSON을 저장하지 않는다. 다른 모듈의 receipt 구조까지 여기서 고정하지 않는다.
 
-보존 기간과 purge 후 같은 ID 재사용 차단은 T08의 **미완료 구현 전 조건**이다. 이 단계에서는 임의 TTL/purge 작업을 설계하지 않는다. receipt 수명이 정해지기 전 자동삭제를 켜면 안 되며 이를 무기한 보관 제품 정책 승인으로 해석하지 않는다. version만으로 같은 ID의 새 payload 재사용까지 모두 차단할 수 있다고 주장하지 않는다.
+계정4종 SYS-01 receipt는 [콘텐츠 후속의 공통 보존 결정](CONTENT_ASSETS.md#retention)에 따라 AppUser 식별자 수명 동안 위 최소 열을 유지한다. 원문/응답 전문을 추가 보관하지 않으며 시간 기준 삭제로 같은 ID를 새 명령으로 만들지 않는다. 탈퇴/식별자 영구 폐기 시의 삭제는 해당 범위에서 별도 설계한다. Facebook connection_operation의 외부 증거/복구 수명은 P01에 남는다.
 
 계정 명령 receipt에도 fingerprint 길이32와 applied_version의1..JS안전정수 범위 CHECK를 적용한다. 같은 requestId는 진단만 위한 것이므로 중복 방지 key로 쓰지 않는다. 화면 Close 후 살아 있는 store/adapter는 미확정 ID를 유지한다. 프로세스 종료로 그 일시 명령이 사라졌다면 재시작 때 새 ID로 자동 재전송하지 않고 GET으로 현재값을 확인한다. 이후 사용자가 명시적으로 저장한 새 의도만 새 ID를 얻는다. Facebook 진행 명령은 DB-ACC-07/ACC-011의 activeOperationId로 다시 찾는다. 미제출 초안을 새로 영구 저장하는 기능은 추가하지 않는다.
 
@@ -510,7 +510,7 @@ email은 유효한 토큰의 sub로 Auth 현재 사용자 조회 port에서 확�
 
 실패 입력 `pronouns:["she","she"]`는400 VALIDATION_FAILED(`/pronouns`,DUPLICATE); 이름빈값은 E-VALIDATION, expectedVersion=1이면409 E-VERSION. 타인/미준비 사진은409 ASSET_NOT_ATTACHABLE(존재·소유자 상세 숨김), 변경 없음. 인증/503/중복 공통 오류 적용.
 
-실패는 draft 유지, Cancel 전 미제출 무변경, **제출 후 Close는 rollback 아님**. 저장 중 새 편집은 다른 draft generation, 늦은 응답으로 새 편집창을 닫지 않는다. 응답 유실은 같은 ID/본문 재전송; conflict는 최신조회 후 사용자가 새 Save, 자동으로 새 version을 붙여 덮어쓰지 않는다. 재진입은 확정값. 사진 참조가 성공하기 전 임시 파일 hold를 해제하지 않는다. 수용: 정상 정규화, 최대길이/emoji/제어문자, 자식Cancel/최종Save, 사진 교체 실패 보존, 중복1회증가, A→B 늦은 결과 격리.
+실패는 draft 유지, Cancel 전 미제출 무변경, **제출 후 Close는 rollback 아님**. 저장 중 새 편집은 다른 draft generation, 늦은 응답으로 새 편집창을 닫지 않는다. 응답 유실은 같은 ID/본문 재전송; conflict는 최신조회 후 사용자가 새 Save, 자동으로 새 version을 붙여 덮어쓰지 않는다. 재진입은 확정값. 사진 참조가 성공하기 전 임시 파일 hold를 명시 해제하지 않는다. 장기 중단에 따른 서버 임대 만료와 기기 복구·불명 명령 확인은 [파일 수명 계약](CONTENT_ASSETS.md#retention)을 따른다. 이미 제출한 photoAssetId/operation payload를 복구 중 몰래 바꾸지 않는다. 프로필의 이전/선택 사진은 필요한 동안 검증 final bytes를 확보하며 정리된 local 사진 복구는 AST-002의 recoveryOfAssetId로 같은 bytes·새 asset ID를 사용한다. 성공/확정 실패 여부를 먼저 확인하고 새로운 Save에만 새 ID를 반영한다. 수용: 정상 정규화, 최대길이/emoji/제어문자, 자식Cancel/최종Save, 사진 교체 실패 보존, 중복1회증가, A→B 늦은 결과 격리.
 
 <a id="api-acc-005"></a>
 
@@ -873,7 +873,7 @@ More app controls의 기기 앱 설정/알림 설정/앱 아이콘은 OS adapter
 | P01 기술 설계·공급자 계약 | 로그인 identity 연결의 handoff/callback·검증자료·취소·결과 확인·권한·기한·회수 | 사용자 제품 선택이 아니라 후속 기술 상세 작업. token/code 보관과 추가 endpoint 필요 여부까지 해결 후 외부 연결 구현 시작. 현재13개가 최종완결이라는 선언 금지 |
 | P02 공급자 설정 | 실제 OTP 템플릿/SMTP·TTL/재전송 rate·가입허용·provider app/scopes/redirect 설정 | 공식 문서 확인 완료, 프로젝트 미연결. 실제 발송/실패·기기 복귀 확인 전 Auth 연동 완료 아님 |
 | P03 공급자/SDK 검증 | local signout REST→로컬 정리 순서·SDK 자동 이벤트·토큰갱신 경합 | FE 실패보존 계약과 실제 공급자 효과 검증. 편의상 global로 변경 금지 |
-| T08 기술 후속 | 공통 receipt/connection operation 보존·압축·오래된 키 재사용 차단과 개인정보 삭제 조율 | FOUNDATION T08 전체 정책과 함께 닫을 구현 선행조건. 임의 TTL 삭제 금지. 모든 계정 명령 재시도 보장 기간을 확정하기 전 운영 계약 완성 아님 |
+| T08 부분 해소 | 계정4종 공통 receipt의 최소 표식/옛 키 차단은 콘텐츠 §5.4로 확정. connection_operation 수명·삭제 조율은 P01과 후속 | SYS-01 표식은 AppUser ID 수명에 맞춰 보존하며 원문을 중복 저장하지 않는다. Facebook 계약·전체 T08까지 해결됐다는 뜻은 아님 |
 | T-PORT 기술 후속 | asset attach/release·follow/catalog 잠금·membership/notification read/write port·공개메타 import 원천 | 다른 영역 상세에서 실제 column/FK/조회형식/잠금순서 확정. profile의 사진 성공·관심사전이는 port 통합 검증 전 실행완료 아님 |
 | E01 실제 환경 | Supabase issuer/audience/JWKS·프로젝트키·DB권한/연결·Auth SDK/보안저장·iOS/Android callback | 문서 조사와 분리. 이번에는 env/설정/DB 변경·접속 없음 |
 | E02 실제 환경 | PG 제약·JSONB/배열 check·인덱스·트랜잭션·동시성·부하·복구 | DDL/OpenAPI 통합 및 격리 PostgreSQL/Testcontainers 단계에서 검증. 현재 문서 JSON 파싱은 DB 실행 증거 아님 |

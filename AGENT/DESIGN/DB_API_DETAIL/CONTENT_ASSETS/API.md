@@ -48,9 +48,9 @@
 | Story | id:UUID,revisionId:UUID,kind:written/reference/leveled,title:string,subtitle:string,sourceName:string,contentVersion:string,hero:Hero\|null,bodyCoverage:complete/captured/summaryOnly,referenceDisplay:ReferenceDisplay\|null,author:AuthorSummary,publication:PublicationSummary\|null,visibility:public/unlisted,memberOnly:boolean,publishedAt:UTC\|null,publishedLabel:string\|null,readingMinutes:integer>=1,topics:TopicSummary[],body:StoryBody,selection:SelectionDocument\|null,availableLevels:Level[],capabilities:{personalPassage:boolean}. 정책 원칙 글은 personalPassage=false |
 | PublishResult | operationId:UUID,receiptId:UUID,draftId:UUID,storyId:UUID,revisionId:UUID,ownerId:UUID,publishedAt:UTC,sourceStoredVersion:Version,terminalStoredVersion:Version,document:EditorDocument,publishing:PublishOptions,replayed:boolean. immutable 결과본문은 revision 에서읽음 |
 | AssetMetadata | assetId:UUID,version:Version,state:'ready',purpose:editor/profile,origin:camera/library/unsplash,width:integer,height:integer,mimeType:string\|null,byteSize:integer\|null,sha256:string64hex\|null,description:string,credit:string,attribution:{photographerName,photographerUrl,providerName,providerUrl}\|null. 외부 미측정 bytes/hash/MIME 은 null,attribution 은 Unsplash 필수 |
-| Preparation | preparationId:UUID,operationId:UUID,confirmationOperationId:UUID\|null,assetId:UUID,purpose:editor/profile,state:awaiting_upload/verifying/ready/failed,version:Version,assetAvailability:pending/available/unavailable,asset:AssetMetadata\|null,errorCode:string\|null,retryAt:UTC\|null,protection:active/transferred/released. 준비 성공 이력 state 와 현재 파일 가용성을 분리한다. available 일 때만 asset 필수이며 pending/unavailable 이면 null 이다. |
+| Preparation | preparationId:UUID,operationId:UUID,confirmationOperationId:UUID\|null,assetId:UUID,purpose:editor/profile,state:awaiting_upload/verifying/ready/failed,version:Version,assetAvailability:pending/available/unavailable,asset:AssetMetadata\|null,errorCode:string\|null,retryAt:UTC\|null,protection:active/transferred/released/expired,deadlineAt:UTC,protectionExpiresAt:UTC. 두 기한은 조회/replay로 연장하지 않으며 만료 시각을 클라이언트가 변경할 수 없다. 준비 성공 이력 state 와 현재 파일 가용성을 분리한다. available 일 때만 asset 필수이며 pending/unavailable 이면 null 이다. |
 | UploadCapability | adapter:'supabaseSignedUpload',bucket:string,path:string,token:string,expiresAt:UTC,upsert:false. SDK uploadToSignedUrl(path,token,bytes)를 사용하는 일시 capability 다. transport HTTP method/URL 은 선택 SDK 가 관리하며 앱 API 가 추측해 확정하지 않는다. |
-| Hold | holdId:UUID,editingSessionId:UUID,purpose:editor/profile,state:active/released,version:Version,assetIds:UUID[],expiresAt:null,updatedAt:UTC. expiresAt=null 은현재자동만료미도입·T08 조건이며무기한보관제품약속아님 |
+| Hold | holdId:UUID,editingSessionId:UUID,purpose:editor/profile,state:active/released/expired,version:Version,assetIds:UUID[],expiresAt:UTC,updatedAt:UTC. active 승인 PUT+30일이며 terminal에서도 마지막 기한을 반환한다. terminal의 assetIds는[]이다. 기기 복구 자료와 함께 적용하는 기술 임대다 |
 | Page<T> | items:T[],nextCursor:string\|null. 끝/빈값모두 nextCursor=null |
 
 Reference text 는 각 50,000 UTF-16·본문 총 2MiB 다. presentation은 DB-CNT-04의 허용 key/64KiB 및 Hero/ReferenceDisplay의 한도를 따른다. text 의 고정 highlight 는 해당 text 의 부분문자열이어야 한다. level 은 DB-CNT-05 한도, AuthorSummary/TopicSummary 는 원본 필드 한도를 따른다. signed capability/token 은 secret 로 취급하고 응답 전문을 로그에 남기지 않는다. Preparation 의 가용성 규칙은 awaiting_upload/verifying→pending, failed→unavailable, ready+asset.ready→available, ready+asset.deleting/deleted→unavailable 이다. personalPassage=false 면 Story.selection=null 이며 본문 자체는 그대로 읽을 수 있다.
@@ -113,7 +113,7 @@ E-NOTFOUND404. 없거나 타인 소유인 private 자원은 같은 응답이다.
 }
 ```
 
-E-CONFLICT409. 같은 키의 다른 입력은 OPERATION_CONFLICT(none), 낡은 본문은 DOCUMENT_VERSION_CONFLICT(reload), 종결 초안은 DRAFT_ALREADY_PUBLISHED(checkOperation), 붙일 수 없는 사진은 ASSET_NOT_ATTACHABLE(reload), 종결 hold 는 HOLD_RELEASED(none), 사전 변경은 CATALOG_CHANGED(reload), Publication 자격 상실은 PUBLICATION_NOT_ALLOWED(reload)다. version 상한은 VERSION_EXHAUSTED(none)다. 최신 원본과 미제출 입력을 대조하며 숫자만 새로 붙여 덮어쓰지 않는다.
+E-CONFLICT409. 같은 키의 다른 입력은 OPERATION_CONFLICT(none), 낡은 본문은 DOCUMENT_VERSION_CONFLICT(reload), 종결 초안은 DRAFT_ALREADY_PUBLISHED(checkOperation), 붙일 수 없는 사진은 ASSET_NOT_ATTACHABLE(reload), 종결 hold는 released일 때 HOLD_RELEASED(none), expired일 때 HOLD_EXPIRED(reload), 사전 변경은 CATALOG_CHANGED(reload), Publication 자격 상실은 PUBLICATION_NOT_ALLOWED(reload)다. version 상한은 VERSION_EXHAUSTED(none)다. 최신 원본과 미제출 입력을 대조하며 숫자만 새로 붙여 덮어쓰지 않는다.
 
 ```json
 {
@@ -593,7 +593,7 @@ REQ-WRITE-003; FE ImagePickerSheet/imageSource.search. DB 쓰기없음,Unsplash 
 
 기준 요구사항: [REQ-WRITE-003](../../FUNCTIONAL_SPEC/WRITING.md#req-write-003) · [REQ-SOC-001](../../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-001) · [NFR-005](../../FUNCTIONAL_SPEC/COMMON.md#nfr-005)
 
-REQ-WRITE-003·SOC-001·NFR-005; FE imageSource.prepare/pick·profilePhotoadapter. DB-AST-01/02. 로그인본인. body 필수 operationId UUID,purpose editor/profile,origin camera/library/unsplash. local 이면 file 객체필수 `{mimeType:string,byteSize:integer,width:integer,height:integer}`;외부이면 selectionToken string 필수. 두가지 XOR,다른필드생략. bucket/path/userId/URL 은받지않는다. DB 의 local 선언 한도 검사 후 실제 바이트는 확인 단계에서 검증한다.
+REQ-WRITE-003·SOC-001·NFR-005; FE imageSource.prepare/pick·profilePhotoadapter. DB-AST-01/02. 로그인본인. body 필수 operationId UUID,purpose editor/profile,origin camera/library/unsplash. local 이면 file 객체필수 `{mimeType:string,byteSize:integer,width:integer,height:integer}`;외부이면 selectionToken string 필수. 두가지 XOR,다른필드생략. bucket/path/userId/URL 은받지않는다. DB 의 local 선언 한도 검사 후 실제 바이트는 확인 단계에서 검증한다. local 전용 선택 필드 recoveryOfAssetId:UUID는 생략하면 일반 신규 준비, null은400 E-VALIDATION이다. 타인/존재하지 않는 원본은404, 동일 소유지만 purpose/origin 불일치·미검증 원본은400 E-VALIDATION(field=recoveryOfAssetId), Unsplash와 함께 입력하면400이다. 준비 fingerprint에 포함한다. 복구의 file은 이전 검증 final의 MIME/size/치수와 같아야 하며 확인 시 실제 hash/bytes도 대조한다. 이전 ready/deleting/deleted 원본의 immutable 검증 이력을 사용하고 새 asset/key에 동일 bytes를 보존한다. 재압축/옛 key 부활은 하지 않는다. origin/description/credit은 원본 asset의 검증값을 유지하고 새 assetId/version을 반환한다. 문서의 description snapshot은 덮어쓰지 않는다.
 
 ```json
 {
@@ -609,7 +609,7 @@ REQ-WRITE-003·SOC-001·NFR-005; FE imageSource.prepare/pick·profilePhotoadapte
 }
 ```
 
-신규 201·replay200 `{preparation:Preparation,upload:UploadCapability|null,replayed:boolean}`. external 은 upload=null·verifying 이며 local 은 awaiting_upload 에서만 capability 를 발급한다. verifying/ready/failed 에서는 replay 도 upload=null 이다. capability 발급 503 이어도 접수 기록이 남을 수 있으므로 같은 명령으로 같은 준비를 찾는다.
+신규 201·replay200 `{preparation:Preparation,upload:UploadCapability|null,replayed:boolean}`. external 은 upload=null·verifying 이며 local 은 awaiting_upload 에서만 capability 를 발급한다. verifying/ready/failed 에서는 replay 도 upload=null 이다. capability 발급503에도 같은 명령으로 준비를 찾는다. deadlineAt 경과 시 failed/PREPARATION_EXPIRED 결과와 upload=null이다. 유효2시간 서명을 준비 기한 안에 발급할 수 없으면409 UPLOAD_WINDOW_CLOSED(retry=none), 기존 준비 결과 확인/새 선택을 제공한다. 같은 POST replay는 deadline/protection 기한을 연장하지 않는다.
 
 ```json
 {
@@ -625,7 +625,9 @@ REQ-WRITE-003·SOC-001·NFR-005; FE imageSource.prepare/pick·profilePhotoadapte
     "retryAt": null,
     "protection": "active",
     "confirmationOperationId": null,
-    "assetAvailability": "pending"
+    "assetAvailability": "pending",
+    "deadlineAt": "2026-12-05T01:00:00.000Z",
+    "protectionExpiresAt": "2026-12-05T01:00:00.000Z"
   },
   "upload": {
     "token": "example-only-token",
@@ -640,6 +642,44 @@ REQ-WRITE-003·SOC-001·NFR-005; FE imageSource.prepare/pick·profilePhotoadapte
 ```
 
 file.byteSize=0, 지원하지 않는 MIME, profile+unsplash 는 400 E-VALIDATION 이다. 만료 token 은 400 SELECTION_EXPIRED(reload), 변조 token 은 400 INVALID_SELECTION 이다. 같은 operation 의 다른 선택은 409 OPERATION_CONFLICT 다. 서버 접수 후 Cancel 은 로컬 선택을 종료하고 늦은 ready 를 새 선택에 삽입하지 않는다. 준비 ID 를 보관해 완료 후 hold 생성→명시 해제로 정리한다. 응답 유실은 같은 POST, ID 를 알면 AST-007 로 확인한다. 새 사용자 선택은 새 operation/asset 이며 진행 중 선택의 Retry 는 기존 결과부터 확인한다. CA-AC07/08/11.
+
+복구 요청 예시(응답은 위와 같은 Preparation/UploadCapability 계약, 새 asset ID):
+
+```json
+{
+  "operationId": "50000000-0000-4000-8000-000000000013",
+  "purpose": "editor",
+  "origin": "library",
+  "recoveryOfAssetId": "71000000-0000-4000-8000-000000000001",
+  "file": {
+    "mimeType": "image/jpeg",
+    "byteSize": 118000,
+    "width": 1600,
+    "height": 900
+  }
+}
+```
+
+확인 단계에서 복구 bytes가 다른 경우 AST-007의 HTTP200 실패 상태 예시다. HTTP 수신 성공을 복구 성공으로 처리하지 않는다.
+
+```json
+{
+  "preparationId": "70000000-0000-4000-8000-000000000013",
+  "operationId": "50000000-0000-4000-8000-000000000013",
+  "assetId": "71000000-0000-4000-8000-000000000013",
+  "purpose": "editor",
+  "state": "failed",
+  "version": 3,
+  "asset": null,
+  "errorCode": "RECOVERY_BYTES_MISMATCH",
+  "retryAt": null,
+  "protection": "released",
+  "confirmationOperationId": "50000000-0000-4000-8000-000000000014",
+  "assetAvailability": "unavailable",
+  "deadlineAt": "2027-01-05T01:00:00.000Z",
+  "protectionExpiresAt": "2027-01-05T01:00:00.000Z"
+}
+```
 
 <a id="api-ast-003"></a>
 
@@ -656,7 +696,7 @@ REQ-WRITE-003·REQ-SOC-001·NFR-005; FE 원격 사진 준비 adapter. DB-AST-02/
 }
 ```
 
-정상 202 Preparation(verifying), 이미 ready/failed 이면 200 Preparation 이다. 필드 누락/형식 불량 400 E-VALIDATION, 타인 404, 외부 503 이다. 완전한 업로드가 아직 없으면 verifying·UPLOAD_NOT_OBSERVED 로 대기하며 ready 로 추측하지 않는다. hash/decode 불일치는 failed·FILE_INVALID 이며 새 준비가 필요하다. 정상 pending 예시는 다음과 같다.
+정상202 Preparation(verifying), 이미 ready/failed이면200 Preparation이다. deadlineAt 이후 미확정 준비는 failed/PREPARATION_EXPIRED로 종결한다. 과거 확인 명령 replay는 이 결과를 읽으며 새로운 검증 worker를 만들지 않는다. 필드 누락/형식 불량 400 E-VALIDATION, 타인 404, 외부 503 이다. 완전한 업로드가 아직 없으면 verifying·UPLOAD_NOT_OBSERVED 로 대기하며 ready 로 추측하지 않는다. hash/decode 불일치는 failed·FILE_INVALID 이며 새 준비가 필요하다. 복구 입력이 기존 asset의 검증 hash/metadata와 다르면 failed·RECOVERY_BYTES_MISMATCH이고 원본 참조/사진을 변경하지 않는다. 복구가 일치하면 decode 보안 검증 후 재압축 없이 같은 bytes를 새 final key에 저장한다. 정상 pending 예시는 다음과 같다.
 
 ```json
 {
@@ -671,7 +711,9 @@ REQ-WRITE-003·REQ-SOC-001·NFR-005; FE 원격 사진 준비 adapter. DB-AST-02/
   "retryAt": "2026-12-04T01:00:01.000Z",
   "protection": "active",
   "confirmationOperationId": "50000000-0000-4000-8000-000000000004",
-  "assetAvailability": "pending"
+  "assetAvailability": "pending",
+  "deadlineAt": "2026-12-05T01:00:00.000Z",
+  "protectionExpiresAt": "2026-12-05T01:00:00.000Z"
 }
 ```
 
@@ -720,7 +762,7 @@ REQ-WRITE-003·READ-001·SOC-001·MEDIA-003·SHARE-004·NFR-005; FE 사진 resol
 
 기준 요구사항: [REQ-WRITE-002](../../FUNCTIONAL_SPEC/WRITING.md#req-write-002) · [REQ-WRITE-003](../../FUNCTIONAL_SPEC/WRITING.md#req-write-003) · [REQ-WRITE-004](../../FUNCTIONAL_SPEC/WRITING.md#req-write-004) · [REQ-SOC-001](../../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-001) · [NFR-005](../../FUNCTIONAL_SPEC/COMMON.md#nfr-005)
 
-REQ-WRITE-002~004·SOC-001·NFR-005; FEhistoryAssetIds/retainHistory/제출사진 lease 원격 adapter. DB-AST-03/04/01/02+SYSreceipt. pathUUID·본인. body operationIdUUID,expectedVersion>=0,editingSessionIdUUID,purposeeditor/profile,assetIdsUUID[]0..1000 중복없음전부 필수. 최초 expected0,이후세션/purpose 변경불허·released 재활성화금지. 모든 asset 본인/같은 purpose/ready 검사,입력 순서는 의미 없는 집합이므로 ID 정렬 후 지문에 결속한다.
+REQ-WRITE-002~004·SOC-001·NFR-005; FEhistoryAssetIds/retainHistory/제출사진 lease 원격 adapter. DB-AST-03/04/01/02+SYSreceipt. pathUUID·본인. body operationIdUUID,expectedVersion>=0,editingSessionIdUUID,purposeeditor/profile,assetIdsUUID[]0..1000 중복없음전부 필수. 최초 expected0,이후세션/purpose 변경불허·released/expired 재활성화금지. 모든 asset 본인/같은 purpose/ready 검사,입력 순서는 의미 없는 집합이므로 ID 정렬 후 지문에 결속한다.
 
 ```json
 {
@@ -734,7 +776,7 @@ REQ-WRITE-002~004·SOC-001·NFR-005; FEhistoryAssetIds/retainHistory/제출사�
 }
 ```
 
-200 {operationId:UUID,appliedVersion:Version,replayed:boolean,current:Hold}. 처음 보유하는 asset 의 preparation 보호가 active 면 같은 transaction 에서 transferred 로 넘겨 보호 공백을 없앤다. 잠금 순서는 owner→hold→해당 preparations→assets 이며 모두 ID 순이다.
+200 {operationId:UUID,appliedVersion:Version,replayed:boolean,current:Hold}. 신규/승인 PUT은 expiresAt=DB 처리 시각+30일을 설정하고 version을 증가시킨다. 현재 시각>=기존 expiresAt이면 만료를 먼저 확정하고409 HOLD_EXPIRED(retry=reload)다. 동일 operation replay는 당시 appliedVersion과 현재 Hold를 반환하고 기한을 연장하지 않는다. terminal current를 active 성공으로 해석하지 않는다. 갱신은 별도 endpoint 없이 같은 집합·새 operation·현재 expectedVersion으로 한다. 처음 보유하는 asset 의 preparation 보호가 active 면 같은 transaction 에서 transferred 로 넘겨 보호 공백을 없앤다. 잠금 순서는 owner→hold→해당 preparations→assets 이며 모두 ID 순이다.
 
 ```json
 {
@@ -750,13 +792,25 @@ REQ-WRITE-002~004·SOC-001·NFR-005; FEhistoryAssetIds/retainHistory/제출사�
     "assetIds": [
       "71000000-0000-4000-8000-000000000001"
     ],
-    "expiresAt": null,
+    "expiresAt": "2027-01-03T01:00:01.000Z",
     "updatedAt": "2026-12-04T01:00:01.000Z"
   }
 }
 ```
 
-중복 assetIds 는 400 E-VALIDATION 이다. 문서의 200 개와 Undo 를 포함한 hold 합집합 1000 개를 구분한다. version409·종결 HOLD_RELEASED·타인 파일 ASSET_NOT_ATTACHABLE 을 반환한다. 실패하면 이전 hold 를 유지하고 새 집합 확정 전 로컬 파일을 해제하지 않는다. Undo/Redo/제출 중 사진을 보유하며 AST-006 은 제출 결과가 해소된 뒤 수행한다. Retry 는 same operation, 늦은 응답은 version/세션을 대조한다. 검색·페이지 없음. CA-AC09.
+중복 assetIds 는 400 E-VALIDATION 이다. 문서의 200 개와 Undo 를 포함한 hold 합집합 1000 개를 구분한다. version409·종결 HOLD_RELEASED/HOLD_EXPIRED·타인 파일 ASSET_NOT_ATTACHABLE을 반환한다. 실패하면 이전 hold 를 유지하고 새 집합 확정 전 로컬 파일을 해제하지 않는다. Undo/Redo/제출 중 사진을 보유하며 AST-006 은 제출 결과가 해소된 뒤 수행한다. Retry는 same operation, 늦은 응답은 version/세션을 대조한다. 임대 만료의 새 hold·local bytes 재준비·alias 교체와 제출 불명 해소 순서는 [보존 계약](../CONTENT_ASSETS.md#retention)을 따른다. 검색·페이지 없음. CA-AC09/15.
+
+만료 오류 예시(409). 같은 ID의 재활성화 대신 현재 문서/제출 결과 확인 후 새 hold를 준비한다.
+
+```json
+{
+  "code": "HOLD_EXPIRED",
+  "message": "사진 보유 상태를 다시 확인해 주세요.",
+  "requestId": "10000000-0000-4000-8000-000000000002",
+  "fieldErrors": [],
+  "retry": "reload"
+}
+```
 
 <a id="api-ast-006"></a>
 
@@ -780,13 +834,13 @@ REQ-WRITE-002/003·SOC-001·NFR-005; FElease 최종 release. DB-AST-03/04·SYSre
     "state": "released",
     "version": 2,
     "assetIds": [],
-    "expiresAt": null,
+    "expiresAt": "2027-01-03T01:00:01.000Z",
     "updatedAt": "2026-12-04T01:01:00.000Z"
   }
 }
 ```
 
-잘못된 version 은 409 E-CONFLICT, 타인/없는 hold 는 404 다. 같은 명령은 receipt 를 반환한다. 다른 새 명령으로 이미 released 인 hold 를 해제할 때 current version 이 맞으면 동일 released 결과를 receipt 에 남기며 version 은 증가하지 않는다. item 삭제와 hold 종결은 원자적이며 실제 파일 즉시 삭제를 보장하지 않는다. 다른 hold/profile/revision 참조는 유지한다. 실패는 같은 명령으로 Retry, Cancel 은 서버 rollback 이 아니다. 새 편집은 새 hold ID 다. CA-AC09.
+잘못된 version은 HTTP409·code=VERSION_CONFLICT(E-CONFLICT 예시), 타인/없는 hold는404다. 같은 명령은 receipt 를 반환한다. 다른 새 명령으로 이미 released/expired인 hold를 해제할 때 current version이 맞으면 동일 terminal 결과를 receipt에 남기며 version은 증가하지 않는다. active지만 기한이 지난 경우 만료 전이를 먼저 확정하므로 옛 If-Match는409 VERSION_CONFLICT다. 늦은 release가 새 hold ID에 적용되지 않는다. item 삭제와 hold 종결은 원자적이며 실제 파일 즉시 삭제를 보장하지 않는다. 다른 hold/profile/revision 참조는 유지한다. 실패는 같은 명령으로 Retry, Cancel 은 서버 rollback 이 아니다. 새 편집은 새 hold ID 다. CA-AC09.
 
 <a id="api-ast-007"></a>
 
@@ -823,7 +877,9 @@ REQ-WRITE-003·SOC-001·NFR-005; FE 사진 pending/유실재확인 adapter. DB-A
   "retryAt": null,
   "protection": "active",
   "confirmationOperationId": "50000000-0000-4000-8000-000000000004",
-  "assetAvailability": "available"
+  "assetAvailability": "available",
+  "deadlineAt": "2026-12-05T01:00:00.000Z",
+  "protectionExpiresAt": "2026-12-11T01:00:00.000Z"
 }
 ```
 
@@ -833,6 +889,6 @@ FE 는 retryAt 또는 1 초→2 초→최대 5 초 간격으로 화면이 열려
 
 ## 3. FE 이행과 완료 제한
 
-기존 FE 의 모의 draftID/operationID/written: alias/local asset URI 와 실제 DTO 는 다르다. source/adapter 에서 canonical UUID·storedVersion·준비 metadata·상태 union 을 매핑한다. 표시 authorName 와 권한 ID 를 구분하고 fixture 숫자를 운영 원본으로 복사하지 않는다. 이번 작업에서는 FE 코드를 수정하지 않았다.
+기존 FE 의 모의 draftID/operationID/written: alias/local asset URI 와 실제 DTO 는 다르다. 새 선택의 ready final bytes 확보, hold 임대 갱신, 만료 후 recoveryOfAssetId 재준비와 현재/Undo/Redo/제출 snapshot alias 처리는 후속 adapter의 필수 이행이다. 이미 전송한 operation은 원래 payload로 먼저 결과를 확인한다. source/adapter 에서 canonical UUID·storedVersion·준비 metadata·상태 union 을 매핑한다. 표시 authorName 와 권한 ID 를 구분하고 fixture 숫자를 운영 원본으로 복사하지 않는다. 이번 작업에서는 FE 코드를 수정하지 않았다.
 
-17 개 API 의 작성/대조 판정은 [체크리스트](../../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-assets-progress)를 따른다. T08 의 방치 hold/준비 보호 만료, 공급자 event 불명·오프라인 권리·실제 환경 검증은 [잔여](../CONTENT_ASSETS.md#open-items)에 있다. 전체 DB/API 설계·실제 공급자 연동 완료를 뜻하지 않는다.
+17개 API의 작성/대조 판정은 체크리스트를 따른다. 현재 수명/중복 표식과 event 복구는 보완했으며 Unsplash 영속 오프라인 허용은 CA-P03 잔여다. 계정 원본·편집 version·사진 alias의 이행과 실제 환경 검증은 별도다. 전체 DB/API·공급자 연동 완료를 뜻하지 않는다.
