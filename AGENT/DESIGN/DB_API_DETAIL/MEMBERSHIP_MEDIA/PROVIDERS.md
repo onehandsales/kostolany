@@ -2,6 +2,23 @@
 
 [영역 계약](../MEMBERSHIP_MEDIA.md) · 확인일 **2026-12-04**. 아래는 공식 문서/공식 저장소 조사이며 프로젝트 로그인·설정·구매·환불·합성·공급자 문의를 실행하지 않았다. 공급자 문서의 현재 동작과 과거 Medium 캡처가 다르면 재현 UI 범위는 FE/보관 자료, 실제 외부 효과는 검증된 공급자 계약을 따른다.
 
+<a id="medium-baseline-20261205"></a>
+
+## FE·보관 medium 우선 / Medium 공식 문서 보완 — 2026-12-05
+
+[최신 사용자 결정](../../../PROJECT_SCOPE.md#medium-official-fallback-20261205)에 따라 로컬에서 이미 확인한 기능은 재선택하지 않는다. 아래는 공개 문서와 로컬 코드/분석의 대조다. 실제 스토어·음성 카탈로그·공급자 계약/계정에 접근한 결과가 아니다. 이전 검색 결과의 제목/내용보다 이번에 직접 연 공식 본문을 근거로 사용했다.
+
+| 사안 | FE·보관 medium 근거 | Medium 공식 근거·확인일 | 적용·차이·남은 확인 |
+| --- | --- | --- | --- |
+| 상품·가격 | [MembershipSheet](../../../../FE/src/features/membership/MembershipSheet.tsx)·[구독 분석](<../../../../medium/flows/Onboarding/Subscribing to Medium/ANALYSIS.md>): Member/Friend, 월/연 탭, 월 Member 6.98 SGD·Friend 19.98 SGD. 연간은 FE에서도 price unrecorded | [Medium plans](https://help.medium.com/hc/en-us/articles/115004545567-Medium-plans), 2026-12-05 확인: 웹 USD Member 월5/연50, Friend 월15/연150. 앱 가격은 스토어별로 다를 수 있음 | 로컬 월 표시값·상품 구성을 재현 기준으로 유지. 공식 웹 연간 USD는 해당 채널 참고값이며 미수록 앱 연간 SGD를 대체하거나 환산하지 않는다. 실제 앱은 정확한 SKU의 현지화 가격을 구매 전에 표시. 스토어 상품/지역별 값 연결이 잔여이며 새 가격 설문으로 돌리지 않음 |
+| 현재 플랜·변경 | [mock source](../../../../FE/src/features/membership/createMockMembershipSource.ts)·[session tests](../../../../FE/src/features/membership/createMembershipSession.test.ts): 같은 플랜 재구매 없음, Friend→Member 직접 선택 거절 | [Change your plan in the Medium app](https://help.medium.com/hc/en-us/articles/45307877984919-Change-your-plan-in-the-Medium-app), 2026-12-05 확인: 앱 구매는 해당 스토어에서 변경 확인, 청구/효력은 스토어 규칙 적용 | 기존 선택 제한 유지. 공식 페이지의 Pro Writer Tools·Friend 하향 진입은 현재 FE와 달라 추가하지 않는다. 공개 안내에 Medium의 Google ReplacementMode 값은 없음. 웹 변경 정산 규칙을 앱에 복사하지 않음. MM-U01은 동일 동작을 위한 매핑/기술 확인 잔여 |
+| 듣기·음성·속도 | [listeningOptions](../../../../FE/src/features/listening/listeningOptions.ts)·[음성 변경 분석](<../../../../medium/flows/Home/Story detail/Listening to a story/Changing voice/ANALYSIS.md>): 15개 논리 음성·선택/속도, 보관 플레이어의 Speechify 표시 | [About audio](https://help.medium.com/hc/en-us/articles/4635049283351-About-audio), 2026-12-05 확인: 활성 멤버십, Listen·재생/일시정지·속도/음성 선택. 현재 도움말의 지원 본문 언어는 영어 | 기존 15개 이름/국가/선택 동작을 보존. 다국가 음성 메뉴가 번역 증거는 아님. 공식 문서는 실제 음성 ID·15개 전체 매핑·최대 본문 합성 분할을 제공하지 않음. MM-P01은 이를 확인/설계하는 기술 잔여이며 새 음성 메뉴나 임의 대체 음성을 고르는 제품 질문이 아님 |
+| 오프라인 다운로드·제거 | [다운로드 분석](<../../../../medium/flows/Library/List detail/Downloading a list/ANALYSIS.md>)·[publishedDownload tests](../../../../FE/src/features/downloads/publishedDownload.test.ts): 다운로드/완료 표시와 현재 본문·파일 완전성 | [Create and manage lists](https://help.medium.com/hc/en-us/articles/214993247-Create-and-manage-lists), 2026-12-05 확인: 목록을 다운로드해 오프라인에서 읽고 같은 버튼으로 내려받은 내용을 제거 | 기능 재현은 확정. 이 도움말은 우리 앱의 Unsplash API 이미지 보관·통지/삭제 조건을 설명하지 않는다. CA-P03은 해당 외부 자산 적용 조건 확인만 남고, 다운로드 기능 채택 여부는 미정이 아님 |
+
+**현재 공식 자료와 로컬 기준의 차이:** 직접 연 Medium plans에는 Pro Writer Tools·TK Pro와 달라진 혜택 구성이 있다. 기존 Member/Friend 구성·혜택을 그 내용으로 바꾸지 않는다. 위 두 구매 문서에 명시된 웹/앱 가격 차이와 앱의 스토어 확인 절차만 빈 계약을 보완하는 근거로 사용한다. SGD 연간 가격, 운영 SKU/판매 지역, Google 변경 모드, 실제 음성 ID, Unsplash 적용 조건은 이 공식 도움말만으로 확정할 수 없다.
+
+**처리 기준:** 재현할 제품 동작은 위 기준으로 정해졌다. MM-U01·MM-P01·CA-P03을 사용자 제품 선택 대기로 취급하지 않는다. 공개 근거로 확인되는 계약은 설계/통합에 사용하고, 미공개 공급자 매핑과 실제 검증은 영향받는 조합에 한정해 남긴다. 기술 선택은 기존 동작을 보존하는 이유·대안·영향을 남겨 설계하며, 관찰하지 못한 Medium 내부 구현과 동일하다고 주장하지 않는다.
+
 <a id="apple"></a>
 
 ## Apple

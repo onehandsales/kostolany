@@ -22,6 +22,8 @@ REQ-MEM-001/002/003/008/012 · [기능](../../FUNCTIONAL_SPEC/MEMBERSHIP.md) · 
 
 응답200 `{offerVersion:string1..64,offers:Offer[]}`. offerVersion은 활성 매핑 집합의 digest다. 고정 순서 Member monthly/annually→Friend monthly/annually, 검색/페이지 없음. 미설정 매핑은 판매하지 않고 빈 offers+설정 version을 반환할 수 있다. 혜택 설명은 기존 문구/실행 구분을 유지한다. 실제 가격은 정확히 매핑된 OS ProductDetails/Product의 현지화 금액/기간으로 표시한다. 서버의 tiers와 다른 store 상품은 선택 금지다.
 
+[2026-12-05 재현 근거 대조](PROVIDERS.md#medium-baseline-20261205): FE·보관 자료의 월 6.98/19.98 SGD와 기존 상품 구성은 표시 재현 기준이며 새 가격 선택을 요구하지 않는다. 공식 Medium의 웹 USD 월/연 가격은 앱의 미수록 SGD 연간값을 대신하지 않는다. 앱 가격은 스토어별로 다를 수 있다는 공식 안내에 따라 SKU/통화/주기를 대조한다. MM-U01의 운영 매핑 미확인을 제품 정책 미결정으로 처리하지 않는다.
+
 ```json
 {"offerVersion":"catalog-1","offers":[{"id":"40000000-0000-4000-8000-000000000001","mappingVersion":1,"tier":"member","period":"monthly","store":{"provider":"apple","productId":"example.member.monthly","basePlanId":null,"offerId":null,"subscriptionGroupId":"example-group"},"selection":"available","benefits":[{"code":"audio","mode":"executable"},{"code":"earnings","mode":"information"}]}]}
 ```
@@ -69,6 +71,8 @@ REQ-MEM-003/004/005/007/008 · [createMembershipSession](../../../../FE/src/feat
 ```
 
 신규201 PreparedPurchase, 동일 명령 replay200. binding은 준비 소유자에게만 반환한다. Apple appAccountToken, Google obfuscatedAccountId 중 해당 플랫폼 하나만 nonnull; Google 기존 상품 교체가 승인된 구성일 때만 replacementMode/existingPurchaseToken nonnull이다. 반환 token과 OS 현재 구매가 일치하지 않으면 구매창을 열지 않고 MEM-006으로 조정한다. 표시 가격이 다시 변하면 기존 요청을 변조하지 않고 사용자에게 새 조건을 보여 준 후 새 operationId로 준비한다.
+
+여기서 승인된 구성은 기존 재현 동작과 스토어 계약을 대조한 배포 설정을 뜻한다. 사용자에게 새로운 청구 정책을 선택받았다는 뜻이 아니다. Medium 공식 앱 안내의 스토어 확인·효력 반영을 따르되 공개되지 않은 Google ReplacementMode를 추정하거나 웹 변경 규칙을 적용하지 않는다. 같은 플랜/Friend 직접 하향 제한과 현재/예약 효력 분리는 유지한다.
 
 ```json
 {"purchase":{"operationId":"40000000-0000-4000-8000-000000000020","userId":"40000000-0000-4000-8000-000000000010","version":1,"offerId":"40000000-0000-4000-8000-000000000001","state":"prepared","result":null,"scheduledChange":null,"rejectionCode":null,"current":{"userId":"40000000-0000-4000-8000-000000000010","entitlementVersion":1,"asOf":"2026-12-04T00:00:01.000Z","verifiedAt":null,"validUntil":null,"tier":"free","currentPlan":null,"capabilities":{"audio":false,"offline":false,"customIcon":false,"friendLinkForOthers":false},"activeProviders":[],"hasMultipleActiveSubscriptions":false,"scheduledChange":null,"refreshStatus":"idle"},"nextPollAfterSeconds":null},"binding":{"provider":"apple","appAccountToken":"40000000-0000-4000-8000-000000000030","obfuscatedAccountId":null,"replacementMode":null,"existingPurchaseToken":null}}

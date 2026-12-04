@@ -239,6 +239,8 @@ unknown의 수동 재전송도 기본 금지다. 공급자가 해당 event의 �
 
 ### 5.6 CA-P03 — 오프라인·공유에 전달하는 조건
 
+**재현 기준 보완(2026-12-05):** [최신 사용자 결정](../../PROJECT_SCOPE.md#medium-official-fallback-20261205)에 따라 FE·보관 medium에서 확인한 다운로드 동작을 유지하고 미수록 내용은 Medium 공식 문서로 보완한다. [Create and manage lists](https://help.medium.com/hc/en-us/articles/214993247-Create-and-manage-lists)(2026-12-05 확인)는 목록의 오프라인 다운로드와 같은 버튼을 통한 사본 제거를 설명한다. 따라서 이 기능의 채택 여부는 확정이다. 해당 안내에는 우리 앱의 Unsplash API 이미지 사본 허용·통지/삭제 조건이 없어 CA-P03은 그 적용 조건만 남는다. [영역4 근거 대조](MEMBERSHIP_MEDIA/PROVIDERS.md#medium-baseline-20261205)와 같은 사안이며 사용자에게 다운로드 정책을 다시 고르게 하지 않는다.
+
 **공식 확인(2026-12-04):** [API Terms §6/§8](https://unsplash.com/api-terms), [Hotlinking 안내](https://help.unsplash.com/en/articles/2511271-guideline-hotlinking-images), [일반 License](https://unsplash.com/license)를 함께 읽었다. 일반 라이선스의 다운로드/수정 허용만으로 API의 직접 URL 사용·event·출처 의무가 없어지는 것은 아니다. Hotlinking 안내에는 창작 합성 결과의 예외와 별도 인프라 협의 경로가 있지만, 우리 앱의 원본 사진 영속 오프라인 표시까지 자동 허용한다는 근거는 확인하지 못했다. 공개 문서 검토이며 개별 사용 승인/법률 판정이 아니다.
 
 **현재 캡처의 범위를 바로잡았다.** [ShareCard](../../../FE/src/features/sharing/ShareCard.tsx)는 제목/구절·색상·작성자 avatar를 캡처하며 본문/표지 사진을 받지 않는다. [프로필 사진](../../../FE/src/features/profile/profilePhotoPicker.ts)은 camera/library이고 Unsplash profile은 AST-002에서 거절한다. 그러므로 현재 SHARE-004를 Unsplash 본문 이미지 허용 대기로 묶지 않는다. 실제 avatar와 bundle의 출처·저장 권한/OS 검증은 그대로 필요하다. 기사 전체 캡처·사진 단독 저장을 새로 추가하지 않는다.

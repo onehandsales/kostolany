@@ -2,9 +2,9 @@
 
 <a id="notifications-stats-progress"></a>
 
-## 영역5 알림·발송·통계 — 작성·별도 검토 완료 / 조건부5행 유지(2026-12-04)
+## 영역5 알림·발송·통계 — FE/보관 medium 재검증·보완 / 조건부5행 유지(2026-12-05)
 
-입력 HEAD `6058a43`, 시작 작업 트리 깨끗함. 서비스10단계의5 내부 영역5이며 모바일7단계와 구분한다. Facebook/P01 제외·MM-P01/CA-P03/MM-U01 잔여를 유지한다. 영역5는 미커밋이다.
+최초 작성 입력은 HEAD `6058a43`이며 당시 미커밋 기록은 아래 NS-R1~R4 이력이다. **이번 재검증 입력은 HEAD `b930ef7`, 시작 작업 트리 깨끗함**이다. 앞선 대화에서 설명한 DELIVERY/DATABASE 확장 내용은 현재 파일/diff에 없었다. 현재 파일을 기준으로 근거 있는 보완만 수행한다. 서비스10단계의5 내부 영역5이며 모바일7단계와 구분한다. Facebook/P01 제외·MM-P01/CA-P03/MM-U01 잔여를 유지한다.
 
 - [x] 기존 구조·전체 관련 규칙·요구/기능/관계/API·연결 상세와 관련 FE/Medium 분석 본문 확인.
 - [x] 공급자 공식 문서 확인일·조건·미검증 경계를 기록.
@@ -28,19 +28,19 @@
 | NS-F08 REQ-NOTI-003 등록·세대 복구 | NOT02/08/SYS01; NOT006/010 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md#api-not-010) | [x] | [x] | FE native에는 토큰 등록 없음; server generation/proof·현재 상태 GET·새 token pending; NS-R2~R4 대조 |
 | NS-F09 REQ-AUTH-004·NOTI-003 로그아웃·A→B→A | NOT02/08/SYS01; NOT006/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#installation) | [x] | [x] | ACCOUNT logout·notification tests; 늦은 해제/응답·Auth revoke 실패와 설치 해제 분리; NS-R2~R4 대조 |
 | NS-F10 REQ-NOTI-003 토큰 교체·소유 확인 | NOT02/08/SYS02; NOT006 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md#db-not-08) | [x] | [x] | 공식 Expo token 수명·기기 generation; challenge 전 타 설치 해제 금지, 실제 수신 E02; NS-R2~R4 대조 |
-| NS-F11 REQ-NOTI-001/003 사건 전달 | SYS02/NOT03/04; INT01/03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [x] | LC-H02·MM 검증 사건; event/consumer/scope unique, 원본 commit과 outbox 결합; NS-R2~R4 대조 |
-| NS-F12 REQ-NOTI-001/002 발생·수신자·tailored | NOT01/03/SYS02; INT01/03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [ ] | FE 종류·기본값은 확정; 발생/수신자/선정 운영 정책은 원본 미수록 NS-U01; NS-R2~R4 대조 |
-| NS-F13 REQ-NOTI-003 발송·응답 유실 | NOT04/SYS02; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#dispatch) | [x] | [x] | 공식 Expo/Resend; ticket·receipt·email ID·멱등 창, unknown 신규 발송 금지; NS-R2~R4 대조 |
-| NS-F14 REQ-NOTI-003 철회·늦은 결과 | NOT01/02/04; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#dispatch) | [x] | [x] | DB claim과 외부 접수의 비원자 경계·일반 push·현재 접근 재검사; 회수 보장 없음; NS-R2~R4 대조 |
+| NS-F11 REQ-NOTI-001/003 사건 전달 | SYS02/NOT03/04; INT01/03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [x] | LC-H02·MM 검증 사건; event/consumer/scope unique, 원본 commit과 outbox 결합; NS-R2~R4 대조; NS-R5~R6: notification/analytics 내부 producer와 소비별 입력을 보완·재검토 |
+| NS-F12 REQ-NOTI-001/002 발생·수신자·tailored | NOT01/03/SYS02; INT01/03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [ ] | FE 종류·기본값은 확정; 발생/수신자/선정 운영 정책은 원본 미수록 NS-U01; NS-R2~R4 대조; NS-R5~R6: 종류/선호는 원본 일치; 실제 발생·tailored 미확인과 fan-out 기술 잔여 분리 |
+| NS-F13 REQ-NOTI-003 발송·응답 유실 | NOT04/SYS02; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#dispatch) | [x] | [x] | 공식 Expo/Resend; ticket·receipt·email ID·멱등 창, unknown 신규 발송 금지; NS-R2~R4 대조; NS-R5~R6: queued의 고정 payload/hash·활동/Digest 참조 분리 보완 |
+| NS-F14 REQ-NOTI-003 철회·늦은 결과 | NOT01/02/04; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#dispatch) | [x] | [x] | DB claim과 외부 접수의 비원자 경계·일반 push·현재 접근 재검사; 회수 보장 없음; NS-R2~R4 대조; NS-R5~R6: 철회 후 재POST 금지·현재 기기 세대와 늦은 결과 경계 재대조 |
 | NS-F15 REQ-NOTI-004 최근10호·선택 | NOT05; NOT008 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md#api-not-008) | [x] | [x] | createDigestStore·tests/F43;10호≠10일, 최신 범위 밖의 원본 자동 삭제/접근 제한 없음; NS-R2~R4 대조 |
-| NS-F16 REQ-NOTI-004 Digest 내용·필터 | NOT05/06; NOT009 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md#api-not-009) | [x] | [x] | DigestPanel/test/F43; mute/block 현재 필터, Show less 미적용·페이지 전체 검증; NS-R2~R4 대조 |
-| NS-F17 REQ-NOTI-002/004 Digest 편성·일정 | NOT05/06/SYS02; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#digest) | [x] | [ ] | 빈도 UI와 실제 발행/메일 스케줄은 별개; NS-U01 편성·일정 정책 미확정; NS-R2~R4 대조 |
+| NS-F16 REQ-NOTI-004 Digest 내용·필터 | NOT05/06; NOT009 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md#api-not-009) | [x] | [x] | DigestPanel/test/F43; mute/block 현재 필터, Show less 미적용·페이지 전체 검증; NS-R2~R4 대조; NS-R5~R6: Digest push도 본인 NOT009 참조, 새 알림 kind/화면 추가 없음 |
+| NS-F17 REQ-NOTI-002/004 Digest 편성·일정 | NOT05/06/SYS02; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#digest) | [x] | [ ] | 빈도 UI와 실제 발행/메일 스케줄은 별개; NS-U01 편성·일정 정책 미확정; NS-R2~R4 대조; NS-R5~R6: fixture08:00Z/기사 수를 정책으로 채택하지 않음; 일정 중복/변경 경합은 기술 잔여 |
 | NS-F18 REQ-STATS-001/002 Monthly | ANA01/02/05; STA001 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#api-sta-001) | [x] | [x] | statsValidation·storyStats.test/F63; UTC/null/0·부분합·갱신 실패 분리; NS-R2~R4 대조 |
 | NS-F19 REQ-STATS-001/002 Lifetime | ANA01/02/05; STA002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#api-sta-002) | [x] | [x] | readLifetime/validator/F63; 정수·전체 firstPublishedAt·snapshot cursor·부분 성공 금지; NS-R2~R4 대조 |
-| NS-F20 REQ-STATS-001/002·READ-001 측정 인정 | ANA03/04; STA003 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#measurement) | [x] | [ ] | 현재 FE는 주입 수치·수집 hook 없음; context/중복 틀 작성, 실제 인정 정책 NS-U02; NS-R2~R4 대조 |
-| NS-F21 REQ-STATS-002 집계·재집계 | ANA01~05/SYS02; INT05 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#aggregation) | [x] | [ ] | manifest·불변 사실·원자 공개·세대 검토; 실제 수집 완료 watermark 규칙 NS-U02; NS-R2~R4 대조 |
-| NS-F22 REQ-NOTI-003·STATS-002 보존·정리 | NOT/ANA/SYS; 공통 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#retention) | [x] | [ ] | CA-T01/T08와 최소 표식 유지; 사진 lease 복사 없음; 수신/측정 보존·폐기 NS-U03; NS-R2~R4 대조 |
-| NS-F23 REQ-NOTI-001/003·STATS-001 영역 인계 | SYS02; INT01/03/05 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [x] | LC-H02·MEMBERSHIP_MEDIA·ACCOUNT session port; Facebook/P01·MM 잔여 유지; NS-R2~R4 대조 |
+| NS-F20 REQ-STATS-001/002·READ-001 측정 인정 | ANA03/04; STA003 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#measurement) | [x] | [ ] | 현재 FE는 주입 수치·수집 hook 없음; context/중복 틀 작성, 실제 인정 정책 NS-U02; NS-R2~R4 대조; NS-R5~R6: 방문2열 저장·접수 중복 확인 순서 보완; 인정 기준은 원본 미확인 |
+| NS-F21 REQ-STATS-002 집계·재집계 | ANA01~05/SYS02; INT05 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#aggregation) | [x] | [ ] | manifest·불변 사실·원자 공개·세대 검토; 실제 수집 완료 watermark 규칙 NS-U02; NS-R2~R4 대조; NS-R5~R6: fact watermark와 미판정 입력/수집 단절 완료 근거의 차이 확인; 후자는 기술 상세 잔여 |
+| NS-F22 REQ-NOTI-003·STATS-002 보존·정리 | NOT/ANA/SYS; 공통 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#retention) | [x] | [ ] | CA-T01/T08와 최소 표식 유지; 사진 lease 복사 없음; 수신/측정 보존·폐기 NS-U03; NS-R2~R4 대조; NS-R5~R6: unknown의 재POST 원문/조회 최소표식 정리 분리; 보존 기간은 미확인 유지 |
+| NS-F23 REQ-NOTI-001/003·STATS-001 영역 인계 | SYS02; INT01/03/05 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [x] | LC-H02·MEMBERSHIP_MEDIA·ACCOUNT session port; Facebook/P01·MM 잔여 유지; NS-R2~R4 대조; NS-R5~R6: INT01/03/05 연결 재대조·BOUNDARIES 보완; 다른 영역 독립 잔여 불변 |
 | NS-F24 REQ-AUTH-004·NOTI-001/004·STATS-002 화면 수명 | 관련 NOT/ANA; 전체 GET/명령 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md) | [x] | [x] | store/hook/tests; 계정·query/요청 세대 결속·빈 결과와 실패 분리·기존 source adapter 영향; NS-R2~R4 대조 |
 
 ### 공통 품질 연결
@@ -91,6 +91,32 @@
 | FRONT ARCHITECTURE/STATE_AND_DATA | source/store 수명 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md) | [x] NS-R3: A→B→A·요청 세대·필드 실패 독립 | adapter 구현 후속 |
 | FRONT CODE_CONVENTIONS/MOBILE_UI_AND_PLATFORM/TESTING_AND_DELIVERY/PERFORMANCE_AND_SECURITY | 플랫폼·타입·검증 범위 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#installation) | [x] NS-R3: OS prompt/권한·보안 저장·순수 화면 상태·native 한계 | UI/빌드/기기 테스트 후속 |
 
+<a id="ns-verification-20261205"></a>
+
+### 2026-12-05 기존 설계 검증·보완
+
+원본 판정과 조건부5행의 세부 분류는 [영역5 재검증](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md#verification-20261205)이 원본이다. 이번에는 사용자에게 새로운 tailored·Digest·측정·보존 정책을 선택하도록 요청하지 않았다. 앞서 철회한 추천안은 채택하지 않았다. 요구·기능 명세와 TABLE_CATALOG/STORAGE_MAP의 테이블 수/소유 관계는 변경하지 않는다. 사용자 동작·테이블/HTTP 수가 그대로이고 물리 필드 보완은 기존 DB 상세에만 반영했기 때문이다.
+
+**영향 재개:** NS-F11/13/14/16/23 및 조건부 F12/17/20/21/22, NFR001/003/007/009, API-SPEC/WRITE/COMPAT·BE-TX/ARCH·DB-SCHEMA·ENG-DESIGN/QLT-LOOP를 다시 대조했다. 이미 체크된 행은 변경 범위 검토 후 체크를 유지하며, 조건부5행은 완료로 올리지 않는다. 보완한 기준은 문서 검토 상태이고 실제 구현/실행 검증은0이다.
+
+| 회차 | 범위·방법 | 발견·수정·판정 |
+| --- | --- | --- |
+| NS-R5 원본→설계 | FE notifications/digest/story-stats의 types·source/store·화면/hook·관련 테스트 본문; medium F06/F43/F44/F59/F63 분석; 요구·기능·관계·윤곽·공통 기준·기존 ACCOUNT/LC/콘텐츠/MM 연결 | 확정 기능 유지 확인. 방문2열 누락·내부 producer 목록·queued hash 순서·Digest push 참조·unknown 원문 보존·ANA05 소유 표기를 보완. F21 수집 완료 근거의 미작성 범위를 기술 잔여로 명시 |
+| NS-R6 보완 후 별도 의미 검토 | 수정한6개 상세 문서↔FE/medium·BOUNDARIES를 다시 대조. 중복·응답 유실·철회·ABA·늦은 측정·재집계·삭제·보존의 아래 경로 검토 | 신규 측정과 이미 접수된 입력의 검증 순서를 분리한 뒤, 요청 필드 표의 기한 검사 및 비활성 상태의 현재 인증 문구도 맞춤. 방문2열/evidence NULL 동시성·pending/quarantined 보호 CHECK 명시. SYS02 generation과 NOT04 lease_generation, last_error_code의 정확한 컬럼명도 재일치. 확인 범위에서 추가 수정 사항 없음; 원본 미확인/기술 잔여는 그대로 |
+| NS-R7 구조·범위 검사 | 로컬 링크/앵커·JSON·표·테이블/API/체크 개수·기준 파일 해시·git diff 검사 | 아래 실행 결과 참조. 실제 PG/FE 앱·기기·발송 실행 검증을 대신하지 않음 |
+
+| 검토 경로 | 근거와 결과 |
+| --- | --- |
+| 중복/응답 유실 | notifications.test의 수신자/event·동일 읽음 명령, SYS01/02 unique, NOT04 고정 payload/hash, STA003 기존 receipt 확인을 대조. 재시도 새 ID/새 payload 생성 없음 |
+| 철회/계정 전환 | NotificationsScreen의 현재 접근·이탈 검사, native permission/계정 store 테스트, NOT02/08 generation·session과 늦은 provider 결과를 대조. 공급자 접수 후 회수 보장 없음 |
+| 늦은 측정/재집계 | stats source/validator·ANALYTICS↔ANA01~05 대조. observedAt를 receivedAt로 대체하지 않음. 새 fact는 새 generation, 기존 cursor 고정. 입력 완료 근거 미확인 상태에서 완료0 생성 금지 |
+| 삭제/보존 | DigestPanel/store의 원본 유지·최신 필터와 최근10호, LC History 삭제 경계, SYS 최소표식·ANA 사실·NOT04 원문을 대조. 원문 정리와 중복 방지/원격 조회 분리. NS-U03 기간·checkpoint/백업 실제 검증 미완료 |
+| 범위/출처 | 멤버십·구독·결제·혜택 및 Facebook/P01 제외 유지. 공식 Medium5초/30초·현재 갱신 주기는 비교 기록만 남기고 재현 정책으로 채택하지 않음 |
+
+**구조 검사 결과:** 변경9문서의 로컬 링크/앵커1,037개·JSON34개(문법/중복 키/안전 정수/공통 응답 필드)·표64개의 열 수 검사 통과. 전체 AGENT/TODO191문서의 로컬 링크/앵커34,818개도 통과. 영역14테이블·158컬럼(방문2열 보완)·13 HTTP·기능24행/검토19행/조건부5행 확인. 기준1,488파일 중 삭제0·허용 문서 외 변경0, HEAD 유지 및 git diff --check 통과. 이 검사는 링크/구조·정적 문서 일치 검사이며 링크된 전체 문서의 의미 검토나 FE/DB/공급자 실행 검증이 아니다. 검사 보조 파일은 저장소 밖 임시 경로에만 두었다.
+
+**현재 집계:** 작성24/24·계약 대조 완료19/24·조건부5행, 공통 품질9/9·적용 규칙23/23·비대상2 유지. 이는 확인 범위의 문서 판정이며 원본 미확인 내용/후속 기술 설계/실제 연동까지 끝났다는 뜻이 아니다. 아래 NS-R1~R4 검사 수치와 당시 집계는 역사 기록으로 보존한다.
+
 <a id="ns-review"></a>
 
 ### 별도 검토 이력과 영향 재개
@@ -106,7 +132,7 @@
 
 **집계:** 작성24/24, 계약 대조 완료19/24, 조건부5행(NS-F12/17/20/21/22). 공통 품질9/9, 적용 규칙23/23·비대상2. 조건부도 검토는 수행했지만 정책의 완료 조건을 충족하지 않아 미체크다. 실제 구현·연동 검증은0이며 전체 DB/API 상세 설계 완료가 아니다.
 
-**다음:** NS-U01(발생/선정/편성·발송 일정 및 수신자 fan-out 확정), NS-U02(측정 인정·완료 watermark), NS-U03(보존/폐기)의 영향 계약을 정리하면서 확정된 영역의 DDL/OpenAPI 통합 준비로 진행할 수 있다. NS-P01 실제 공급자 설정과 NS-E01~03 실행 검증, MM-P01/CA-P03/MM-U01은 독립 잔여다. 전체 최종 명세 동결/실서비스 활성화 전에 영향 분기를 해소해야 한다.
+**다음:** [2026-12-05 통합 가능 범위](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md#verification-20261205)에 따라 확정된 조회·설정·설치/멱등 계약의 DDL/OpenAPI 통합 준비는 가능하다. NS-U01~03은 원본 미확인으로 유지하고, fan-out/일정 경합/수집 완료 근거의 기술 잔여를 사용자 정책 질문으로 넘기지 않는다. NS-P01 실제 공급자 설정과 NS-E01~03 실행 검증, MM-P01/CA-P03/MM-U01은 독립 잔여다. 전체 최종 명세 동결/실서비스 활성화 전에 영향 분기를 해소해야 한다.
 
 재개 대상: ACCOUNT Auth session/로그아웃 인계, LC-H02, MM 검증 사건 연결, COMMON T05/T08, DATA_MODEL·API_OUTLINE·TABLE_CATALOG·STORAGE_MAP·추적표·진행 안내. 원본 요구/FE 기능 의미는 유지하며 바뀐 연결만 재검토한다. 아래 영역1~4 당시 기록을 삭제하지 않는다.
 
@@ -114,6 +140,8 @@
 <a id="membership-media-progress"></a>
 
 ## 영역4 결제·구독·혜택·미디어 — 작성·별도 검토 완료 / 조건부3행 유지(2026-12-04)
+
+**최신 보완 — 2026-12-05:** [FE·보관 medium 우선, 미수록 내용은 Medium 공식 문서](../AGENT/PROJECT_SCOPE.md#medium-official-fallback-20261205)라는 사용자 기준으로 조건부를 재대조했다. 제품 재현 방향은 확정이며 MM-U01은 스토어 설정/기술 확인으로 재분류한다. MM-P01·CA-P03도 사용자 제품 선택 대기가 아니다. 공개 자료로 확인되지 않은 분기가 있어 작성20/20·계약 대조17/20·조건부3행은 유지한다. 영역2 CA-F17과 영역4 MM-F15는 같은 CA-P03을 추적하므로 4개 체크 행의 실제 사안은3개다. 근거와 범위는 아래 MM-R7을 따른다.
 
 입력 HEAD `3f0524c`, 작업 시작의 기존 미커밋 문서37개를 보존한다. Facebook/P01 제외를 유지하며 이 작업은 서비스10단계 중5의 영역4다. 모바일 재현7단계와 서비스10단계·이전9단계 기록을 구분한다.
 
@@ -139,14 +167,14 @@
 | MM-F05 REQ-MEM-005 실패·취소·계정 | MEM-02/07; MEM-003~005 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md#api-mem-005) | [x] | [x] | session test A→B→A/Close/period; UI취소≠거래취소·미확정새청구금지; MM-R2~R4 대조 |
 | MM-F06 REQ-MEM-006 확정 기록 대조 | MEM-02/03; MEM-004/005 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md#api-mem-004) | [x] | [x] | source canonical record 검사; 과거origin requestId와현재attempt 구분·시각추정금지; MM-R2~R4 대조 |
 | MM-F07 REQ-MEM-007 중복·역순 | MEM-02~09; MEM-003~009 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md#verification-matrix) | [x] | [x] | FE stale result+공식이벤트; 거래unique·lease/generation·event ID와order/token분리; MM-R2~R4 대조 |
-| MM-F08 REQ-MEM-008 현재 플랜·변경 | MEM-01/04/08; MEM-001~004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md#api-mem-002) | [x] | [ ] | same plan/Friend하향금지 유지. Apple 예약효력 구분. MM-U01 실제판매값/Google변경모드 조건부; MM-R2~R4 대조 |
+| MM-F08 REQ-MEM-008 현재 플랜·변경 | MEM-01/04/08; MEM-001~004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md#api-mem-002) | [x] | [ ] | MM-R7: 기존 선택 제한·스토어 확인/효력 반영 유지. MM-U01은 제품 재선택 없이 실제 SKU/앱 연간값/Google변경모드 확인 잔여. 웹 USD를 앱 SGD로 대체하지 않음 |
 | MM-F09 REQ-MEM-009 기능별 혜택 | MEM-03/04/07/08/QRY-03; MEM-002, MED, SHR-002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md#entitlement) | [x] | [x] | 듣기/다운로드 Member·Friend, icon Friend, author예외·기존grant 유지. LC-H01 재개 후 재검토 완료; MM-R2~R4 대조 |
 | MM-F10 REQ-MEM-010 복원·재조회 | MEM-03~09; MEM-002/005~009 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md#api-mem-006) | [x] | [x] | 현재독립복원화면없음; 공식current/unfinished/query+계정귀속. MM-H01 출시/실제진입 검증; MM-R2~R4 대조 |
 | MM-F11 REQ-MEM-011 갱신·만료·환불 | MEM-03~09; MEM-002/006~009 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md#google) | [x] | [x] | 해지≠즉시free·검증효력·ack기한·역순현재조회. 새환불UI/실행없음; MM-R2~R4 대조 |
 | MM-F12 REQ-MEM-012 혜택 설명·읽기 | MEM-01/QRY-03; MEM-001/002, CNT 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md#scope) | [x] | [x] | F54/Story분석; 공개·Unlisted 직접읽기 유지, 새paywall/정산/Mastodon구현없음; MM-R2~R4 대조 |
-| MM-F13 REQ-MEDIA-001 듣기·음성·속도 | AUD-01/02/QRY-03; MED-001~003 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#api-med-001) | [x] | [ ] | listening store/options/tests·Listen/voice/speed분석; 15개매핑/최대본문합성 MM-P01 조건부; MM-R2~R4 대조 |
+| MM-F13 REQ-MEDIA-001 듣기·음성·속도 | AUD-01/02/QRY-03; MED-001~003 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#api-med-001) | [x] | [ ] | MM-R7: 로컬15개/선택/속도와 공식About audio 대조. 제품 동작 확정, 미공개 음성매핑/긴본문합성 상세 MM-P01·실제재생 MM-E03 잔여 |
 | MM-F14 REQ-MEDIA-002 다운로드 작업 | LIB/CNT/AST/QRY-03; MED-004/005, 기기job | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#api-med-004) | [x] | [x] | createDownloadStore/tests·F48; 현재본인body·중단/부분재시도·버전/페이지·서버job없음; MM-R2~R4 대조 |
-| MM-F15 REQ-MEDIA-003 오프라인 열람·정리 | LIB/CNT/AST/QRY-03; MED-004/005, 기기file | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#device-storage) | [x] | [ ] | publishedDownload/tests·F48; 모든사진·hash·계정/시간·원격철회한계. CA-P03 영속허용 조건부; MM-R2~R4 대조 |
+| MM-F15 REQ-MEDIA-003 오프라인 열람·정리 | LIB/CNT/AST/QRY-03; MED-004/005, 기기file | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#device-storage) | [x] | [ ] | MM-R7: 로컬/공식목록의 다운로드·제거 동작 확정. 모든사진/hash·계정/시간·원격철회한계 유지. 우리 앱의 Unsplash 적용 조건 CA-P03만 별도; CA-F17과 동일 사안 |
 | MM-F16 REQ-MEDIA-004 앱 아이콘 | QRY-03; MEM-002, OS adapter | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#icons-sharing) | [x] | [x] | createAppIconStore/tests·F60;8개ID·Friend·OS확정/실패재조회·로그아웃미초기화; MM-R2~R4 대조 |
 | MM-F17 REQ-AUTH-004/005·SET-004 계정/온보딩 연결 | ACC/MEM-07; MEM-002/006, ACC 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md#purchase-lifecycle) | [x] | [x] | ACCOUNT 세션revision/초기화·온보딩미구매완료·설정진입; Facebook/P01 종결유지; MM-R2~R4 대조 |
 | MM-F18 REQ-SOC-001·DISC-003·SHARE-002 공개표시/공유 | MEM-03/04/07/08·SHR-01; DIS-009/SHR-002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md#entitlement) | [x] | [x] | LC-H01/PublicMembership·SHRauthor예외·공유카드본문사진없음. 공유API중복생성없음; MM-R2~R4 대조 |
@@ -252,7 +280,18 @@
 
 R5 이후 DB↔DTO 상태의 역방향 조건을 다시 확인하며 MEM-02의 `confirmed이면 결과 필수`가 반대 방향 NULL 제약까지 명시하지 않았음을 발견했다. MM-F04/06·DB-SCHEMA-001을 다시 열어 confirmed일 때만 결과 거래/시각을 저장하고 subscription이 필수임을 명시했다. prepared/verifying/pending/unknown/scheduled/rejected의 결과 NULL과 API result 직렬화를 재대조해 완료 체크를 유지한다. 같은 수정으로 과거 confirmed에 현재 환불/만료를 덮지 않는 계약은 바뀌지 않는다. 이 보완 이후 확인한 상태 조합에서는 추가 보완사항을 발견하지 않았다. 실제 CHECK/복합 FK 실행은 후속 DDL 단계다.
 
-### 이번 작업 변경 문서
+### MM-R7 재현 근거 보완·조건부 재분류 — 2026-12-05
+
+최신 사용자 지시는 FE·보관 medium을 먼저 재현하고 없는 내용은 Medium 공식 문서로 보완하는 것이다. [공식 근거표](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md#medium-baseline-20261205)에 직접 연4개 도움말의 출처·확인일·적용 조건·차이를 기록했다. 기존 제품 방향을 다시 선택받아야 한다는 설명을 정정했다.
+
+- **근거 대조:** MembershipSheet의 SGD 월 가격/연간 미수록, mock source/session tests의 같은 플랜/Friend 직접 하향 제한, listeningOptions와 보관 음성 분석의15개 메뉴/Speechify 표시, 다운로드 분석과 기존 파일 완전성 계약을 공식 자료와 대조했다. 웹 USD 가격을 앱 SGD로 대체하지 않고 최신 Pro Writer Tools·변경 화면/혜택을 기존 FE에 추가하지 않는다.
+- **영향 재검토:** MM-F02/03/08/13/14/15 및 CA-F17을 다시 대조했다. MM-F02/03/14의 기존 완료 판정은 유지, MM-F08/13/15·CA-F17은 남은 분기 때문에 미체크 유지다. MM-U01은 사용자 가격/청구 정책 대기에서 재현 기준 확정·스토어 설정/기술 확인으로 좁혔다. MM-P01의 실제 음성 매핑/긴 본문 상세, CA-P03의 외부 자산 적용 조건도 제품 선택과 분리한다.
+- **수정 후 별도 대조:** 상품→실제 가격 조회→구매 준비→검증된 현재/예약 효력, 논리 음성→공급자 매핑→준비 오류/기존 재생 보존, 자산 조건→manifest→전 파일 완전성→완료 표시를 양방향 확인했다. 미설정/미확인 오류를 Medium의 정상 동작이나 재현 완료로 오인하지 않도록 API_MEDIA에 명시했다. DB 열·DTO·API 경로·기존 경합/수명 규칙은 변경하지 않았다. 확인 범위에서 추가 계약 충돌은 발견하지 않았다.
+- **판정/한계:** 영역2는16/17, 영역4는17/20이며 체크 행4개가 사안3개를 추적한다. 사용자에게 새 제품 선택을 요청할 항목은 이번 대조에서 없다. 공개 자료에 없는 공급자 매핑/적용 조건과 실제 실행은 미확인으로 유지한다. 확인된 계약의 DDL/OpenAPI 통합 준비는 독립 진행 가능하며 전체 설계 완료는 아니다. 영역1/3/5 판정과 기존 미커밋 변경을 보존했다.
+- **변경 범위:** PROJECT_SCOPE, 영역4 목차·PROVIDERS·API_MEMBERSHIP·API_MEDIA, CONTENT_ASSETS, 본 체크리스트의7개 기존 문서다. 제품 코드·환경·실제DB/공급자 설정·결제/합성/발송·전체DDL/최종OpenAPI·커밋은 수행하지 않았다. 제품 테스트는 실행하지 않았으며 본문 대조와 실행 검증을 구분한다.
+- **정적 검사:** 현재 누적 미커밋15개 문서의 로컬 링크/앵커1,209건·JSON54블록·표94개 검사와 `git diff --check` 통과. 이번 시작 시점의 추적 파일1,344개 해시와 대조해 위7개 문서 외 변경 없음. 체크리스트의 수정 행은 MM-F08/13/15·CA-F17뿐이며 모든 완료 체크 값과 기존 영역5 검토 내용은 보존됐다. 이는 문서 구조/변경 범위 검사이며 실제 연동 검증이 아니다.
+
+### 영역4 최초 작성 작업의 변경 문서 — 2026-12-04 이력
 
 작업 시작 해시 대비24개(새 상세6개·기존18개)다. 시작 시 이미 변경된37개 문서는 별도 작업으로 보존했으며 아래 목록은 이번 작업의 추가 변경만 나타낸다.
 
@@ -548,7 +587,7 @@ ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권�
 | CA-F14 REQ-WRITE-002/003/004·REQ-SOC-001 | 파일 보유·참조 확정·명시 해제 | AST-01~04·CNT-08·ACC-02 / AST-005/006·ACC-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-005) | [x] | [x] | 기기 사진/프로필 사진 테스트·ACCOUNT; 제출 중 Close·Undo·GC 경합 잠금 ; 후속 RF2: 만료 CAS·active 참조/GC 순서·terminal 재활성화 금지 대조 |
 | CA-F15 NFR-002/003/005/007/008 | 방치 파일·증거 보존과 자동 정리 | AST-01~04·SYS-01 / AST-002~007·INT-04 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [x] | 공통 T08·QRY-01·파일 수명 계약; 후속 RF2: CA-T01/현재 T08 최소 표식·만료·기기 복구·정리 계약 해소. CA-E01 실행 전 자동 만료 활성화 금지 |
 | CA-F16 REQ-SOC-001·REQ-AUTH-005/006 | 계정 사진·관심사 port 영향 | ACC-02/03·CAT-03·AST / ACC-004/006·CNT-008·AST | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] | [x] | ACCOUNT·profilePhoto·온보딩 자료; 사진/토픽 인계만 갱신, P01·Follow 상세 잔여 ; 후속 RF2: 프로필 복구/제출 후 Close·기존 관심사와 Facebook 범위 불변 대조 |
-| CA-F17 REQ-MEDIA-001/002/003·REQ-SHARE-004·REQ-MEM-009 | 미디어·공유·혜택 경계 | CNT-03~05·AST-01 / AST-004·MED/SHR 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | MEDIA·SHARING·MEMBERSHIP·Unsplash 공식 자료; 후속 RF2: 현재 카드의 본문 사진 미포함 확인. Unsplash 영속 오프라인만 공급자 확인 잔여·사용자 결정 대기 아님; 미완료 유지 |
+| CA-F17 REQ-MEDIA-001/002/003·REQ-SHARE-004·REQ-MEM-009 | 미디어·공유·혜택 경계 | CNT-03~05·AST-01 / AST-004·MED/SHR 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | RF2·MM-R7: 현재 카드에 본문 사진 없음. 로컬/Medium 공식의 오프라인 기능 확정, 우리 앱의 Unsplash 영속 사본 적용 조건만 잔여. MM-F15와 동일 CA-P03·사용자 제품 결정 대기 아님 |
 
 ### CA-R1 — 초안 작성 후 별도 계약 검토 시작
 

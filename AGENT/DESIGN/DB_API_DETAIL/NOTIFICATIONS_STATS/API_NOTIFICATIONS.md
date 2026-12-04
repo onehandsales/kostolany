@@ -226,6 +226,8 @@ REQ-NOTI-004·READ001, NOT05/06+Story/현재Block/Mute. FE fetchDigest/DigestPan
 {"userId":"10000000-0000-4000-8000-000000000001","digest":{"id":"50000000-0000-4000-8000-000000000001","publishedAt":"2026-12-04T00:00:00.000Z","date":"2026-12-04","version":1,"articleIds":[]},"nextCursor":null}
 ```
 
+Digest push가 후속 연결되면 이 API의 본인 issueId/현재 접근 검사를 재사용한다. 활동 알림용 NOT002와 다른 참조이며 NOT03에 digest kind나 가짜 actor를 추가하지 않는다. 기존 최근10호/선택 UI는 유지하고 실제 수신·화면 연결은 NS-E02에서 확인한다.
+
 고정 편성은 불변이다. cursor는user/issue/version/마지막position/기한에 결속. 차단·mute·권한은 페이지마다 재검사하며 새로 제한된 항목이 빠질 수 있다. 이전 페이지로 돌아와 자동 보충하지 않고 새로고침에서 현재 필터를 반영한다. 이미 로딩한 카드도 권한 변화 관측 후 제거한다. 수신자 소유권과 현재 대상 접근은 매 요청 적용한다.
 
 ```json

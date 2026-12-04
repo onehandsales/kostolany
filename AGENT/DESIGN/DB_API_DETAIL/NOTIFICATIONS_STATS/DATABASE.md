@@ -106,8 +106,8 @@ notification 소유. NOTI001~004·NFR003/007, INT-03. 이름은 유지하되 **�
 | registration_generation | bigint | Y | — | push 준비 당시 설치 세대이며 email이면 NULL이다. |
 | registration_version | bigint | Y | — | push 준비 당시 서버 등록 버전이며 email이면 NULL이다. |
 | auth_session_id | uuid | Y | — | push 준비 당시 Auth session_id이며 email이면 NULL이다. |
-| destination_ciphertext | bytea | Y | — | 발송 주소/토큰 보호 사본이며 종결 후 제거되는 최대8192byte 암호문이다. |
-| payload_ciphertext | bytea | Y | — | 정확한 재전송 payload의 최대65536byte 보호 사본이며 종결 후 NULL이다. |
+| destination_ciphertext | bytea | Y | — | 발송 주소/토큰 보호 사본이며 허용 재전송 종료 뒤 제거하는 최대8192byte 암호문이다. |
+| payload_ciphertext | bytea | Y | — | 정확한 재전송 payload의 최대65536byte 보호 사본이며 허용 재전송 종료 뒤 NULL이다. |
 | payload_hash | bytea | N | — | 공급자에 보내는 정규 payload의 SHA-256 32byte다. |
 | policy_version | varchar(64) | N | — | 발송 대상/문구/선호 적용을 결정한 배포 정책 버전이다. |
 | provider | varchar(8) | N | — | push=expo 또는 email=resend 공급자다. |
@@ -124,6 +124,8 @@ notification 소유. NOTI001~004·NFR003/007, INT-03. 이름은 유지하되 **�
 | updated_at | timestamptz(3) | N | now | 마지막 처리 전이 시각이다. |
 
 UNIQUE(source_task_id,channel,destination_key). push의 설치/세대/version/session은 모두 필수, email은 모두NULL. provider/channel 일치 CHECK. payload/주소를 제거해도 hash/ID/최종상태는 유지한다. 새 상태로 덮기 전 lease fence 및 [상태 전이](DELIVERY.md#dispatch)를 검사한다. `(next_attempt_at,id)` partial queued/sending/accepted/unknown는 due 작업, `(provider,provider_id)` partial non-null unique는 결과 매핑, `(recipient_id,created_at)`는 운영 조사 인덱스다. 실제 수신 확인 없는 push를 delivered로 만들지 않는다.
+
+queued 삽입 시 정책·목적지와 전송할 payload/hash를 함께 확정한다. sending claim은 현재 허용 여부를 다시 확인하고 고정 payload를 사용하며, hash 없는 queued 행이나 임시 hash를 저장하지 않는다. 미설정 정책/템플릿이면 NOT04 생성 전 SYS02를 격리한다. 이 순서는 NOT04의 필수 hash/정책 컬럼과 발송 재시도 동일성을 맞추는 기술 보완이며 문구·발송 대상을 새로 정하지 않는다. Digest 전송은 NOT05 issueId를, 활동 알림은 NOT03 notificationId를 참조하는 서로 다른 payload이다. 둘 모두 source_task_id로 추적하며 Digest를 새로운 NOT03 kind로 만들지 않는다. unknown도 재POST 불가가 확정되면 주소/본문 암호문을 지울 수 있고, provider ID/hash/불명 상태의 보존은 별도다. [수명 계약](DELIVERY.md#retention)을 따른다.
 
 <a id="db-not-05"></a>
 
@@ -203,7 +205,7 @@ UNIQUE(installation_id,generation), partial UNIQUE(installation_id) WHERE state=
 | 컬럼 | 타입 | NULL | 기본값 | 한글 의미·제약 |
 | --- | --- | --- | --- | --- |
 | id | uuid | N | — | 소비 작업 PK이며 업무 event_id와 구별한다. |
-| producer | varchar(32) | N | — | 허용한 업무 producer 모듈이다. |
+| producer | varchar(32) | N | — | account/content/library/community/membership/notification/analytics 중 등록된 내부 producer 모듈이다. |
 | event_id | uuid | N | — | producer가 원본 commit에 부여한 사건 ID다. |
 | consumer | varchar(32) | N | — | notification.create/delivery.prepare/digest.publish/analytics.build/device.challenge 중 소비 종류다. |
 | scope_id | uuid | N | — | 수신자/작성자/설치 등 소비 단위의 ID이며 consumer가 종류를 판정한다. |
@@ -280,6 +282,8 @@ analytics 보조. STATS001/002·READ001, STA003. NS-U02/03 전에는 실측 수�
 | --- | --- | --- | --- | --- |
 | event_id | uuid | N | — | 클라이언트가 고정한 측정 입력 PK다. |
 | reader_scope_hash | bytea | N | — | 확인한 로그인/guest 측정 범위를 나타내는 HMAC32byte다. |
+| visit_id | uuid | Y | — | 접수한 방문 식별자로 신규 접수 시 필수이며 승인된 측정 근거 정리 후 NULL이다. |
+| visit_sequence | bigint | Y | — | 방문 내 관찰 순번으로 신규 접수 시1 이상 안전정수이며 근거 정리 후 NULL이다. |
 | story_id | uuid | N | — | 현재 접근을 검증한 Story FK다. |
 | revision_id | uuid | N | — | 관찰한 불변 본문 revision FK다. |
 | payload_hash | bytea | N | — | 같은 입력 재전송을 판정하는 SHA-256이다. |
@@ -291,6 +295,8 @@ analytics 보조. STATS001/002·READ001, STA003. NS-U02/03 전에는 실측 수�
 | result_code | varchar(64) | Y | — | 확정 판단 코드이며 pending이면 NULL이다. |
 
 event_id 충돌은 reader 범위/hash까지 일치해야 동일 입력이다. 타 범위 요청에는 존재/결과를 노출하지 않는다. evidence JSON object<=2048byte, 본문/IP/email/경로 탐색 로그 금지, schema는 STA003 허용 필드만. `(state,received_at,event_id)` pending index는 인정 worker, `(story_id,observed_at)`는 제한된 재평가다. 본문 revision의 story 일치를 FK 또는 기존 복합키로 강제한다. receipt 존재가 인정된 View/Read라는 뜻이 아니다.
+
+2026-12-05 API↔DB 대조 보완: STA003의 visitId/sequence는 payload_hash만으로 복원할 수 없어 visit_id/visit_sequence에 보관한다. CHECK로 방문2열/evidence의 동시 존재 또는 동시NULL, visit_sequence의1..9007199254740991을 검사한다. pending·quarantined는 세 값이 모두필수이며 재처리 근거를 제거하지 않는다. accepted/rejected 뒤 NS-U03에서 허용한 근거 정리 때 evidence와 방문2열을 함께 비울 수 있다. 최소 eventId/hash/reader 범위와 ANA04 FK는 유지한다. visitId/sequence만으로 같은 사람·View/Read·합산 시간을 확정하지 않고 새로운 인정 unique를 추가하지 않는다. 이미 수신한 입력의 재처리 근거를 보존하는 기술 선택이며 무기한 방문 이력 저장 승인이 아니다.
 
 <a id="db-ana-04"></a>
 

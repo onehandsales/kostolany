@@ -28,6 +28,21 @@
 
 출처에서 확인한 범위를 넘어 정확히1회 전달·회수·영구 멱등성·무제한 원격 보관을 약속하지 않는다. 전송 내용/템플릿·발행 스케줄은 NS-U01, 측정 인정은 NS-U02, 개인 자료 수명은 NS-U03이다. 공급자 설정 부족은 NS-P01이며 Facebook P01과 무관하다.
 
+<a id="verification-20261205"></a>
+
+## 재확인과 보관 기준의 차이 — 2026-12-05
+
+아래 네 공식 자료를 다시 열어 기술/비교 범위만 확인했다. 나머지 위 출처의 확인일은2026-12-04 기록을 유지한다. 공식 문서의 예제 실행·공급자 로그인·문의·설정 변경은 하지 않았다.
+
+| 출처 | 이번 확인·적용 조건 |
+| --- | --- |
+| [Expo sending](https://docs.expo.dev/push-notifications/sending-notifications/) | ticket 접수와 APNs/FCM receipt를 구분하며 receipt 확인15분 권고/24시간 정리. 기기 도착/정확히1회/철회 회수 증거로 사용하지 않음. 기존 보수적 unknown 처리 유지 |
+| [Resend idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys) | 24시간·최대256자 및 같은 key/payload 확인. SMTP에도 공급자 전용 Resend-Idempotency-Key 헤더가 있으므로 SMTP 전체가 멱등성을 지원하지 않는다고 일반화하지 않음. 기존 HTTP adapter 선택 유지 |
+| [Resend Retrieve](https://resend.com/docs/api-reference/emails/retrieve-email) | email ID로 조회 가능. 재POST 원문과 ID 기반 결과 조회의 수명을 분리하는 근거이며, ID 유실 복구나 무제한 조회 보존을 보장하지 않음 |
+| [Medium Stats](https://help.medium.com/hc/en-us/articles/215108608-Stats) | 현재 도움말의 View5초/Read30초·사용자/일 중복 제거·Monthly 시간별, Lifetime 첫 달 시간별/이후 일별 갱신 확인. **보관 F63의 Updated daily와 다르며 계산식도 과거 캡처에서는 미확인. 우리 인정/갱신 정책으로 채택하지 않음** |
+
+현재 FE의17개 설정·최근10호·통계 표시 계약은 FE/보관 medium이 기준이다. 최신 Medium의 지표·기능·개인화 설명을 새 제품 요구로 넣지 않는다. 보관 분석이 인용한 이메일 문서 역시 앱의 실제 발송 알고리즘·보존 기간을 입증하지 않는다. 이 차이를 해소한다는 이유로 사용자에게 새로운 추천 정책 선택을 요구하지 않는다.
+
 ## 실제 환경에서 확인할 사항
 
 - NS-P01: Expo project/발송 credential·APNs/FCM 설정·Resend 발신 도메인/권한/실제 quota·허용 발신자, 암호화 key 운용.

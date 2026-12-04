@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+영역5 기존 항목 `NS-F12/17/20/21/22` 후속 — 2026-12-05, 서비스5단계: FE/보관 medium 기준 재검증에서 발견한 기술 누락·모순과 수정/영향 재개·검증은 [상세 체크리스트](DB_API_DETAIL_CHECKLIST.md#ns-verification-20261205), 원본 미확인/기술 잔여·통합 범위는 [영역5 판정](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md#verification-20261205)에서 관리한다. 담당은 후속 notification/analytics 설계·구현이며 조건부5행 및 실제 연동 미완료를 유지한다. 별도 제품 정책 선택이나 다른 영역 잔여 완료로 확장하지 않는다.
+
 계정 상세 후속 추적 `DETAIL-ACC-01`: U01~03의 분류 정정과 P01~03/T08/T-PORT/E01~02의 근거·영향·완료 제한은 [계정 잔여](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#open-items), 발견/조치 이력은 [상세 체크리스트](DB_API_DETAIL_CHECKLIST.md#review-log) 한 곳에서 관리한다. 현재 단계는5이며 실제 연동 미해결 상태다.
 
 ### 설계·구현·운영에서 발견한 후속 항목 — 2026-12-03

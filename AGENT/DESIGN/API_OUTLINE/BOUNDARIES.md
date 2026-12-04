@@ -100,6 +100,8 @@ MEM-004/006/008/009 입력과 공급자 재조회. 검증 증거→VerifiedTrans
 
 NotificationPreference·Follow의 개별 작가 writerEmailEnabled·DeviceRegistration·현재 접근·발송 이벤트 검증. 별도 WriterEmailSubscription 원본을 중복 생성하지 않는다. 외부 전송 시도/응답 유실/중복 제어와 DigestIssue/Entry 편성은 서버 운영 책임. 알림함 생성/발행/전송을 같은 성공으로 취급하지 않음. 공급자·스케줄·tailored 산정 미확정 T05.
 
+2026-12-05 영역5 재검증: delivery.prepare는 정책/목적지와 고정 payload/hash를 queued와 함께 확정한다. 내부 후속 작업 producer에는 notification/analytics가 포함된다. 활동 push의 notificationId와 Digest push의 issueId는 서로 다른 현재 권한 조회를 사용하며 Digest 발행을 활동 알림 생성으로 강제하지 않는다. [발송 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#dispatch). 원본에 없는 편성/수신 정책은 추가하지 않았다.
+
 <a id="int-04"></a>
 
 ### INT-04 — 자산 정리·보류 회수
@@ -111,3 +113,5 @@ Profile/DocumentReference를 원본으로 AssetReference 사용 투영과 임시
 ### INT-05 — 통계 인정·집계·검색/피드 투영
 
 검증 MeasurementInput→StoryDayAggregate/AggregationCoverage. 개인 이력과 수명 분리. public/private·Block/HiddenStory 변경을 query 접근 검사에 반영하고 비동기 색인 지연이 접근 허가가 되지 않도록 한다. 재집계/색인 복구/페이지 안정성 T05/T08.
+
+2026-12-05 영역5 재검증: STA003의 visitId/sequence는 조건부 ANA03에 최소 재처리 근거로 연결한다. 인정 사실 watermark만으로 미판정 입력/수집 단절의 완료를 선언할 수 없어 NS-F21은 기술 잔여와 원본 미확인 범위를 함께 유지한다. [측정·집계 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#aggregation). History 삭제·알림 읽음은 측정/통계 삭제·증가 명령으로 바꾸지 않는다.
