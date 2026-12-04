@@ -1,5 +1,7 @@
 # DB·API 영역별 상세 설계 작성·검토 체크리스트
 
+**현재 작업 — 콘텐츠·카탈로그·사진/파일(2026-12-04, HEAD `5405fd5`):** 19개 테이블·17개 API를 작성하고 별도 대조 검토했다. 콘텐츠 기능은 작성17/17·계약 대조14/17,3행은 기술/공급자 조건부다. 아래 계정의12/12·11/12는 계정 영역의 판정이며 새 영역의 완료 수치가 아니다. 새 영역은 [진행 항목](#content-assets-progress)에 작성·검토를 구분해 기록한다.
+
 기준일: 2026-12-04 · 최초 시작 HEAD: `5b1cb46` · 이번 대조 HEAD: `f5fafbf` · 상태: U01~03 분류 정정·영향 항목 재대조 완료. 작성12/12·기능 계약 대조11/12, SET-002의 P01 기술 상세 미완료. 이전 R1~R9는 당시 기록이다.
 
 이번 범위는 계정·프로필·온보딩·표시/읽기 설정·인증 연결의 문서 설계다. 전체 상세 설계·DDL/OpenAPI 통합·제품 구현·실제 DB/공급자 검증은 완료하지 않았다. 작성과 기능 대조, 규칙 준수 검토는 각각 근거가 있을 때만 체크한다.
@@ -199,3 +201,133 @@ ENG-DESIGN-001의 선택 이유/대안/영향, SB-AUTH-001의 신원과 앱 권�
 - 변경13개 Markdown의 로컬 링크/앵커2586개와 계정 JSON41블록 파싱을 확인했다. 의도적 잘못된 요청6개는 별도 음성 사례로 분리했다. API13개의 method/path를 윤곽과 대조했고 DB7개/API13개 식별자, 온보딩3·외부 작업3개 예시 및 observation_token 컬럼 중복 검사를 통과했다.
 - `git diff --check` 통과. 시작1323개 파일 해시와 대조해 지정한 AGENT/TODO13개 외 변경·추가·삭제 없음. FE·medium·Web·제품 코드·환경변수·Supabase 설정/DB는 그대로이며 Git HEAD도 `f5fafbf` 그대로다. 이번 커밋은 하지 않았다.
 - 이번 확인은 세 항목의 근거 보충·분류 정정과 그 영향 범위다. 전체 설계를 새로 전수 검증하거나 실제 앱/메일/OAuth/PostgreSQL 실행을 검증한 결과로 확대하지 않는다. 다음 독립 영역은 콘텐츠·카탈로그·파일 상세 설계이며 P01·T08 및 실제 환경 과제는 관련 구현 전까지 별도로 닫아야 한다.
+
+<a id="content-assets-progress"></a>
+
+## 콘텐츠·카탈로그·사진/파일 — 작성·검토 진행
+
+시작 HEAD `5405fd5`, 작업 트리 clean. 추적/비무시 파일1323개의 변경 전 해시를 임시 검증 자료로 보관했다. 이번 범위는 문서 설계이며 코드·환경·DB·Supabase·Git 커밋은 변경하지 않는다. 기준 문서/현재 FE/보관 Medium·공식 공급자 자료를 읽고 기능별 표와 규칙별 표를 아래 확장한다.
+
+| 작업 | 작성 | 별도 검토 | 근거·잔여 |
+| --- | --- | --- | --- |
+| 범위·요구사항·API·테이블·비서버 동작 대조 | [x] | [x] | 현재 직접 초안 삭제 추가 없음; 발행 종결과 목록 제외를 구분 |
+| 콘텐츠·초안·발행·분류 DB/API 상세 | [x] | [x] | 본문/저장/발행 버전과 원자성·응답 유실을 함께 설계 |
+| 사진·파일·외부 검색 DB/API 상세 | [x] | [ ] | 준비/보유/참조/정리·Storage 외부 실패 경계  CA-T01/P02/P03 조건부 계약은 아래 미체크 유지 |
+| 계정 사진·관심사 및 다른 영역 계약 | [x] | [x] | 계정 P01은 별도 기술 잔여; T08/자산 port 영향 재검토 |
+| 규칙 준수·양방향 대조·문서 검사 | [x] | [x] | 실제 DB/공급자/기기 실행은 이번 완료에 포함하지 않음 |
+
+### 콘텐츠 기능별 체크리스트
+
+작성은 상세 항목과 미해결 영향까지 기록한 상태다. 검토는 근거를 대조해 해당 계약이 완결된 경우에만 체크한다. T08·공급자 조건 때문에 완결하지 못한 행은 별도 유지한다. 각 DB 접두사는 `DB-`, API 접두사는 `API-`다.
+
+| 항목·요구사항 | 기능 | 테이블 / API | 상세 | 작성 | 검토 | 근거·조치·잔여 |
+| --- | --- | --- | --- | --- | --- | --- |
+| CA-F01 REQ-READ-001/003/004·REQ-WRITE-007·REQ-MEM-012 | 공개·Unlisted 본문 | CNT-03/04/06/08·CAT-01/03 / CNT-001 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-001) | [x] | [x] | article/types·articleSelectionDocument·READING·본문 흐름; 정책 글 구절 기능, missing, 공개 권한과 표시를 구분 |
+| CA-F02 REQ-READ-002 | 수준별 설명·기본 수준 연결 | CNT-05·ACC-05 / CNT-002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-002) | [x] | [x] | explanationTypes·useExplanation·ACCOUNT READ-002; 설명 없는 written에 생성/자동 기본값 저장 없음 |
+| CA-F03 REQ-WRITE-004/007 | 초안 목록·재개 | CNT-01/02/07 / CNT-003/004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-003) | [x] | [x] | draftSource·draftSession.test·Drafts 분석; 처음 빈 화면과 기존 빈 저장, 발행 종결을 구분 |
+| CA-F04 REQ-WRITE-001/002/003/004/005 | 본문·서식·사진·멘션 저장 | CNT-01/02/08·SYS-01 / CNT-005 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-005) | [x] | [x] | editorModel·createDraftSession·Changing text format 분석; UTF-16·JSONB·정규 참조·CAS와 저장 receipt |
+| CA-F05 REQ-WRITE-002/003/004 | 편집 Undo·Redo·선택·이탈 | AST-03/04, 기기/세션 / CNT-005·AST-005/006 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#document) | [x] | [x] | editorModel/history·기기 사진 테스트·WRITING; Undo 이력 서버 저장 없음, 사진 합집합 보유 |
+| CA-F06 REQ-WRITE-005/006/007 | 발행·중복·유실 결과 확인 | CNT-01~08 / CNT-006/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-006) | [x] | [x] | publishing·draftSource·publishing.test·Publishing 분석; 원자 발행·종결 draft·동일 명령 조회 |
+| CA-F07 REQ-WRITE-005·REQ-AUTH-005·REQ-DISC-003/004 | 토픽·온보딩 사전 | CAT-03/04/07·CNT-02/06 / CNT-008·ACC-006 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-008) | [x] | [x] | PublishTopics·Topic types·Adding topics·ACCOUNT; 발행0~5와 관심사 최소3은 서로 다른 조건 |
+| CA-F08 REQ-WRITE-005/006 | Publication 자격·선택 | CAT-01/02 / CNT-009·CNT-005/006 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-009) | [x] | [x] | PublishPreview·publishing·발행 분석; 모의2곳을 실제 권한으로 사용하지 않음 |
+| CA-F09 REQ-WRITE-003 | 멘션 후보·신원 | ACC-02·CAT-05·CNT-08 / CNT-010 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-010) | [x] | [x] | MentionSuggestions·Mentioning a user 분석; writer만, 이름 snapshot과 현재 신원 구분 |
+| CA-F10 REQ-DISC-001/002/003/004·REQ-SOC-001/003·REQ-LIST-006 | 추천·관련 토픽·큐레이션 | CAT-01~07 / CNT-008/009/010·DIS 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md#catalog-tables) | [x] | [x] | community/types·topics/types·Topic detail/curated list 분석; typed FK·목록/미리보기 순서·표시 label 분리 |
+| CA-F11 REQ-WRITE-003 | 외부 사진 검색·선택 | AST-01/02 / AST-001/002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-001) | [x] | [ ] | imageSource·ImagePicker·Unsplash 공식 자료; fixture 검색과 공급자 검색, 선택 사용 기록 분리; CA-P02 미완료, 사용자 결정 대기 아님 |
+| CA-F12 REQ-WRITE-003·REQ-SOC-001 | 업로드·검증·준비 결과 | AST-01/02 / AST-002/003/007 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-003) | [x] | [x] | device image/profilePhoto·Storage 공식 자료; staging/final·확인 명령·worker fence·늦은 결과 |
+| CA-F13 REQ-READ-001·REQ-WRITE-003·REQ-SOC-001 | 파일 접근·소유권 | AST-01/02·CNT-08·ACC-02 / AST-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-004) | [x] | [x] | NFR-001/005·Storage 권한·ACCOUNT photo; 현재 참조 문맥, private URL 수명과 철회 한계 |
+| CA-F14 REQ-WRITE-002/003/004·REQ-SOC-001 | 파일 보유·참조 확정·명시 해제 | AST-01~04·CNT-08·ACC-02 / AST-005/006·ACC-004 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-ast-005) | [x] | [x] | 기기 사진/프로필 사진 테스트·ACCOUNT; 제출 중 Close·Undo·GC 경합 잠금 |
+| CA-F15 NFR-002/003/005/007/008 | 방치 파일·증거 보존과 자동 정리 | AST-01~04·SYS-01 / AST-002~007·INT-04 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | 공통 T08·QRY-01·파일 수명 계약; CA-T01 자동 보호 만료/보존 경계 미완료; CA-T01, 사용자 결정 대기 아님 |
+| CA-F16 REQ-SOC-001·REQ-AUTH-005/006 | 계정 사진·관심사 port 영향 | ACC-02/03·CAT-03·AST / ACC-004/006·CNT-008·AST | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] | [x] | ACCOUNT·profilePhoto·온보딩 자료; 사진/토픽 인계만 갱신, P01·Follow 상세 잔여 |
+| CA-F17 REQ-MEDIA-001/002/003·REQ-SHARE-004·REQ-MEM-009 | 미디어·공유·혜택 경계 | CNT-03~05·AST-01 / AST-004·MED/SHR 연결 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] | [ ] | MEDIA·SHARING·MEMBERSHIP·Unsplash 공식 자료; CA-P03 외부 사진 오프라인/캡처 권리 확인 잔여; CA-P03 미완료, 사용자 결정 대기 아님 |
+
+### CA-R1 — 초안 작성 후 별도 계약 검토 시작
+
+계정 오류 DTO, 준비 결과의 가용성, 확인 명령의 중복 처리, 준비 보호를 hold로 넘기는 잠금 순서, final 객체의 재시도 식별, 보관 글 날짜/토픽 제약을 대조했다. 이 기록을 시작한 시점에는 새 기능표의 검토 체크를 모두 열어 두었다. 기존 계정 SOC-001/AUTH-005의 사진·토픽 연결 및 공통 SYS-01/QRY-01/CAT-05 추적 항목도 영향 재검토 대상으로 열었으며 아래 CA-R1/R2에 조치 결과를 기록한다.
+
+### 콘텐츠 규칙 준수 대조
+
+원문은 위 계정 규칙표의 COMMON·BACKEND·DB 문서와 UXUI/FRONT 규칙이다. 각 행은 이번 상세의 적용 이유와 실제 대조 위치를 별도로 기록한다. 문서 반영 확인23행·코드/파이프라인 비대상2행이며 실제 구현 준수 검사 통과를 뜻하지 않는다.
+
+| 규칙 ID/절 | 적용 이유 | 반영 위치 | 문서 대조 결과·근거 | 예외·미해결/비대상 |
+| --- | --- | --- | --- | --- |
+| ENG-RULE-001/002 | 현재 전체 재현이 오래된 MVP/RSS 예시보다 우선 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#scope) | [x] 멤버십·결제 유지, 기능 추가/삭제 없음 | 없음 |
+| ENG-DESIGN-001 | 이번 기술 선택의 근거·대안·영향 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#choices) | [x] CA-D01~11과 기존 결정 구분 | CA-T01·P02/P03 조건부 |
+| API-SPEC-001 | 행동에서 DB/API로 추적 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] 17 API의 입력/결과/실패/수용 기준,19 테이블 연결 | 최종 OpenAPI 후속 |
+| API-SEC-001·BE-SEC-001 | 공개/본인·사진 context·안전 오류 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#assets) | [x] JWT/owner, 현재 참조, 서명 URL·token 로그 제외 | 실제 RLS/SDK 미검증 |
+| API-WRITE-001·BE-TX-003 | 유실·중복·저장 경합 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] receipt 재검사, 저장/문서 version, 확인 명령 고정 | T08 증거 purge 미완료 |
+| API-LIST-001·BE-QUERY-001 | 정렬·페이지·현재 권한 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] 초안 keyset, 사전 fingerprint, 선택값 보존 | 실제 EXPLAIN/사전 규모 검증 후속 |
+| API-COMPAT-001 | mock와 실제 adapter 차이 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#document) | [x] v3·UTF-16·canonical UUID·저장 version, 보관 표지/요약 표현 | 현재 제품 코드 미수정 |
+| BE-ARCH-001/002 | 모듈/원본과 공개 port | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] content/catalog/assets/account 책임, 타 repository 직접 호출 없음 | 구현 구조 검증 후속 |
+| BE-TX-001/002/004 | DB 확정과 외부 작업 분리 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#transactions) | [x] 발행 원자성, 보호 이전, worker fence, GC 경합 | 실제 실패 주입 미수행 |
+| BE-KT-001/003 | Spring MVC/JPA·설정 경계 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#transactions) | [x] application의 짧은 transaction과 외부 호출 분리 | 빌드/연결 예산 검증 후속 |
+| BE-KT-002 | 타입·NULL·상태 구분 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] 안전 정수·UTC·판별 union, 준비 성공/현재 가용성 분리 | 컴파일 비대상 |
+| BE-DOC-001 | 코드 한글 주석 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#scope) | N/A 클래스·함수 코드를 작성하지 않음 | 구현 때 적용 |
+| BE-PIPE-001~004 | 수집·AI 파이프라인 규칙 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#scope) | N/A 이번은 현재 콘텐츠 재현이며 RSS/생성 파이프라인 미추가 | 관련 규칙을 새 제품 요구로 적용하지 않음 |
+| DB-MODEL-001·DB-AUTH-001 | 소유·관계·인증 수명 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#transactions) | [x] 앱 UUID, typed FK/XOR, Auth fixture를 실계정으로 만들지 않음 | 보관 작성자 이관 CA-E02 |
+| DB-SCHEMA-001 | 컬럼/제약과 DTO 일치 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#document) | [x] 19개 컬럼표·nullable/enum·deferred FK·본문 hash·안전 버전 | DDL/PG 실행 후속 |
+| DB-DOC-001 | 테이블/컬럼 한글 의미 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#scope) | [x] DB 표의 역할/의미를 이후 COMMENT 원문으로 정의 | 실제 SQL COMMENT 미작성 |
+| DB-INDEX-001·DB-MIG-001 | 조회 근거·재현 가능한 변경 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#catalog) | [x] PK/역참조/partial worker 인덱스, 불필요한 JSON GIN 배제 | DDL·migration·rollback 후속 |
+| SB-CONFIG-001·SB-DB-001 | 문서와 실제 Supabase 분리 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#evidence) | [x] 실제 미연결 명시, 환경/키/DB 변경 없음 | CA-E01 |
+| SB-AUTH-001·SB-FILE-001 | Auth·Storage의 별도 권한 경계 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#assets) | [x] signed upload·private final·Storage API 삭제·공식 출처/날짜 | CA-P01/CA-E01 실제 구성 미확인 |
+| QLT-WORK-001·QLT-LOOP-001 | 범위·반복 검토·진척 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#scope) | [x] CA-R1/R2/R3, 영향 항목 재개방·10단계와 모바일7단계 구분 | 검토 밖 실행 결과를 포함하지 않음 |
+| QLT-TEST-001/002·QLT-GATE-001 | 의미 있는 문서 검사 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#acceptance) | [x] JSON 타입/범위·URI/ID·DB/API 대조·파일 보존 검사 | FE/DB/기기 실제 실행 미수행 |
+| QLT-OPS-001·QLT-DONE-001 | 관측과 완료 기준 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#open-items) | [x] requestId/operation 추적·민감 원문 제외·unknown 유지 | 운영값을 성능 달성으로 표시하지 않음 |
+| UXUI README/MEDIUM_REFERENCE | 관찰·기존 결정·미수록 구분 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#evidence) | [x] 보관 ANALYSIS 입력/취소/표시 대조, 없는 원문 생성 금지 | 이번 PNG 시각 대조/Gummble 재조회 없음 |
+| FRONT ARCHITECTURE/STATE_AND_DATA | source·세션·화면 수명 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#protocol) | [x] 저장 중 입력·Close·A→B→A·늦은 결과·Undo hold | adapter 구현 후 관련 테스트 후속 |
+| FRONT CODE_CONVENTIONS/MOBILE_UI_AND_PLATFORM/TESTING_AND_DELIVERY/PERFORMANCE_AND_SECURITY | 명명·Unicode·OS·증거 | [상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#acceptance) | [x] camelCase·UTF-16/codepoint·picker 권한·계정 캐시 분리 | 코드/레이아웃/네이티브 빌드 비대상 |
+
+### 콘텐츠 공통 품질 대조
+
+NFR-001~009를 [수용 기준 CA-AC01~14](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md#acceptance)에 연결했다. 001 인증/공개,002 원본/세션,003 멱등/경합,004 실패/취소,005 본문/파일,006 기기,007 추적/비밀,008 성능/복구,009 증거 구분 각각의 적용 위치를 대조했다. **문서 적용9/9, 실제 환경 실행0/9**다. NFR-005 등의 전체 구현 준비 완료는 CA-T01/P02/P03 해결 전까지 주장하지 않는다.
+
+### CA-R1 결과 — DB/API·동시성·파일 수명 보완
+
+초안 작성 후 API17개·DB19개와 ACCOUNT의 공통 DTO/명령을 다시 읽고 다음을 수정했다.
+
+1. 오류 형식을 계정의 최상위 code/message/requestId/fieldErrors/retry로 통일했다.
+2. ready 준비 이력과 현재 asset 가용성이 다른 경우를 assetAvailability로 분리했다. 이미 정리된 파일을 새로 붙일 수 없다.
+3. local 확인 명령의 첫 ID/hash를 고정했다. 다른 ID 합류를 허용하던 설명을 제거하고409·기존 명령 조회로 변경했다. 외부 사진의 확인 요청은 별도로 거절한다.
+4. 준비 보호를 hold/최종 참조로 옮길 때 preparation→asset 잠금 순서를 맞췄다. 제출 후 Close·아직 미확정인 hold 생성의 역순 DELETE도 보완했다.
+5. final 객체를 외부 쓰기 전에 key/hash로 예약하고 변환 버전을 고정했다. worker 교체·응답 유실로 중복 객체를 만들지 않으며 정리 worker에도 token/lease/재시도 예산을 정의했다.
+6. signed upload 재발급을 awaiting_upload에만 허용했다. upsert는 서명 생성에서 제어하며 실제 SDK transport method를 근거 없이 앱 DTO에 고정하지 않았다.
+7. ready 이후에도 Unsplash 사용 event를 처리할 별도 인덱스/claim 상태를 추가했다. sending 유실은 unknown이며 자동 중복 호출을 막는다.
+8. 미상 보관 발행일의 null, 작성 글에만 적용되는 토픽5개 제한, 사용하지 않는 curation target FK 제거를 반영했다.
+9. 공통 SYS-01의 초안 저장 receipt, CAT-05 멘션 순서, QRY-01 준비 보호를 원본 추적표에 연결했다. ACCOUNT SOC-001/AUTH-005와 관련 잠금/파일 규칙을 영향 재검토 대상으로 열었다.
+
+### CA-R2 결과 — FE·보관 자료와 재대조
+
+R1 변경을 실제 editorModel/draftSource/createDraftSession·publishing·imageSource·기기 사진/프로필 사진·선택 문서의 본문과 연결된 테스트 기대값에 다시 대조했다. article/types·fixtures·ReferenceArticleView·mediumPolicyArticle·topicCatalog·TopicScreen을 추가 대조하면서 다음 누락을 수정했다.
+
+- Story의 표지/삽화·sourceName·보관 작성자 label·summaryOnly 표현이 빠져 있었다. 제한된 presentation/응답 필드를 추가하고 Storage hero의 document_reference 보호를 연결했다. 원문이 없는 글의 미수록 안내와 선택 표현 fallback, 정책 글의 본문/구절 미지원을 구분했다.
+- 토픽 칩은 현재 토픽 자신과 related의 합집합을 catalog 순서로 보여준다. self FK를 만들지 않고 query에서 현재 토픽을 합치도록 보완했다.
+- 첫 빈 편집은 발행 옵션만 바꿔도 저장하지 않는 FE 조건을 명시했다. 초안 목록의 편집 version, 본문 최상위 contentVersion도 추가했다.
+- 사전 fingerprint와 cursor의 q/선택 ID/limit·정렬 버전 결속을 구체화했다.
+- AppUser의 배타 잠금이 타인 멘션/자격 FK 잠금과 불필요하게 충돌하지 않도록 비키 잠금을 선택하고 ACCOUNT에 연결했다. PostgreSQL 공식 잠금 문서를 확인했으며 실제 DB 경합 시험으로 표현하지 않았다.
+- 명시 해제 후 무참조 파일 정리와 T08 미완료인 방치 보호 만료·증거 purge를 구분했다. 모든 파일 정리가 막혀 있다는 모호한 표현을 제거했다.
+
+17개 기능 행과19개 테이블/17개 API 모두 대조 대상이었다. 외부 사용 event 복구(CA-F11), 방치 파일/증거 수명(CA-F15), 오프라인·캡처 권리(CA-F17)는 조건부 계약으로 남겨 검토 완료 체크를 하지 않는다. 나머지14행은 이 범위의 계약 대조를 마쳤다. 원본19후보/17경로를 유지한 것은 대조 결과이며 수량을 맞추기 위해 계약을 제외한 것이 아니다.
+
+
+### CA-R3 — 영역 인계·표시 자료·문서 형식 재검토
+
+CA-R2 변경 후 Story/ReferenceBlock/EditorDocument/Preparation/Hold와19개 DB 표의 타입·필수/null·제약을 다시 대조했다. 표지와 Digest의 별도 이미지가 같은 원본으로 잘못 합쳐질 여지를 확인하여 digestImageBundleKey를 별도 표시 metadata로 보완했다. 표지 캡션은 presentation.caption 한 원본에서 Hero 응답으로 투영하고, 편집 줄바꿈 보정은 FE에 남겼다. CA-F01/F10 및 API-COMPAT/DB-SCHEMA를 다시 열어 이 저장/조회 경계와 FE의 DigestPanel·feed/types·ReferenceArticleView를 재대조했다.
+
+추가로 서명/정리/준비의 상태 전이, receipt replay와 종결 draft, profile 사진 교체의 old/new asset 잠금, 카탈로그 권한 철회와 발행 경쟁을 문서상 순서별로 추적했다. 계정 SOC-001/AUTH-005·SYS-01/CAT-05/QRY-01의 영향 검토는 수정된 상세·추적표와 맞춰 복구했다. 기존 계정 P01은 그대로 미완료다. 보관 Story detail/Onboarding 분석의 표지·작성자 표시·최소3개 관심사·멤버십 연결도 다시 대조했으며 관찰로 입증되지 않은 서버 정책은 추가하지 않았다.
+
+이 마지막 대조 범위에서 기록한 조건부3개 외 추가 계약 보완사항을 발견하지 않았다. 이는 전체 서비스·공급자·DB의 실행 보증이 아니다. 구현 전에는 실제 Supabase bucket/RLS·서명 업로드·바이트 변환·PostgreSQL FK/잠금·실패 복구를 검증해야 한다.
+
+이번 변경 문서:
+- 신규3개: CONTENT_ASSETS.md, CONTENT_ASSETS/DATABASE.md, CONTENT_ASSETS/API.md.
+- 설계 연결: DB_API_DETAIL.md, ACCOUNT.md, DATA_MODEL.md, API_OUTLINE.md와 CONTENT_ASSETS 하위 윤곽, DB_API_FOUNDATION.md와 TABLE_CATALOG/STORAGE_MAP/TRACEABILITY.
+- 안내/진척: AGENT README·PROJECT_SCOPE·SOFTWARE_AGENT README·COMMON IMPLEMENTATION_STATUS, TODO의 상세/공통 체크리스트·백엔드 인계·잔여 백로그·EXECUTION_PLAN.
+- 요구사항·기능 명세 원본의 제품 범위는 유지했다. 이전 계정/공통 검토 기록과 서비스9단계의 과거 표도 보존했다.
+
+**현재 판정:** 콘텐츠 작성17/17, 기능 계약 대조14/17·조건부3(CA-F11/F15/F17), 규칙 문서 반영23/25·비대상2, NFR 문서 적용9/9·실제 실행0/9. 다음 독립 영역은 목록·소통·탐색·공유이며 T08·공급자 조건은 해당 구현 전에 별도로 닫는다. 전체 상세 설계·DDL/OpenAPI·연동 구현 완료는 아니다.
+
+### 최종 문서 검사 — 2026-12-04
+
+- 변경 문서21개(신규3·기존18)의 로컬 링크/앵커5,412건을 검사했고 깨진 대상은 없었다. HTTP 공급자 링크의 실제 환경 동작을 검사했다는 뜻은 아니다.
+- 신규 상세3개 문서의 JSON 예시28개를 파싱하고 중복 키·UUID·오류 코드·버전·편집 좌표·준비 상태별 필드를 검사했다. 테이블/API 후보19개/17개의 ID·경로를 기존 윤곽과 대조했고 오류는 없었다.
+- 기능 체크리스트17행과 규칙 체크리스트25행의 완료/조건부/비대상 구분을 현재 판정과 대조했다. 문서에 명시한 모든 미래 실행 시나리오를 실행한 것은 아니다.
+- `git diff --check` 통과. 시작 시점 파일1,323개의 해시와 비교하여 허용한 문서 변경 외 기존 파일 변경·누락이 없음을 확인했다. 추가 파일은 위 상세3개뿐이다.
+- 입력 HEAD `5405fd5`를 유지했다. FE·medium·Web·제품 코드·환경변수·실제 DB/Supabase 설정 변경, DDL/OpenAPI 실행, Git 커밋은 하지 않았다.

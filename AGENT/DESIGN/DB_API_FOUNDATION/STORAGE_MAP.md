@@ -1,5 +1,7 @@
 # 데이터 저장 위치·원본·파생값
 
+**파일 상세 연결 — 2026-12-04:** [파일 준비·참조·정리](../DB_API_DETAIL/CONTENT_ASSETS.md#assets)는 PostgreSQL의 보호/명령 원본, private Storage의 staging/final, 외부 사진의 hotlink, 기기/편집 세션 상태를 구분한다. QRY-01은 확정 참조·active hold뿐 아니라 준비의 임시 보호도 검사한다. 방치 보호 자동 만료는 T08 미완료이며 실제 Storage 설정은 변경하지 않았다.
+
 [공통 기준](../DB_API_FOUNDATION.md) · [전체 구성표](TABLE_CATALOG.md) · [양방향 추적](TRACEABILITY.md) · [검토 기록](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md#review-evidence)
 
 아래 객체 이름은 [DATA_MODEL](../DATA_MODEL.md)의 논리 이름을 보존한다. DB 행과 1:1이 아닌 항목은 합침/분리/조회/비서버로 명시한다. PostgreSQL은 업무 메타데이터의 원본이며 Supabase Auth가 물리적으로 같은 PostgreSQL을 쓰더라도 관리 책임과 쓰기 통로를 분리한다. 기기/화면 상태를 Spring DB로 옮겨야 현재 기능이 완성되는 것은 아니다.

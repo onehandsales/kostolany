@@ -28,7 +28,7 @@
 | 4. 나머지 화면·흐름 | **안내한 현 구현 범위 Android·iOS 사용자 확인 완료** | 전체 원본 목록과의 매핑·차이 판정은6단계에서 정리했다. 사용자 확인을200화면 전수 동일성으로 확대하지 않는다. |
 | 5. 종합 실행 검증 | **에뮬레이터 기준 종료·추가 iOS 1~34번 순회 종료** | 마지막33/34번까지 사용자 확인을 기록했다. 실제 휴대폰·외부 효과 검증과 구분하며 같은 사용자 검사를 반복하지 않는다. |
 | 6. 전수 완료 판정 | **연결·항목별 판정 완료·iOS 실행 근거 추가** | [기존 감사 및 iOS 후속 기록](../FE_MEDIUM_PARITY_22_RESULT.md#decision)을 연결했다. 기존 미지원/차이/미확인과 새 간헐 경고 등을 유지하며 전체 원본 동일성 통과로 확대하지 않는다. |
-| 7. 공식 기능 확인→요구사항·기능 명세·DB·API | **진행 중 — 요구사항·기능·관계·API 윤곽 및 공통 기준/전체 테이블 구성 완료·계정 작성12/12·기능 계약 대조11/12·P01 기술 상세/실제 환경 잔여** | [공통 기준·구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md)·[검토](../DB_API_FOUNDATION_CHECKLIST.md)를 입력으로 영역별 DB/API 상세 설계. 계정 상세는 [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md)를 따른다. 공식 자료 조회는 공급자의 일부 외부 경계이며 실제 설정/실거래·제품 실행·Gummble 재조사는 미수행. |
+| 7. 공식 기능 확인→요구사항·기능 명세·DB·API | **진행 중 — 요구사항·기능·관계·API 윤곽 및 공통 기준/전체 테이블 구성 완료·계정 작성12/12·계약 대조11/12, 콘텐츠 작성17/17·계약 대조14/17·조건부3, P01/T08/공급자·실제 환경 잔여** | [공통 기준·구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md)·[검토](../DB_API_FOUNDATION_CHECKLIST.md)를 입력으로 영역별 DB/API 상세 설계. 영역별 최신 판정은 [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md)를 따른다. 공식 자료 조회는 공급자의 일부 외부 경계이며 실제 설정/실거래·제품 실행·Gummble 재조사는 미수행. |
 
 <a id="stage7-deliverables-20261127"></a>
 
@@ -41,7 +41,7 @@
 | [요구사항 정의서](../../AGENT/DESIGN/REQUIREMENTS.md) | 현재 FE·Medium 재현 기준 작성 | 사용자·기능·권한·멤버십/결제/혜택·수용 기준·원본/FE 추적 |
 | [전체 기능 명세서](../../AGENT/DESIGN/FUNCTIONAL_SPEC.md) | 작성 80/80·문서 검토 80/80 | 12개 기능 영역·공통 품질·63개 흐름/27개 FE 영역/C72 대조, [기술 인계 T01~T09](../../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#design-handoff)와 변경 시 검토 재개 |
 | [데이터 관계 초안](../../AGENT/DESIGN/DATA_MODEL.md) | 작성·문서 대조 검토 완료 | 전체 요구 ID별 논리 객체·개수/선택 여부·소유권·공개/삭제·저장 위치·확정 단위 |
-| DB 상세 설계 | 진행 중 — [공통 기준·전체 구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md) 완료; [계정 컬럼/계약](../../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md) 작성·대조, 전체 컬럼/DDL 미완료 | API 윤곽과 대조해 물리 식별자·키·제약·조회/인덱스·버전/충돌·보존/삭제·migration 구체화 |
+| DB 상세 설계 | 진행 중 — [공통 기준·전체 구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md) 완료; [계정](../../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md)·[콘텐츠/파일](../../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md) 작성·대조 및 조건부 잔여, 전체 컬럼/DDL 미완료 | API 윤곽과 대조해 물리 식별자·키·제약·조회/인덱스·버전/충돌·보존/삭제·migration 구체화 |
 | [API 윤곽](../../AGENT/DESIGN/API_OUTLINE.md) | 요구80개 작성·문서 대조 검토 완료 | 116개 HTTP 후보·비API/내부 처리, 권한·입력/결과·논리 데이터·실패/재시도·외부 의존 |
 | API 상세 설계 | 진행 중 — 공통 기준 완료; 계정 JSON·조건부 외부 계약 작성·대조, 전체 최종JSON/OpenAPI 미완료 | 최종 DTO/JSON·HTTP/오류·한도·정렬/페이지·멱등/버전·공급자 계약을 DB 상세와 함께 확정 |
 
@@ -59,7 +59,7 @@
 | 2 | [전체 기능 명세와 검토](../../AGENT/DESIGN/FUNCTIONAL_SPEC.md) | 기존 작성·문서 검토 완료 |
 | 3 | [데이터 관계 초안](../../AGENT/DESIGN/DATA_MODEL.md) | 기존 작성·문서 검토 완료 |
 | 4 | [전체 API 윤곽](../../AGENT/DESIGN/API_OUTLINE.md) | 기존 작성·문서 검토 완료 |
-| 5 | [DB·API 상세 설계](../../AGENT/DESIGN/DB_API_DETAIL.md) | **진행 중**. 공통 기준 완료, 계정 영역 작성·대조 및 조건부/미결정 항목 정리. [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md) 참조 |
+| 5 | [DB·API 상세 설계](../../AGENT/DESIGN/DB_API_DETAIL.md) | **진행 중**. 공통 기준 완료, 계정·콘텐츠/카탈로그/파일 작성·대조 및 기술/공급자 조건부 항목 정리. [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md) 참조 |
 | 6 | 전체 상세 설계 검토 | 전체 영역·DDL/OpenAPI 정리 후 수행. 이번 계정 문서 검토와 별개 |
 | 7 | 기능별 구현·연동 검증 | 예정. 실제 DB/API·FE·공급자 결과 확인 |
 | 8 | 전체 통합 검증·수정·재검증 | 예정. iOS·Android 및 기능 간 흐름 반복 검증 |

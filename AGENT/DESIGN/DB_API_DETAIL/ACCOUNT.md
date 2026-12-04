@@ -1,5 +1,7 @@
 # 계정·프로필·온보딩·설정·인증 연결 상세 설계
 
+**콘텐츠 영역 영향 검토 — 2026-12-04:** SOC-001 사진·AUTH-005 토픽의 연결을 [콘텐츠 상세](CONTENT_ASSETS.md#catalog)와 다시 대조했다. AppUser 직렬화는 비키 변경용 FOR NO KEY UPDATE로 다른 신원 FK의 KEY SHARE와 양립한다. 프로필 Save는 AppUser→profile→보호 이전 preparation→새/이전 asset ID순→receipt로 잠그고 준비 보호를 참조로 이전한다. 사진의 준비/접근/hold/정리는 AST-002~007이 소유하며 AST-007 GET 자체가 정리 명령은 아니다. 토픽 공통 UUID·활성 검증은 catalog, 최소3/Follow 부분 성공은 기존 account/community 책임이다. P01 및 T08 잔여와 기존11/12 판정은 유지하며 [검토 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-assets-progress)에 영향 근거를 남긴다.
+
 기준일: 2026-12-04 · 최초 코드 기준: `5b1cb46` · 후속 대조 HEAD: `f5fafbf` · 상태: 작성12/12·기능 계약 대조11/12. U01~03의 사용자 결정 대기 분류를 근거 대조로 정정했다. Facebook 외부 실행 상세는 P01 조건부이며 실제 연동은 미검증이다. [잔여와 정정 근거](#open-items)를 따른다.
 
 [전체 상세 설계](../DB_API_DETAIL.md) · [체크리스트·검토 이력](../../../TODO/DB_API_DETAIL_CHECKLIST.md) · [API 윤곽](../API_OUTLINE/ACCOUNT.md) · [논리 관계](../DATA_MODEL.md#account) · [공통 기준](../DB_API_FOUNDATION.md)
@@ -401,7 +403,7 @@ Kotlin/Spring MVC의 account application service가 트랜잭션을 소유한다
 | 작업 | 함께 commit할 것 | 분리할 것·복구 |
 | --- | --- | --- |
 | bootstrap | auth_subject unique 아래 AppUser+Profile 한 번 생성 | Auth 검증/이메일/로그인은 transaction 밖. unique 경쟁 loser는 rollback 뒤 새 조회로 winner 계정을 반환한다. 중간 profile 누락은 정상 ready가 아닌 무결성 오류로 처리한다. |
-| 프로필 Save | profile CAS·사진 사용 참조 변경·receipt | assets public port로 소유자/준비 완료/용도 검증 및 attach/release를 같은 DB transaction에 참여시킨다. 외부 Storage 업로드/삭제는 transaction 밖이며 성공한 참조가 있는 파일을 정리하지 않는다. 실패 시 기존 사진 유지, 미사용 업로드는 AST-007 수명 규칙. |
+| 프로필 Save | profile CAS·사진 사용 참조 변경·receipt | assets public port로 소유자/준비 완료/용도 검증 및 attach/release를 같은 DB transaction에 참여시킨다. 외부 Storage 업로드/삭제는 transaction 밖이며 성공한 참조가 있는 파일을 정리하지 않는다. 실패 시 기존 사진 유지, 미사용 업로드는 [파일 수명](CONTENT_ASSETS.md#assets)을 따르며 AST-007은 상태 조회만 한다. |
 | 온보딩 전이 | progress CAS·receipt; 관심사 검증 시 catalog와 follow의 유효 상태 확인 | COM-002 개별 follow 저장은 먼저 별도 확정. 전이 실패로 성공한 follow를 롤백하지 않는다. 알림 OS 요청·기기 등록·MEM 구입은 transaction 밖이다. |
 | 표시/읽기 저장 | 해당 singleton CAS·receipt | 기사 본문·기기 OS 값·개인 highlight·Web 설정을 갱신하지 않는다. |
 | Facebook | 접수/진행 확보와 최종 검증 상태+operation 종결은 각각 짧은 transaction | 외부 인증/연결/해제를 DB 잠금 안에서 호출하지 않는다. 결과 불명은 reconciling. 워커 lease token 비교 후 결과 반영, 오래된 실행자의 결과 폐기. |
