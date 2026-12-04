@@ -1,5 +1,7 @@
 # 계정·프로필·온보딩·표시 설정 API 윤곽
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
 기준일: 2026-12-03 · 기준 HEAD: `49751cb` · 상태: API 윤곽 작성 / 문서 대조 검토 완료
 
 [전체 윤곽·공통 규칙](../API_OUTLINE.md#rules) · [품질 요구](../API_OUTLINE.md#quality) · [진행·검토](../../../TODO/API_OUTLINE_CHECKLIST.md) · [역대조](TRACEABILITY.md)
@@ -228,7 +230,9 @@ FE 사용 지점: [settings/displayTypes.ts](../../../FE/src/features/settings/d
 
 <a id="api-acc-011"></a>
 
-## API-ACC-011 — Facebook 연결 결과 조회
+## API-ACC-011 — Facebook 연결 결과 조회 — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 `GET /v1/me/connections/facebook`
 
@@ -250,7 +254,9 @@ FE 사용 지점: [settings/accountConnectionSource.ts](../../../FE/src/features
 
 <a id="api-acc-012"></a>
 
-## API-ACC-012 — Facebook 연결·해제 조율
+## API-ACC-012 — Facebook 연결·해제 조율 — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 `POST /v1/me/connections/facebook/operations`
 
@@ -272,7 +278,9 @@ FE 사용 지점: [settings/accountConnectionSource.ts](../../../FE/src/features
 
 <a id="api-acc-013"></a>
 
-## API-ACC-013 — Facebook 변경 결과 확인
+## API-ACC-013 — Facebook 변경 결과 확인 — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 `GET /v1/me/connections/facebook/operations/{operationId}`
 

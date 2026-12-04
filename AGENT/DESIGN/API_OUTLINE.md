@@ -1,6 +1,10 @@
 # 전체 API 윤곽
 
-**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](DB_API_DETAIL.md)의 계정 영역에 이어 콘텐츠·카탈로그·사진/파일19개 테이블·17개 API를 작성·대조했다. 콘텐츠 기능17행 작성, 계약 대조16행 완료·1행 공급자 조건부다. CA-T01/CA-P02는 기술 계약을 보완했고 CA-P03은 현재 공유 범위를 해소했으나 Unsplash 영속 오프라인 허용 확인이 남는다. 계정11/12·Facebook P01과 다른 영역의 T08·실제 환경 검증은 별도다. 근거·규칙 준수·완료 제한은 [전용 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md)가 원본이다. 현재 서비스10단계의5 진행 중이며 모바일 재현7단계와 구분한다. 다음 독립 영역은 목록·소통·탐색·공유다. 아래 이전 날짜의 상태는 당시 이력이며 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동 완료를 뜻하지 않는다.
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**현재 설계 진척 — 2026-12-04:** [목록·소통·탐색·공유](DB_API_DETAIL/LIBRARY_COMMUNITY.md)의 20개 테이블·61개 API와 기기 공유 경계를 작성·검토했다. 기능 체크62/62·공통 품질9/9·적용 규칙23/23(비대상2)이며 실제 실행 검증과 구분한다. [작성·검토 기록](../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)이 최신 판정 원본이다. 계정 P01은 Facebook 제외로 종결했고 남은 계정 메뉴 계약은 재대조했다. 콘텐츠16/17·Unsplash 영속 오프라인 CA-P03 및 실제 연동 검증은 별도 잔여다. 현재 서비스10단계의5 내부 영역3이며 모바일 재현7단계와 구분한다. 다음은 결제·구독·혜택·미디어 상세 설계다. 전체 DB/API·통합 DDL/OpenAPI·실제 연동은 미완료이며 아래 이전 시점의 기록은 당시 이력이다.
 
 기준일: 2026-12-03 · 기준 코드/문서 HEAD: `49751cb` · 상태: **API 윤곽 작성·문서 대조 검토 완료**
 
@@ -18,14 +22,14 @@
 
 제품 동작은 [기능 명세](FUNCTIONAL_SPEC.md), 논리 관계는 [DATA_MODEL](DATA_MODEL.md)이 원본이다. 이 문서는 그 사이의 조회·명령 계약을 소유하고 진행/발견 기록은 TODO에만 남긴다. 서로 다른 초안을 중복 생성하지 않는다.
 
-총 **116개 HTTP 작업 후보**이며 공급자 수신 2개·조건부 후보를 포함한다. 구현 endpoint 개수 확정이 아니다.
+현재 **114개 HTTP 작업 후보**(이전117개에서 Facebook 전용3개 제외; 최초116개 이력 보존)이며 공급자 수신 2개·조건부 후보를 포함한다. 구현 endpoint 개수 확정이 아니다.
 
 | 상세 문서 | 후보 수 |
 | --- | --- |
-| [계정·프로필·온보딩·표시 설정](API_OUTLINE/ACCOUNT.md) | 13 |
+| [계정·프로필·온보딩·표시 설정](API_OUTLINE/ACCOUNT.md) | 10(ACC-011~013은 제외·보관) |
 | [탐색·카탈로그·공개 신원](API_OUTLINE/DISCOVERY.md) | 13 |
 | [본문·초안·발행·이미지](API_OUTLINE/CONTENT_ASSETS.md) | 17 |
-| [개인·공개 목록·하이라이트·읽기 기록](API_OUTLINE/LIBRARY.md) | 22 |
+| [개인·공개 목록·하이라이트·읽기 기록](API_OUTLINE/LIBRARY.md) | 23 |
 | [관계·개인 표시 제어·박수·토론·신고](API_OUTLINE/COMMUNITY.md) | 22 |
 | [구매·구독·혜택·듣기·오프라인·공유](API_OUTLINE/MEMBERSHIP_MEDIA.md) | 17 |
 | [알림·기기 등록·Digest·작성자 통계](API_OUTLINE/NOTIFICATIONS_STATS.md) | 12 |
@@ -111,7 +115,7 @@ Kotlin/Spring 단일 배포의 논리 책임 분리를 기본으로 한다. api�
 | E02 [Storage 접근 제어](https://supabase.com/docs/guides/storage/security/access-control) | 파일 접근 제어에 Storage 정책/권한 경계 필요 | 실제 bucket/public 여부·RLS·서명 URL·업로드 제한·파일 검증/고아 정리·service key 사용 경로 |
 | E03 [App Store Server Notifications](https://developer.apple.com/documentation/appstoreservernotifications) | 서버 통지와 HTTPS 수신 URL, 환경별 설정 및 V2 경계 확인 | 실제 구독 상품·가격·구매 증거/JWS 검증·이벤트별 필드·재전송 응답·finish·플랜 변경 효력/환불/복원 |
 | E04 [Play Billing 보안](https://developer.android.com/google/play/billing/security), [RTDN](https://developer.android.com/google/play/billing/rtdn-reference) | 서버 구매 검증·pending 자격 금지, RTDN 후 Developer API로 현재 구매 상태 확인, messageId 중복 경계 | 실제 상품/offer·계정 binding·API 버전·Pub/Sub 인증/ack·구독 변경·환불/복원·acknowledgement 재처리 |
-| E05 미확인/미선정 | Unsplash·음성 엔진·APNs/FCM/이메일 발송·운영 도메인은 현재 FE adapter/fixture 경계만 확인 | 실제 공급자 공식 계약·가격/할당량·출처 조건·토큰/URL 설정·플랫폼 성공/실패는 T02/T05/T06/T07에서 조사 |
+| E05 일부 공식 확인/설정 미검증 | 영역2/4에서 Unsplash·Storage·음성 후보 공식 자료를 대조. 실제15음성/긴 본문 매핑 MM-P01·Unsplash 영속 보관 CA-P03 잔여. APNs/FCM/이메일/운영 도메인은 후속 | [현재 공급자 근거](DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md). 문서 확인은 실제 계정 설정·합성·파일 저장·전송 성공이 아님 |
 
 공식 설명으로 내부 테이블/우리 실제 인증 설정을 추정하지 않는다. iOS/Android 경로 후보가 있다는 이유로 플랫폼 심사·결제 정책 검증을 끝냈다고 표시하지 않는다.
 
@@ -125,10 +129,10 @@ T01~T09는 [요구사항에서 이어진 기술 인계](FUNCTIONAL_SPEC/COMMON.m
 | --- | --- | --- |
 | T01 | Auth 공급자·OTP/세션·앱 bootstrap·Facebook 연결/해제·로그아웃/기기 해제 순서 | ACC, N01, NOT-006/007 |
 | T02 | 문서 schema/길이/URL·본문 표현/선택·버전·발행 영수증·Publication 권한·파일 준비/검증/임시 참조 | CNT/AST, ACC-004, LIB-017, COM-014, SHR |
-| T03 | 실제 상품·지역 가격·계정 binding·거래/시도/구독 키·복원·이벤트 검증/순서·변경 효력·ack/finish/재처리 | MEM 전체·혜택 API |
+| T03 | [영역4 설계 반영](DB_API_DETAIL/MEMBERSHIP_MEDIA.md#purchase-lifecycle): binding·거래/구독/복원·검증/순서·ack/finish·합집합. 실제 판매값/Google 변경 설정 MM-U01·실행 MM-E02는 잔여 | MEM 전체·혜택 API |
 | T04 | typed target FK/XOR·목록 순서/Undo 증거·소속/북마크 집계·토론·반응·신고·이력 삭제 경계·정규화 | LIB/COM/DIS의 개인 상태 |
 | T05 | 검색/추천/관련 글/관계 목록의 운영 순위·페이지·알림 읽음 증거·기기 세대·발송/편성·측정 인정/coverage | DIS/NOT/STA·INT-01/03/05 |
-| T06 | 음성 엔진 선택·실제 음원/voice·영속 캐시/완전성·오프라인 자격 근거/시간/재조정·파일 수명 | MED/AST·N03/N05 |
+| T06 | [영역4 설계 반영](DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md): 서버 음원·기기 완전성/서명 자격·재조정/정리. 실제15음성/대형 합성 MM-P01·Unsplash CA-P03·실기기 MM-E03은 잔여 | MED/AST·N03/N05 |
 | T07 | 도메인·딥링크/fallback·일반 주소·Friend Link 증거/검증·구절 매핑 | SHR |
 | T08 | PK/FK/unique/check/index·명령 키/보존·lock/transaction·DTO/null/단위/HTTP/오류·숫자 한도·관측/호환/복구·migration·앱 소유 테이블/컬럼/뷰의 한글 한 줄 주석 및 실제 PostgreSQL 검증 | 전 API·DB 상세 설계 |
 | T09 | 운영자/문의·Help/정책/스토어 실제 URL·공개 문구와 서비스 상태 정합성 | Web·N03/N04·외부 출시 설정 |

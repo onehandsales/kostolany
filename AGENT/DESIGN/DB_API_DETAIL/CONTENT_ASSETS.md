@@ -1,5 +1,9 @@
 # 콘텐츠·카탈로그·사진/파일 DB·API 상세 설계
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**영역3 영향 — 2026-12-04:** [공개 조회·목록·관계 상세](LIBRARY_COMMUNITY.md)와의 대조로 공개 신원/보관 표시·카탈로그 배치·관심사/Follow 포트·scope 종료 인계를 구체화했다. 영향받은 기존 검토 항목을 열어 [재검토 완료](../../../TODO/DB_API_DETAIL_CHECKLIST.md#lc-review)이다. 기존 P01·CA-P03과 파일 수명/CA-P02 계약은 유지한다.
+
 기준일: 2026-12-04 · 최초 입력 HEAD: `5405fd5` · 후속 입력 HEAD: `571908f` · 상태: CA-T01/CA-P02 기술 계약 보완, CA-P03의 현재 공유 범위 해소·Unsplash 영속 오프라인 공급자 확인 잔여. 최종 대조 판정은 [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-followup) 참조.
 
 [전체 목차](../DB_API_DETAIL.md) · [DB 컬럼/제약](CONTENT_ASSETS/DATABASE.md) · [HTTP 계약/JSON](CONTENT_ASSETS/API.md) · [작성·검토 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-assets-progress)
@@ -357,3 +361,5 @@ Publication 자격 철회와 발행은 같은 Publication→access 잠금 규약
 | T-PORT 부분 해소 | 사진 attach/정리 잠금·토픽 공통 ID·발행 자격 | 계정의 영향 항목 재검토. Follow/block/DIS 전체 query·MEM/NOT 최종 연결은 다음 영역 |
 
 현재 근거에서 새 제품 선택을 요구할 사용자 질문은 없다. 실제 운영 권한 대상·공급자 계정·출시값은 후속 구성 자료이며 모의 계정으로 대신 확정하지 않는다. 다음 독립 영역은 **목록·소통·탐색·공유**다. 이번 카탈로그·SelectionDocument·현재 접근 port 를 양방향으로 대조한다. 전체 DDL/OpenAPI 통합과 서비스 6 단계 검토는 전체 영역 작성 후에 진행한다.
+
+**영역4 오프라인 대조(2026-12-04):** [MED-004/005](MEMBERSHIP_MEDIA/API_MEDIA.md#api-med-004)의 전체 자산/본문 hash·서명 grant·기기 부분 복구에 CA-P03을 연결했다. Unsplash 공개 공식 자료 재확인 뒤에도 영속 허용은 미확인이고 해당 사진을 제외한 전체complete는 금지다. CA-T01 사진 임대와 거래/음원/기기 사본 수명은 별개, CA-P02의 unknown 제한 재처리와 현재 공유 카드의 본문사진 제외를 유지한다.

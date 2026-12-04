@@ -1,5 +1,7 @@
 # 전체 기능 명세 작성·검토 체크리스트
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../AGENT/PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
 기준일: 2026-12-03 · 코드 HEAD: `3c905ea` · 상태: 작성 80/80 · 문서 검토 80/80 · 추가 반복 검토 4회차 완료
 
 [요구사항](../AGENT/DESIGN/REQUIREMENTS.md)의 기능 71개·공통 품질 9개를 대상으로 [기능 명세 색인](../AGENT/DESIGN/FUNCTIONAL_SPEC.md)을 작성한다. 시작 시 존재하던 AGENT·TODO 6개 미커밋 문서 변경은 보존한다. 작성·검토 체크는 문서에 한정하며 제품 구현·실제 외부 연동 성공을 뜻하지 않는다.
@@ -81,7 +83,7 @@
 | REQ-MEDIA-003 | 실제 다운로드 자료를 영속 보관해 오프라인에서 읽는다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-003) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) |
 | REQ-MEDIA-004 | Friend의 커스텀 앱 아이콘 선택과 실제 적용 결과를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-004) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) |
 | REQ-SET-001 | 앱 테마와 본문 표시 설정을 구분해 보존한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-001) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-SET-002 | 계정 정보·이메일 수신·Facebook 연결/해제·차단 목록·로그아웃 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
+| REQ-SET-002 | 계정 정보·이메일 수신·차단 목록·로그아웃 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
 | REQ-SET-003 | Help·Terms·Privacy·앱 평가 및 OS 설정 이동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-003) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
 | REQ-SET-004 | More app controls의 기기 앱 설정·앱 알림 설정·앱 아이콘 설정 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-004) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
 | REQ-STATS-001 | 자신의 글에 대한 Monthly/Lifetime·Views/Reads·정렬을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |

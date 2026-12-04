@@ -1,6 +1,25 @@
 # FE 계약 인계 — Goal 53
 
-**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](../AGENT/DESIGN/DB_API_DETAIL.md)의 계정 영역에 이어 콘텐츠·카탈로그·사진/파일19개 테이블·17개 API를 작성·대조했다. 콘텐츠 기능17행 작성, 계약 대조16행 완료·1행 공급자 조건부다. CA-T01/CA-P02는 기술 계약을 보완했고 CA-P03은 현재 공유 범위를 해소했으나 Unsplash 영속 오프라인 허용 확인이 남는다. 계정11/12·Facebook P01과 다른 영역의 T08·실제 환경 검증은 별도다. 근거·규칙 준수·완료 제한은 [전용 체크리스트](DB_API_DETAIL_CHECKLIST.md)가 원본이다. 현재 서비스10단계의5 진행 중이며 모바일 재현7단계와 구분한다. 다음 독립 영역은 목록·소통·탐색·공유다. 아래 이전 날짜의 상태는 당시 이력이며 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동 완료를 뜻하지 않는다.
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+<a id="facebook-removal-20261204"></a>
+
+## Facebook 전체 제외의 후속 구현 인계 — 2026-12-04
+
+설계 결정은 확정·반영됐고 아래 제품 코드 작업은 아직 수행하지 않았다. 기존 FE 모의 동작/Medium 관찰은 제외 이전 근거다.
+
+- [ ] 가입·로그인: `FE/src/features/auth/AuthDialogs.tsx`의 두 목록과 `auth/types.ts`의 Facebook 제공자 및 사용 지점을 제거. 나머지 Google/Apple/X/Email 범위는 유지.
+- [ ] 설정: `settings/SettingsScreen.tsx`의 Social/Facebook 행·문구, `SettingsExtrasScreen.tsx`의 account→Facebook 및 social 상세 경로를 제거. 계정 정보·수신·차단·로그아웃·프로필 편집은 유지.
+- [ ] `settings/accountConnectionSource.ts`, `SettingsServicesProvider.tsx`의 Facebook 전용 상태/주입, 라우팅·아이콘·fixture·관련 테스트의 참조를 확인해 함께 정리. 파일을 이름만으로 통째로 삭제하지 않고 공용 사용 여부를 확인.
+- [ ] 서버에서 Facebook provider를 허용/설정하지 않고 API-ACC-011~013·DB-ACC-06/07·전용 callback/worker를 만들지 않음. 일반 인증·계정 초기화는 유지.
+- [ ] 제거 후 가입/로그인과 설정 양쪽에 Facebook 진입이 없고 끊어진 route/import가 없는지 확인. 남은 제공자의 성공/실패/취소, 계정 메뉴·이메일 수신·차단·로그아웃 회귀를 관련 테스트와 iOS/Android에서 검증.
+
+보관 `medium/` 자료는 수정하지 않는다. P01의 종결은 범위 제외이며 외부 인증 연동 성공이 아니다. CA-P03은 별도 공급자 확인으로 유지한다.
+
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../AGENT/PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**현재 설계 진척 — 2026-12-04:** [목록·소통·탐색·공유](../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)의 20개 테이블·61개 API와 기기 공유 경계를 작성·검토했다. 기능 체크62/62·공통 품질9/9·적용 규칙23/23(비대상2)이며 실제 실행 검증과 구분한다. [작성·검토 기록](DB_API_DETAIL_CHECKLIST.md#library-community-progress)이 최신 판정 원본이다. 계정 P01은 Facebook 제외로 종결했고 남은 계정 메뉴 계약은 재대조했다. 콘텐츠16/17·Unsplash 영속 오프라인 CA-P03 및 실제 연동 검증은 별도 잔여다. 현재 서비스10단계의5 내부 영역3이며 모바일 재현7단계와 구분한다. 다음은 결제·구독·혜택·미디어 상세 설계다. 전체 DB/API·통합 DDL/OpenAPI·실제 연동은 미완료이며 아래 이전 시점의 기록은 당시 이력이다.
 
 ## 현재 인계 위치 — 2026-12-03
 
@@ -135,3 +154,7 @@ Goal53 정상 F63은 현재 시각과 실제 mock 발행의0/0을 사용한다. 
 - 카탈로그 snapshot은 발행 시에만 갱신하며 자동 저장/프로필 이름 변경으로 개인 저장소를 재생성하지 않는다. source 교체는 검증 callback도 교체한다. 공개 인덱스에 초안/Unlisted를 합치지 않는다.
 - 순서 변경은 기존 ListWrite/expectedContent로 확정한다. inline 화면의 순서는 미제출 초안이며 Cancel은 이를 버린다. 중간 기사 제거/삭제는 오래된 순서 제출을 거부하고 최신 membership으로 복구한다. 이미 제출/확정된 명령의 취소와 다르다.
 - 외부 링크는 최신 요청만 성공/실패를 표시하며 하위 정책 화면 종료/URL 교체로 오류 수명을 끝낸다. 네트워크/OS의 실제 취소를 보장한다는 뜻은 아니다.
+
+## 영역3 상세 인계 — 2026-12-04
+
+[상세](../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)와 [검토](DB_API_DETAIL_CHECKLIST.md#lc-review)에 LIB-023/DB-LIB-09·CAT-05 배치 확장·기존 계정 공개 metadata/보관 표시의 영향을 연결했다. T04 목록/소통과 T05 탐색·T07 공유 주소·T08 이번 명령/Undo 최소 수명을 구체화했으며 실제 환경과 다른 영역의 잔여를 닫지 않는다. CA-T01/CA-P02는 유지하고 계정 P01·CA-P03은 별도 잔여다. Friend 자격/public membership 포트는 다음 결제·구독·혜택 상세, 알림/발송/Stats 포트는 그다음 영역에 넘긴다. 제품/DB 미변경·Git 커밋 미실행이다.

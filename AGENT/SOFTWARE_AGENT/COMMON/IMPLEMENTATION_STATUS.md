@@ -1,6 +1,12 @@
 # 현재 상태와 다음 작업
 
-**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](../../DESIGN/DB_API_DETAIL.md)의 계정 영역에 이어 콘텐츠·카탈로그·사진/파일19개 테이블·17개 API를 작성·대조했다. 콘텐츠 기능17행 작성, 계약 대조16행 완료·1행 공급자 조건부다. CA-T01/CA-P02는 기술 계약을 보완했고 CA-P03은 현재 공유 범위를 해소했으나 Unsplash 영속 오프라인 허용 확인이 남는다. 계정11/12·Facebook P01과 다른 영역의 T08·실제 환경 검증은 별도다. 근거·규칙 준수·완료 제한은 [전용 체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md)가 원본이다. 현재 서비스10단계의5 진행 중이며 모바일 재현7단계와 구분한다. 다음 독립 영역은 목록·소통·탐색·공유다. 아래 이전 날짜의 상태는 당시 이력이며 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동 완료를 뜻하지 않는다.
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](../../DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제거는 [후속 구현 잔여](../../../TODO/FE_MEDIUM_BACKEND_HANDOFF.md#facebook-removal-20261204)다. P01을 공급자 대기로 다시 열지 않는다. 현재 상세 설계의 다음 영역은 결제·구독·혜택·미디어이며 CA-P03 확인은 별도 진행한다.
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**현재 설계 진척 — 2026-12-04:** [목록·소통·탐색·공유](../../DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)의 20개 테이블·61개 API와 기기 공유 경계를 작성·검토했다. 기능 체크62/62·공통 품질9/9·적용 규칙23/23(비대상2)이며 실제 실행 검증과 구분한다. [작성·검토 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)이 최신 판정 원본이다. 계정 P01은 Facebook 제외로 종결했고 남은 계정 메뉴 계약은 재대조했다. 콘텐츠16/17·Unsplash 영속 오프라인 CA-P03 및 실제 연동 검증은 별도 잔여다. 현재 서비스10단계의5 내부 영역3이며 모바일 재현7단계와 구분한다. 다음은 결제·구독·혜택·미디어 상세 설계다. 전체 DB/API·통합 DDL/OpenAPI·실제 연동은 미완료이며 아래 이전 시점의 기록은 당시 이력이다.
 
 <a id="current-implementation"></a>
 
@@ -12,7 +18,7 @@
 | --- | --- | --- |
 | 7단계 요구사항·기능 명세 | 요구사항에 이어 전체 기능 명세 작성·문서 검토 완료. 멤버십·구독·결제·혜택 유지. DB/API 상세 설계·실제 연동은 미완료 | [요구사항](../../DESIGN/REQUIREMENTS.md), [기능 명세](../../DESIGN/FUNCTIONAL_SPEC.md), [작성·검토 근거](../../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md) |
 | 7단계 데이터 관계 | 전체 범위의 논리 객체·소유권·ERD·공개/삭제 효과 초안 작성·문서 대조 검토 완료. API 대조로 이력 삭제 경계를 보완. 물리 테이블/최종 API 상세 계약/실제 DB 적용은 미완료 | [관계 초안](../../DESIGN/DATA_MODEL.md), [요구 ID별 근거](../../../TODO/DATA_MODEL_CHECKLIST.md) |
-| 7단계 API 윤곽 | 116개 HTTP 작업 후보·비API 6경계·내부 처리 5경계 작성 및 요구 80개 대조 검토. 실제 endpoint 개수 확정/실행 검증은 아님 | [전체 윤곽](../../DESIGN/API_OUTLINE.md), [검토·잔여 인계](../../../TODO/API_OUTLINE_CHECKLIST.md#review-evidence) |
+| 7단계 API 윤곽 | 현재117개 HTTP 작업 후보(최초116+영역3 LIB-023)·비API 6경계·내부 처리 5경계 작성 및 요구 80개 대조 검토. 실제 endpoint 개수 확정/실행 검증은 아님 | [전체 윤곽](../../DESIGN/API_OUTLINE.md), [검토·잔여 인계](../../../TODO/API_OUTLINE_CHECKLIST.md#review-evidence) |
 | DB·API 상세 설계 첫 작업 | 공통 기준·전체 저장/테이블 구성 작성·문서 검토 완료. 사용자 진행표5번의 일부이며 전체 컬럼·최종JSON·DDL/OpenAPI·실제DB 검증은 미완료 | [공통 기준/구성](../../DESIGN/DB_API_FOUNDATION.md), [작성·검토](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md) |
 | FE 구현 | 화면·탐색·편집·선택·상태/오류 처리와 일부 실제 OS 어댑터 구현. 원본 전수 동일성은 미입증 | [6단계 판정](../../../TODO/FE_MEDIUM_PARITY_22_RESULT.md#boundaries) |
 | 모바일 검증 | Android 사용자 확인 및 추가 iOS 안내 검사 순회 종료. 실제 휴대폰·전체 접근성·외부 효과와 구분 | [플랫폼별 요약](../../../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#current-mobile-status) |

@@ -1,6 +1,10 @@
 # DB·API 영역별 상세 설계
 
-기준일: 2026-12-04 · 현재 대조 HEAD: 571908f · 서비스5단계 진행 중. 계정 작성12/계약 대조11, 콘텐츠 작성17/계약 대조16·조건부1. 실제 DB·공급자 연동 미검증.
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+기준일: 2026-12-04 · 현재 대조 HEAD: 3f0524c · 서비스5단계 진행 중. 계정 작성12/계약 대조12(Facebook 분기 제외·비대상), 콘텐츠 작성17/계약 대조16·조건부1. 영역3 작성62/대조62행·적용 규칙23/23(비대상2). 영역4 작성20/20·계약 대조17/20·조건부3, 적용 규칙23/23(비대상2). 실제 DB·공급자 연동 미검증.
 
 이 문서는 전체 상세 설계의 목차다. 기능의 원본은 [요구사항](REQUIREMENTS.md)과 [기능 명세](FUNCTIONAL_SPEC.md), 논리 관계는 [데이터 관계](DATA_MODEL.md), HTTP 작업 목록은 [API 윤곽](API_OUTLINE.md), 공통 원칙과 저장 배치는 [공통 기준](DB_API_FOUNDATION.md)에 둔다. 컬럼·DTO·오류·동시성의 구체 계약은 아래 영역 문서에만 작성한다. 진행·검토·미해결 항목의 원본은 [상세 설계 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md)다.
 
@@ -13,10 +17,10 @@
 | 순서 | 영역·문서 | 이번 범위·상태 | 다음 연결 |
 | --- | --- | --- | --- |
 | 선행 | [공통 기준·전체 테이블](DB_API_FOUNDATION.md) | 기존 작성·문서 대조 완료 | BASE-01~10, 전체 후보·저장 지도·추적 유지 |
-| 1 | [계정·프로필·온보딩·설정·인증 연결](DB_API_DETAIL/ACCOUNT.md) | 작성 완료(조건부 포함)·기능 계약 대조11/12; Facebook P01 기술 상세·실제 환경 대기 별도 | 사진, 관심사, 수신 기기, 공개 프로필, 혜택 projection |
+| 1 | [계정·프로필·온보딩·설정·인증 연결](DB_API_DETAIL/ACCOUNT.md) | 현재 적용 기능12/12 문서 대조; Facebook 전용 분기·P01은 범위 제외(N/A). 유효5테이블·10 API, 실제 환경 검증 별도 | 사진, 관심사, 수신 기기, 공개 프로필, 혜택 projection |
 | 2 | [콘텐츠·카탈로그·사진/파일](DB_API_DETAIL/CONTENT_ASSETS.md) | 19개 테이블·17개 API 작성·대조. 기능17행 중16행 계약 대조 완료,1행 Unsplash 영속 오프라인 공급자 조건부 | [DB 컬럼/제약](DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md) · [HTTP/JSON](DB_API_DETAIL/CONTENT_ASSETS/API.md), 현재 파일/명령 수명 T08·event 복구 설계 보완, 공급자/실제 환경 검증 별도 |
-| 3 | 목록·소통·탐색·공유 | 미착수 | 개인 저장·관계·토론·신고·검색·공개 주소 |
-| 4 | 결제·구독·혜택·미디어 | 미착수 | 상품·검증 거래·복원·외부 이벤트·듣기·오프라인 |
+| 3 | [목록·소통·탐색·공유](DB_API_DETAIL/LIBRARY_COMMUNITY.md) | 20테이블·61 API + 기기 공유 경계 작성·문서 대조62/62 완료 | [DB](DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md) · [DTO](DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md) · [검토](../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress); 영역4 연결 반영 |
+| 4 | [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md) | 11테이블·14 API 작성·대조; 작성20/20·계약 검토17/20·조건부3 | [DB/DTO/API/공급자](DB_API_DETAIL/MEMBERSHIP_MEDIA.md) · [체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress); MM-P01·CA-P03·MM-U01 조건부 |
 | 5 | 알림·발송·통계 | 미착수 | 수신 선호·기기 세대·Digest·집계 근거 |
 | 6 | 전체 DDL·OpenAPI 통합 작성/대조 | 미착수 | 영역 간 FK·JSON·권한·transaction·migration 및 격리 PostgreSQL 검사 |
 

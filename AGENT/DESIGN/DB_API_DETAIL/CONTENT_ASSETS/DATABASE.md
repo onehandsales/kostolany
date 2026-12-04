@@ -28,12 +28,12 @@ catalog 원본은 신뢰된 import application 이 검증하여 같은 transacti
 | about | text[] | N | '{}' | 순서 있는 소개 문단이며 64 개·각 4096 codepoint 이하, null 원소 금지다. |
 | verified | boolean | N | false | 검증된 카탈로그 표시값이다. 멤버십 권한이 아니다. |
 | avatar_bundle_key | text | Y | null | 배포 manifest 의 허용 정적 이미지 키이며 최대 256 ASCII 다. URI·임의 경로가 아니다. |
-| reference_labels | jsonb | N | '{}' | 보관 자료의 followers/memberSince/friendSince/friend 표시값만 담는 제한된 객체다. |
+| reference_labels | jsonb | N | '{}' | 보관 자료의 followers/followingCount/memberSince/friendSince/friend/evidenceRef 표시값만 담는 제한된 객체다. |
 | active | boolean | N | true | 새 선택/탐색에 노출할 수 있는 카탈로그 상태다. 기존 글 본문을 삭제하지 않는다. |
 | version | bigint | N | 1 | 카탈로그 변경 버전이다. |
 | created_at, updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 카탈로그 생성·수정 시각이다. |
 
-PK(id). handle 은 전체 사용자 namespace 와 같다고 가정하지 않으며 unique 를 강제하지 않는다. reference_labels 는 허용 key 만, followers/memberSince/friendSince 는 string 최대 256, friend 는 boolean, 전체 4KiB; 생략은 미제공, null 불허다. 실제 팔로워·거래·작성권의 원본으로 사용하지 않는다. 운영 자료에는 실제 projection 을 쓰며 fixture label 은 `reference` 출처로만 반환한다. 인덱스: PK, `(active,name,id)`는 발행 가능 목록 join 이후 정렬 보조 후보, 실제 EXPLAIN 뒤 채택. 이름 substring 에 B-tree 가 해결된다고 주장하지 않는다.
+PK(id). handle 은 전체 사용자 namespace 와 같다고 가정하지 않으며 unique 를 강제하지 않는다. reference_labels 는 허용 key 만, followers/memberSince/friendSince 는 string 최대 256, friend 는 boolean, followingCount는 비음수 안전 정수, evidenceRef는1..512 ASCII이며 비어 있지 않은 객체에 필수다. 전체 4KiB; 생략은 미제공, null 불허다. 실제 팔로워·거래·작성권의 원본으로 사용하지 않는다. 운영 자료에는 실제 projection 을 쓰며 fixture label 은 `reference` 출처로만 반환한다. 인덱스: PK, `(active,name,id)`는 발행 가능 목록 join 이후 정렬 보조 후보, 실제 EXPLAIN 뒤 채택. 이름 substring 에 B-tree 가 해결된다고 주장하지 않는다.
 
 <a id="db-cat-02"></a>
 
@@ -65,7 +65,7 @@ PK(user_id,publication_id), 양쪽 FK. CHECK updated_at>=granted_at. 목록 조�
 | publishing_search_key | text | N | — | 이름의 NFD→U+0300..036F 및 ECMAScript 공백 제거→locale 소문자 변환 파생값이다. |
 | catalog_position | integer | N | — | 원본 사전 순서이며 0 이상이다. |
 | publishing_default_rank | integer | Y | null | 기본 발행 목록에서 먼저 보여줄 순위이며 0 이상이다. |
-| reference_labels | jsonb | N | '{}' | 보관 followers/storyCount 문자열만 담는 4KiB 이하 표시 객체다. |
+| reference_labels | jsonb | N | '{}' | 보관 followers/storyCount(각256 codepoint 문자열)와 evidenceRef(1..512 ASCII, 비어 있지 않은 객체에 필수)만 담는 4KiB 이하 표시 객체다. |
 | active | boolean | N | true | 새 선택 가능한지 나타낸다. |
 | version | bigint | N | 1 | 사전 행 버전이다. |
 | created_at, updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 생성·수정 시각이다. |
@@ -96,20 +96,20 @@ PK(source_topic_id,target_topic_id), unique(source_topic_id,position), CHECK sou
 | 컬럼 | 타입 | NULL | 기본 | 의미·검증 |
 | --- | --- | --- | --- | --- |
 | id | uuid | N | — | 배치 식별자다. |
-| context_kind | varchar(16) | N | — | global/topic/writer/publication/curation 중 하나다. |
-| context_topic_id, context_user_id, context_publication_id, context_curation_id | uuid | Y | null | 문맥에 맞는 소유 대상 FK 하나이며 global 은 모두 null 이다. |
+| context_kind | varchar(16) | N | — | global/topic/writer/publication/curation/story 중 하나다. |
+| context_topic_id, context_user_id, context_publication_id, context_curation_id, context_story_id | uuid | Y | null | 문맥에 맞는 소유 대상 FK 하나이며 global 은 모두 null 이다. |
 | slot | varchar(32) | N | — | 아래 허용 배치 종류다. |
-| target_kind | varchar(16) | N | — | story/writer/publication/topic 중 하나다. |
-| story_id, writer_id, publication_id, topic_id | uuid | Y | null | target_kind 와 일치하는 FK 정확히 하나다. |
+| target_kind | varchar(16) | N | — | story/writer/publication/topic/list 중 하나다. |
+| story_id, writer_id, publication_id, topic_id, list_id | uuid | Y | null | target_kind 와 일치하는 FK 정확히 하나다. |
 | position | integer | N | — | 문맥/slot 안의 0 이상 순서다. |
 | version | bigint | N | 1 | 배치 행의 변경 버전이다. |
 | created_at, updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 배치 생성·수정 시각이다. |
 
-PK(id), 각 typed FK→해당 원본. CHECK context/target XOR·position/enum. context 별 partial unique 로 `(context owner,slot,position)`와 `(context owner,slot,target kind,target ID)` 중복을 금지하며 global 은 owner 없이 적용한다. NULL 포함 unique 하나로 중복을 막았다고 하지 않는다. 각 non-null target FK 역참조 인덱스는 사용처 조회/삭제 검사에 필요하다.
+PK(id), 각 typed FK→해당 원본. CHECK context/target XOR·position/enum. global catalog만 `(slot,target_kind,position)`으로 종류별 순서를 나누고, 그 외 context 별 partial unique 로 `(context owner,slot,position)`와 `(context owner,slot,target kind,target ID)` 중복을 금지하며 global 은 owner 없이 적용한다. NULL 포함 unique 하나로 중복을 막았다고 하지 않는다. 각 non-null target FK 역참조 인덱스는 사용처 조회/삭제 검사에 필요하다.
 
-허용 matrix: global 의 `featured/staff_picks/trending`→story, `suggested_writers/mention_directory`→writer, `recommended_publications`→publication, `explore_topics`→topic; topic 의 `stories`→story; writer/publication 의 `pinned`→story; curation 의 `preview`→story. 나머지 조합은 import 에서 거절한다. topic-curation 은 CAT-07 이 단일 원본이므로 중복 배치하지 않는다. curation 은 미리보기 문맥으로만 사용하며 사용하지 않는 target FK 를 미리 만들지 않는다.
+허용 matrix: global 의 `featured/staff_picks/trending`→story, `suggested_writers/mention_directory`→writer, `recommended_publications`→publication, `explore_topics`→topic; topic 의 `stories`→story; writer/publication 의 `pinned`→story; curation 의 `preview`→story. 영역3 추가 matrix는 global `for_you/following_seed/explore_recommended`→story, `catalog`→story/writer/publication/list, `onboarding/refine/explore_suggestions`→writer/publication/topic, story `more_from_author/related`→story다. 각 context_story_id→Story와 list_id→StoryList는 FK RESTRICT/NO ACTION, non-null 역참조 인덱스를 추가한다. 그 외 조합은 import에서 거절한다. topic-curation 은 CAT-07 이 단일 원본이므로 중복 배치하지 않는다. curation 은 미리보기 문맥으로만 사용하며 사용하지 않는 target FK 를 미리 만들지 않는다.
 
-정렬은 position→id 다. profile 의 pinned 와 curation.previewStories 를 본문/목록 구성에 복제하지 않는다. 읽기 port 는 현재 글·목록의 공개/차단 조건을 검사한다. 배치 삭제는 글·사용자의 삭제가 아니다. 추천 알고리즘은 현재 seed 순서와 구분하며 다음 탐색 설계에서 다룬다.
+정렬은 position→id 다. profile 의 pinned 와 curation.previewStories 를 본문/목록 구성에 복제하지 않는다. 읽기 port 는 현재 글·목록의 공개/차단 조건을 검사한다. 배치 삭제는 글·사용자의 삭제가 아니다. 선정/정렬은 [영역3 조회 계약](../LIBRARY_COMMUNITY.md#queries)을 따른다. 사용자 발행만으로 홈/토픽에 자동 배치하지 않는다.
 
 <a id="db-cat-06"></a>
 
@@ -213,14 +213,14 @@ PK(id), unique(id,author_id), 복합 deferred FK(id,current_revision_id)→revis
 | kind | varchar(16) | N | — | 부모 story 와 같은 본문 유형이다. |
 | title | text | N | — | 발행 제목 원문이며 10,000 UTF-16 이하·written 은 nonblank 다. |
 | payload | jsonb | N | — | written v3 문서 또는 reference/leveled 의 검증된 본문 객체다. |
-| presentation | jsonb | N | '{}' | subtitle/sourceName/publishedLabel/caption·hero·digestImageBundleKey·bodyCoverage·referenceDisplay의 제한된 표시 자료다. |
+| presentation | jsonb | N | '{}' | subtitle/sourceName/publishedLabel/caption·hero·digestImageBundleKey·bodyCoverage·referenceDisplay·interactionLabels의 제한된 표시 자료다. |
 | content_hash | bytea | N | — | kind/title/payload/presentation/선택 규칙·지원 여부의 canonical SHA-256 32byte다. |
 | selection_schema_version | smallint | N | 1 | 선택 표현 알고리즘 버전이며 현재 1 만허용한다. |
 | personal_passage_enabled | boolean | N | true | 개인 구절 기능 지원 여부다. 현재 정책 원칙 글은 false, written 은 true 다. |
 | reading_minutes | integer | N | — | 1 이상 읽기 시간 표시다. written 은현재 FE 의 200 단어/min 계산 투영이다. |
 | created_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 불변 snapshot 확정 시각이다. |
 
-PK(id), unique(story_id,id), unique(story_id,revision_number), story FK. 부모 kind 일치는 transaction 검증이며 CHECK 에서 다른 행을 조회하지 않는다. payload 는 API 의 StoryBody 에서 kind 를 제외한 객체이고 written 은 EditorDocument 자체다. presentation은 subtitle/sourceName/publishedLabel/caption(각4096 codepoint), hero, digestImageBundleKey, bodyCoverage, referenceDisplay만 허용하고 전체64KiB 이하다. digestImageBundleKey는 기존 Digest의 별도 배포 이미지 키(선택,256 ASCII)이며 manifest로 검증한다. 실제 글 수정 입력이 아니고 NOT/DIS 읽기 port로만 제공한다. 저장 Hero는 API Hero에서 파생 caption을 제외한 타입이며 ReferenceDisplay는 API와 같은 타입·한도다. 나머지 규칙은 API와 같으며 생략한 hero/referenceDisplay는 응답에서 null, bodyCoverage 기본값은 written/leveled의 complete다. reference는 captured/summaryOnly를 명시한다. bundleKey는 허용 manifest를 검증하고 Storage asset hero는 document_reference와 함께 확정한다. 고정 강조는 reference text block 의 highlight 필드이며 개인 highlight 와 다르다. written은 title=payload.title, schemaVersion=3, personal_passage_enabled=true를 검사한다. written의 hero는 저장하지 않고 첫 이미지에서 파생한다. hash 는 kind/title/payload/presentation/selection_schema_version/personal_passage_enabled를 포함한 canonical JSON 의 SHA-256 이다. 사진/멘션과 CNT-08 은 같은 transaction 에서 대조한다. 추가 인덱스는 위 unique 만이며 JSON 전역 GIN 은 만들지 않는다. 본문 UPDATE/DELETE 업무 권한은 없고 표현 변경에는 새 revision 계약 검토가 필요하다.
+PK(id), unique(story_id,id), unique(story_id,revision_number), story FK. 부모 kind 일치는 transaction 검증이며 CHECK 에서 다른 행을 조회하지 않는다. payload 는 API 의 StoryBody 에서 kind 를 제외한 객체이고 written 은 EditorDocument 자체다. presentation은 subtitle/sourceName/publishedLabel/caption(각4096 codepoint), hero, digestImageBundleKey, bodyCoverage, referenceDisplay, interactionLabels만 허용하고 전체64KiB 이하다. digestImageBundleKey는 기존 Digest의 별도 배포 이미지 키(선택,256 ASCII)이며 manifest로 검증한다. 실제 글 수정 입력이 아니고 NOT/DIS 읽기 port로만 제공한다. 저장 Hero는 API Hero에서 파생 caption을 제외한 타입이며 ReferenceDisplay는 API와 같은 타입·한도다. 나머지 규칙은 API와 같으며 생략한 hero/referenceDisplay는 응답에서 null, bodyCoverage 기본값은 written/leveled의 complete다. reference는 captured/summaryOnly를 명시한다. bundleKey는 허용 manifest를 검증하고 Storage asset hero는 document_reference와 함께 확정한다. 고정 강조는 reference text block 의 highlight 필드이며 개인 highlight 와 다르다. written은 title=payload.title, schemaVersion=3, personal_passage_enabled=true를 검사한다. written의 hero는 저장하지 않고 첫 이미지에서 파생한다. hash 는 kind/title/payload/presentation/selection_schema_version/personal_passage_enabled를 포함한 canonical JSON 의 SHA-256 이다. 사진/멘션과 CNT-08 은 같은 transaction 에서 대조한다. interactionLabels는 보관 claps/roots(선택·비음수 안전 정수)와 evidenceRef(필수1..512 ASCII)만 허용하고4KiB 이하, null 금지다. 글 박수/미수록 root의 표시 근거이며 실제 기여/댓글 행을 생성하지 않는다. 신규 written에는 넣지 않는다. 이 객체도 불변 hash 대상이고 기존 revision을 수정하지 않는다. 추가 인덱스는 위 unique 만이며 JSON 전역 GIN 은 만들지 않는다. 본문 UPDATE/DELETE 업무 권한은 없고 표현 변경에는 새 revision 계약 검토가 필요하다.
 
 <a id="db-cnt-05"></a>
 

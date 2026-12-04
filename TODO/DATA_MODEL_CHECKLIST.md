@@ -1,5 +1,7 @@
 # 데이터 관계 초안 작성·검토
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../AGENT/PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
 기준일: 2026-12-03 · 시작 HEAD: `83432a8` · 상태: 논리 초안 작성 80/80 · 검토 80/80 완료(API 5차 추가 대조 포함)
 
 [데이터 관계 초안](../AGENT/DESIGN/DATA_MODEL.md) · [현재 진행](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress) · [기능 명세 검토](FUNCTIONAL_SPEC_CHECKLIST.md)
@@ -260,3 +262,7 @@ REQ-SOC-003/005/006/009·NFR-001의 검토를 재개했다. 삭제된 직접 부
 REQ-READ-003/004·NFR-001/002/003/005의 검토 6개를 다시 열었다. HighlightList/types/source에서 쓰는 저장 당시 제목·작가명을 논리 값에 보충하고, 작가 차단 이후 본인 저장 인용 조회/제거와 현재 원문 접근·새 강조 저장의 권한을 구분했다. 표시 이름을 작성자 식별 키로 사용하지 않고, 같은 범위를 제거 후 다시 저장할 때 범위 기반 ID가 재사용될 수 있어 옛 삭제 명령의 중복 판정/세대 경계를 보존하도록 설명했다. 원문 삭제·공개 철회의 새 보존 정책이나 실제 컬럼·키·기간은 확정하지 않았다.
 
 **재검토 완료:** [API-R19 및 5차 최종 사례](API_OUTLINE_CHECKLIST.md#fifth-review)를 LIB-016~018·CNT-001/002·FE source·기능 명세와 다시 대조했다. 본인 인용 저장과 원문/타인 강조의 소유권, 현재 접근, 반복 저장의 기존 내용/시각, 제거 후 재저장의 명령 수명을 재확인했다. 관계 객체/cardinality/ERD의 변경은 없다. 6개 요구를 다시 완료로 표시하여 관계 작성·검토 80/80을 유지한다. 기존 테스트 실행과 단독 재실행 결과, source로만 확인한 사례는 연결된 API 검토 기록에서 구분한다.
+
+## 영역3 상세 인계 — 2026-12-04
+
+[상세](../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)와 [검토](DB_API_DETAIL_CHECKLIST.md#lc-review)에 LIB-023/DB-LIB-09·CAT-05 배치 확장·기존 계정 공개 metadata/보관 표시의 영향을 연결했다. T04 목록/소통과 T05 탐색·T07 공유 주소·T08 이번 명령/Undo 최소 수명을 구체화했으며 실제 환경과 다른 영역의 잔여를 닫지 않는다. CA-T01/CA-P02는 유지하고 계정 P01·CA-P03은 별도 잔여다. Friend 자격/public membership 포트는 다음 결제·구독·혜택 상세, 알림/발송/Stats 포트는 그다음 영역에 넘긴다. 제품/DB 미변경·Git 커밋 미실행이다.

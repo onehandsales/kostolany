@@ -1,8 +1,16 @@
 # Medium Parity 실행 계획
 
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](../../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제거는 [후속 구현 잔여](../FE_MEDIUM_BACKEND_HANDOFF.md#facebook-removal-20261204)다. P01을 공급자 대기로 다시 열지 않는다. 현재 상세 설계의 다음 영역은 결제·구독·혜택·미디어이며 CA-P03 확인은 별도 진행한다.
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../AGENT/PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**최신 상세 설계 — 2026-12-04:** 서비스10단계의5 내부 영역3 [목록·소통·탐색·공유](../../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)의 문서 작성·대조 검토를 마쳤다. 기능 체크62/62·공통 품질9/9·적용 규칙23/23(비대상2)다. 20테이블·61 API·기기 공유 경계이며 판정은 [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md#library-community-progress)를 따른다. 다음은 결제·구독·혜택·미디어 상세다. 모바일 재현7단계와 아래 서비스9단계 과거 기록은 구분하며 전체 상세·실제 연동 완료가 아니다.
+
 <a id="current-progress"></a>
 
-## 현재 진행과 다음 작업 — 2026-12-03
+## 선행 설계 진행 기록 — 2026-12-03
 
 이 문서를 전체 진행 상태의 기준으로 사용한다. **1~6단계와 추가 iOS 안내 검사 순회는 종료했다. 7단계의 요구사항·[전체 기능 명세](../../AGENT/DESIGN/FUNCTIONAL_SPEC.md) 작성/검토에 이어 [데이터 관계 초안](../../AGENT/DESIGN/DATA_MODEL.md)을 작성·문서 대조 검토했다. [전체 API 윤곽](../../AGENT/DESIGN/API_OUTLINE.md)에 이어 [공통 설계 기준·전체 테이블 구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md) 작성·문서 검토를 마쳤다. 다음은 영역별 DB·API 상세 설계다. 이번은 상세 설계 첫 작업 완료이며 전체 완료가 아니다. 새 사용자 검사 결과 대기는 0개다.** 이번 작업은 [원복 후 다시 확정한 기준](../../AGENT/PROJECT_SCOPE.md#reproduction-baseline-20261202)을 적용하며 실제 연동 완료와 구분한다. [요구사항 결과](../REQUIREMENTS_01_RESULT.md), [기능 명세 체크리스트](../FUNCTIONAL_SPEC_CHECKLIST.md#review-evidence), [데이터 관계 체크리스트](../DATA_MODEL_CHECKLIST.md), [API 윤곽 체크리스트](../API_OUTLINE_CHECKLIST.md)를 따른다.
 
@@ -28,7 +36,7 @@
 | 4. 나머지 화면·흐름 | **안내한 현 구현 범위 Android·iOS 사용자 확인 완료** | 전체 원본 목록과의 매핑·차이 판정은6단계에서 정리했다. 사용자 확인을200화면 전수 동일성으로 확대하지 않는다. |
 | 5. 종합 실행 검증 | **에뮬레이터 기준 종료·추가 iOS 1~34번 순회 종료** | 마지막33/34번까지 사용자 확인을 기록했다. 실제 휴대폰·외부 효과 검증과 구분하며 같은 사용자 검사를 반복하지 않는다. |
 | 6. 전수 완료 판정 | **연결·항목별 판정 완료·iOS 실행 근거 추가** | [기존 감사 및 iOS 후속 기록](../FE_MEDIUM_PARITY_22_RESULT.md#decision)을 연결했다. 기존 미지원/차이/미확인과 새 간헐 경고 등을 유지하며 전체 원본 동일성 통과로 확대하지 않는다. |
-| 7. 공식 기능 확인→요구사항·기능 명세·DB·API | **진행 중 — 요구사항·기능·관계·API 윤곽 및 공통 기준/전체 테이블 구성 완료·계정 작성12/12·계약 대조11/12, 콘텐츠 작성17/17·계약 대조16/17·조건부1(Unsplash 오프라인), 계정 P01/다른 영역 T08·실제 환경 잔여** | [공통 기준·구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md)·[검토](../DB_API_FOUNDATION_CHECKLIST.md)를 입력으로 영역별 DB/API 상세 설계. 영역별 최신 판정은 [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md)를 따른다. 공식 자료 조회는 공급자의 일부 외부 경계이며 실제 설정/실거래·제품 실행·Gummble 재조사는 미수행. |
+| 7. 공식 기능 확인→요구사항·기능 명세·DB·API | **진행 중 — 요구사항·기능·관계·API 윤곽 및 공통 기준/전체 테이블 구성 완료·계정 작성12/12·계약 대조11/12, 콘텐츠 작성17/17·계약 대조16/17·조건부1(Unsplash 오프라인), 영역3 작성/대조62/62·계정 P01/다른 영역 T08·실제 환경 잔여** | [공통 기준·구성](../../AGENT/DESIGN/DB_API_FOUNDATION.md)·[검토](../DB_API_FOUNDATION_CHECKLIST.md)를 입력으로 영역별 DB/API 상세 설계. 영역별 최신 판정은 [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md)를 따른다. 공식 자료 조회는 공급자의 일부 외부 경계이며 실제 설정/실거래·제품 실행·Gummble 재조사는 미수행. |
 
 <a id="stage7-deliverables-20261127"></a>
 
@@ -59,8 +67,8 @@
 | 2 | [전체 기능 명세와 검토](../../AGENT/DESIGN/FUNCTIONAL_SPEC.md) | 기존 작성·문서 검토 완료 |
 | 3 | [데이터 관계 초안](../../AGENT/DESIGN/DATA_MODEL.md) | 기존 작성·문서 검토 완료 |
 | 4 | [전체 API 윤곽](../../AGENT/DESIGN/API_OUTLINE.md) | 기존 작성·문서 검토 완료 |
-| 5 | [DB·API 상세 설계](../../AGENT/DESIGN/DB_API_DETAIL.md) | **진행 중**. 공통 기준 완료, 계정·콘텐츠/카탈로그/파일 작성·대조 및 기술/공급자 조건부 항목 정리. [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md) 참조 |
-| 6 | 전체 상세 설계 검토 | 전체 영역·DDL/OpenAPI 정리 후 수행. 이번 계정 문서 검토와 별개 |
+| 5 | [DB·API 상세 설계](../../AGENT/DESIGN/DB_API_DETAIL.md) | **진행 중**. 공통 기준 완료, 계정·콘텐츠/카탈로그/파일에 이어 영역3 목록·소통·탐색·공유 작성·대조 완료(62/62). 기존 기술/공급자 조건부 항목은 별도 유지. [전용 체크리스트](../DB_API_DETAIL_CHECKLIST.md) 참조 |
+| 6 | 전체 상세 설계 검토 | 전체 영역·DDL/OpenAPI 정리 후 수행. 각 영역의 문서 검토와 별개 |
 | 7 | 기능별 구현·연동 검증 | 예정. 실제 DB/API·FE·공급자 결과 확인 |
 | 8 | 전체 통합 검증·수정·재검증 | 예정. iOS·Android 및 기능 간 흐름 반복 검증 |
 | 9 | 출시 준비·배포·스토어 심사 | 예정. 운영·복구·정책/지원·제출·승인·배포 결과 구분 |

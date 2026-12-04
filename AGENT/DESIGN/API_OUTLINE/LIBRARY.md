@@ -489,3 +489,27 @@ FE 사용 지점: [reading-history/createReadingHistoryStore.ts](../../../FE/src
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-C/G-V. 같은 clear 재전송은 최초 결과, 이후 새 방문까지 재삭제 금지. 실패/취소/계정 변경 구분. |
 | 검색·정렬·페이지 | 전체 변경 명령, 페이지 일부만 삭제하면 안 됨. |
 | 외부 의존·관련 영향·상세 설계 | T04/T08: 기록 세대·동시 삭제 구현. 통계 삭제/계정 삭제로 확장하지 않음. |
+
+<a id="api-lib-023"></a>
+
+## API-LIB-023 — Undo 작업 수명 시작·종료
+
+`PUT /v1/me/library-scopes/{scopeId}`
+
+요구·기능: [REQ-LIST-004](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-004) · [REQ-DISC-005](../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005) · NFR-002 · NFR-003
+
+FE 사용 지점: bookmarks/createUserListStore.ts · recommendations/createRecommendationStore.ts
+
+논리 관계: LibraryUndoScope, ListItemRemoval, HiddenStory. 영역3 상세화에서 추가한 기술 계약이며 새 제품 UI가 아니다.
+
+| 항목 | API 후보 계약 |
+| --- | --- |
+| 진입·권한 | 로그인 actor·검증 JWT session_id와 일치하는 해당 store 수명 |
+| 입력·검증 | 클라이언트 생성 scopeId UUID, operationId, expectedVersion, state=active/ended. 처음0, 종료 종결 |
+| 결과 | 적용 버전·현재 scope. 같은 명령은 재실행 없음 |
+| 함께 확정 | ended와 제거 Undo payload 정리. Show less 숨김은 유지하고 Undo만 종결 |
+| 실패·중복·동시 | 첫 end가 active보다 먼저 와도 종결 행을 남김. 다른 세션404, 재활성409, 유실은 같은 명령 확인 |
+| 조회·정렬 | 검색/페이지 없음 |
+| 외부·인계 | 세션 폐기 확인은 account 읽기 adapter. 고정 시간만으로 종료하지 않음. 실제 권한/worker 검증 후속 |
+
+정확한 필드·JSON·잠금·수명은 [상세](../DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md#api-lib-023), [DB](../DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md#db-lib-09), [검토](../../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)를 따른다.

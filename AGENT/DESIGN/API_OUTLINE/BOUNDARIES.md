@@ -1,5 +1,7 @@
 # 서버 API 외 경계와 내부 처리
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
 **INT-04 후속 — 2026-12-04:** 사진 자동 만료·정리의 시간/소유권/재검증은 [보존 계약](../DB_API_DETAIL/CONTENT_ASSETS.md#retention)에 연결한다. active hold/준비 보호를 worker가 원자적으로 끝내기 전 GC가 단순 시각 비교로 건너뛰지 않는다. 늦은 외부 객체는 prefix inventory로 재조정한다.
 
 [전체 윤곽](../API_OUTLINE.md) · [추적표](TRACEABILITY.md) · [검토](../../../TODO/API_OUTLINE_CHECKLIST.md)

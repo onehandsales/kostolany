@@ -1,6 +1,10 @@
 # DB·API 상세 설계 — 공통 기준과 전체 테이블 구성
 
-**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](DB_API_DETAIL.md)의 계정 영역에 이어 콘텐츠·카탈로그·사진/파일19개 테이블·17개 API를 작성·대조했다. 콘텐츠 기능17행 작성, 계약 대조14행 완료·3행 기술/공급자 조건부다. 계정11/12·Facebook P01과 공통 T08 잔여는 유지한다. 근거·규칙 준수·완료 제한은 [전용 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md)가 원본이다. 현재 서비스10단계의5 진행 중이며 모바일 재현7단계와 구분한다. 다음 독립 영역은 목록·소통·탐색·공유다. 아래 이전 날짜의 상태는 당시 이력이며 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동 완료를 뜻하지 않는다.
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**영역3 작성 당시 진척 — 2026-12-04:** [목록·소통·탐색·공유](DB_API_DETAIL/LIBRARY_COMMUNITY.md)의 20개 테이블·61개 API와 기기 공유 경계를 작성·검토했다. 기능 체크62/62·공통 품질9/9·적용 규칙23/23(비대상2)이며 실제 실행 검증과 구분한다. [작성·검토 기록](../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)이 최신 판정 원본이다. 계정 P01은 Facebook 제외로 종결했고 남은 계정 메뉴 계약은 재대조했다. 콘텐츠16/17·Unsplash 영속 오프라인 CA-P03 및 실제 연동 검증은 별도 잔여다. 현재 서비스10단계의5 내부 영역3이며 모바일 재현7단계와 구분한다. 다음은 결제·구독·혜택·미디어 상세 설계다. 전체 DB/API·통합 DDL/OpenAPI·실제 연동은 미완료이며 아래 이전 시점의 기록은 당시 이력이다.
 
 기준일: 2026-12-03 · 입력 HEAD: `6d59f9c` · 상태: **공통 기준·전체 구성 작성 및 반복 문서 검토 완료**
 
@@ -15,10 +19,10 @@
 | 이 문서 | 공통 설계 기준, 이번 기술 선택·대안, 인계와 검토 경계 |
 | [전체 구성표](DB_API_FOUNDATION/TABLE_CATALOG.md) | 후보별 역할·소유 모듈·키/관계·수명과 API/요구 역방향 연결 |
 | [저장 지도](DB_API_FOUNDATION/STORAGE_MAP.md) | 논리 객체의 PostgreSQL/Auth/Storage/기기/세션 배치, 원본·파생·조건부·비서버 구분 |
-| [양방향 추적](DB_API_FOUNDATION/TRACEABILITY.md) | 80개 요구와 116개 API 후보에서 구성 후보로 가는 연결 |
+| [양방향 추적](DB_API_FOUNDATION/TRACEABILITY.md) | 80개 요구와 현재114개 API 후보에서 구성 후보로 가는 연결 |
 | [TODO 체크리스트](../../TODO/DB_API_FOUNDATION_CHECKLIST.md) | 작성/검토를 별도로 판정, 발견·보완·재개방·검증 기록 |
 
-제품 동작의 원본은 기능 명세, 논리 관계의 원본은 DATA_MODEL, HTTP 작업의 목적/권한/입력·결과 윤곽은 API_OUTLINE이다. 위 내용을 복제하여 다른 규칙으로 만들지 않는다. 구성표는 기본 DB 후보60개·조건부 DB 후보4개·조회 구조7개를 구분한다. 실제 생성할 테이블 수의 최종 확정은 아니다. 이번 표는 물리화의 출발점이며 논리 객체·API마다 테이블 하나를 만들라는 의미가 아니다.
+제품 동작의 원본은 기능 명세, 논리 관계의 원본은 DATA_MODEL, HTTP 작업의 목적/권한/입력·결과 윤곽은 API_OUTLINE이다. 위 내용을 복제하여 다른 규칙으로 만들지 않는다. 구성표는 유효 기본 DB 후보64개·조건부 DB 후보2개·조회 구조7개를 구분한다(영역4에서 MEM-07~09 추가·AUD-01/02 채택; Facebook 전용2개 제외). 실제 생성할 테이블 수의 최종 확정은 아니다. 이번 표는 물리화의 출발점이며 논리 객체·API마다 테이블 하나를 만들라는 의미가 아니다.
 
 범위는 현재 FE·보관 Medium의 전체 재현이다. Member/Friend·월/연 구독·결제·복원·갱신/환불 결과·혜택을 유지한다. 모든 회원의 작성/발행, 공개 및 Unlisted 직접 읽기, 현재 memberOnly의 읽기 경계를 유지한다. 무료화·AI/RSS·새 paywall·Publication 운영·초안 직접 삭제·발행 후 편집/삭제·History Undo·새 문의접수/탈퇴 실행은 추가하지 않는다.
 
@@ -50,7 +54,7 @@ Auth 행과의 관계는 1→0..1이고 AppUser 쪽 활성 신원 연결은 필�
 | API 이름 | 기존 `/v1` 복수 resource 경로·camelCase DTO 유지. entity/SDK 객체 직접 응답 금지. 테이블 명칭과 경로를 강제 1:1로 맞추지 않는다. |
 | ID | 독립 자원 UUID, 1:1 종속 객체는 owner PK/FK, 순수 관계는 복합 unique. 공개 ID는 opaque 문자열. fixture의 owned:/reading-list/membership-1 등은 이관 시 명시적 매핑하며 영속 키로 그대로 확정하지 않는다. UUID 생성 버전/라이브러리는 실제 스택에서 정한다. |
 | 정수/버전 | DB 카운터·mutationVersion은 bigint 후보. DTO는 JS 안전 정수 범위를 보장할 값과 opaque 문자열 버전을 구분하여 각 상세에 고정한다. bigint를 무제한 JSON number로 내보내거나 FE number를 몰래 string으로 바꾸지 않는다. |
-| 금액 | 부동소수점 금지. 정밀 수치와 통화·단위·provider 원문 단위를 함께 매핑한다. 통화별 minor unit 또는 decimal 중 실제 결제 계약에 맞는 안을 T03에서 고정한다. 표시 가격을 검증/청구 원본으로 삼지 않는다. |
+| 금액 | 부동소수점 금지. 정밀 수치와 통화·단위·provider 원문 단위를 함께 매핑한다. 영역4는 numeric(24,9)와 API decimal 문자열을 채택했다. Apple milliunits는 정확히1000으로 나누고 Google 표시/갱신 가격을 실제 납부액으로 바꾸지 않는다([상세](DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md#db-mem-03)). 표시 가격을 검증/청구 원본으로 삼지 않는다. |
 | 시각 | 사건 시각/생성/확정/검증/만료를 구분, DB timestamptz와 API ISO 8601 UTC `Z` 기본. 서버 시각이 확정 시각의 기준이고 외부 발생 시각/수신 시각은 별개다. 날짜는 date/`YYYY-MM-DD`; Stats는 UTC `[start,end)`. 날짜를 임의 현지 자정 timestamp로 바꾸지 않는다. |
 | NULL·생략 | 미설정/해당 없음/미집계 null과 빈 문자열·빈 배열·0을 구분한다. PATCH 생략은 변경 없음, null은 해당 필드에서 명시적으로 허용한 제거만. 전체 PUT과 부분 PATCH 의미를 섞지 않는다. DB 기본값과 가상 조회 기본값도 구분한다. |
 | 본문 | Draft/revision의 검증된 문서 aggregate는 JSONB 후보. 소유자·publication·topics·사진/멘션 참조·공개 범위는 제약 가능한 관계로 분리한다. 본문과 참조는 한 트랜잭션에서 검증하여 다른 두 원본이 되지 않게 한다. 일반 업무 속성 전체를 JSONB/EAV로 넣지 않는다. |
@@ -199,7 +203,7 @@ Auth/OAuth·Storage 업로드·스토어·TTS·push/email 네트워크는 DB loc
 
 2026-12-03 문서 확인: [Supabase JWT](https://supabase.com/docs/guides/auth/jwts)는 sub/서명 검증 경계를, [Data API 보안](https://supabase.com/docs/guides/api/securing-your-api)은 노출 schema·grant/RLS·Data API 끄기 경계를, [Storage 접근제어](https://supabase.com/docs/guides/storage/security/access-control)는 별도 정책과 서버 service key의 RLS 우회 특성을 확인하는 데 사용했다. 이는 우리 테이블 설계를 공급자가 요구한다는 뜻도, 실제 설정을 확인했다는 뜻도 아니다. PostgreSQL 공식 자료는 위 시간/트랜잭션 원칙에 한해 확인했으며 운영 버전/확장 지원은 미확인이다.
 
-Apple/Google은 기존 [API 윤곽 E03/E04](API_OUTLINE.md#providers)의 공식 경계 확인을 이어받고 이번에는 상품/JWS/RTDN/ack 필드까지 추가 검증하지 않았다. 실제 판매 상품·지역가격·계정결속·복원·구독변경 효력·복수구독은 T03 상세에서 공식 계약/설정을 확인한다. Unsplash·TTS·push/email·딥링크 도메인도 미선정/실제 미검증이다.
+공통 기준 작성 당시에는 Apple/Google의 E03/E04 경계만 조사했다. 2026-12-04 영역4에서 JWS·RTDN·ack·복원·계정결속·복수 구독과 미디어 공급자 공식 자료를 [추가 대조](DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md)했다. 실제 상품/판매값과 공급자 설정·실행은 미검증이다. T03/T06의 설계 해결분과 MM-P01·CA-P03·MM-U01·실제 환경 잔여는 [영역4 판정](DB_API_DETAIL/MEMBERSHIP_MEDIA.md#open-items)을 따른다. push/email·딥링크 실제 운영 설정은 별도 후속이다.
 
 **2026-12-03 공통 구성 검토 당시에는 재현 동작을 정의하기 위한 추가 사용자 결정을 발견하지 않았다.** 이후2026-12-04 계정 상세에서 U01~03을 사용자 결정 대기로 분류했으나, 같은 날 후속 검토에서 현 FE·공식 Medium·Supabase 근거로 그 분류를 정정했다. Facebook 로그인 연결·현 FE의 이름 부재 오류·미가입 이메일 Login 자동 생성 금지가 현재 기준이다. 최신 Medium 이름 입력 화면과의 차이 및 P01 기술 상세·실제 환경 제한은 [현재 계정 목록](DB_API_DETAIL/ACCOUNT.md#open-items)과 [상세 검토 상태](../../TODO/DB_API_DETAIL_CHECKLIST.md)를 따른다. 이를 계정 전체 구현 준비 완료라는 뜻으로 적용하지 않는다. 자료에 없는 운영값(실제 상품/가격·연락처/도메인)은 담당자/사용자 확인이 필요하며 임의 값으로 출시하지 않는다. 보존기간·계정통합·FriendLink 만료/회수·오프라인 유예·측정 인정 기준 등이 사용자 권리/동작을 바꾸는 결정을 요구하게 되면 근거와 선택지/영향을 제시한다. 아직 필요성이 입증되지 않은 새 제품 정책 질문을 필수 작업으로 만들지 않는다. 구현수단 선택은 아래 기술 상세 과제로 구분한다.
 
@@ -211,9 +215,9 @@ Apple/Google은 기존 [API 윤곽 E03/E04](API_OUTLINE.md#providers)의 공식 
 | --- | --- | --- |
 | 1 | 계정·프로필·온보딩·설정·인증연결 | 실제 타입/길이/필수·Auth FK/초기화, JWT/identity mapping, version·400오류·계정세대·JSON. T01/T08 |
 | 2 | 카탈로그·문서·초안·발행·이미지 | revision/본문표현·참조·Publication자격·업로드/hold, 발행receipt·원자성·자산수명. T02/T07 |
-| 3 | 목록·개인강조/이력·관계·토론·신고 | 순서/version·삭제/Undo·tombstone·typed FK·입력범위·공개철회/현재접근. T04 |
-| 4 | 멤버십·구독·거래·공유·미디어혜택 | 실제 공급자 상품/검증·복원/역순/환불/복수구독, grant·음원/오프라인 근거. T03/T06/T07 |
-| 5 | 탐색·알림·기기·Digest·통계 | 검색/페이지·발송·등록세대·측정정의·집계완료·조건부outbox/receipt·정확한null/수치. T05/T08 |
+| 3 | 목록·개인강조/이력·관계·토론·신고·탐색·공유 | 순서/version·삭제/Undo·tombstone·typed FK·입력범위·공개철회/현재접근. T04 |
+| 4 | 멤버십·구독·거래·미디어혜택 | 실제 공급자 상품/검증·복원/역순/환불/복수구독, grant·음원/오프라인 근거. T03/T06/T07 |
+| 5 | 알림·기기·Digest·통계 | 영역3 조회 인계·발송·등록세대·측정정의·집계완료·조건부outbox/receipt·정확한null/수치. T05/T08 |
 | 6 | 전체 DDL/OpenAPI 대조·검증 | 전체 참조/제약/인덱스·최종JSON/error·호환/동시성·실제PG 검사. 이후 사용자 진행표6번 전체 상세설계 검토로 이동 |
 
 각 영역은 DB만 모두 고정한 뒤 API를 테이블 노출 형태로 맞추지 않고 함께 작성·즉시 검토한다. 다른 영역 영향이 나오면 이전 항목을 다시 연다. 고정된3차 횟수로 종료하지 않는다. 이번 완료 판정과 남은 한계는 [체크리스트](../../TODO/DB_API_FOUNDATION_CHECKLIST.md#review-evidence)를 따른다.

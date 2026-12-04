@@ -1,5 +1,9 @@
 # API 양방향 대조 색인
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**영역3 상세 반영 — 2026-12-04:** LIB-023과 DB-LIB-09로 작업 수명 종료를 명시했다. 영역3 추가 당시 HTTP 후보117개; Facebook 제외 후 유효114개(최초116개 이력 보존). 변경 영향/별도 재검토는 [상세 체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#lc-review)를 따른다.
+
 [전체 윤곽](../API_OUTLINE.md) · [검토 근거](../../../TODO/API_OUTLINE_CHECKLIST.md#review-evidence)
 
 요구 ID→API/비API는 아래 표, API→요구/기능/FE/데이터는 각 후보 본문이다. 흐름 표의 도메인 링크는 연결 범위이며 그 도메인의 모든 API를 원본 화면에서 관찰했다는 뜻이 아니다. 원본에서 미수록인 서버 동작은 FE·기능 계약을 바탕으로 만든 후보로 구분한다.
@@ -29,11 +33,11 @@
 | [REQ-DISC-002](../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-002) — 종류별 검색 | [API-DIS-002](DISCOVERY.md#api-dis-002) · [API-DIS-003](DISCOVERY.md#api-dis-003) · [API-DIS-004](DISCOVERY.md#api-dis-004) · [N02](BOUNDARIES.md#n02) |
 | [REQ-DISC-003](../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-003) — Explore·토픽·큐레이션 | [API-DIS-002](DISCOVERY.md#api-dis-002) · [API-DIS-004](DISCOVERY.md#api-dis-004) · [API-DIS-005](DISCOVERY.md#api-dis-005) · [API-DIS-006](DISCOVERY.md#api-dis-006) · [API-DIS-007](DISCOVERY.md#api-dis-007) · [API-DIS-008](DISCOVERY.md#api-dis-008) · [API-DIS-009](DISCOVERY.md#api-dis-009) · [API-DIS-010](DISCOVERY.md#api-dis-010) · [API-DIS-013](DISCOVERY.md#api-dis-013) |
 | [REQ-DISC-004](../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-004) — 추천 조정·관심사 | [API-DIS-001](DISCOVERY.md#api-dis-001) · [API-DIS-004](DISCOVERY.md#api-dis-004) · [API-DIS-008](DISCOVERY.md#api-dis-008) · [API-LIB-019](LIBRARY.md#api-lib-019) · [API-LIB-022](LIBRARY.md#api-lib-022) · [API-COM-001](COMMUNITY.md#api-com-001) · [API-COM-002](COMMUNITY.md#api-com-002) · [API-COM-004](COMMUNITY.md#api-com-004) · [API-COM-005](COMMUNITY.md#api-com-005) |
-| [REQ-DISC-005](../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005) — Show less와 Undo | [API-DIS-001](DISCOVERY.md#api-dis-001) · [API-COM-004](COMMUNITY.md#api-com-004) · [API-COM-007](COMMUNITY.md#api-com-007) |
+| [REQ-DISC-005](../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005) — Show less와 Undo | [API-DIS-001](DISCOVERY.md#api-dis-001) · [API-COM-004](COMMUNITY.md#api-com-004) · [API-COM-007](COMMUNITY.md#api-com-007) · [API-LIB-023](LIBRARY.md#api-lib-023) |
 | [REQ-LIST-001](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-001) — 글 저장·Save to | [API-LIB-001](LIBRARY.md#api-lib-001) · [API-LIB-003](LIBRARY.md#api-lib-003) · [API-LIB-004](LIBRARY.md#api-lib-004) · [API-LIB-008](LIBRARY.md#api-lib-008) · [API-LIB-009](LIBRARY.md#api-lib-009) · [API-LIB-014](LIBRARY.md#api-lib-014) · [N02](BOUNDARIES.md#n02) |
 | [REQ-LIST-002](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-002) — 목록 생성·메타데이터·삭제 | [API-LIB-001](LIBRARY.md#api-lib-001) · [API-LIB-002](LIBRARY.md#api-lib-002) · [API-LIB-004](LIBRARY.md#api-lib-004) · [API-LIB-005](LIBRARY.md#api-lib-005) · [API-LIB-006](LIBRARY.md#api-lib-006) |
 | [REQ-LIST-003](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-003) — 메모·항목 순서 | [API-LIB-003](LIBRARY.md#api-lib-003) · [API-LIB-011](LIBRARY.md#api-lib-011) · [API-LIB-012](LIBRARY.md#api-lib-012) · [N02](BOUNDARIES.md#n02) |
-| [REQ-LIST-004](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-004) — 항목 제거·Undo | [API-LIB-003](LIBRARY.md#api-lib-003) · [API-LIB-008](LIBRARY.md#api-lib-008) · [API-LIB-009](LIBRARY.md#api-lib-009) · [API-LIB-010](LIBRARY.md#api-lib-010) |
+| [REQ-LIST-004](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-004) — 항목 제거·Undo | [API-LIB-003](LIBRARY.md#api-lib-003) · [API-LIB-008](LIBRARY.md#api-lib-008) · [API-LIB-009](LIBRARY.md#api-lib-009) · [API-LIB-010](LIBRARY.md#api-lib-010) · [API-LIB-023](LIBRARY.md#api-lib-023) |
 | [REQ-LIST-005](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-005) — 공개 전환·타인 목록 저장 | [API-DIS-011](DISCOVERY.md#api-dis-011) · [API-LIB-002](LIBRARY.md#api-lib-002) · [API-LIB-003](LIBRARY.md#api-lib-003) · [API-LIB-006](LIBRARY.md#api-lib-006) · [API-LIB-007](LIBRARY.md#api-lib-007) · [API-LIB-013](LIBRARY.md#api-lib-013) · [API-LIB-015](LIBRARY.md#api-lib-015) |
 | [REQ-LIST-006](../FUNCTIONAL_SPEC/LIBRARY.md#req-list-006) — 목록 소유자·방문자 행동 | [API-DIS-011](DISCOVERY.md#api-dis-011) · [API-LIB-001](LIBRARY.md#api-lib-001) · [API-LIB-002](LIBRARY.md#api-lib-002) · [API-LIB-003](LIBRARY.md#api-lib-003) · [API-LIB-007](LIBRARY.md#api-lib-007) · [API-LIB-013](LIBRARY.md#api-lib-013) · [API-LIB-015](LIBRARY.md#api-lib-015) · [API-COM-008](COMMUNITY.md#api-com-008) · [API-COM-010](COMMUNITY.md#api-com-010) |
 | [REQ-MEDIA-001](../FUNCTIONAL_SPEC/MEDIA.md#req-media-001) — 글 듣기·재생 제어·옵션 | [API-MEM-002](MEMBERSHIP_MEDIA.md#api-mem-002) · [API-MED-001](MEMBERSHIP_MEDIA.md#api-med-001) · [API-MED-002](MEMBERSHIP_MEDIA.md#api-med-002) · [API-MED-003](MEMBERSHIP_MEDIA.md#api-med-003) · [N05](BOUNDARIES.md#n05) |
@@ -62,7 +66,7 @@
 | [REQ-READ-004](../FUNCTIONAL_SPEC/READING.md#req-read-004) — 구절 Copy·Respond·Share | [API-CNT-001](CONTENT_ASSETS.md#api-cnt-001) · [API-CNT-002](CONTENT_ASSETS.md#api-cnt-002) · [API-LIB-016](LIBRARY.md#api-lib-016) · [API-LIB-017](LIBRARY.md#api-lib-017) · [API-COM-014](COMMUNITY.md#api-com-014) · [API-SHR-001](MEMBERSHIP_MEDIA.md#api-shr-001) · [N02](BOUNDARIES.md#n02) · [N03](BOUNDARIES.md#n03) |
 | [REQ-READ-005](../FUNCTIONAL_SPEC/READING.md#req-read-005) — 읽기 기록과 삭제 | [API-LIB-019](LIBRARY.md#api-lib-019) · [API-LIB-020](LIBRARY.md#api-lib-020) · [API-LIB-021](LIBRARY.md#api-lib-021) · [API-LIB-022](LIBRARY.md#api-lib-022) |
 | [REQ-SET-001](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-001) — 앱·본문 표시 설정 | [API-ACC-009](ACCOUNT.md#api-acc-009) · [API-ACC-010](ACCOUNT.md#api-acc-010) |
-| [REQ-SET-002](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) — 계정 정보·Facebook·관계 설정 | [API-ACC-001](ACCOUNT.md#api-acc-001) · [API-ACC-003](ACCOUNT.md#api-acc-003) · [API-ACC-004](ACCOUNT.md#api-acc-004) · [API-ACC-011](ACCOUNT.md#api-acc-011) · [API-ACC-012](ACCOUNT.md#api-acc-012) · [API-ACC-013](ACCOUNT.md#api-acc-013) · [API-COM-001](COMMUNITY.md#api-com-001) · [API-COM-003](COMMUNITY.md#api-com-003) · [API-COM-004](COMMUNITY.md#api-com-004) · [API-COM-006](COMMUNITY.md#api-com-006) · [N01](BOUNDARIES.md#n01) |
+| [REQ-SET-002](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) — 계정 정보·관계 설정 | [API-ACC-001](ACCOUNT.md#api-acc-001) · [API-ACC-003](ACCOUNT.md#api-acc-003) · [API-ACC-004](ACCOUNT.md#api-acc-004) · [API-COM-001](COMMUNITY.md#api-com-001) · [API-COM-003](COMMUNITY.md#api-com-003) · [API-COM-004](COMMUNITY.md#api-com-004) · [API-COM-006](COMMUNITY.md#api-com-006) · [N01](BOUNDARIES.md#n01) |
 | [REQ-SET-003](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-003) — Help·Terms·Privacy·앱 평가 | [N03](BOUNDARIES.md#n03) · [N06](BOUNDARIES.md#n06) |
 | [REQ-SET-004](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-004) — More app controls | [N03](BOUNDARIES.md#n03) |
 | [REQ-STATS-001](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001) — 본인 글 Monthly·Lifetime 통계 | [API-STA-001](NOTIFICATIONS_STATS.md#api-sta-001) · [API-STA-002](NOTIFICATIONS_STATS.md#api-sta-002) · [API-STA-003](NOTIFICATIONS_STATS.md#api-sta-003) · [N02](BOUNDARIES.md#n02) |
@@ -208,7 +212,7 @@
 
 | 원본·논리 데이터 | 소비/변경 API 또는 비API 경계 |
 | --- | --- |
-| Auth subject·AppUser·Profile·ExternalConnection·OnboardingProgress·Display/ReadingPreference | [ACC-001~013](ACCOUNT.md), [N01](BOUNDARIES.md#n01), 기기 연계 NOT-006/007 |
+| Auth subject·AppUser·Profile·OnboardingProgress·Display/ReadingPreference | [ACC-001~010](ACCOUNT.md), [N01](BOUNDARIES.md#n01), 기기 연계 NOT-006/007 |
 | Publication/작성권·Topic/RelatedTopic·Curation·DiscoveryPlacement | [DIS-001~013](DISCOVERY.md), [CNT-008~010](CONTENT_ASSETS.md#api-cnt-008). 관리자 생성/승인 API는 현재 범위 밖 |
 | Draft/DraftTopic·PublishReceipt·Story/StoryTopic·PublishedRevision·LevelContent·DocumentReference | [CNT-001~010](CONTENT_ASSETS.md), 발행 snapshot·참조는 CNT-005/006, Undo stack은 [N02](BOUNDARIES.md#n02) |
 | Asset·AssetReference·임시/제출/Undo 보유 | [AST-001~007](CONTENT_ASSETS.md#api-ast-001), ACC-004/CNT-005/006 원본 참조, [INT-04](BOUNDARIES.md#int-04) 정리 |

@@ -1,8 +1,12 @@
 # 계정·프로필·온보딩·설정·인증 연결 상세 설계
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**영역3 영향 — 2026-12-04:** [공개 조회·목록·관계 상세](LIBRARY_COMMUNITY.md)와의 대조로 공개 신원/보관 표시·카탈로그 배치·관심사/Follow 포트·scope 종료 인계를 구체화했다. 영향받은 기존 검토 항목을 열어 [재검토 완료](../../../TODO/DB_API_DETAIL_CHECKLIST.md#lc-review)이다. 기존 P01·CA-P03과 파일 수명/CA-P02 계약은 유지한다.
+
 **콘텐츠 영역 영향 검토 — 2026-12-04:** SOC-001 사진·AUTH-005 토픽의 연결을 [콘텐츠 상세](CONTENT_ASSETS.md#catalog)와 다시 대조했다. AppUser 직렬화는 비키 변경용 FOR NO KEY UPDATE로 다른 신원 FK의 KEY SHARE와 양립한다. 프로필 Save는 AppUser→profile→보호 이전 preparation→새/이전 asset ID순→receipt로 잠그고 준비 보호를 참조로 이전한다. 사진의 준비/접근/hold/정리는 AST-002~007이 소유하며 AST-007 GET 자체가 정리 명령은 아니다. 토픽 공통 UUID·활성 검증은 catalog, 최소3/Follow 부분 성공은 기존 account/community 책임이다. P01 및 T08 잔여와 기존11/12 판정은 유지하며 [검토 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#content-assets-progress)에 영향 근거를 남긴다.
 
-기준일: 2026-12-04 · 최초 코드 기준: `5b1cb46` · 후속 대조 HEAD: `f5fafbf` · 상태: 작성12/12·기능 계약 대조11/12. U01~03의 사용자 결정 대기 분류를 근거 대조로 정정했다. Facebook 외부 실행 상세는 P01 조건부이며 실제 연동은 미검증이다. [잔여와 정정 근거](#open-items)를 따른다.
+기준일: 2026-12-04 · 최초 코드 기준: `5b1cb46` · 최초 후속 대조 HEAD: `f5fafbf` · 최신 상태: Facebook 제외 후 적용 기능 작성12/12·기능 계약 대조12/12(FB-R1/R2). P01은 범위 제외로 종결했으며 실제 연동은 미검증이다. [잔여와 정정 근거](#open-items)를 따른다.
 
 [전체 상세 설계](../DB_API_DETAIL.md) · [체크리스트·검토 이력](../../../TODO/DB_API_DETAIL_CHECKLIST.md) · [API 윤곽](../API_OUTLINE/ACCOUNT.md) · [논리 관계](../DATA_MODEL.md#account) · [공통 기준](../DB_API_FOUNDATION.md)
 
@@ -20,7 +24,7 @@
 | REQ-AUTH-005/006 온보딩 | account 진행, community Follow, catalog Topic, OS 실제 권한 | ACC-005/006; COM-001/002, DIS-004/008, NOT-006, MEM-001/002 |
 | REQ-READ-002 기본 설명 수준 | 계정 원본과 현재 글의 일시 선택 분리 | ACC-007/008; CNT-002 설명 조회 |
 | REQ-SET-001 표시 설정 | 계정 전체 snapshot; guest 별도 로컬 | ACC-009/010; 앱 system→OS, 본문 system→앱 최종 테마 |
-| REQ-SET-002 Facebook | 로그인 identity 연결; Auth 원본, account 검증 snapshot/명령 | 의미는 공식 Medium 자료로 확인(U01); ACC-011~013 handoff 상세는 P01 조건부. 프로필/글/구독 원본 삭제 없음 |
+| REQ-SET-002 계정·관계 설정 | 계정 정보 조회·이메일 수신·차단·로그아웃 진입 | [현재 계약](#account-settings); Facebook/P01 및 전용 API/DB는 범위 제외. ACC-001/003과 NOT/COM·AUTH-004 연결 유지 |
 | REQ-SET-003/004 외부 안내·More controls | 정적 허용 목적지·화면/OS | 새 테이블/API 없음. 내부 안내→명시적 열기→복귀, OS 실패 안내 유지 |
 
 품질 NFR-001~009는 모든 행에 적용하며 [품질 대응](#quality)에 구체화한다. 공개 작가·Publication의 동일시, 작성자 별도 가입 등 새 권한을 만들지 않는다. 멤버십 등급·회원 시작 월·Friend 시작 월은 membership의 검증 projection이며 Profile이나 AppUser의 독립 원본이 아니다.
@@ -78,7 +82,7 @@ WriteResult는 성공 처리 전에 응답 operationId=전송 명령 ID, current
 
 명령 receipt의 최소 필요 열은 기존 DB-SYS-01의 `actor_id uuid`, `command_kind varchar(32)`, `operation_id uuid` 복합 PK, `target_id uuid`, `request_fingerprint bytea`(32byte), `applied_version bigint`, `completed_at timestamptz(3)`다. 모두 NOT NULL, 시각 외 자동 기본값 없음, actor FK는 AppUser RESTRICT/NO ACTION. target은 계정 명령에서 actor_id와 동일하다는 CHECK를 해당 command_kind에 적용한다. 종류는 `account.profile.save`, `account.onboarding.transition`, `account.reading.save`, `account.display.save`다. 반환 원본의 별도 과거 snapshot·토큰·이메일·OTP·전체 응답 JSON을 저장하지 않는다. 다른 모듈의 receipt 구조까지 여기서 고정하지 않는다.
 
-계정4종 SYS-01 receipt는 [콘텐츠 후속의 공통 보존 결정](CONTENT_ASSETS.md#retention)에 따라 AppUser 식별자 수명 동안 위 최소 열을 유지한다. 원문/응답 전문을 추가 보관하지 않으며 시간 기준 삭제로 같은 ID를 새 명령으로 만들지 않는다. 탈퇴/식별자 영구 폐기 시의 삭제는 해당 범위에서 별도 설계한다. Facebook connection_operation의 외부 증거/복구 수명은 P01에 남는다.
+계정4종 SYS-01 receipt는 [콘텐츠 후속의 공통 보존 결정](CONTENT_ASSETS.md#retention)에 따라 AppUser 식별자 수명 동안 위 최소 열을 유지한다. 원문/응답 전문을 추가 보관하지 않으며 시간 기준 삭제로 같은 ID를 새 명령으로 만들지 않는다. 탈퇴/식별자 영구 폐기 시의 삭제는 해당 범위에서 별도 설계한다. Facebook connection_operation은 범위에서 제외되어 별도 수명 설계가 필요하지 않다.
 
 계정 명령 receipt에도 fingerprint 길이32와 applied_version의1..JS안전정수 범위 CHECK를 적용한다. 같은 requestId는 진단만 위한 것이므로 중복 방지 key로 쓰지 않는다. 화면 Close 후 살아 있는 store/adapter는 미확정 ID를 유지한다. 프로세스 종료로 그 일시 명령이 사라졌다면 재시작 때 새 ID로 자동 재전송하지 않고 GET으로 현재값을 확인한다. 이후 사용자가 명시적으로 저장한 새 의도만 새 ID를 얻는다. Facebook 진행 명령은 DB-ACC-07/ACC-011의 activeOperationId로 다시 찾는다. 미제출 초안을 새로 영구 저장하는 기능은 추가하지 않는다.
 
@@ -248,7 +252,7 @@ CHECK: 이름 char_length 1..50, 소개 0..160, version 1..JS최댓값, updated_
 
 이름은 NFC→ECMAScript `trim`과 `\s+` 공백 병합, 소개는 NFC→CRLF/CR을 LF→trim을 적용한다. 정규화 후 U+0000..001F 중 TAB/LF 이외와 DEL을 거절한다. UTF-8 PostgreSQL의 char_length와 API Unicode 코드 포인트 수를 맞춘다. Kotlin `String.length`만 사용하면 안 된다. 이름/소개를 임의로 잘라 저장하지 않는다. 한글 조합형·단일/조합 이모지·NBSP/FEFF 등 FE 공백 집합과의 대조가 후속 검사다.
 
-public_metadata는 [PublicIdentity](../../../FE/src/features/community/types.ts)의 `handle?`, `website?`, `about?:string[]`, `verified?:boolean`만 허용하는 제한된 객체다. `{}`는 추가 소개 없음, 개별 key 생략은 미제공, null 불허. 입력/공개 화면에 존재하는 읽기 전용 자료를 보존하며 profile Save가 덮지 않는다. handle/website는 text, about는 순서 있는 문자열 배열이다. **전체 JSON UTF-8 직렬화 64 KiB, handle 256 코드 포인트, website 4096 코드 포인트, about 64항목·각 4096 코드 포인트**를 import 보호 상한으로 제안한다. 현 자료보다 충분한 기술 상한이며 초과 import는 거절/검토하고 자르지 않는다. website는 http/https만 허용, 서버 fetch 없음. 이름/사진/팔로워수/멤버십/글 ID를 이 JSON에 복제하지 않는다. 실제 seed와 공개 DTO의 수치 확정은 discovery 상세에서 재대조하고 사용자가 수정하는 새 API를 만들지 않는다.
+public_metadata는 [PublicIdentity](../../../FE/src/features/community/types.ts)의 `handle?`, `website?`, `about?:string[]`, `verified?:boolean`, 보관 자료 전용 `reference?:object`를 허용하는 제한된 객체다. `{}`는 추가 소개 없음, 개별 key 생략은 미제공, null 불허. 입력/공개 화면에 존재하는 읽기 전용 자료를 보존하며 profile Save가 덮지 않는다. handle/website는 text, about는 순서 있는 문자열 배열이다. **전체 JSON UTF-8 직렬화 64 KiB, handle 256 코드 포인트, website 4096 코드 포인트, about 64항목·각 4096 코드 포인트**를 import 보호 상한으로 제안한다. 현 자료보다 충분한 기술 상한이며 초과 import는 거절/검토하고 자르지 않는다. website는 http/https만 허용, 서버 fetch 없음. 이름·실제 사진 asset·실제 팔로워수·회원 자격·글 ID를 이 JSON에 복제하지 않는다. 영역3에서 현재 publicDirectory의 보관 표시를 보존하기 위해 reference 객체를 구체화했다. 허용 key는 avatarBundleKey(256 ASCII·배포 manifest), followers/memberSince/friendSince(각256 codepoint), followingCount(0..JS안전정수), friend(boolean), evidenceRef(1..512 ASCII·필수)뿐이다. 그 외 key/null/잘못된 타입은 거절하며 reference 전체4KiB 이하이고 public_metadata64KiB에 포함한다. 생략한 표시 필드는 공개 DTO에서 null이다. 실제 photo_asset_id가 있으면 avatarBundleKey는 반환하지 않는다. 이 객체는 사용자 편집·가입월·Friend 자격의 원본이 아니며 검증된 import만 쓸 수 있다. 실제 seed와 공개 DTO의 수치 확정은 discovery 상세에서 재대조하고 사용자가 수정하는 새 API를 만들지 않는다.
 
 public_metadata의 객체형·허용 key·key별 타입/길이·배열 원소·null 금지는 immutable 검증 함수의 CHECK로 강제한다. 용량 기준은 PostgreSQL `public_metadata::text`를 UTF-8로 변환한 byte 수이며 import 검증도 같은 기준을 사용한다. name/bio의 정확한 FE 공백 정규화는 application 책임, DB는 길이·빈 이름·제어문자 배제와 NFC 정규형을 보조 CHECK로 검사한다. JSON에 고립된 UTF-16 surrogate 등 유효하지 않은 Unicode가 있으면400으로 거부하고 DB 인코딩 오류까지 보내지 않는다. 실제 검증 함수/제약 문법·PG 버전 지원은 E02에서 확인한다.
 
@@ -314,7 +318,9 @@ PK/FK(user_id) → app_user RESTRICT; CHECK level enum, version 범위와 시각
 
 <a id="db-acc-06"></a>
 
-### DB-ACC-06 `app.external_connection` — 검증한 외부 연결 상태
+### DB-ACC-06 `app.external_connection` — 검증한 외부 연결 상태 — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 소유: account. REQ-SET-002, ACC-011~013. **Facebook 로그인 identity 연결의 마지막 검증 snapshot**이다. 의미는 공식 Medium 자료로 확인했으며 실제 link/unlink handoff 상세는 P01이다. 아래 boolean은 검증된 Auth identity 조회 결과이며 Auth identity 테이블의 대체 원본이 아니다.
 
@@ -339,7 +345,9 @@ PK(user_id,provider), user_id FK→app_user RESTRICT; CHECK provider=facebook, v
 
 <a id="db-acc-07"></a>
 
-### DB-ACC-07 `app.connection_operation` — 외부 연결 명령과 결과
+### DB-ACC-07 `app.connection_operation` — 외부 연결 명령과 결과 — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 소유: account. REQ-SET-002, ACC-012/013. 공통 receipt에 같은 명령을 중복 저장하지 않는다. P01에서 Auth identity link/unlink adapter의 handoff를 구체화하기 전 외부 인증 절차 필드는 조건부다.
 
@@ -379,7 +387,7 @@ REQ-AUTH-001~004 / API-ACC-001/002 / API 윤곽 N01을 함께 적용한다. 자�
 
 | 경로 | 책임·입력·검증 | 성공·실패·취소·재진입 계약 |
 | --- | --- | --- |
-| Google/Facebook/Apple 가입, Google/Facebook/Apple/X 로그인 | 공급자 SDK/OAuth가 로그인과 이메일 검증을 담당한다. 서버는 프로젝트 issuer/audience/signature/expiry/sub를 검증하고 sub로 AppUser를 찾는다. 앱이 보낸 providerUserId/email/name을 인증 증거로 쓰지 않는다. | 가입/로그인 선택은 현재 UI 유지. 토큰 검증→ACC-001→필요 시002→앱 세션 확정. X는 현재 로그인 메뉴에만 있다. 인증 성공만으로 저장·댓글 등 이전 행동을 재실행하지 않는다. |
+| Google/Apple 가입, Google/Apple/X 로그인 | 공급자 SDK/OAuth가 로그인과 이메일 검증을 담당한다. 서버는 프로젝트 issuer/audience/signature/expiry/sub를 검증하고 sub로 AppUser를 찾는다. 앱이 보낸 providerUserId/email/name을 인증 증거로 쓰지 않는다. | 가입/로그인 선택은 현재 UI 유지. 토큰 검증→ACC-001→필요 시002→앱 세션 확정. X는 현재 로그인 메뉴에만 있다. 인증 성공만으로 저장·댓글 등 이전 행동을 재실행하지 않는다. |
 | 이메일 가입 | UI name은 trim 후 비어 있지 않고 원본 최대40 UTF-16 코드 단위다. 공급자 발송 전 이 조건을 검사하며 bootstrap에서는 프로필 정규화/50 코드 포인트 제약도 적용한다. email은 trim 후 공급자 검증; 임의의 엄격한 자체 정규식·예시 계정 allowlist를 추가하지 않는다. | 가입 name은 현재 시도에만 보관한다. Terms/Privacy 열람 후 입력 복귀. 이메일 변경·뒤로가기·닫기·재전송은 시도 세대를 갱신하고 이전 코드/늦은 결과를 무효화한다. |
 | 이메일 코드 | 사용자 입력은 ASCII 숫자6자리, 인증은 Supabase OTP adapter가 한다. 응답을 임의 account ID로 바꾸지 않는다. Confirm signup 및 Magiclink 템플릿의 Token 표시를 실제 설정에서 확인해야 한다. | 잘못된/만료된 코드는 입력 유지와 수정·재전송. 제한은 provider Retry-After에 따른다. 5분 fixture를 운영 TTL로 쓰지 않는다. Auth 성공 후 bootstrap 실패는 확보한 인증 세션으로002를 재시도하며 사용한 OTP를 재검증하지 않는다. |
 | 이메일 로그인 | 이메일→코드의 현재 흐름. 공식 Medium의 미가입 주소 오류에 따라 Login에서 새 Auth 사용자를 자동 생성하지 않는다(U03). Supabase `signInWithOtp`의 `shouldCreateUser:false`로 대응한다. | 미가입/발송 실패는 현재 오류·입력 수정·다른 로그인/가입 진입으로 처리하며 자동 가입 전환하지 않는다. 별도 주소 존재 검색 API를 추가하지 않는다. 명시적 이메일 가입에서만 `shouldCreateUser:true`를 사용한다. Auth 사용자는 있지만 AppUser 초기화가 실패한 경우002 재시도는 신규 Auth 자동 가입과 구별한다. 실제 공급자 오류 매핑·가입 허용 설정 검증은 P02다. |
@@ -634,9 +642,19 @@ Next 전 COM-002 저장 결과 확인; 부분 실패면 성공관계 유지·실
 
 실패 입력 `fontScale:90`은400 VALIDATION_FAILED(`/fontScale`,INVALID_STEP), `showHighlights:null`은 같은 오류의 필드 코드 INVALID_TYPE이다. 오래된 version은409 E-VERSION이다. 실패는 사용자 선택을 유지하고 Retry를 제공하며 서버 성공으로 표시하지 않는다. 변경 즉시 제출하고 뒤로가기/닫기는 이미 접수된 저장을 되돌리지 않는다. 연속 변경은 pending 명령 결과를 확인한 후 최신 전체 snapshot을 새 ID/확인한 version으로 저장한다. 유실된 명령 ID를 Retry 버튼으로 바꾸지 않는다. 충돌은 서버 최신값과 로컬 변경 필드를 대조하고 충돌한 필드는 사용자가 다시 확정한다. 수용 기준은5필드 atomic 저장, 연속 조작의 최신 의도, 다른 설정 보존, 개인 하이라이트 미삭제, OS 실제값 미저장이다.
 
+<a id="account-settings"></a>
+
+## 현재 REQ-SET-002 계약 — Facebook 제외 후 계정·관계 설정
+
+계정 정보는 ACC-001의 검증된 인증 정보와 ACC-003의 본인 Profile을 사용한다. 이메일/표시 이름의 원본을 합치지 않으며 이메일 변경 입력을 추가하지 않는다. 프로필 변경은 ACC-004가 소유한다. 이메일 수신 메뉴는 REQ-NOTI-002·COM-001/003, 차단 목록은 REQ-SOC-003·COM-004/006, 로그아웃은 REQ-AUTH-004의 Auth adapter로 연결한다. 단순 메뉴 이동의 전용 테이블/API는 없다.
+
+조회 실패는 기존 오류·Retry로 처리하고 뒤로가기는 설정으로 복귀한다. 계정 변경 후 늦은 응답은 버리고 현재 계정으로 재조회한다. 저장·삭제·실패·취소 효과는 각 소유 기능의 계약을 따른다. Facebook 버튼·전용 화면·상태·전용 API는 후속 구현에서 제거한다. 검토 근거는 SettingsExtrasScreen의 account 분기(표시 이름/이메일/수신/차단), SettingsScreen, AUTH-004 및 영역3 COM-001/003/004/006이다. 이번 검토는 문서/코드 대조이며 FE 제거 테스트 실행은 아니다.
+
 <a id="connections"></a>
 
-## 17. Facebook 연결의 조건부 실행 계약
+## 17. Facebook 연결 — 범위 제외·이전 설계 보관
+
+이 절과 하위 ACC-011~013·연결 상태 전이는 현재 적용하지 않는다. P01은 사용자 범위 제외로 종결했으며 실제 구현 완료라는 뜻이 아니다.
 
 현재 FE는 mock boolean을 바꾸고 보관 Medium은 Connect 행만 수록한다. **공식 Medium 도움말의 같은 Settings→Social→Facebook 경로는 로그인 수단 연결임을 확인했다(U01,2026-12-04).** 이를 Supabase의 동일 사용자 identity linking으로 대응하는 것은 이번 기술 선택이다. API-ACC-011~013의 소유권·조회·명령 접수·결과 형식은 유지하며 실제 OAuth handoff는 P01에서 상세화해야 한다. 의미 확인을 외부 연동 완료로 표시하거나 raw boolean을 연결 성공으로 직접 저장하지 않는다.
 
@@ -662,7 +680,9 @@ claim/callback/회수자 모두 current status와 lease 소유권을 검사한�
 
 <a id="api-acc-011"></a>
 
-### API-ACC-011 GET `/v1/me/connections/facebook`
+### API-ACC-011 GET `/v1/me/connections/facebook` — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 [윤곽](../API_OUTLINE/ACCOUNT.md#api-acc-011) · REQ-SET-002 · [설정 명세](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002). FE: `settings/accountConnectionSource.ts`, `SettingsExtrasScreen.tsx`. 본인 initialized, body/query 없음. DB-ACC-06+07 참조.200 Connection의 verification으로 공급자 확인 성공/진행/확인 불가를 구분한다. 이번 확인 성공 예시:
 
@@ -686,7 +706,9 @@ claim/callback/회수자 모두 current status와 lease 소유권을 검사한�
 
 <a id="api-acc-012"></a>
 
-### API-ACC-012 POST `/v1/me/connections/facebook/operations`
+### API-ACC-012 POST `/v1/me/connections/facebook/operations` — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 [윤곽](../API_OUTLINE/ACCOUNT.md#api-acc-012) · REQ-SET-002 · FE동일. 본인initialized+확인창확정. 필수operationIdUUID,expectedVersion정수0이상,desiredConnectedboolean;null/나머지필드거부. 연결실행자료는P01후별도확정전까지받지않는다. DB-ACC-07접수·06최종검증반영.
 
@@ -710,7 +732,9 @@ claim/callback/회수자 모두 current status와 lease 소유권을 검사한�
 
 <a id="api-acc-013"></a>
 
-### API-ACC-013 GET `/v1/me/connections/facebook/operations/{operationId}`
+### API-ACC-013 GET `/v1/me/connections/facebook/operations/{operationId}` — 범위 제외·보관
+
+> 2026-12-04 사용자 결정으로 폐기한 설계다. 아래 형식·경로·검증 규칙은 당시 기록이며 구현·DDL·최종 OpenAPI 대상에서 제외한다.
 
 [윤곽](../API_OUTLINE/ACCOUNT.md#api-acc-013) · REQ-SET-002 · FE동일. pathUUID필수,body/query없음;actor+operationPK로검색,타인작업도404E-NOT-FOUND.200 ConnectionOperation,진행중에도200(status로구분). HTTP200이연결성공을뜻하지않는다.
 
@@ -847,7 +871,7 @@ More app controls의 기기 앱 설정/알림 설정/앱 아이콘은 OS adapter
 | AC07 온보딩 | 전이표 모든 허용/불허 간선, 신규/기존/완료·flags·same-step 시작·뒤로·Close·재개 |
 | AC08 의존 효과 | 관심사3개 미만/미저장 거부, 부분follow 보존, 추천0개·알림거부·미구매완료 허용, OS오류는 Retry/Skip |
 | AC09 표시/설명 | 5필드atomic·처음GET중선택·연속저장·동시충돌·테마상속·본문임시수준과기본값분리 |
-| AC10 Facebook | 로그인 identity 연결 의미를 유지. P01 상세 후 connect/disconnect/cancel/last-identity/linked-elsewhere/unknown/lease 회수·결과 재조회. 독립 게시 권한/새 앱 계정 생성 없음 |
+| AC10 Facebook — 비대상 | 사용자 범위 제외로 연결/해제 실행 검증은 비대상이다. 후속 FE 제거는 별도 인계의 수용 기준으로 검증하며 이 행을 공급자 테스트 통과로 세지 않는다. |
 | AC11 외부메뉴 | 허용목적지·실패·미지원·뒤로복귀, 앱아이콘 entitlement와OS실행 분리 |
 | AC12 보안·운영 | auth schema 권한 격리·서비스키 미노출·private cache·민감 로그 없음·429/503 재시도 예산·실제 PG 인덱스/rollback |
 | AC13 대기 편집과 다른 기기 | A의 첫 Save(v1→v2) 유실 중 후속 편집을 대기하고, 다른 기기가v3을 저장한 뒤 replay.current=v3 반환. 대기 payload에v3만 붙여 자동 전송하지 않음. 프로필/읽기는 재확정, 표시는 충돌 없는 필드만 기준값 대조 후 병합 |
@@ -870,14 +894,20 @@ More app controls의 기기 앱 설정/알림 설정/앱 아이콘은 OS adapter
 | U01 근거 확인 완료 | 공식 Medium의 Facebook 연결은 로그인 수단 연결. Supabase 동일 사용자 identity linking으로 대응 | 의미에 대한 사용자 결정 불필요. ACC-011~013·DB-ACC-06/07의 실제 handoff와 마지막 identity 제한·복구 상세는 P01로 남음 |
 | U02 현재 FE 기준 확인 완료·참고 차이 기록 | 신규 이름 부재/부적합은 로그인 실패로 유지. 임의 기본 이름·새 추가 입력 화면 없음. 최신 Medium은 이름 추가 입력을 제공하므로 현 FE와 차이 있음 | ACC-002는409 INITIAL_NAME_REQUIRED→기존 error 경로. 기존 Profile 이름은 유지. 현 FE 기준의 검토 완료이며 최신 Medium과 동일하다는 판정 아님. 향후 그 화면까지 재현 범위가 바뀌면 AUTH-001/002·002·관련 FE를 함께 재검토 |
 | U03 근거 확인 완료 | 이메일 Login은 미가입 주소 자동 가입 금지; Signup과 분리. Supabase shouldCreateUser=false/true로 대응 | AUTH-001/002 문서 계약 대조 완료. 실제 공급자 설정/오류 표시·발송 검증은 P02/E01. 테스트 fixture 제한을 서버 정책으로 채택하지 않음 |
-| P01 기술 설계·공급자 계약 | 로그인 identity 연결의 handoff/callback·검증자료·취소·결과 확인·권한·기한·회수 | 사용자 제품 선택이 아니라 후속 기술 상세 작업. token/code 보관과 추가 endpoint 필요 여부까지 해결 후 외부 연결 구현 시작. 현재13개가 최종완결이라는 선언 금지 |
+| P01 범위 제외로 종결(N/A) | Facebook 가입·로그인·설정 연결/해제 전부 제외 | 사용자 결정 2026-12-04. 추가 공급자 확인·handoff 설계·구현 대기 없음. 전용3 API와2테이블은 보관 전용이며 유효 계정 계약은10 API·5테이블 |
 | P02 공급자 설정 | 실제 OTP 템플릿/SMTP·TTL/재전송 rate·가입허용·provider app/scopes/redirect 설정 | 공식 문서 확인 완료, 프로젝트 미연결. 실제 발송/실패·기기 복귀 확인 전 Auth 연동 완료 아님 |
 | P03 공급자/SDK 검증 | local signout REST→로컬 정리 순서·SDK 자동 이벤트·토큰갱신 경합 | FE 실패보존 계약과 실제 공급자 효과 검증. 편의상 global로 변경 금지 |
-| T08 부분 해소 | 계정4종 공통 receipt의 최소 표식/옛 키 차단은 콘텐츠 §5.4로 확정. connection_operation 수명·삭제 조율은 P01과 후속 | SYS-01 표식은 AppUser ID 수명에 맞춰 보존하며 원문을 중복 저장하지 않는다. Facebook 계약·전체 T08까지 해결됐다는 뜻은 아님 |
+| T08 계정 공통 계약 유지 | 계정4종 공통 receipt의 최소 표식/옛 키 차단은 콘텐츠 §5.4로 확정. Facebook connection_operation의 수명·삭제 설계는 범위 제외 | SYS-01 표식은 AppUser ID 수명에 맞춰 보존하며 원문을 중복 저장하지 않는다. 다른 영역의 명령 수명·실제 정리 검증까지 완료했다는 뜻은 아님 |
 | T-PORT 기술 후속 | asset attach/release·follow/catalog 잠금·membership/notification read/write port·공개메타 import 원천 | 다른 영역 상세에서 실제 column/FK/조회형식/잠금순서 확정. profile의 사진 성공·관심사전이는 port 통합 검증 전 실행완료 아님 |
 | E01 실제 환경 | Supabase issuer/audience/JWKS·프로젝트키·DB권한/연결·Auth SDK/보안저장·iOS/Android callback | 문서 조사와 분리. 이번에는 env/설정/DB 변경·접속 없음 |
 | E02 실제 환경 | PG 제약·JSONB/배열 check·인덱스·트랜잭션·동시성·부하·복구 | DDL/OpenAPI 통합 및 격리 PostgreSQL/Testcontainers 단계에서 검증. 현재 문서 JSON 파싱은 DB 실행 증거 아님 |
 
-현재 계정 문서는 확인 가능한 계약의 상세 작성·대조와 미완료 기술 분기의 영향 식별까지를 완료 대상으로 삼는다. 작성12/12·기능 계약 대조11/12이며 SET-002의 외부 실행은 P01 조건부다. P/T/E가 남아 있으므로 계정 전체의 구현 준비·외부 연동·전체 DB/API 상세 설계를 완료로 표시하지 않는다. 재현 범위/공급자 근거/다른 영역 설계가 바뀌면 해당 기능·규칙 체크를 다시 연다.
+현재 계정 문서는 Facebook 제외 후 적용 기능 작성12/12·기능 계약 대조12/12다. SET-002의 남은 계정·관계 메뉴를 다시 대조했으며 Facebook/P01은 범위 제외로 종결했다. P02/P03·T-PORT·E01/E02가 남아 있으므로 계정 전체의 구현 준비·외부 연동·전체 DB/API 상세 설계를 완료로 표시하지 않는다. 재현 범위/공급자 근거/다른 영역 설계가 바뀌면 해당 기능·규칙 체크를 다시 연다.
 
-다음 독립 설계 순서: 콘텐츠·카탈로그·파일 → 목록·소통·검색·공유 → 멤버십·구독·결제·혜택/미디어 → 알림·통계 → 전체 DDL/OpenAPI 통합·문법/계약 검증 → 서비스6 전체 상세 설계 검토. U01~03에 대한 사용자 답변을 선행조건으로 두지 않는다. P01과 T08은 영향받는 계정 기술 계약을 별도로 보완하고 관련 구현 전 닫는다. 제품 코드 구현은 서비스7이다.
+다음 독립 설계 순서: 콘텐츠·카탈로그·파일 → 목록·소통·검색·공유 → 멤버십·구독·결제·혜택/미디어 → 알림·통계 → 전체 DDL/OpenAPI 통합·문법/계약 검증 → 서비스6 전체 상세 설계 검토. U01~03에 대한 사용자 답변을 선행조건으로 두지 않는다. P01은 범위 제외로 종결했다. Facebook 이외의 T08·P02/P03·실제 환경 검증은 각각 기존 책임을 유지한다. 제품 코드 구현은 서비스7이다.
+
+## 영역3로 연결하는 공개·작업 수명 포트
+
+공개 identity query는 현재 profile 이름/사진/bio/pronouns와 제한된 public_metadata를 읽어 [공개 DTO](LIBRARY_COMMUNITY/CONTRACTS.md#dto)로 투영한다. About은 문자열 배열, verified는 회원 자격과 별개다. bootstrap의 Reading list 초기화는 같은 application transaction에서 library.ensureReadingList를 호출한다. GET이 목록을 생성하지 않는다. 온보딩 토픽/작가 Follow는 [COM-001~003](LIBRARY_COMMUNITY/API_COMMUNITY.md) 원본을 사용하고 부분 성공을 되돌리지 않는다.
+
+account 소유 읽기 adapter는 JWT sub/session_id에 대응하는 auth.sessions의 존재만 최소 권한으로 확인한다. 앱 세션의 최종 폐기 확인이 library scope 종료로 연결되며 Auth 관리표에 이 영역의 FK/쓰기 권한을 추가하지 않는다. 정상 store 수명 교체는 LIB-023으로 명시 종료한다. 폐기 조회 실패는 정리 보류이며 실제 권한/동작은 LC-E02다. Facebook P01의 handoff 설계를 이 기능으로 대체하지 않는다.

@@ -1,5 +1,7 @@
 # 기능 명세 대조 색인
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
 기준일: 2026-12-03 · 코드 HEAD: `3c905ea`
 
 [전체 명세](../FUNCTIONAL_SPEC.md) · [검토 기록](../../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md#review-evidence)

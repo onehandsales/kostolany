@@ -1,5 +1,11 @@
 # 데이터 관계 초안 — 현재 FE·Medium 전체 재현
 
+**영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
+
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**영역3 상세 반영 — 2026-12-04:** [목록·소통·탐색·공유](DB_API_DETAIL/LIBRARY_COMMUNITY.md)에 현재 컬럼·DTO·소유권·Undo/삭제 경계를 구체화했다. 서버 작업 수명 DB-LIB-09/API-LIB-023과 CAT-05의 문맥별 배치가 추가됐다. 기존 후보는 검토 출발점이며 최신 계약/검토는 이 상세와 [체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)를 따른다.
+
 **파일 수명 후속 — 2026-12-04:** [CA-T01/CA-P02/CA-P03 보완](DB_API_DETAIL/CONTENT_ASSETS.md#retention)은 임시 보호의 만료/기기 복구와 명령 최소 표식을 분리한다. 공개/Unlisted·발행 원본 관계는 유지한다. 현재 공유 카드에는 본문 사진이 없으며 Unsplash 영속 오프라인 허용 확인만 공급자 잔여다.
 
 **콘텐츠 물리 상세 연결 — 2026-12-04:** [콘텐츠·카탈로그·사진/파일](DB_API_DETAIL/CONTENT_ASSETS.md)에서 이 관계의 컬럼·JSON·트랜잭션을 구체화했다. Draft 종결 payload 해제, 별도 저장/편집 version, 필수 예약 Asset과 준비 보호, 보관 표지/미상 날짜, topic self 칩의 query 투영을 명시했다. 사용자 기능 범위 변경이나 실제 DB 적용은 아니다.
@@ -70,11 +76,11 @@
 | Profile | AppUser 1 → 1 Profile. 이름·소개·0..4개 대명사·선택적 프로필 Asset, 공개 About 메타데이터 | 본인 Save로 확정. 공개 작가 표시를 공통 참조. 가입 이름 40 UTF-16과 편집 이름 50 코드 포인트의 검증 맥락 유지 |
 | OnboardingProgress | AppUser 1 → 0..1 진행. 신규 여부·시작 여부·단계·version·welcome/membership 표시 조건·알림 선택 | 계정 소유, 미완료 재개. 알림 선택 null은 미선택, enabled/denied/skipped와 구분. 완료로 유료 자격을 만들지 않음 |
 | DisplayPreference / ReadingPreference | 사용자별 논리 singleton. 앱/본문 테마·서체·크기·타인 강조 표시 / 기본 설명 수준 | 미저장 시 명세 기본값을 반환할 수 있음. 전체 표시 snapshot의 버전과 기본 수준 저장을 구분. guest 값은 별도 로컬 영역 |
-| ExternalConnection | AppUser 1 → 0..N 제공자 연결 결과, 현재 설정 UI 대상은 Facebook 하나 | 본인 연결/해제. 인증 로그인 identity와 동기화 방법은 T01. 해제로 글/관계/수신 선호 삭제 없음 |
+| ExternalConnection — 범위 제외·보관 | Facebook 전용 논리 객체를 현재 모델에서 제외 | 신규 테이블/API/관계를 만들지 않음. 일반 Auth 신원·AppUser 연결은 유지 |
 
 **초안 선택:** 내부 AppUser ID와 unique `authSubject`를 분리한다. 인증 공급자 식별과 업무 참조가 결합되지 않고 부분 초기화 실패를 다룰 수 있으나 매핑 조회가 추가된다. 동일 UUID 사용안과 비교한 최종 PK/FK 형식은 물리 설계에서 확정한다. 이메일 일치에 의한 계정 병합·재연결은 도입하지 않는다. 보관 fixture의 작가 ID는 테스트/이관 매핑 대상이지 실제 Auth 계정을 확인했다는 근거가 아니다.
 
-여러 로그인 수단이 **동일하게 검증된 Auth subject**로 돌아오면 같은 AppUser를 조회한다. subject가 다르면 이메일/이름만으로 합치지 않는다. 제공자별 identity와 그 연결 결과는 Auth/T01의 계약이며, AppUser와의 1:1 관계를 로그인 수단 한 개 제한으로 해석하지 않는다. 설정의 Facebook ExternalConnection도 로그인 identity 자체와 동일한 행이라고 미리 확정하지 않는다.
+여러 로그인 수단이 **동일하게 검증된 Auth subject**로 돌아오면 같은 AppUser를 조회한다. subject가 다르면 이메일/이름만으로 합치지 않는다. 제공자별 identity와 그 연결 결과는 Auth/T01의 계약이며, AppUser와의 1:1 관계를 로그인 수단 한 개 제한으로 해석하지 않는다. Facebook 전용 ExternalConnection은 최신 범위 결정으로 제외했다.
 
 온보딩 관심사 Next는 선택 토픽을 **Follow의 topic 관계**에 반영한 뒤 진행한다. 화면에서 고르는 임시 배열과 확정 Follow는 구분하지만 별도 영구 Interest 원본을 중복 생성하지 않는다. 현재 선택 카탈로그에 없는 기존 토픽 관계를 일괄 해제하지 않는다. 일부 관계 저장 뒤 오류가 나면 이미 확정한 관계를 보존하고 미완료 변경/단계를 재시도한다. Settings의 Your interests는 같은 관계를 즉시 변경한다. 기존 관계를 닫기/뒤로가기로 롤백하지 않는다. 프로필의 공개 멤버십 표시·memberSince/friendSince는 membership의 확인 데이터와 연결하고, Publication 표시 메타데이터를 개인의 유료 권한으로 사용하지 않는다.
 
@@ -261,6 +267,9 @@ Discussion의 대상도 XOR다. 그림의 0..1은 저장 행의 선택 여부이
 | Subscription | AppUser 1 → 0..N 구독 이력/구독 계열. 공급자 구독 식별·등급/주기·확인 상태·유효 구간 | 여러 공급자/복원 이력을 저장할 수 있으나 현재 권한 응답은 일관된 한 계정 자격으로 계산. 임의 중복 청구 허용 의미가 아님 |
 | ProviderEvent | 검증 대상 공급자 이벤트 ID·수신/검증/적용 상태·거래/구독 연결·재처리 근거 | 중복/역순 수신 가능. 하나의 거래에 여러 이벤트, 이벤트는 처리 전 연결이 없을 수도 있음. 비밀 영수증을 일반 로그에 노출하지 않음 |
 | EntitlementView | 확인된 Subscription/거래에서 계산한 현재 free/member/friend·허용 혜택·판정 기준 | 독립적으로 수정하는 또 하나의 구독 원본이 아님. 캐시를 두면 근거 version/효력 시각과 재검증 필요 |
+| MembershipAccount | AppUser당0..1 구매자 binding·동기화 세대·자격 version | 영역4 MEM-07. Auth 계정/이메일 복제 없이 공급자 소유 검증과 계정별 처리를 직렬화 |
+| SubscriptionItem | Subscription의 현재/예약 상품·검증 효력 구간 | 영역4 MEM-08. 과거 거래 이력과 현재 항목을 구분하며 예정 변경으로 현재 혜택을 덮지 않음 |
+| MembershipReconciliation / ReconciliationItem | 본인 조정 명령과 증거/알려진 구독별 결과 | 영역4 MEM-06/09. 부분 성공·계정 불일치·unknown을 따로 보존하며 복원이 새 구매를 만들지 않음 |
 
 ```mermaid
 erDiagram
@@ -270,14 +279,20 @@ erDiagram
     APP_USER ||--o{ SUBSCRIPTION : owns
     SUBSCRIPTION ||--o{ VERIFIED_TRANSACTION : supported_by
     PRODUCT_OFFER ||--o{ VERIFIED_TRANSACTION : purchased_as
-    VERIFIED_TRANSACTION |o--o{ PROVIDER_EVENT : refers_to
+    SUBSCRIPTION |o--o{ PROVIDER_EVENT : signals
+    APP_USER ||--o| MEMBERSHIP_ACCOUNT : binds
+    SUBSCRIPTION ||--o{ SUBSCRIPTION_ITEM : current_or_scheduled
+    PRODUCT_OFFER ||--o{ SUBSCRIPTION_ITEM : identifies
+    APP_USER ||--o{ MEMBERSHIP_RECONCILIATION : requests
+    MEMBERSHIP_RECONCILIATION ||--o{ RECONCILIATION_ITEM : contains
+    SUBSCRIPTION |o--o{ RECONCILIATION_ITEM : resolves
 ```
 
 한 PurchaseOperation의 확정 결과 거래는 최대 하나이고, 같은 VerifiedTransaction은 여러 요청의 결과가 될 수 있다. VerifiedTransaction은 구독 계열 하나에 귀속하는 기본안이다. [현재 구매 session](../../FE/src/features/membership/createMembershipSession.ts)은 재시도마다 새 requestId를 만들고 [mock source](../../FE/src/features/membership/createMockMembershipSource.ts)는 같은 현재 등급/주기 요청에 기존 확정 기록을 반환할 수 있다. 따라서 요청 ID와 거래 ID를 같은 키로 간주하거나 거래당 결과 요청을 하나로 제한하지 않는다. 최초 구매 요청과 확정 기록의 requestId를 보존하면서 새 요청의 확인 결과를 연결한다.
 
-동일 명령 ID/다른 payload는 충돌이고, 다른 명령 ID/같은 거래는 계정·상품·주기·확정 근거가 일치할 때 같은 결과로 수렴한다. 등급/주기만 같다는 이유로 검증 없이 새 실제 거래를 기존 거래에 합치는 것은 아니다. pending 구독을 저장할 경우 검증 거래가 0개일 수 있으며 **유료 자격에는 검증 근거가 반드시 필요**하다. 이벤트가 여러 거래를 묶는 공급자이면 물리 설계에서 연결을 분리하고 원본 이벤트를 잃지 않는다. 이 그림은 스토어의 실제 영수증/이벤트 스키마를 확정하지 않는다.
+동일 명령 ID/다른 payload는 충돌이고, 다른 명령 ID/같은 거래는 계정·상품·주기·확정 근거가 일치할 때 같은 결과로 수렴한다. 등급/주기만 같다는 이유로 검증 없이 새 실제 거래를 기존 거래에 합치는 것은 아니다. pending 구독을 저장할 경우 검증 거래가 0개일 수 있으며 **유료 자격에는 검증 근거가 반드시 필요**하다. 영역4에서 ProviderEvent는 선택 구독 참조와 동기화 세대로 연결하는 방식을 택했다. 거래와 이벤트를 반드시1:1로 연결하는 FK/별도 join 원본은 두지 않는다. 원문 처리 뒤에도 ID/hash/확인 사실과 재처리 근거를 보존한다.
 
-갱신·복원·환불 등을 과거 PurchaseOperation의 화면 재시도로 만들지 않는다. 제공자의 동일 거래는 같은 계정 소유로 수렴하고, 다른 계정이 재사용하면 자동 이전하지 않는다. latest UI 응답 시각이 아니라 검증된 공급자 상태/효력 순서로 최종 자격을 계산한다. 구독 해지 요청, 유효기간 종료, 환불을 같은 즉시 Free 전환으로 단순화하지 않는다. 구체 스토어 이벤트/플랜 변경 효력/복수 구독 충돌 처리 방식은 T03 상세 계약에서 정한다.
+갱신·복원·환불 등을 과거 PurchaseOperation의 화면 재시도로 만들지 않는다. 제공자의 동일 거래는 같은 계정 소유로 수렴하고, 다른 계정이 재사용하면 자동 이전하지 않는다. latest UI 응답 시각이 아니라 검증된 공급자 상태/효력 순서로 최종 자격을 계산한다. 구독 해지 요청, 유효기간 종료, 환불을 같은 즉시 Free 전환으로 단순화하지 않는다. T03의 상태·소유·복수 구독 합집합은 [영역4 상세](DB_API_DETAIL/MEMBERSHIP_MEDIA.md#entitlement)로 구체화했고 실제 판매 설정/스토어 실행은 잔여로 구분한다.
 
 혜택 관계: Member/Friend는 듣기·오프라인, Friend는 커스텀 아이콘, 회원 전용 글 Friend Link는 **작성자 본인 또는 Friend**다. 공개 글은 일반 링크다. 버튼 표시와 실행 시점 모두 현재 자격을 검사한다. 회원 전용 표시만으로 지금 없는 열람 횟수·새 paywall·작가 정산 테이블을 도입하지 않는다.
 
@@ -338,7 +353,7 @@ Digest는 최신 **10개 발행분** 조회이며 10일 보존/전체 10개만 �
 
 | 논리 객체/값 | 관계·핵심 내용 | 변경 주체·공개 범위·수명 |
 | --- | --- | --- |
-| AudioResource | Story 본문 표현 버전+제공자 voice 식별에 대응하는 재생 가능 자료/준비 결과 | 실제 엔진에 따라 서버 파일 또는 스트림. 자료의 형식/캐시 여부는 T06. 속도·현재 위치를 원문 속성으로 저장하지 않음 |
+| AudioResource / AudioPreparation | Story 불변 표현+공급자 voice binding의 음원 자원과 사용자별 준비 결과 | 영역4에서 AUD-01/02 서버 파일 방식 채택. 실제15음성/큰 본문 공급자 매핑은 MM-P01. 파일 generation과 명령 수명 분리, 속도·현재 위치를 원문 속성으로 저장하지 않음 |
 | PlaybackSession | 현재 계정/Story/자격 문맥, 위치·재생 상태·속도/음성 선택 | 앱 세션 상태. 미니/확장 공통. 계정별 영구 재생 이력/재개 서비스는 새 요구로 추가하지 않음 |
 | DownloadManifest | 설치+계정+목록에 귀속한 사본 snapshot, job 식별·목록 버전·진행/완료/실패/중단·자격 검증 근거 | **기기 저장 모델**. 서버는 현재 원본/접근/자격 검증 정보를 제공. 다운로드마다 서버 job 테이블 필수 아님 |
 | DownloadEntry | manifest 1 → 0..N, Story/본문 표현 버전·본문/이미지 파일 참조·완전성 | 같은 계정 안에서도 서로 다른 목록 사본의 참조를 구분. 파일 중복 제거 시 다른 manifest가 쓰는 파일을 삭제하지 않음 |
@@ -348,7 +363,7 @@ Digest는 최신 **10개 발행분** 조회이며 10일 보존/전체 10개만 �
 
 현재 FE의 다운로드 source는 본인 UserList를 받는다. SavedList 참조를 개인 목록 사본으로 복사하거나 Publication/타인 목록 전체 다운로드 기능을 이 관계 초안만으로 추가하지 않는다.
 
-오프라인에서 서버의 최신 변화를 즉시 알 수 있다고 가정하지 않는다. 계정 격리·검증된 자격 자료·온라인 재조정·신뢰 가능한 시간과 캐시 검증 방식은 T06에서 확정한다. 임의 오프라인 유예 일수/무기한 권한을 여기서 채택하지 않는다. 앱 아이콘도 로그아웃 시 강제 초기화하는 새 동작을 만들지 않는다.
+오프라인에서 서버의 최신 변화를 즉시 알 수 있다고 가정하지 않는다. T06의 계정 격리·서명된 검증 자격·온라인 재조정·기기 시각과 전체 파일 hash 계약은 [영역4 미디어 상세](DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md#device-storage)로 구체화했다. Unsplash 영속 보관 CA-P03과 실제 OS 검증은 잔여다. 임의 오프라인 유예 일수/무기한 권한을 채택하지 않는다. 앱 아이콘도 로그아웃 시 강제 초기화하는 새 동작을 만들지 않는다.
 
 <a id="analytics"></a>
 
@@ -423,3 +438,11 @@ T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/C
 실제 수행 결과와 발견/보완 기록은 [최초 검토](../../TODO/DATA_MODEL_CHECKLIST.md#review-evidence) 및 [추가 재검토 3~5차](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261203)를 따른다. 이 문서만으로 FK/동시성/결제·OS·외부 효과가 검증됐다고 보지 않는다.
 
 **전체 API 윤곽을 [별도 문서](API_OUTLINE.md)로 작성·대조했고 이력 삭제 경계·댓글의 직접 부모/조상·조회자별 차단, 개인 강조의 저장 정보/원문 접근·재저장 경계도 보완했다.** [최신 API 추가 대조](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)와 [관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다. 후속 [공통 설계 기준·전체 테이블 구성](DB_API_FOUNDATION.md) 및 [대조 기록](../../TODO/DB_API_FOUNDATION_CHECKLIST.md)을 작성했다. 논리 객체의 물리 후보/조회/비서버 배치는 그 문서를 따르며 다음은 영역별 물리 스키마와 API 상세 계약을 맞춰 작성·전체 검토한 뒤 구현하는 단계다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.
+
+<a id="library-community-detail"></a>
+
+## 영역3 상세화에서 확정한 관계
+
+LibraryUndoScope(actor, Auth session, active/ended)는 ListItemRemoval 및 HiddenStory의 Undo 권한 수명이다. 논리 객체 하나씩 테이블화한 것이 아니라 옛 명령 부활을 막는 최소 기술 경계다. Scope 종료는 제거 snapshot만 지우고 HiddenStory를 해제하지 않는다. ListItem의 incarnation·목록 compositionVersion, publicEpoch와 SavedList 저장 epoch, Highlight collectionVersion, History clearGeneration/개별 경계, Response same-discussion 부모 FK·삭제 자리, 전문 Report/FriendLinkGrant 명령 근거는 [영역3 상세](DB_API_DETAIL/LIBRARY_COMMUNITY.md)를 따른다. 현재 댓글 삭제는 작성자와 자식을 남긴다.
+
+DiscoveryPlacement는 story context와 list target, global catalog·홈/Explore/추천 조정의 서로 다른 순서를 갖는다. metadata는 실제 관계/회원 권한과 구분된 보관 표시다. 공개 소개 About 배열·avatar bundle·목록 미수록 수·반응 기준 표시를 보존하되 그 숫자로 사용자를 생성하지 않는다. 검색/집계는 query port이며 별도 쓰기 원본을 만들지 않는다.

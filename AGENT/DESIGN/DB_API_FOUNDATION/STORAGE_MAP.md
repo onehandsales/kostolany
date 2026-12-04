@@ -1,5 +1,9 @@
 # 데이터 저장 위치·원본·파생값
 
+**최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
+
+**영역3 상세 반영 — 2026-12-04:** [목록·소통·탐색·공유](../DB_API_DETAIL/LIBRARY_COMMUNITY.md)에 현재 컬럼·DTO·소유권·Undo/삭제 경계를 구체화했다. 서버 작업 수명 DB-LIB-09/API-LIB-023과 CAT-05의 문맥별 배치가 추가됐다. 기존 후보는 검토 출발점이며 최신 계약/검토는 이 상세와 [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)를 따른다.
+
 **파일 상세 연결 — 2026-12-04:** [파일 준비·참조·정리](../DB_API_DETAIL/CONTENT_ASSETS.md#assets)는 PostgreSQL의 보호/명령 원본, private Storage의 staging/final, 외부 사진의 hotlink, 기기/편집 세션 상태를 구분한다. QRY-01은 확정 참조·active hold뿐 아니라 준비의 임시 보호도 검사한다. 방치 보호 자동 만료·기기 복구·최소 표식 수명은 [후속 보존 계약](../DB_API_DETAIL/CONTENT_ASSETS.md#retention)에 정했다. active 보호는 만료 worker의 원자 종결 전까지 GC에서 유효하며 실제 Storage 설정은 변경하지 않았다.
 
 [공통 기준](../DB_API_FOUNDATION.md) · [전체 구성표](TABLE_CATALOG.md) · [양방향 추적](TRACEABILITY.md) · [검토 기록](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md#review-evidence)
@@ -15,7 +19,7 @@
 | Profile | PostgreSQL DB-ACC-02, 사진 메타 DB-AST-01·실파일 Storage | 폼/대명사/사진 하위 Done은 화면 초안, 최종 Save 후 원본 변경 |
 | OnboardingProgress | PostgreSQL DB-ACC-03 | showWelcome/showMembership/알림선택은 진행값. 관심사는 Follow 원본; OS 알림 허용은 OS 원본 |
 | DisplayPreference / ReadingPreference | PostgreSQL DB-ACC-04/05 | guest 기본값은 기기, 현재 글 수준·미제출 시트는 세션. guest값 자동 회원 이관 정책 없음 |
-| ExternalConnection | PostgreSQL DB-ACC-06 결과 + DB-ACC-07 처리기록, 실제 연결 검증은 공급자 | Auth identity와 별도 설정 의미; local toggle을 외부 연결 성공으로 인정하지 않음 |
+| ExternalConnection — 범위 제외·보관 | 신규 서버 저장 없음; DB-ACC-06/07 제외 | Facebook 전체 제외 결정. 기존 FE 모의 상태는 후속 제거 대상이며 다른 인증 제공자의 Auth identity 저장과 별개 |
 | Publication / PublicationWriteAccess | PostgreSQL DB-CAT-01/02 | 권한 선택 목록은 조회 projection. 별도 허가 신청/관리 UI/워크플로 테이블 없음 |
 | Topic / RelatedTopic | PostgreSQL DB-CAT-03/04 | 관련 토픽의 방향·순서는 저장; 대명사/아이콘 같은 정적 사전과 구분 |
 | DiscoveryPlacement | PostgreSQL DB-CAT-05 | Featured·고정·추천 등의 선택/순서 원본. 유저 클릭로그/ML 학습 원본을 자동 추가하지 않음 |
@@ -41,6 +45,7 @@
 | Report | PostgreSQL DB-COM-10 | 신고와 선택Block의 원자적 확정/명령 증거. report-operation API 때문에 동일 원문 별도 테이블 복제 안 함 |
 | ProductOffer | PostgreSQL DB-MEM-01의 검증 매핑, 실제 상품/가격 계약은 **Apple/Google 공급자** | 로컬 표시가격/플랜선택은 세션; 판매가/결제성공 원본으로 사용 안 함 |
 | PurchaseOperation / VerifiedTransaction / Subscription / ProviderEvent | PostgreSQL DB-MEM-02/03/04/05; 실제 거래 사실 검증은 공급자 | 사용자 소유권·검증 적용상태 원본과 외부사실 구분. 단일 UI tier에 거래이력 손실 금지; 복원 DB-MEM-06 |
+| MembershipAccount / SubscriptionItem / ReconciliationItem | PostgreSQL DB-MEM-07/08/09 | 구매자 결속·현재/예약 상품·부분 복원 결과. Auth/클라이언트 tier 복제 아님 |
 | EntitlementView | **조회 QRY-03**, 검증 Subscription/Transaction 기반 | 캐시를 두면 기준version/검증시점·만료/환불 동기화 필요. 공개 작가의 멤버십 표시/회원 이력도 비밀거래를 제외한 검증 projection으로 제공. 별도 app_user.tier 원본 없음 |
 | ShareAddress | **조회 QRY-06** + 운영 도메인 설정 | Story/구절·작가·Publication·Topic·공개 목록에서 파생. 일반 주소 매번 저장 안 함. 공유 클릭 로그/전달확인 테이블 없음 |
 | FriendLinkGrant | PostgreSQL DB-SHR-01 | 발급명령/grant/검증 근거와 기존 URL 복구 근거. digest만으로 token을 복구할 수 없으므로 고정 payload·키 버전 기반 재구성 또는 보호된 token 자료가 필요. 임의 만료·회수·무료읽기 횟수 정책 없음 |
@@ -50,7 +55,7 @@
 | Notification / NotificationTarget | PostgreSQL DB-NOT-03에 **병합** | 현재 다섯 종류의 actor는 필수이며 수신자/대상 소유자와 구분. typed target+현재접근 검증. notification readAt은원본; unread count는파생. 알림함은발송성공증거아님 |
 | DeliveryAttempt | PostgreSQL DB-NOT-04 + 발송 공급자 결과 | 외부전송후 응답유실·재시도·중복 비용 추적. 일반 로그와 분리된 최소기록 |
 | DigestIssue / DigestEntry | PostgreSQL DB-NOT-05/06 | 발행분과편성순서원본. 최신10개는 조회범위; 예전호/원문을무조건10일뒤삭제안함 |
-| AudioResource | **조건부 PostgreSQL DB-AUD-01/02 + Storage/공급자** | 온디바이스엔진이면 서버행 불필요. 정확한 contentVersion/voice로 준비, 영구재생이력 아님 |
+| AudioResource | **PostgreSQL DB-AUD-01/02 + private Storage/공급자** | 영역4 서버 방식 채택. 정확한 contentVersion/voice/resource generation으로 준비, 영구재생이력 아님 |
 | 음성 목록 | **엔진/공급자 카탈로그·검증된 설정**, 필요시 캐시 | MED001은 사용 가능한 voice 조회이며 DB-AUD-01/02의 준비/음원 행을 전제로 하지 않음. 서버 방식이면 현재 자격 QRY-03 검사, 온디바이스면 N05 |
 | PlaybackSession | **기기 플레이어/화면 세션** | 위치·속도·voice선택·미니/확장·일시정지. 이전/다음 큐 등 미지원 기능 서버화 금지 |
 | DownloadManifest / DownloadEntry | **기기 영속 저장**: 설치+계정+목록/version·파일검증·부분완료/job | MED004/005는 원본/혜택 snapshot 공급. server download job/table없음; 앱 재실행 파일읽기는 미래 실제검증 |
@@ -84,14 +89,14 @@
 
 | 후보 | 필요한 조건 | 조건이 성립하지 않을 때 | 다음 책임 |
 | --- | --- | --- | --- |
-| DB-AUD-01/02 | 실제 서버음성생성/공급자 준비·결과조회가 필요함 | 온디바이스 adapter·로컬자료, MED001~003 조정; 듣기동작 제외 아님 | T06 엔진/권한/voice·파일계약 |
+| DB-AUD-01/02 — 채택 | 영역4에서 서버 준비/음원으로 선정 | 온디바이스 대안은 비교 후 미채택 | MM-P01 voice 매핑/대형 입력·실제 합성은 잔여 |
 | DB-ANA-03 | 측정인정·중복배제·재처리에 별도 최소증거 필요 | 동등한 검증/중복저장 프로토콜 사용. 수신 API가 무검증 count증가로 변하는 것은 불가 | T05 측정계약/개인정보·T08 보존 |
 | DB-SYS-02 | 업무확정 후 실패해도 반드시 이어져야 하는 외부/비동기효과 | 같은 DB transaction의 동기효과로 충분하면 없음 | T05/T08 전달/worker/실패복구 |
 | 별도 검색색인·materialized view | 현실적 query 측정으로 병목이 확인됨 | 기본 query DTO/view | T05/T08 필터·권한·복구·인덱스 |
 | ProviderEvent↔VerifiedTransaction 연결 보조표 | 공급자 한 event가 여러 거래/적용결과와 연결되고 개별추적이 필요함 | 현재 event의 subscription/result 참조로 충분하면 추가 안 함 | T03 실제 payload/적용수명 |
 | Asset 정리 작업 보조표 | 후보상태+직접재시도로 불충분한 비동기 정리 필요 | Asset/preparation/hold 상태에서 재시도 추적 | T02/T08 파일삭제경합/재처리 |
 
-조건부 구조는 누락이 아니라 선택의 근거와 대안을 남긴 항목이다. 전체 컬럼·구체 TTL·처리수치는 아직 확정하지 않는다. 데이터 수명/사용자 권리를 바꾸는 조건은 기술선택으로 자동승인하지 않는다.
+조건부 구조는 누락이 아니라 선택의 근거와 대안을 남긴 항목이다. 공통 기준 당시에는 전체 컬럼·구체 TTL·처리수치를 확정하지 않았으며 이후 작성한 각 영역 상세의 선택/보존 계약이 해당 범위의 현재 원본이다. 데이터 수명/사용자 권리를 바꾸는 조건은 기술선택으로 자동승인하지 않는다.
 
 <a id="internal-storage"></a>
 
@@ -106,3 +111,9 @@
 | INT-03 발송/Digest | DB-NOT-01/02·DB-COM-01·현재접근 → DB-NOT-04~06 | 선호·작가이메일·현재수신자검사; 발행과전송성공분리 |
 | INT-04 파일 정리 | QRY-01+DB-AST-01~04 → asset상태/외부파일 | 현재참조/Undo/제출 보호. 새 참조와 정리 확보는 같은 자산 상태를 원자적으로 검사; 외부 삭제 실패/불명 재처리. 상세 [BASE-08](../DB_API_FOUNDATION.md#base-08) |
 | INT-05 집계/검색투영 | 측정계약→DB-ANA-01/02·QRY-04/05 | 개인이력독립·미집계보존·조회권한현재검사. 검색은 현 원본에서 재생성, 통계는 보관 근거 범위 내 재집계와 그 밖의 집계 복구를 구분([BASE-09](../DB_API_FOUNDATION.md#base-09)) |
+
+## 영역3 상세 저장 보완
+
+PostgreSQL: LIB-01~09·COM-01~10·SHR-01와 기존 CAT/SYS. 보관 표시 JSON은 ACC-02/CAT-01/03/CNT-04/LIB-01 소유에 한정한다. count/bookmark/public profile/card/search는 원본의 query이며 중복 원본 테이블이 아니다. Supabase Auth는 세션 원본이며 account 읽기 adapter만 auth.sessions를 확인하고 업무 FK cascade를 두지 않는다. Storage의 사진은 AST 경계를 그대로 사용한다.
+
+기기/배포 bundle: Explore 칩 라벨과 미수록 Staff Pick 조각, 검증 avatar bundle, 캡처 임시파일/앨범·Web 전달. 화면 세션: SaveTo 선택·정렬 초안·검색/탭/scroll·답글 펼침·Share 색상/ready. scopeId는 작업 수명 식별자만 서버에 결속하며 해당 UI 상태 전체를 저장하지 않는다. [scope/삭제 수명](../DB_API_DETAIL/LIBRARY_COMMUNITY.md#undo)은 사진 보유 임대와 다르다.
