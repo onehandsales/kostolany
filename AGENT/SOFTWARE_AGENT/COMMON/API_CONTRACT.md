@@ -6,13 +6,15 @@
 
 **대상:** 신규 API, 응답·권한·상태 전이·정렬 등 공개 동작을 바꾸는 작업.
 
-실제 모바일·서버 연결 전에 해당 사용자 흐름의 요청·응답·오류 계약을 작성한다. **현재 프로젝트는 [2026-12-03 진행 결정](../../../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261203)에 따라 전체 기능 명세 작성·검토 후 DB와 API를 함께 설계·검토한다.** 명세 작성 중 기술적 실현 가능성은 확인할 수 있으나, 일부 기능의 명세만으로 상세 설계·구현을 먼저 시작하는 기본 순서로 해석하지 않는다. 구현은 설계 이후 기능별로 진행하고, 뒤늦게 발견한 누락·충돌은 [지속 검증 규칙](QUALITY_AND_WORKFLOW.md#continuous-verification)에 따라 관련 계약에 반영한다.
+실제 모바일·서버 연결 전에 해당 사용자 흐름의 요청·응답·오류 계약을 작성한다. **현재 프로젝트는 [서비스 10단계 진행 기준](../../../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261204)에 따라 전체 기능 명세 작성·검토 후 DB와 API를 함께 설계·검토한다.** 명세 작성 중 기술적 실현 가능성은 확인할 수 있으나, 일부 기능의 명세만으로 상세 설계·구현을 먼저 시작하는 기본 순서로 해석하지 않는다. 구현은 설계 이후 기능별로 진행하고, 뒤늦게 발견한 누락·충돌은 [지속 검증 규칙](QUALITY_AND_WORKFLOW.md#continuous-verification)에 따라 관련 계약에 반영한다.
 
 기능 동작의 입력은 [전체 기능 명세](../../DESIGN/FUNCTIONAL_SPEC.md)와 [기술 인계 T01~T09](../../DESIGN/FUNCTIONAL_SPEC/COMMON.md#design-handoff)다. [작성·검토 체크리스트](../../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md)의 요구 ID를 API 계약에도 유지한다.
 
 현재 프로젝트의 API 윤곽 위치는 사용자 지정에 따라 [AGENT/DESIGN/API_OUTLINE.md](../../DESIGN/API_OUTLINE.md)와 그 하위 상세 문서다. [TODO/API_OUTLINE_CHECKLIST.md](../../../TODO/API_OUTLINE_CHECKLIST.md)에서 작성·검토를 추적한다. 기존 `COMMON/API_SPEC/<기능명>.md` 위치 제안은 채택하지 않으며 같은 계약을 두 곳에 중복 작성하지 않는다. 이후 최종 상세 계약도 AGENT/DESIGN의 기존 구조와 연결하고, OpenAPI를 도입하면 생성 명세와 사람이 읽는 정책 설명의 역할을 나누어 필드 정의를 중복 관리하지 않는다. 윤곽 문서는 실행 API나 최종 상세 계약 완료가 아니다.
 
 후속 공통 기준·전체 저장 구성은 [AGENT/DESIGN/DB_API_FOUNDATION.md](../../DESIGN/DB_API_FOUNDATION.md), 작성/검토는 [전용 체크리스트](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md)에 둔다. 이번 첫 작업의 문서 완료를 아래 기능별 최종JSON/OpenAPI 상세 완료로 해석하지 않는다.
+
+영역별 컬럼·DTO·오류의 상세는 [DB_API_DETAIL](../../DESIGN/DB_API_DETAIL.md), 작성·기능·규칙 검토는 [상세 체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md)에 둔다. 현재 계정 문서의 조건부 계약을 포함해 최종 확정 상태를 확인한다.
 
 ### 기능별 명세의 필수 항목
 

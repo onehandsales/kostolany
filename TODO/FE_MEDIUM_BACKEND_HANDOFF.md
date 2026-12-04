@@ -1,5 +1,7 @@
 # FE 계약 인계 — Goal 53
 
+**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](../AGENT/DESIGN/DB_API_DETAIL.md)의 첫 계정 영역의 문서를 작성하고 확인 가능한 범위를 대조했다. 제품/공급자 분기3개는 미완료 검토로 남겼다. 기능별 작성/검토·규칙 준수와 조건부 계약의 최신 판정은 [전용 체크리스트](DB_API_DETAIL_CHECKLIST.md)를 따른다. 서비스 10단계의5 진행 중이며 기존 모바일7단계와 구분한다. 아래 이전 날짜의 설계 미착수/다음 작업은 당시 이력이다. 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동은 미완료다.
+
 ## 현재 인계 위치 — 2026-12-03
 
 이 문서는 **7단계 설계의 입력 자료**다. Android·iOS 안내 검사와 6단계 판정 이후 [현재 FE·Medium 재현 요구사항](../AGENT/DESIGN/REQUIREMENTS.md)을 작성했다. [전체 기능 명세](../AGENT/DESIGN/FUNCTIONAL_SPEC.md)의 작성·문서 검토를 마쳤고 다음은 DB/API 설계 및 검토다. [T01~T09 인계](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#design-handoff)와 기존 H01~H11을 함께 사용한다. DB/API·실제 연동은 미착수다. [최신 기준](../AGENT/PROJECT_SCOPE.md#reproduction-baseline-20261202)에 따라 멤버십·구독·결제·혜택도 그대로 설계·연동하며 무료 전환을 먼저 적용하지 않는다.

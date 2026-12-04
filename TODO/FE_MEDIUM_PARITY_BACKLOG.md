@@ -1,5 +1,7 @@
 # Medium 원본 동일 재현을 위한 보완 작업
 
+**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](../AGENT/DESIGN/DB_API_DETAIL.md)의 첫 계정 영역의 문서를 작성하고 확인 가능한 범위를 대조했다. 제품/공급자 분기3개는 미완료 검토로 남겼다. 기능별 작성/검토·규칙 준수와 조건부 계약의 최신 판정은 [전용 체크리스트](DB_API_DETAIL_CHECKLIST.md)를 따른다. 서비스 10단계의5 진행 중이며 기존 모바일7단계와 구분한다. 아래 이전 날짜의 설계 미착수/다음 작업은 당시 이력이다. 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동은 미완료다.
+
 <a id="current-residuals"></a>
 
 ## 현재 잔여와 처리 방향 — 2026-12-02
@@ -32,9 +34,11 @@
 
 <a id="service-followups"></a>
 
+계정 상세 후속 추적 `DETAIL-ACC-01`: U01~03/P01~03/T08/T-PORT/E01~02의 근거·영향·완료 제한은 [계정 잔여](../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md#open-items), 발견/조치 이력은 [상세 체크리스트](DB_API_DETAIL_CHECKLIST.md#review-log) 한 곳에서 관리한다. 현재 단계는5이며 실제 연동 미해결 상태다.
+
 ### 설계·구현·운영에서 발견한 후속 항목 — 2026-12-03
 
-[서비스 순서 1~9](MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261203)의 어느 단계에서 발견하든 [QLT-LOOP-001](../AGENT/SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md#continuous-verification)에 따라 이곳에서 추적한다. 기존 항목에 해당하면 기존 ID·원래 근거를 유지하고 최신 상태와 후속 검증을 연결한다. 새로운 항목에는 중복되지 않는 ID를 부여하고, 아래 정보를 항목별로 기록한다. 이번에는 관리 방식을 정했으며 새 제품 결함을 발견하거나 기존 잔여를 해결 처리한 것은 아니다.
+[서비스 순서 1~10](MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261204)의 어느 단계에서 발견하든 [QLT-LOOP-001](../AGENT/SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md#continuous-verification)에 따라 이곳에서 추적한다. 기존 항목에 해당하면 기존 ID·원래 근거를 유지하고 최신 상태와 후속 검증을 연결한다. 새로운 항목에는 중복되지 않는 ID를 부여하고, 아래 정보를 항목별로 기록한다. 이번에는 관리 방식을 정했으며 새 제품 결함을 발견하거나 기존 잔여를 해결 처리한 것은 아니다.
 
 | 기록 구분 | 필수 내용 |
 | --- | --- |

@@ -1,5 +1,7 @@
 # 전체 API 윤곽
 
+**현재 설계 진척 — 2026-12-04:** [영역별 DB·API 상세 설계](DB_API_DETAIL.md)의 첫 계정 영역의 문서를 작성하고 확인 가능한 범위를 대조했다. 제품/공급자 분기3개는 미완료 검토로 남겼다. 기능별 작성/검토·규칙 준수와 조건부 계약의 최신 판정은 [전용 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md)를 따른다. 서비스 10단계의5 진행 중이며 기존 모바일7단계와 구분한다. 아래 이전 날짜의 설계 미착수/다음 작업은 당시 이력이다. 전체 상세 설계·DDL/OpenAPI 통합·제품/실제 Supabase 연동은 미완료다.
+
 기준일: 2026-12-03 · 기준 코드/문서 HEAD: `49751cb` · 상태: **API 윤곽 작성·문서 대조 검토 완료**
 
 [요구사항](REQUIREMENTS.md) · [기능 명세](FUNCTIONAL_SPEC.md) · [데이터 관계](DATA_MODEL.md) · [작성·검토 체크리스트](../../TODO/API_OUTLINE_CHECKLIST.md) · [양방향 대조](API_OUTLINE/TRACEABILITY.md)

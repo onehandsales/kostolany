@@ -1,5 +1,7 @@
 # 전체 테이블·조회 구성표
 
+**계정 후속 상세 — 2026-12-04:** [DB-ACC-01~07](../DB_API_DETAIL/ACCOUNT.md#database)에서 컬럼/제약/인덱스를 구체화했다. onboarding의 accountKind는 AppUser 조회값이며 진행 테이블에 중복 저장하지 않는다. external_connection의 실제 provider subject/credential 보관은 U01/P01에 따라 결정하며 기본 행에 중복 저장하지 않는다. 후보 개수는 유지하고 외부 연결 의미가 정해지면 해당 구성을 재검토한다.
+
 [공통 기준](../DB_API_FOUNDATION.md) · [저장 위치](STORAGE_MAP.md) · [양방향 추적](TRACEABILITY.md) · [작성·검토](../../../TODO/DB_API_FOUNDATION_CHECKLIST.md)
 
 이름과 배치는 이번 기술 제안이다. 기존 논리 객체를 모두 독립 테이블로 확정하지 않는다. 각 행의 식별자/관계는 설계 제약이며 전체 컬럼 목록·DDL이 아니다. DB 후보는 PostgreSQL 업무 schema에 속하며 바이너리·Auth·기기 데이터는 별도 저장 지도에 있다. 원본은 업무 사실, 관계는 소속/상호작용, 집계는 인정 사실의 계산과 완료범위이며 보관 근거에 따라 재집계/복구 가능 범위를 정한다. 보조는 재시도/동시성/처리 증거다. 조건부는 기능 제외가 아니라 구현 수단 선택에 따른 저장 필요성이다. 조회 행은 SQL view 또는 query DTO 후보이며 테이블 수에 포함하지 않는다.
