@@ -146,3 +146,7 @@ MEM-02/05/09의 W는 개별 제출/수신 작업의 준비·진단이고, 같은
 기존 문서의 T03/T06·LC-H01은 이 상세와 미해결 표로 연결한다. 초기 Google 로그인/RSS MVP 예시는 현재 전체 재현/Facebook 제외보다 우선하지 않는다. 테스트 파일은 동작 근거로 읽었으며 이번에 FE 테스트/에뮬레이터를 실행한 것은 아니다. 보관 ANALYSIS의 관찰·해석·미수록을 구분했고 새 Gummble/PNG 전수 시각 검토는 수행하지 않았다.
 
 UI Elements에는 별도 분석 본문이 없음을 [보관 검토 범위](../../../medium/REVIEW_R2.md)와 확인했다. 이번에는 [멤버십 선택 PNG](../../../medium/ui-elements/medium-sc_b4e85416681544c9b996826eefa22432.png)와 [다운로드 진행 PNG](../../../medium/ui-elements/medium-sc_d23a5b4ea6ff462f8a05ce2371e90734.png) 2개를 직접 열어 월/연·선택·월간가격 표시와 Stop/4개 항목 표시를 대조했다. 정적 표시를 실제 결제/파일 저장 성공 증거로 사용하지 않았다.
+
+## 영역5 연결 보완 — 2026-12-04
+
+검증된 MembershipStateChanged는 영역5 outbox/공개 port로 인계한다. 현재 알림 kind에 없는 결제 사건을 새 사용자 알림으로 자동 생성하지 않는다. 다운로드/음원 준비는 View/Read 근거가 아니며 MM-P01·CA-P03·MM-U01 상태를 바꾸지 않는다. [상세](NOTIFICATIONS_STATS.md) · [재검토 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#ns-review).

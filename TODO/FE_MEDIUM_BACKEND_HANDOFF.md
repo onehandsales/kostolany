@@ -1,5 +1,7 @@
 # FE 계약 인계 — Goal 53
 
+**영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.
+
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
 
 <a id="facebook-removal-20261204"></a>
@@ -158,3 +160,7 @@ Goal53 정상 F63은 현재 시각과 실제 mock 발행의0/0을 사용한다. 
 ## 영역3 상세 인계 — 2026-12-04
 
 [상세](../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)와 [검토](DB_API_DETAIL_CHECKLIST.md#lc-review)에 LIB-023/DB-LIB-09·CAT-05 배치 확장·기존 계정 공개 metadata/보관 표시의 영향을 연결했다. T04 목록/소통과 T05 탐색·T07 공유 주소·T08 이번 명령/Undo 최소 수명을 구체화했으며 실제 환경과 다른 영역의 잔여를 닫지 않는다. CA-T01/CA-P02는 유지하고 계정 P01·CA-P03은 별도 잔여다. Friend 자격/public membership 포트는 다음 결제·구독·혜택 상세, 알림/발송/Stats 포트는 그다음 영역에 넘긴다. 제품/DB 미변경·Git 커밋 미실행이다.
+
+## 영역5 FE adapter 인계 — 2026-12-04
+
+알림 unavailable union은 철회된 문구/이름을 숨긴다. NOT003 readProof·NOT004/005 fieldVersions를 현재 단일version mock과 구분한다. NOT001 페이지를 전체 inbox source에 합칠 때 동일 inboxVersion을 유지한다. Digest/Stats도 동일 snapshot 페이지가 모두 검증된 뒤 기존 source로 전달하며 Lifetime의 firstPublishedAt를 첫 페이지 최솟값으로 검증하지 않는다. 원격 token/proof/challenge·수집 adapter는 현재 FE에 없으며 문서만 추가했다. 제품 변경과 테스트 실행은 후속이다. 규칙/기능 검토는 [영역5 체크리스트](DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress).

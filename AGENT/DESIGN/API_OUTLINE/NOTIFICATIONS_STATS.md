@@ -1,5 +1,7 @@
 # 알림·기기 등록·Digest·작성자 통계 API 윤곽
 
+**2026-12-04 후속 상세:** [알림·발송·통계](../DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 기존12개와 설치 복구 NOT010을 상세화했다. NOT006은 register/confirm, NOT003은 읽음 전용 증거, 통계는 고정 집계 세대다. 아래 윤곽보다 구체 필드·오류·수명은 상세를 따른다. STA003의 활성화는 NS-U02/03 조건부다.
+
 기준일: 2026-12-03 · 기준 HEAD: `49751cb` · 상태: API 윤곽 작성 / 문서 대조 검토 완료
 
 [전체 윤곽·공통 규칙](../API_OUTLINE.md#rules) · [품질 요구](../API_OUTLINE.md#quality) · [진행·검토](../../../TODO/API_OUTLINE_CHECKLIST.md) · [역대조](TRACEABILITY.md)
@@ -269,3 +271,9 @@ FE 사용 지점: [story-stats/createMockStoryStatsSource.ts](../../../FE/src/fe
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-C/G-X. 재전송 dedup·조작/속도 제한·늦은 이벤트 처리 필요. 화면 Refresh로 측정 이벤트 발행 금지. |
 | 검색·정렬·페이지 | 이벤트 묶음 전송 필요/상한 T05/T08. |
 | 외부 의존·관련 영향·상세 설계 | T05에서 서버 관측만으로 충분하면 이 endpoint 제거 가능. 현재 mock은 주입 수치만 집계하며 실제 이벤트 수집 미구현. 현재 실제 FE 호출 지점은 없고 명세의 실측 집계를 충족할 때의 추가 adapter 후보다. |
+
+<a id="api-not-010"></a>
+
+## API-NOT-010 — 설치 현재 세대 복구
+
+`GET /v1/me/device-registrations/{installationId}`. REQ-NOTI-003·REQ-AUTH-004, FE 후속 native token adapter(현재 미구현). JWT+기기 proof로 현재 generation/version/state·본인 연결 여부·본인 pending challenge만 확인한다. 다른 계정 ID/token/nonce는 노출하지 않는다. GET은 등록/해제를 실행하지 않고 서버 상태 확인 후 더 높은 세대로 명령한다. NOT02/08 원본, OS/기기 보안 저장 및 Auth session과 연결한다. 오류·복구·정상 JSON은 [상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md#api-not-010)를 따른다. NFR001~009 공통 적용.

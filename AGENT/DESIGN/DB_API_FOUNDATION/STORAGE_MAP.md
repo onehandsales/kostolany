@@ -1,5 +1,7 @@
 # 데이터 저장 위치·원본·파생값
 
+**영역5 현재 배치 — 2026-12-04:** [DB 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md)의 NOT01~08·ANA01~05·SYS02를 PostgreSQL에 배치한다. ANA03/04는 측정/보존 정책 조건부, SYS02는 채택했다. ANA05는 원본 글의 snapshot 파생 구조다. 기기 proof/generation은 보안 저장소, OS 권한은 OS, UI 선택은 화면, 원격 결과는 공급자 원본이다. Auth/Storage에 알림·통계 중복 원본을 만들지 않는다. 아래 SYS02 조건부 설명은 변경 전 기록이다.
+
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
 
 **영역3 상세 반영 — 2026-12-04:** [목록·소통·탐색·공유](../DB_API_DETAIL/LIBRARY_COMMUNITY.md)에 현재 컬럼·DTO·소유권·Undo/삭제 경계를 구체화했다. 서버 작업 수명 DB-LIB-09/API-LIB-023과 CAT-05의 문맥별 배치가 추가됐다. 기존 후보는 검토 출발점이며 최신 계약/검토는 이 상세와 [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)를 따른다.

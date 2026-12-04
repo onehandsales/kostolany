@@ -1,5 +1,7 @@
 # 전체 API 윤곽
 
+**영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.
+
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
 
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
@@ -22,7 +24,7 @@
 
 제품 동작은 [기능 명세](FUNCTIONAL_SPEC.md), 논리 관계는 [DATA_MODEL](DATA_MODEL.md)이 원본이다. 이 문서는 그 사이의 조회·명령 계약을 소유하고 진행/발견 기록은 TODO에만 남긴다. 서로 다른 초안을 중복 생성하지 않는다.
 
-현재 **114개 HTTP 작업 후보**(이전117개에서 Facebook 전용3개 제외; 최초116개 이력 보존)이며 공급자 수신 2개·조건부 후보를 포함한다. 구현 endpoint 개수 확정이 아니다.
+현재 **115개 HTTP 작업 후보**(영역5 NOT010 추가; 이전117개에서 Facebook 전용3개 제외한114개가 직전 기준; 최초116개 이력 보존)이며 공급자 수신 2개·조건부 후보를 포함한다. 구현 endpoint 개수 확정이 아니다.
 
 | 상세 문서 | 후보 수 |
 | --- | --- |
@@ -32,7 +34,7 @@
 | [개인·공개 목록·하이라이트·읽기 기록](API_OUTLINE/LIBRARY.md) | 23 |
 | [관계·개인 표시 제어·박수·토론·신고](API_OUTLINE/COMMUNITY.md) | 22 |
 | [구매·구독·혜택·듣기·오프라인·공유](API_OUTLINE/MEMBERSHIP_MEDIA.md) | 17 |
-| [알림·기기 등록·Digest·작성자 통계](API_OUTLINE/NOTIFICATIONS_STATS.md) | 12 |
+| [알림·기기 등록·Digest·작성자 통계](API_OUTLINE/NOTIFICATIONS_STATS.md) | 13 |
 
 
 [API가 필요 없는 행동·인증/OS/외부 책임·내부 처리](API_OUTLINE/BOUNDARIES.md)도 전체 범위의 일부다. Web 6개 페이지·언어/테마·mailto, 편집 Undo/Redo, 재생 제어, 공유 캡처, OS 권한/아이콘에는 별도의 업무 API를 강제하지 않는다. 단, 대상 읽기 권한·회원 자격·최종 저장은 해당 서버 계약을 사용한다.

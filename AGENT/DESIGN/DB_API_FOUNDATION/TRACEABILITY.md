@@ -1,5 +1,7 @@
 # 요구사항·API·저장 구성 양방향 추적
 
+**영역5 영향 재대조 — 2026-12-04:** NOTI001~004·STATS001/002와 AUTH004/SET002/READ001 연결을 [영역5 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 확장했다. NOT010 추가로 HTTP115개, NOT07/08·ANA04/05 추가 및 SYS02 채택으로 저장70개(기본68/조건부2)·조회7개다. 새 자료의 작성/재검토 판정은 [영역5 기록](../../../TODO/DB_API_DETAIL_CHECKLIST.md#ns-review)을 따른다. 과거 완료 판정으로 새 계약/실제 실행을 자동 완료 처리하지 않는다.
+
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
 
 **영역3 상세 반영 — 2026-12-04:** [목록·소통·탐색·공유](../DB_API_DETAIL/LIBRARY_COMMUNITY.md)에 현재 컬럼·DTO·소유권·Undo/삭제 경계를 구체화했다. 서버 작업 수명 DB-LIB-09/API-LIB-023과 CAT-05의 문맥별 배치가 추가됐다. 기존 후보는 검토 출발점이며 최신 계약/검토는 이 상세와 [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)를 따른다.
@@ -231,3 +233,14 @@ INT는 앱 HTTP endpoint가 아니다. 아래는 처리 상태/주요 입력 저
 | [INT-03](../API_OUTLINE/BOUNDARIES.md#int-03) | [DB-NOT-01](TABLE_CATALOG.md#db-not-01), [DB-NOT-02](TABLE_CATALOG.md#db-not-02), [DB-NOT-04](TABLE_CATALOG.md#db-not-04), [DB-NOT-05](TABLE_CATALOG.md#db-not-05), [DB-NOT-06](TABLE_CATALOG.md#db-not-06), [DB-COM-01](TABLE_CATALOG.md#db-com-01), [DB-COM-02](TABLE_CATALOG.md#db-com-02), [DB-COM-03](TABLE_CATALOG.md#db-com-03) | [저장·처리 경계](STORAGE_MAP.md#internal-storage) |
 | [INT-04](../API_OUTLINE/BOUNDARIES.md#int-04) | [DB-AST-01](TABLE_CATALOG.md#db-ast-01), [DB-AST-02](TABLE_CATALOG.md#db-ast-02), [DB-AST-03](TABLE_CATALOG.md#db-ast-03), [DB-AST-04](TABLE_CATALOG.md#db-ast-04), [QRY-01](TABLE_CATALOG.md#qry-01) | [저장·처리 경계](STORAGE_MAP.md#internal-storage) |
 | [INT-05](../API_OUTLINE/BOUNDARIES.md#int-05) | [DB-ANA-01](TABLE_CATALOG.md#db-ana-01), [DB-ANA-02](TABLE_CATALOG.md#db-ana-02), [DB-ANA-03](TABLE_CATALOG.md#db-ana-03), [QRY-04](TABLE_CATALOG.md#qry-04), [QRY-05](TABLE_CATALOG.md#qry-05) | [저장·처리 경계](STORAGE_MAP.md#internal-storage) |
+
+### 영역5 상세의 양방향 변경
+
+| 요구·HTTP/내부 경계 | 저장·파생·기기 |
+| --- | --- |
+| REQ-NOTI-001, NOT001~003, INT01 | NOT03/07·SYS01/02, 현재 Profile/대상 접근 port; 이동 상태는 화면 |
+| REQ-NOTI-002·SET-002, NOT004/005 | NOT01 필드별 원본, 가상 기본값; 시트 초안은 화면 |
+| REQ-NOTI-003·AUTH-004, NOT006/007/010, INT03 | NOT02/08·SYS01/02, proof/세대는 기기 보안 저장; Auth session은 Auth |
+| REQ-NOTI-004, NOT008/009, INT03 | NOT05/06·SYS02, 최근10개는 query 제한; 편성/일정 NS-U01 |
+| REQ-STATS-001/002·READ-001, STA001~003, INT05 | ANA01/02/05 파생·ANA03/04 조건부 원본·SYS02; QRY05 조회 |
+| NFR-001~009 | [영역5 품질·규칙표](../../../TODO/DB_API_DETAIL_CHECKLIST.md#ns-rules), 실제 실행 검증은 별도 |

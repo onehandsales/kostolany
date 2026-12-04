@@ -910,4 +910,8 @@ More app controls의 기기 앱 설정/알림 설정/앱 아이콘은 OS adapter
 
 공개 identity query는 현재 profile 이름/사진/bio/pronouns와 제한된 public_metadata를 읽어 [공개 DTO](LIBRARY_COMMUNITY/CONTRACTS.md#dto)로 투영한다. About은 문자열 배열, verified는 회원 자격과 별개다. bootstrap의 Reading list 초기화는 같은 application transaction에서 library.ensureReadingList를 호출한다. GET이 목록을 생성하지 않는다. 온보딩 토픽/작가 Follow는 [COM-001~003](LIBRARY_COMMUNITY/API_COMMUNITY.md) 원본을 사용하고 부분 성공을 되돌리지 않는다.
 
-account 소유 읽기 adapter는 JWT sub/session_id에 대응하는 auth.sessions의 존재만 최소 권한으로 확인한다. 앱 세션의 최종 폐기 확인이 library scope 종료로 연결되며 Auth 관리표에 이 영역의 FK/쓰기 권한을 추가하지 않는다. 정상 store 수명 교체는 LIB-023으로 명시 종료한다. 폐기 조회 실패는 정리 보류이며 실제 권한/동작은 LC-E02다. Facebook P01의 handoff 설계를 이 기능으로 대체하지 않는다.
+account 소유 읽기 adapter는 JWT sub/session_id에 대응하는 auth.sessions 및 실제 적용된 최대 수명/비활동 만료를 최소 권한으로 검증한다. 행 존재만으로 모든 활성 조건을 충족한다고 판단하지 않는다. 설정 또는 만료를 확인할 수 없으면 권한 확인 실패로 처리한다. 앱 세션의 최종 폐기 확인이 library scope 종료로 연결되며 Auth 관리표에 이 영역의 FK/쓰기 권한을 추가하지 않는다. 정상 store 수명 교체는 LIB-023으로 명시 종료한다. 폐기 조회 실패는 정리 보류이며 실제 권한/동작은 LC-E02다. Facebook P01의 handoff 설계를 이 기능으로 대체하지 않는다.
+
+## 영역5 수신 연결 인계 — 2026-12-04
+
+NOT006/007/010의 proof·단조 세대·Auth session·challenge 및 logout 부분 실패는 [기기 연결 상세](NOTIFICATIONS_STATS/DELIVERY.md#installation)를 따른다. 해제 실패와 Auth revoke 성공/실패를 구별하고 Auth 실패 시 기존 화면 상태 유지 계약을 보존한다. 이미 revoke된 session은 발송 직전 검사에서 차단하며 작업 실패를 기기 권한 변경으로 합성하지 않는다. Supabase session 행 존재와 실제 유효성의 차이는 [공식 자료](NOTIFICATIONS_STATS/PROVIDERS.md)에 확인일/한계를 남겼다. P01은 계속 제외다.

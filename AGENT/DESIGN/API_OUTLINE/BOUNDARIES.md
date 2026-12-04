@@ -80,7 +80,7 @@ FE: [profile/profileValidation.ts](../../../FE/src/features/profile/profileValid
 
 ## 서버 내부 유스케이스
 
-아래는 공개 앱 HTTP API가 아니라 application/worker 책임 후보다. 스케줄·queue·outbox 테이블을 지금 확정하지 않는다. 업무 확정과 외부 효과의 실패/재처리 근거는 보존한다.
+아래는 공개 앱 HTTP API가 아니라 application/worker 책임이다. 영역5에서 SYS02 outbox를 채택했고 발송/집계의 구체 계약은 [상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md)를 따른다. 실제 일정·발생/측정 정책은 NS-U01/02 조건부이며 별도 queue 제품은 추가하지 않는다. 업무 확정과 외부 효과의 실패/재처리 근거는 보존한다.
 
 <a id="int-01"></a>
 

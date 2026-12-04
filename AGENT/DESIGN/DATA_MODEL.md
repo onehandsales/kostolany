@@ -1,5 +1,7 @@
 # 데이터 관계 초안 — 현재 FE·Medium 전체 재현
 
+**영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.
+
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
 
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
@@ -446,3 +448,13 @@ T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/C
 LibraryUndoScope(actor, Auth session, active/ended)는 ListItemRemoval 및 HiddenStory의 Undo 권한 수명이다. 논리 객체 하나씩 테이블화한 것이 아니라 옛 명령 부활을 막는 최소 기술 경계다. Scope 종료는 제거 snapshot만 지우고 HiddenStory를 해제하지 않는다. ListItem의 incarnation·목록 compositionVersion, publicEpoch와 SavedList 저장 epoch, Highlight collectionVersion, History clearGeneration/개별 경계, Response same-discussion 부모 FK·삭제 자리, 전문 Report/FriendLinkGrant 명령 근거는 [영역3 상세](DB_API_DETAIL/LIBRARY_COMMUNITY.md)를 따른다. 현재 댓글 삭제는 작성자와 자식을 남긴다.
 
 DiscoveryPlacement는 story context와 list target, global catalog·홈/Explore/추천 조정의 서로 다른 순서를 갖는다. metadata는 실제 관계/회원 권한과 구분된 보관 표시다. 공개 소개 About 배열·avatar bundle·목록 미수록 수·반응 기준 표시를 보존하되 그 숫자로 사용자를 생성하지 않는다. 검색/집계는 query port이며 별도 쓰기 원본을 만들지 않는다.
+
+<a id="notifications-stats-detail"></a>
+
+## 영역5 후속 물리화와 관계 보완 — 2026-12-04
+
+[상세](DB_API_DETAIL/NOTIFICATIONS_STATS.md)가 위 논리 객체를 다음과 같이 구체화한다. NotificationPreference singleton은 저장 시 user/key 행으로 분리한다. Notification→수신자+event unique, NotificationAccountState는 읽음/삽입 버전만 보유한다. DeviceRegistration은 설치 proof·세대·Auth session에 결속하며 새 token의 DeviceBindingChallenge와1:N 이력 관계다. 알림함/발송 결과는 독립이며 DeliveryAttempt는 한 논리 발송의 재시도 횟수를 보유한다.
+
+Outbox 작업은 producer/event/consumer/scope 단위로 unique이고 동일 사건의 서로 다른 소비를 허용한다. DigestIssue1:N DigestEntry는 한 발행 transaction이며 최신10호 제한으로 원본을 삭제하지 않는다. MeasurementReceipt→RecognizedMeasurement는0:N(지표별) 조건부 인정 관계다. AggregationCoverage1:N AggregationStory 및 StoryDayAggregate는 동일 집계 세대이고 글 manifest를 통해 날짜 셀 누락을 검증한다. 작성자 통계는 이 파생 자료만 읽으며 본문 GET/알림 읽음/History를 인정 원본으로 대신하지 않는다.
+
+source snapshot·집계 cache·최소 명령 기록·기기 상태의 수명은 [수명표](DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#retention)를 따른다. 인정·운영 보존 정책 미정은 기술 원본 작성 완료와 구분한다.
