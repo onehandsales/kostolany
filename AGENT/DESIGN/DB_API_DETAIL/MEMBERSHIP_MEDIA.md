@@ -1,5 +1,7 @@
 # 결제·구독·혜택·미디어 DB·API 상세 설계
 
+**6사안 기술 보완 — 2026-12-05:** 영역4 저장12개(기존11+AUD03), API 수와 제품 동작은 유지한다. [조건부 기술 계약](CONDITIONAL_CONTRACTS.md)에서 새 내부 구조·실제 자료/실행 잔여를 구분한다. 기존 조건부 행을 완료로 변경하지 않는다.
+
 기준일: 2026-12-04 · 입력 HEAD: `3f0524c` 및 작업 시작 시 존재한 미커밋 문서 · 서비스 10단계 중 **5의 영역4**. 전체 상세 설계 완료가 아니다. Facebook 가입·로그인·설정 연결/해제와 계정 P01은 [범위 제외로 종결](../../PROJECT_SCOPE.md#facebook-excluded-20261204)한다.
 
 [전체 목차](../DB_API_DETAIL.md) · [DB](MEMBERSHIP_MEDIA/DATABASE.md) · [DTO·공통 처리](MEMBERSHIP_MEDIA/CONTRACTS.md) · [결제 API](MEMBERSHIP_MEDIA/API_MEMBERSHIP.md) · [미디어 API·기기 저장](MEMBERSHIP_MEDIA/API_MEDIA.md) · [공식 근거·설정 조건](MEMBERSHIP_MEDIA/PROVIDERS.md) · [체크리스트](../../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)

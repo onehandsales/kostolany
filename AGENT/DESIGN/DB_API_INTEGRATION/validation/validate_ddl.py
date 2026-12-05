@@ -5,6 +5,7 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[3]
 TRACE=json.loads((HERE/'traceability.json').read_text())
+if '--trace-override' in sys.argv:TRACE=json.loads(Path(sys.argv[sys.argv.index('--trace-override')+1]).read_text())
 FILES=list(sorted((HERE.parent/'ddl').glob('*.sql')))
 SQL='\n'.join(p.read_text() for p in FILES)
 if '--sql-override' in sys.argv:SQL=Path(sys.argv[sys.argv.index('--sql-override')+1]).read_text()
@@ -55,13 +56,13 @@ for m in re.finditer(r'^CREATE TABLE app\.(\w+) \(\n([\s\S]*?)\n\);',SQL,re.M):
   check(bool(c),'unparsed column '+line)
   spec=c[2].rstrip(',');columns[c[1]]={'nullable':' NOT NULL' not in spec,'type':re.split(r' NOT NULL| DEFAULT',spec)[0],'default':spec.split(' DEFAULT ',1)[1] if ' DEFAULT ' in spec else None}
  tables[name]={'columns':columns,'keys':keys,'constraintCount':sum(line.startswith('  CONSTRAINT ') for line in body.splitlines())}
-check(len(tables)==len(TRACE['tables'])==70,'table count')
+check(len(tables)==len(TRACE['tables'])==73,'table count')
 comments={}
 for m in re.finditer(r"COMMENT ON (TABLE|COLUMN) app\.([\w.]+) IS '((?:''|[^'])*)';",SQL):
  key=(m[1],m[2]);check(key not in comments,'duplicate comment '+str(key));comments[key]=m[3]
  check(bool(re.search('[가-힣]',m[3])),'missing Korean comment '+str(key))
  check('\n' not in m[3] and '\r' not in m[3],'multiline comment '+str(key))
-columns=0
+columns=0;source_typed_columns=0
 for row in TRACE['tables']:
  actual=tables[row['name']];check(('TABLE',row['name']) in comments,'table comment')
  check(actual['constraintCount']==row['constraintCount'],row['id']+' constraint coverage')
@@ -82,6 +83,13 @@ for row in TRACE['tables']:
    if name=='C':source_cols+=['created_at','updated_at']
    elif name=='W':source_cols+=['attempts','next_attempt_at','lease_token','lease_until','last_error_code']
    elif re.fullmatch('[a-z][a-z0-9_, ]*',name):source_cols += [v.strip() for v in name.split(',')]
+   if name not in ['C','W'] and re.fullmatch('[a-z][a-z0-9_, ]*',name):
+    source_type={'H':'bytea','V':'bigint','T':'timestamptz(3)'}.get(cells[1],cells[1])
+    for source_name in [v.strip() for v in name.split(',')]:
+     c=actual['columns'][source_name]
+     check(c['type'].removesuffix(' COLLATE "C"')==source_type,row['id']+'.'+source_name+' independent source type')
+     if cells[2] in ['N','Y']:check(c['nullable']==(cells[2]=='Y'),row['id']+'.'+source_name+' independent source NULL')
+     source_typed_columns+=1
   check(set(source_cols)==set(actual['columns']),row['id']+' source column coverage')
 fks=[];actual_fk_contracts=set()
 for m in re.finditer(r'ALTER TABLE app\.(\w+) ADD CONSTRAINT (\w+) FOREIGN KEY \(([^)]+)\) REFERENCES ([\w.]+) \(([^)]+)\) ON UPDATE NO ACTION ON DELETE (RESTRICT|NO ACTION|CASCADE)([^;]*);',SQL):
@@ -125,6 +133,14 @@ if '--sql-override' not in sys.argv:
    file=Path(directory)/f'negative-{i}.sql';file.write_text(variant)
    proc=subprocess.run([sys.executable,str(Path(__file__).resolve()),'--sql-override',str(file)],capture_output=True,text=True)
    check(proc.returncode!=0,'negative control unexpectedly passed');negative_controls+=1
+  # Mutating both the manifest and DDL must still fail against the separately authored source table.
+  for label,old,new,field,value in [('type','bio varchar(160) NOT NULL','bio varchar(161) NOT NULL','type','varchar(161)'),('null','bio varchar(160) NOT NULL','bio varchar(160)','nullable',True)]:
+   manifest=json.loads(json.dumps(TRACE));table=next(t for t in manifest['tables'] if t['name']=='profile');column=next(c for c in table['columns'] if c['name']=='bio');column[field]=value
+   manifest_file=Path(directory)/('manifest-'+label+'.json');manifest_file.write_text(json.dumps(manifest))
+   file=Path(directory)/('source-negative-'+label+'.sql');check(old in SQL,'source negative fixture');file.write_text(SQL.replace(old,new,1))
+   proc=subprocess.run([sys.executable,str(Path(__file__).resolve()),'--sql-override',str(file),'--trace-override',str(manifest_file)],capture_output=True,text=True)
+   check(proc.returncode!=0 and 'independent source' in proc.stderr,'independent source negative unexpectedly passed');negative_controls+=1
 result={'date':'2026-12-05','result':'passed','tables':len(tables),'columns':columns,'tableComments':sum(k[0]=='TABLE' for k in comments),'columnComments':sum(k[0]=='COLUMN' for k in comments),'foreignKeys':len(fks),'indexes':len(index_names),'constraints':sum(t['constraintCount'] for t in TRACE['tables']),'lexicalStatements':statements,'assertions':count,'negativeControls':negative_controls,'scope':'lexical/coverage/key-reference/type/comment checks only; PostgreSQL grammar parser, apply, constraints and EXPLAIN NOT RUN','sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in FILES}}
+result['independentSourceTypedColumns']=source_typed_columns
 (HERE/'ddl-static-result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(result,ensure_ascii=False,indent=2))

@@ -1,0 +1,1288 @@
+[
+  {
+    "schema": "#/components/schemas/ACC004Request",
+    "name": "ACC004Request 정상",
+    "value": {
+      "operationId": "20000000-0000-4000-8000-000000000004",
+      "expectedVersion": 2,
+      "name": "지민",
+      "bio": "기록을 나눕니다.",
+      "pronouns": [
+        "she",
+        "her"
+      ],
+      "photoAssetId": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/ACC004Request",
+    "name": "기존 프로필의 기대 버전0",
+    "value": {
+      "operationId": "20000000-0000-4000-8000-000000000004",
+      "expectedVersion": 0,
+      "name": "지민",
+      "bio": "기록을 나눕니다.",
+      "pronouns": [
+        "she",
+        "her"
+      ],
+      "photoAssetId": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Reading",
+    "name": "Reading 정상",
+    "value": {
+      "defaultLevel": "adult",
+      "version": 1,
+      "updatedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Reading",
+    "name": "미저장 설정에 저장시각 Reading",
+    "value": {
+      "defaultLevel": "adult",
+      "version": 0,
+      "updatedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Reading",
+    "name": "저장 설정에 시각 없음 Reading",
+    "value": {
+      "defaultLevel": "adult",
+      "version": 1,
+      "updatedAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Reading",
+    "name": "저장된 Reading",
+    "value": {
+      "defaultLevel": "adult",
+      "version": 1,
+      "updatedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Display",
+    "name": "Display 정상",
+    "value": {
+      "appTheme": "system",
+      "readerTheme": "system",
+      "fontScale": 100,
+      "fontFamily": "default",
+      "showHighlights": true,
+      "version": 1,
+      "updatedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Display",
+    "name": "미저장 설정에 저장시각 Display",
+    "value": {
+      "appTheme": "system",
+      "readerTheme": "system",
+      "fontScale": 100,
+      "fontFamily": "default",
+      "showHighlights": true,
+      "version": 0,
+      "updatedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Display",
+    "name": "저장 설정에 시각 없음 Display",
+    "value": {
+      "appTheme": "system",
+      "readerTheme": "system",
+      "fontScale": 100,
+      "fontFamily": "default",
+      "showHighlights": true,
+      "version": 1,
+      "updatedAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Display",
+    "name": "저장된 Display",
+    "value": {
+      "appTheme": "system",
+      "readerTheme": "system",
+      "fontScale": 100,
+      "fontFamily": "default",
+      "showHighlights": true,
+      "version": 1,
+      "updatedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "Onboarding 정상",
+    "value": {
+      "accountKind": "new",
+      "eligible": false,
+      "started": true,
+      "step": "complete",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": "skipped",
+      "version": 6,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "completedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "기존 계정의 신규 온보딩",
+    "value": {
+      "accountKind": "existing",
+      "eligible": true,
+      "started": false,
+      "step": "welcome",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": null,
+      "version": 0,
+      "startedAt": null,
+      "updatedAt": null,
+      "completedAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "미시작 온보딩의 저장버전",
+    "value": {
+      "accountKind": "new",
+      "eligible": true,
+      "started": false,
+      "step": "welcome",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": null,
+      "version": 1,
+      "startedAt": null,
+      "updatedAt": null,
+      "completedAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "미시작 온보딩의 저장시각",
+    "value": {
+      "accountKind": "new",
+      "eligible": true,
+      "started": false,
+      "step": "welcome",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": null,
+      "version": 0,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": null,
+      "completedAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "미완료 단계의 완료시각",
+    "value": {
+      "accountKind": "new",
+      "eligible": true,
+      "started": false,
+      "step": "welcome",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": null,
+      "version": 0,
+      "startedAt": null,
+      "updatedAt": null,
+      "completedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "기존 계정의 가상 진행",
+    "value": {
+      "accountKind": "new",
+      "eligible": false,
+      "started": true,
+      "step": "complete",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": "skipped",
+      "version": 6,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "completedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "Onboarding 정상",
+    "value": {
+      "accountKind": "new",
+      "eligible": false,
+      "started": true,
+      "step": "complete",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": "skipped",
+      "version": 6,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "completedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "완료 뒤 eligible",
+    "value": {
+      "accountKind": "new",
+      "eligible": true,
+      "started": true,
+      "step": "complete",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": "skipped",
+      "version": 6,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "completedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "완료인데 완료시각 없음",
+    "value": {
+      "accountKind": "new",
+      "eligible": false,
+      "started": true,
+      "step": "complete",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": "skipped",
+      "version": 6,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "completedAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/Onboarding",
+    "name": "완료인데 알림 선택 없음",
+    "value": {
+      "accountKind": "new",
+      "eligible": false,
+      "started": true,
+      "step": "complete",
+      "showWelcome": true,
+      "showMembership": true,
+      "notificationChoice": null,
+      "version": 6,
+      "startedAt": "2026-12-05T00:00:00.000Z",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "completedAt": "2026-12-05T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md"
+  },
+  {
+    "schema": "#/components/schemas/ListMembership",
+    "name": "ListMembership 정상",
+    "value": {
+      "listId": "10000000-0000-4000-8000-000000000001",
+      "compositionVersion": 1,
+      "incarnation": "10000000-0000-4000-8000-000000000001",
+      "itemVersion": 1
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/ListMembership",
+    "name": "부재 항목의 저장 버전",
+    "value": {
+      "listId": "10000000-0000-4000-8000-000000000001",
+      "compositionVersion": 1,
+      "incarnation": null,
+      "itemVersion": 1
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/ListMembership",
+    "name": "존재 항목의 가상 버전",
+    "value": {
+      "listId": "10000000-0000-4000-8000-000000000001",
+      "compositionVersion": 1,
+      "incarnation": "10000000-0000-4000-8000-000000000001",
+      "itemVersion": 0
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/ListMembership",
+    "name": "존재하는 목록 항목",
+    "value": {
+      "listId": "10000000-0000-4000-8000-000000000001",
+      "compositionVersion": 1,
+      "incarnation": "10000000-0000-4000-8000-000000000001",
+      "itemVersion": 1
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Relationship",
+    "name": "Relationship 정상",
+    "value": {
+      "target": {
+        "kind": "writer",
+        "id": "10000000-0000-4000-8000-000000000001"
+      },
+      "active": false,
+      "emailEnabled": false,
+      "version": 0
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Relationship",
+    "name": "비활성 Follow 이메일",
+    "value": {
+      "target": {
+        "kind": "writer",
+        "id": "10000000-0000-4000-8000-000000000001"
+      },
+      "active": false,
+      "emailEnabled": true,
+      "version": 1
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Relationship",
+    "name": "Publication 이메일",
+    "value": {
+      "target": {
+        "kind": "publication",
+        "id": "10000000-0000-4000-8000-000000000001"
+      },
+      "active": true,
+      "emailEnabled": true,
+      "version": 1
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Relationship",
+    "name": "토픽 이메일",
+    "value": {
+      "target": {
+        "kind": "topic",
+        "id": "10000000-0000-4000-8000-000000000001"
+      },
+      "active": true,
+      "emailEnabled": true,
+      "version": 1
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Relationship",
+    "name": "가상 비활성 Follow",
+    "value": {
+      "target": {
+        "kind": "writer",
+        "id": "10000000-0000-4000-8000-000000000001"
+      },
+      "active": false,
+      "emailEnabled": false,
+      "version": 0
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "Response 정상",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": "정상 댓글",
+      "quote": null,
+      "deleted": false,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": true,
+      "canEdit": true,
+      "canDelete": true
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "삭제 자리 본문 노출",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": "removed secret",
+      "quote": null,
+      "deleted": true,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": false,
+      "canEdit": false,
+      "canDelete": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "삭제 자리 반응 노출",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": null,
+      "quote": null,
+      "deleted": true,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 1,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": false,
+      "canEdit": false,
+      "canDelete": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "삭제 자리 활성 반응",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": null,
+      "quote": null,
+      "deleted": true,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": true,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": false,
+      "canEdit": false,
+      "canDelete": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "삭제 자리 새 답글 허용",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": null,
+      "quote": null,
+      "deleted": true,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": true,
+      "canEdit": false,
+      "canDelete": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "삭제 자리 편집 허용",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": null,
+      "quote": null,
+      "deleted": true,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": false,
+      "canEdit": true,
+      "canDelete": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "삭제 자리 보관 박수 노출",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": null,
+      "quote": null,
+      "deleted": true,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": 10,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": false,
+      "canEdit": false,
+      "canDelete": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "Response 정상",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": "정상 댓글",
+      "quote": null,
+      "deleted": false,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": true,
+      "canEdit": true,
+      "canDelete": true
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "미삭제 댓글의 null 본문",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": null,
+      "quote": null,
+      "deleted": false,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": true,
+      "canEdit": true,
+      "canDelete": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Response",
+    "name": "미삭제 댓글의 공백 본문",
+    "value": {
+      "id": "00000005-0000-4000-8000-000000000001",
+      "discussionId": "00000008-0000-4000-8000-000000000001",
+      "parentId": null,
+      "author": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "body": "  ",
+      "quote": null,
+      "deleted": false,
+      "hidden": false,
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "editedAt": null,
+      "dateLabel": null,
+      "relevance": 0,
+      "excerptOnly": false,
+      "referenceClaps": null,
+      "version": 1,
+      "reaction": {
+        "active": false,
+        "total": 0,
+        "version": 0
+      },
+      "childCount": 0,
+      "canReply": true,
+      "canEdit": true,
+      "canDelete": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "PublicMembership 정상",
+    "value": {
+      "member": true,
+      "friend": false,
+      "memberSince": null,
+      "friendSince": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "Free의 Friend 표시",
+    "value": {
+      "member": false,
+      "friend": true,
+      "memberSince": null,
+      "friendSince": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "Free의 Member 날짜",
+    "value": {
+      "member": false,
+      "friend": false,
+      "memberSince": "2026-12",
+      "friendSince": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "Free의 Friend 날짜",
+    "value": {
+      "member": false,
+      "friend": false,
+      "memberSince": null,
+      "friendSince": "2026-12"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "검증 시작 이력 없는 Friend 날짜 null",
+    "value": {
+      "member": true,
+      "friend": false,
+      "memberSince": null,
+      "friendSince": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "PublicMembership 정상",
+    "value": {
+      "member": true,
+      "friend": false,
+      "memberSince": null,
+      "friendSince": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicMembership",
+    "name": "Member의 Friend 날짜",
+    "value": {
+      "member": true,
+      "friend": false,
+      "memberSince": null,
+      "friendSince": "2026-12"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicIdentity",
+    "name": "PublicIdentity 정상",
+    "value": {
+      "identity": {
+        "kind": "publication",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "bio": "소개",
+      "about": [],
+      "website": null,
+      "pronouns": [],
+      "membership": null,
+      "followers": 0,
+      "following": 0,
+      "pinnedStoryIds": [],
+      "referenceDisplay": null,
+      "canReadStories": true,
+      "canReadLists": true
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicIdentity",
+    "name": "writer의 회원 port null 성공",
+    "value": {
+      "identity": {
+        "kind": "writer",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "bio": "소개",
+      "about": [],
+      "website": null,
+      "pronouns": [],
+      "membership": null,
+      "followers": 0,
+      "following": 0,
+      "pinnedStoryIds": [],
+      "referenceDisplay": null,
+      "canReadStories": true,
+      "canReadLists": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicIdentity",
+    "name": "PublicIdentity 정상",
+    "value": {
+      "identity": {
+        "kind": "publication",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "bio": "소개",
+      "about": [],
+      "website": null,
+      "pronouns": [],
+      "membership": null,
+      "followers": 0,
+      "following": 0,
+      "pinnedStoryIds": [],
+      "referenceDisplay": null,
+      "canReadStories": true,
+      "canReadLists": true
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicIdentity",
+    "name": "Publication 회원 자격",
+    "value": {
+      "identity": {
+        "kind": "publication",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "bio": "소개",
+      "about": [],
+      "website": null,
+      "pronouns": [],
+      "membership": {
+        "member": false,
+        "friend": false,
+        "memberSince": null,
+        "friendSince": null
+      },
+      "followers": 0,
+      "following": 0,
+      "pinnedStoryIds": [],
+      "referenceDisplay": null,
+      "canReadStories": true,
+      "canReadLists": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/PublicIdentity",
+    "name": "Publication 대명사",
+    "value": {
+      "identity": {
+        "kind": "publication",
+        "id": "00000003-0000-4000-8000-000000000001",
+        "name": "작성자",
+        "handle": null,
+        "photoAssetId": null,
+        "avatarBundleKey": null,
+        "verified": false
+      },
+      "bio": "소개",
+      "about": [],
+      "website": null,
+      "pronouns": [
+        "he"
+      ],
+      "membership": null,
+      "followers": 0,
+      "following": 0,
+      "pinnedStoryIds": [],
+      "referenceDisplay": null,
+      "canReadStories": true,
+      "canReadLists": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/IdentityRef",
+    "name": "IdentityRef 정상",
+    "value": {
+      "kind": "writer",
+      "id": "00000003-0000-4000-8000-000000000001",
+      "name": "작성자",
+      "handle": null,
+      "photoAssetId": null,
+      "avatarBundleKey": "reference-avatar",
+      "verified": false
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/IdentityRef",
+    "name": "IdentityRef 실사진과 번들 중복",
+    "value": {
+      "kind": "writer",
+      "id": "00000003-0000-4000-8000-000000000001",
+      "name": "작성자",
+      "handle": null,
+      "photoAssetId": "10000000-0000-4000-8000-000000000001",
+      "avatarBundleKey": "reference-avatar",
+      "verified": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/IdentityRef",
+    "name": "IdentityRef 보관 번들 사진",
+    "value": {
+      "kind": "writer",
+      "id": "00000003-0000-4000-8000-000000000001",
+      "name": "작성자",
+      "handle": null,
+      "photoAssetId": null,
+      "avatarBundleKey": "reference-avatar",
+      "verified": false
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Recommendation",
+    "name": "Recommendation 정상",
+    "value": {
+      "target": {
+        "kind": "writer",
+        "id": "00000031-0000-4000-8000-000000000001"
+      },
+      "name": "추천 작가",
+      "bio": "소개",
+      "photoAssetId": null,
+      "avatarBundleKey": "reference-avatar",
+      "relationship": {
+        "target": {
+          "kind": "writer",
+          "id": "00000031-0000-4000-8000-000000000001"
+        },
+        "active": true,
+        "emailEnabled": false,
+        "version": 1
+      },
+      "referenceDisplay": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Recommendation",
+    "name": "Recommendation 실사진과 번들 중복",
+    "value": {
+      "target": {
+        "kind": "writer",
+        "id": "00000031-0000-4000-8000-000000000001"
+      },
+      "name": "추천 작가",
+      "bio": "소개",
+      "photoAssetId": "10000000-0000-4000-8000-000000000001",
+      "avatarBundleKey": "reference-avatar",
+      "relationship": {
+        "target": {
+          "kind": "writer",
+          "id": "00000031-0000-4000-8000-000000000001"
+        },
+        "active": true,
+        "emailEnabled": false,
+        "version": 1
+      },
+      "referenceDisplay": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/Recommendation",
+    "name": "Recommendation 보관 번들 사진",
+    "value": {
+      "target": {
+        "kind": "writer",
+        "id": "00000031-0000-4000-8000-000000000001"
+      },
+      "name": "추천 작가",
+      "bio": "소개",
+      "photoAssetId": null,
+      "avatarBundleKey": "reference-avatar",
+      "relationship": {
+        "target": {
+          "kind": "writer",
+          "id": "00000031-0000-4000-8000-000000000001"
+        },
+        "active": true,
+        "emailEnabled": false,
+        "version": 1
+      },
+      "referenceDisplay": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/ShareCardData",
+    "name": "ShareCardData 정상",
+    "value": {
+      "title": "경제 이야기",
+      "subtitle": "",
+      "authorName": "작성자",
+      "photoAssetId": null,
+      "readingMinutes": 1,
+      "avatarBundleKey": "reference-avatar",
+      "bodyImagesIncluded": false
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/ShareCardData",
+    "name": "ShareCardData 실사진과 번들 중복",
+    "value": {
+      "title": "경제 이야기",
+      "subtitle": "",
+      "authorName": "작성자",
+      "photoAssetId": "10000000-0000-4000-8000-000000000001",
+      "readingMinutes": 1,
+      "avatarBundleKey": "reference-avatar",
+      "bodyImagesIncluded": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/ShareCardData",
+    "name": "ShareCardData 보관 번들 사진",
+    "value": {
+      "title": "경제 이야기",
+      "subtitle": "",
+      "authorName": "작성자",
+      "photoAssetId": null,
+      "readingMinutes": 1,
+      "avatarBundleKey": "reference-avatar",
+      "bodyImagesIncluded": false
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/NotificationActor",
+    "name": "NotificationActor 정상",
+    "value": {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "민수",
+      "photoAssetId": null,
+      "avatarBundleKey": "reference-avatar"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/NotificationActor",
+    "name": "NotificationActor 실사진과 번들 중복",
+    "value": {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "민수",
+      "photoAssetId": "10000000-0000-4000-8000-000000000001",
+      "avatarBundleKey": "reference-avatar"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "schema": "#/components/schemas/NotificationActor",
+    "name": "NotificationActor 보관 번들 사진",
+    "value": {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "name": "민수",
+      "photoAssetId": null,
+      "avatarBundleKey": "reference-avatar"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  }
+]

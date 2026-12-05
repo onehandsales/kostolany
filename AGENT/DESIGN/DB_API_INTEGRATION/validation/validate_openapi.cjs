@@ -27,7 +27,7 @@ for (const [route, methods] of Object.entries(document.paths)) {
     const names = [...route.matchAll(/\{([^}]+)\}/g)].map(m => m[1]).sort();
     const pathNames = operation.parameters.filter(p => p.in === 'path' && p.required).map(p => p.name).sort();
     assert(JSON.stringify(names) === JSON.stringify(pathNames), id + ' path parameters');
-    assert(method !== 'get' || !operation.requestBody, id + ' GET body');
+    assert(!['get', 'head', 'delete'].includes(method) || !operation.requestBody, id + ' body ignored by OAS 3.0.4 consumers');
     const keys = operation.parameters.map(p => p.in + ':' + p.name);
     assert(new Set(keys).size === keys.length, id + ' duplicate parameter');
     assert(operation['x-requirements'].length > 0, id + ' no requirement');
@@ -67,7 +67,7 @@ function schemaFor(example) {
   if (example.role === 'decoded-provider') return {$ref: '#/components/schemas/RTDNDecoded'};
   if (example.role === 'body') return op.requestBody.content['application/json'].schema;
   if (example.role === 'success') return Object.entries(op.responses).find(([status]) => status.startsWith('2'))[1].content['application/json'].schema;
-  const fields = op.parameters.filter(p => p.in === 'query');
+  const fields = op.parameters.filter(p => p.in === (example.role === 'headers' ? 'header' : 'query') && (example.role !== 'headers' || p['x-command-field']));
   return {type: 'object', additionalProperties: false, properties: Object.fromEntries(fields.map(p => [p.name, p.schema])), required: fields.filter(p => p.required).map(p => p.name)};
 }
 const examples = read('examples.json');
@@ -80,7 +80,7 @@ for (const example of examples) {
 }
 // Every ordinary request object rejects omissions of required top-level fields and unknown input keys.
 let negative = 0;
-for (const example of examples.filter(e => e.role === 'body' && !e.api.startsWith('MEM-008') && !e.api.startsWith('MEM-009'))) {
+for (const example of examples.filter(e => ['body', 'headers'].includes(e.role) && !e.api.startsWith('MEM-008') && !e.api.startsWith('MEM-009'))) {
   const valid = compile(schemaFor(example));
   const unexpected = {...example.value, __integration_unknown: true};
   assert(!valid(unexpected), example.api + ' unknown request field accepted'); negative++;

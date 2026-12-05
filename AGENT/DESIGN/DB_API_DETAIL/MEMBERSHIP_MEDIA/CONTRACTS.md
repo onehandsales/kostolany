@@ -91,3 +91,7 @@ GET 자동 retry는 네트워크/일시5xx/429에 최초 포함3회, 1초/3초 �
 자동 POST 전송은 최초 포함2회, GET은 위3회가 총예산이며401 refresh 뒤 원래 HTTP 재전송도 이 횟수에 포함한다. SDK/interceptor/query library retry를 중첩하지 않는다. 요청30초·묶음60초, refresh/대기도 묶음에 포함한다. 긴 Retry-After는 화면이 닫혀도 조기 재요청하지 않는다. 이 수치는 초기 기술값이며 worker의 공급자 재조회 예산과 구분한다. 원문 body/파일은 UTF-16/byte 제한을 각 원본 DTO에 맞추고 모든 버전 상한 초과는409 VERSION_EXHAUSTED(none)다.
 
 응답 적용은 userId·캡처한 Auth session/revision·source 세대·현재 대상·operation ID를 확인한다. 닫기/뒤로/계정 교체는 UI 적용을 막되 접수된 서버 처리는 계속 복구한다. error/unknown 응답을 받고 최신 current를 과거 선택값으로 덮지 않는다. 구매 성공 UI는 result와 currentPlan의 confirmation/tier/period·계정 일치 및 현재 자격을 확인한 뒤에만 가능하다. 과거 성공 조회는 현재 무료 사용자에게 환영 화면을 다시 띄우는 신호가 아니다.
+
+## 조건부 기술 보완 — 2026-12-05
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)을 함께 적용한다. 실제 자산 이용 근거·음성/스토어 구성은 검증된 자료에만 연결한다. AUD03 전체 본문 분할, SYS02 영속 분배/일정 키, ANA06/07 입력 cut·순번과 목적별 정리 순서를 구체화했다. 이 문서의 기존 API·화면·성공/오류 형태는 유지하며, 기술 설계 보완을 실제 실행 또는 미공개 제품 규칙 확인으로 판정하지 않는다.

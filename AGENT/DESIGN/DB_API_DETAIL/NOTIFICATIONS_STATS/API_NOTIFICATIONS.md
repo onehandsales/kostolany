@@ -177,12 +177,12 @@ Registration DTO는 모든 필드가 필수다: installationId UUID, registratio
 
 ## API-NOT-007 — DELETE `/v1/me/device-registrations/{installationId}`
 
-REQ-NOTI-003·AUTH-004. NOT02/08·SYS01, 현재 계정 binding/pending만 해제한다. JWT+설치proof 필수. DELETE body 전달 호환성을 확인하는 API adapter가 필요하며 이 명세에서는 JSON body를 사용한다.
+REQ-NOTI-003·AUTH-004. NOT02/08·SYS01, 현재 계정 binding/pending만 해제한다. JWT+설치proof 필수. DELETE body는 없으며 아래 JSON은 전송 헤더의 예시다. 기존 X-Installation-Proof도 필수다.
 
-입력 operationId, `expectedRegistrationGeneration`(조회한현재), `registrationGeneration`(기기에서 새로 증가, 기대값보다 큼) 필수. 정상은 unbound 상태 WriteResult. 기존 최소proof/세대는 남기고 token/user/session·pendingnonce를 제거한다. 다른 계정 또는 다른 generation이면409; 전체 설치 행 물리삭제로 ABA보호를 잃지 않는다.
+헤더 매핑: operationId → `Idempotency-Key`, expectedRegistrationGeneration → `X-Expected-Registration-Generation`, registrationGeneration → `X-Registration-Generation`. 숫자는 정규 십진 안전 정수, 중복/빈 헤더·body는400이다. 입력 operationId, `expectedRegistrationGeneration`(조회한현재), `registrationGeneration`(기기에서 새로 증가, 기대값보다 큼) 필수. 정상은 unbound 상태 WriteResult. 기존 최소proof/세대는 남기고 token/user/session·pendingnonce를 제거한다. 다른 계정 또는 다른 generation이면409; 전체 설치 행 물리삭제로 ABA보호를 잃지 않는다.
 
 ```json
-{"operationId":"30000000-0000-4000-8000-000000000005","expectedRegistrationGeneration":4,"registrationGeneration":5}
+{"Idempotency-Key":"30000000-0000-4000-8000-000000000005","X-Expected-Registration-Generation":4,"X-Registration-Generation":5}
 ```
 ```json
 {"operationId":"30000000-0000-4000-8000-000000000005","appliedVersion":6,"replayed":false,"current":{"installationId":"40000000-0000-4000-8000-000000000001","registrationGeneration":5,"version":6,"state":"unbound","belongsToCurrentUser":false,"permission":"granted","challenge":null,"canDispatch":false}}

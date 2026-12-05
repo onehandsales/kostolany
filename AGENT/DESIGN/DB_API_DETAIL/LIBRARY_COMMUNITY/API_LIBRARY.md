@@ -16,7 +16,7 @@ FE: [bookmarks/LibraryScreen.tsx](../../../../FE/src/features/bookmarks/LibraryS
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 소유 목록 조회. |
 | 입력·검증·생략/null | query storyId?:UUID; cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |
 | 성공 필드 | Page<List> + memberships:ListMembership[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | storyId 미지정이면 memberships=[]; 지정하면 해당 page 목록의 소속을 제공하되 bookmarked union은 LIB-014에서 별도 전체 조회. bootstrap Reading list 초기화, GET 쓰기 없음. |
@@ -279,7 +279,7 @@ FE: [bookmarks/ListEditorSheet.tsx](../../../../FE/src/features/bookmarks/ListEd
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인이 새 custom 목록의 소유자가 된다. 기존 목록 소유를 요구하지 않으며 Publication 관리권은 부여하지 않는다. |
 | 입력·검증·생략/null | operationId:UUID 필수. name:Text 필수(NFC/trim/공백통합1..60코드포인트); description?:Text 기본빈문자열(NFC<=280); visibility?:public/private 기본public; null불가. |
 | 성공 필드 | Mutation<List>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | name_key는locale독립Unicode소문자, 소유자내중복·예약어두개검사. actor잠금과unique경쟁검사. 생성리스트id는receipt.result_id. 시트안성공목록은SaveToCancel뒤유지. |
@@ -453,18 +453,18 @@ FE: [bookmarks/LibraryScreen.tsx](../../../../FE/src/features/bookmarks/LibraryS
 | 계약 | 상세 |
 | --- | --- |
 | 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. reading 삭제불가. 확인 후 제출. |
-| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |
+| 입력·검증·생략/null | body 없음. 헤더 매핑: operationId → `Idempotency-Key`, expectedVersion → `X-Expected-Version`. [전송 규약](CONTRACTS.md#delete-transport)을 적용한다. operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |
 | 성공 필드 | Mutation<List>(deleted current); 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | expectedVersion=list전체. list tombstone+metadata/composition/전체version+publicEpoch,항목/note/Undo payload종결. 원문·타목록·discussion/report원본보존,모든일반접근차단. |
 | 검색·정렬·페이지 | 단건·검색/페이지 없음 |
 | 수용·후속 실행 시나리오 | 삭제후reorder/note/Undo거절,동일삭제유실확인은성공1회. 재공개/복원API없음. |
 
-정상 입력 (JSON body; path ID는 경로에 포함):
+정상 입력 (전송 헤더를 JSON 객체로 표기; 실제 DELETE body는 없음):
 
 ```json
 {
-  "operationId": "00000006-0000-4000-8000-000000000001",
-  "expectedVersion": 1
+  "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+  "X-Expected-Version": 1
 }
 ```
 
@@ -697,20 +697,20 @@ FE: [bookmarks/createUserListStore.ts](../../../../FE/src/features/bookmarks/cre
 | 계약 | 상세 |
 | --- | --- |
 | 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 원문미가용이어도본인소속제거허용. |
-| 입력·검증·생략/null | operationId:UUID 필수. expectedCompositionVersion:V; incarnation:UUID; scopeId:UUID? 필수. null=일반해제/Undo없음. |
+| 입력·검증·생략/null | body 없음. 헤더 매핑: operationId → `Idempotency-Key`, expectedCompositionVersion → `X-Expected-Composition-Version`, incarnation → `X-Item-Incarnation`, scopeId → `X-Library-Scope-Id`. X-Library-Scope-Id 생략=scopeId null(Undo 없음); 빈 값/문자열 null 거절. [전송 규약](CONTRACTS.md#delete-transport)을 적용한다. operationId:UUID 필수. expectedCompositionVersion:V; incarnation:UUID; scopeId:UUID? 필수. null=일반해제/Undo없음. |
 | 성공 필드 | Mutation<ItemChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 현재incarnation/CAS검사. scope가active인경우메모/이웃/index를LIB-04에저장. 항목삭제/위치재배치/버전/receipt원자. nullscope이면removalId=null. 재시도같은removal을돌려주되종결된snapshot은복원하지않음. |
 | 검색·정렬·페이지 | 단건·검색/페이지 없음 |
 | 수용·후속 실행 시나리오 | 메모/이웃확정+제거원자,응답유실같은receipt,삭제원문에도제거가능. |
 
-정상 입력 (JSON body; path ID는 경로에 포함):
+정상 입력 (전송 헤더를 JSON 객체로 표기; 실제 DELETE body는 없음):
 
 ```json
 {
-  "operationId": "00000006-0000-4000-8000-000000000001",
-  "expectedCompositionVersion": 2,
-  "incarnation": "00000041-0000-4000-8000-000000000001",
-  "scopeId": "00000012-0000-4000-8000-000000000001"
+  "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+  "X-Expected-Composition-Version": 2,
+  "X-Item-Incarnation": "00000041-0000-4000-8000-000000000001",
+  "X-Library-Scope-Id": "00000012-0000-4000-8000-000000000001"
 }
 ```
 
@@ -1036,7 +1036,7 @@ FE: [public-lists/createPublicListStore.ts](../../../../FE/src/features/public-l
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 저장 관계 조회. 각 대상 목록의 현재 공개·접근과 publicEpoch를 검사한다. |
 | 입력·검증·생략/null | query cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |
 | 성공 필드 | Page<List>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | active/currentepoch/public/notdeleted만저장표시. ownerBlock은조회제외이지행삭제아님. public재전환으로옛epoch부활없음. |
@@ -1117,7 +1117,7 @@ FE: [bookmarks/ArticleBookmarkControl.tsx](../../../../FE/src/features/bookmarks
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 활성 소유 목록에 대한 글 소속 조회. |
 | 입력·검증·생략/null | body storyIds:UUID[] 필수,1..100·중복금지. |
 | 성공 필드 | items:MembershipSummary[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 조회전용POST. 입력순서대로전체내목록소속을반환. 존재확인되지않은글도개인소속없음만반환하며타인Story메타노출없음. 서버쓰기/operation없음. |
@@ -1188,7 +1188,7 @@ FE: [public-lists/createPublicListStore.ts](../../../../FE/src/features/public-l
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. true는비소유자·현재public접근, false는본인참조. |
+| 권한·소유권 | 초기화된 로그인 본인의 SavedList 관계 변경. 대상 목록 소유권을 요구하지 않는다. true는비소유자·현재public접근, false는본인참조. |
 | 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. saved:boolean; expectedPublicEpoch:V는saved=true일때필수,false일때생략. |
 | 성공 필드 | Mutation<SavedState>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | SavedState=listId:UUID/saved:boolean/version:V/publicEpoch:V?;접근불가해제에서는epoch=null. false/옛epoch행version은리셋하지않음. true는epochCAS와savedversionCAS같은list잠금. |
@@ -1251,7 +1251,7 @@ FE: [highlights/HighlightList.tsx](../../../../FE/src/features/highlights/Highli
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 개인 Highlight 조회. |
 | 입력·검증·생략/null | query storyId?:UUID, contentVersion?:Text(최대96,storyId와함께); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |
 | 성공 필드 | Page<Highlight> + version:V; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 개인snapshot조회는원문Block로제거하지않음. canOpen은현재권한판정,원문이동에서본문표현재검사. |
@@ -1327,7 +1327,7 @@ FE: [highlights/PassageMenu.tsx](../../../../FE/src/features/highlights/PassageM
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 현재읽기/개인선택허용. |
+| 권한·소유권 | 초기화된 로그인 본인의 개인 Highlight 생성. 현재읽기/개인선택허용. |
 | 입력·검증·생략/null | operationId:UUID 필수. expectedCollectionVersion:V 필수; passage:Passage 필수. |
 | 성공 필드 | Mutation<CollectionChange<Highlight>>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 서버원문에서제목/작가snapshot확정. 같은활성범위는기존row/createdAt유지,집합승인version은증가. 제거이후새저장은새UUID. 미도착옛create는집합CAS로거절. |
@@ -1407,20 +1407,20 @@ FE: [highlights/HighlightList.tsx](../../../../FE/src/features/highlights/Highli
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 강조소유자,원문접근불가도허용. |
-| 입력·검증·생략/null | operationId:UUID 필수. expectedVersion:V=해당Highlight.version; expectedCollectionVersion:V 필수. |
+| 권한·소유권 | 초기화된 로그인 본인의 개인 Highlight 제거. 강조소유자,원문접근불가도허용. |
+| 입력·검증·생략/null | body 없음. 헤더 매핑: operationId → `Idempotency-Key`, expectedVersion → `X-Expected-Version`, expectedCollectionVersion → `X-Expected-Collection-Version`. [전송 규약](CONTRACTS.md#delete-transport)을 적용한다. operationId:UUID 필수. expectedVersion:V=해당Highlight.version; expectedCollectionVersion:V 필수. |
 | 성공 필드 | Mutation<CollectionChange<Highlight>>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | snapshot행삭제+collectionversion+receipt. 같은highlightID재사용없음. 반복성공은새범위저장을삭제하지않음. |
 | 검색·정렬·페이지 | 단건·검색/페이지 없음 |
 | 수용·후속 실행 시나리오 | 타계정404,원문Block후자기삭제허용,삭제유실+새저장+옛delete에서새ID보존. |
 
-정상 입력 (JSON body; path ID는 경로에 포함):
+정상 입력 (전송 헤더를 JSON 객체로 표기; 실제 DELETE body는 없음):
 
 ```json
 {
-  "operationId": "00000006-0000-4000-8000-000000000001",
-  "expectedVersion": 1,
-  "expectedCollectionVersion": 1
+  "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+  "X-Expected-Version": 1,
+  "X-Expected-Collection-Version": 1
 }
 ```
 
@@ -1467,7 +1467,7 @@ FE: [reading-history/createReadingHistoryStore.ts](../../../../FE/src/features/r
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 조회. |
 | 입력·검증·생략/null | query storyIds?:UUID[] (1..100, 중복 금지), contextStoryId?:UUID, cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. storyIds와cursor동시금지;contextStoryId와storyIds동시금지. |
 | 성공 필드 | Page<HistoryEntry> + version:V, clearGeneration:V, visitContext:VisitContext?, viewedStates:ViewedState[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | contextStoryId가있으면현재본문access검사후서명VisitContext필수(non-null),페이지items는기존이력. 일반조회visitContext=null. storyIds모드는해당글ViewedState={storyId:UUID,viewed:boolean,boundaryVersion:V}를입력순으로전부반환,없는이력false. 카드는Block후unavailable. GET쓰기없음. |
@@ -1568,7 +1568,7 @@ FE: [reading-history/ReadingHistoryProvider.tsx](../../../../FE/src/features/rea
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 현재활성본문방문adapter,현재Story접근. |
+| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 변경. 현재활성본문방문adapter,현재Story접근. |
 | 입력·검증·생략/null | operationId:UUID 필수. visitContext:Text(<=2048) 필수. client visitedAt/userId/별도storyId입력없음. |
 | 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 서명actor/session/story/세대검사. boundary CAS후visitedAt=서명observedAt·historyversion증가,완독통계없음. 토큰재발급으로옛실패방문을새방문으로자동전환금지. |
@@ -1665,20 +1665,20 @@ FE: [reading-history/createReadingHistoryStore.ts](../../../../FE/src/features/r
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 원문미가용이어도허용,확인후. |
-| 입력·검증·생략/null | operationId:UUID 필수. expectedBoundaryVersion:V, expectedClearGeneration:V 필수. |
+| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 삭제. 원문미가용이어도허용,확인후. |
+| 입력·검증·생략/null | body 없음. 헤더 매핑: operationId → `Idempotency-Key`, expectedBoundaryVersion → `X-Expected-Boundary-Version`, expectedClearGeneration → `X-Expected-Clear-Generation`. [전송 규약](CONTRACTS.md#delete-transport)을 적용한다. operationId:UUID 필수. expectedBoundaryVersion:V, expectedClearGeneration:V 필수. |
 | 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 현재boundary와cleargeneration비교,방문행삭제·boundary+1·collection+1. 이미무행이어도동일유효경계의명시delete는새boundary확정. receipt는최초결과. |
 | 검색·정렬·페이지 | 단건·검색/페이지 없음 |
 | 수용·후속 실행 시나리오 | 새방문뒤옛delete재시도가새방문을지우지않음. Cancel무변경·Undo없음. |
 
-정상 입력 (JSON body; path ID는 경로에 포함):
+정상 입력 (전송 헤더를 JSON 객체로 표기; 실제 DELETE body는 없음):
 
 ```json
 {
-  "operationId": "00000006-0000-4000-8000-000000000001",
-  "expectedBoundaryVersion": 1,
-  "expectedClearGeneration": 0
+  "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+  "X-Expected-Boundary-Version": 1,
+  "X-Expected-Clear-Generation": 0
 }
 ```
 
@@ -1728,7 +1728,7 @@ FE: [reading-history/createReadingHistoryStore.ts](../../../../FE/src/features/r
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 전체삭제확인후. |
+| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 전체 삭제. 전체삭제확인후. |
 | 입력·검증·생략/null | operationId:UUID 필수. expectedHistoryGeneration:V 필수(clearGeneration). |
 | 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | actor잠금에서확정전모든활성방문삭제·generation+1·collection+1. 후속새방문은새generation으로생성. 범위는전체이고page일부아님. |
@@ -1790,7 +1790,7 @@ FE: [bookmarks/createUserListStore.ts](../../../../FE/src/features/bookmarks/cre
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. JWT session_id에결속. |
+| 권한·소유권 | 초기화된 로그인 본인의 library 작업 수명 변경. JWT session_id에결속. |
 | 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. path scopeId:UUID (클라이언트가 이 작업 수명 최초에 생성, 불변); state:active/ended 필수. 최초expectedVersion=0,종료재활성화금지. |
 | 성공 필드 | Mutation<Scope>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | active는수명시작,ended는그수명의removeUndo/ShowlessUndo차단및removal원문삭제. Showless숨김상태자체는보존. 첫end도tombstone생성하여역순active를거절. 같은state재전송receipt우선. |

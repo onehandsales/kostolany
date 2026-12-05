@@ -1,0 +1,171 @@
+{
+  "date": "2026-12-05",
+  "baseline": "b22653b plus preserved uncommitted review",
+  "reproductionPriority": [
+    "FE",
+    "archived medium",
+    "official Medium for gaps"
+  ],
+  "issues": {
+    "CA-P03": {
+      "rows": [
+        "CA-F17",
+        "MM-F15"
+      ],
+      "status": "conditional",
+      "technicalStatus": "supplemented",
+      "technicalDecisions": [
+        "origin별 이용 근거와 전체 패키지 완전성·전달 시 철회 재검사",
+        "부분 사진 누락 성공 금지"
+      ],
+      "localEvidence": [
+        "FE/src/features/downloads/publishedDownload.test.ts"
+      ],
+      "remainingEvidence": [
+        {
+          "kind": "provider",
+          "needed": "실제 Unsplash API 앱에 적용되는 영속 사본·통지·출처·재연결·삭제 근거",
+          "method": "앱/계약 식별자와 허용 범위 대조 후 기기 시험"
+        }
+      ],
+      "runtime": "not_run",
+      "productDecisionRequest": false
+    },
+    "MM-P01": {
+      "rows": [
+        "MM-F13"
+      ],
+      "status": "conditional",
+      "technicalStatus": "supplemented",
+      "technicalDecisions": [
+        "불변 binding·버전 및 AUD03 전체 본문 분할 계획",
+        "조각별 unknown 복구와 전체 파일 검증 뒤 ready"
+      ],
+      "localEvidence": [
+        "FE/src/features/listening/listeningOptions.ts",
+        "FE/src/features/listening/createListeningStore.test.ts"
+      ],
+      "remainingEvidence": [
+        {
+          "kind": "provider",
+          "needed": "인증된 전체 카탈로그·15개 실제 음성 매핑·API/model 버전·계정 한도·산출물 조건",
+          "method": "페이지 끝까지 조회 대조, 15개·경계 본문·긴 본문·응답 유실 시험"
+        }
+      ],
+      "runtime": "not_run",
+      "productDecisionRequest": false
+    },
+    "MM-U01": {
+      "rows": [
+        "MM-F08"
+      ],
+      "status": "conditional",
+      "technicalStatus": "supplemented",
+      "technicalDecisions": [
+        "Member/Friend 월·연 제품/지역/기간의 카탈로그 검증",
+        "변경 경로별 설정 확인·진행 중 구매의 구성 버전 고정"
+      ],
+      "localEvidence": [
+        "FE/src/features/membership/MembershipSheet.tsx",
+        "FE/src/features/membership/createMembershipSession.test.ts"
+      ],
+      "remainingEvidence": [
+        {
+          "kind": "provider",
+          "needed": "Apple/Google 실제 상품·지역별 현지 가격·구독 group/basePlan/변경 설정·검증/통지 구성 내역",
+          "method": "비밀 없는 구성 내역 대조 후 sandbox 신규/변경/취소/복원/철회 시험"
+        }
+      ],
+      "runtime": "not_run",
+      "productDecisionRequest": false
+    },
+    "NS-U01": {
+      "rows": [
+        "NS-F12",
+        "NS-F17"
+      ],
+      "status": "conditional",
+      "technicalStatus": "supplemented",
+      "technicalDecisions": [
+        "기존 SYS02의 원자 수신자 manifest·재시작·현재 철회 검사",
+        "Digest schedule_key UNIQUE와 정책 변경 시 슬롯 중복 차단"
+      ],
+      "localEvidence": [
+        "FE/src/features/notifications/types.ts",
+        "FE/src/features/digest/createDigestStore.ts"
+      ],
+      "remainingEvidence": [
+        {
+          "kind": "public-evidence-gap",
+          "needed": "정확한 tailored 선정·원본별 수신자 시점·Digest 편성/빈 호/일정의 재현 근거",
+          "method": "추가 로컬 관측 또는 적용 가능한 공식 자료 대조. 임의 시각/선정 수치로 대체하지 않음"
+        },
+        {
+          "kind": "provider-and-runtime",
+          "needed": "실제 채널 인증/발신·기기와 발송 결과 증거",
+          "method": "발송 전용 격리 계정/기기에서 중복·철회·응답 유실 시험"
+        }
+      ],
+      "runtime": "not_run",
+      "productDecisionRequest": false
+    },
+    "NS-U02": {
+      "rows": [
+        "NS-F20",
+        "NS-F21"
+      ],
+      "status": "conditional",
+      "technicalStatus": "supplemented",
+      "technicalDecisions": [
+        "ANA06 영속 입력/인정/보고서 순번과 ANA07 접수 cut",
+        "미판정·수집 단절·fact/receipt 이중 상한 검사와 새 세대 재집계"
+      ],
+      "localEvidence": [
+        "FE/src/features/story-stats/statsValidation.ts"
+      ],
+      "remainingEvidence": [
+        {
+          "kind": "public-evidence-gap",
+          "needed": "guest/로그인 독자 범위·시간 누적·중복 대상·일 경계·허용 지연의 동일 동작 근거",
+          "method": "확인된 범위만 versioned recognition port에 연결. 작성자 fixture로 독자 식별 추론 금지"
+        },
+        {
+          "kind": "runtime",
+          "needed": "실제 읽기 수집 adapter의 활성/장애/접수 커버리지 증거",
+          "method": "접수 유실·늦은 입력·수집 중단·재집계·0/null·Lifetime 전체 대상 시험"
+        }
+      ],
+      "runtime": "not_run",
+      "productDecisionRequest": false
+    },
+    "NS-U03": {
+      "rows": [
+        "NS-F22"
+      ],
+      "status": "conditional",
+      "technicalStatus": "supplemented",
+      "technicalDecisions": [
+        "payload/증거/최소 receipt/fact/집계 수명 분리",
+        "접수 종료 경계 선행·build/cursor/FK 보호·자동 원본 purge 금지"
+      ],
+      "localEvidence": [
+        "FE/src/features/digest/createDigestStore.ts",
+        "FE/src/features/story-stats/statsValidation.ts"
+      ],
+      "remainingEvidence": [
+        {
+          "kind": "public-evidence-gap",
+          "needed": "실제 서비스에 적용되는 자료 종류별 보존·폐기·백업·복구 근거",
+          "method": "Medium 정책의 적용 문맥과 목적을 구분하고 기간을 자료별로 검증. 14일/최근10호를 전체 TTL로 확장 금지"
+        },
+        {
+          "kind": "provider-and-runtime",
+          "needed": "공급자 저장/삭제 조건 및 실제 삭제 확인·기기 재연결 결과",
+          "method": "dry-run 참조/worker 검사 후 격리 삭제·복구·오래된 입력 재생 시험"
+        }
+      ],
+      "runtime": "not_run",
+      "productDecisionRequest": false
+    }
+  }
+}

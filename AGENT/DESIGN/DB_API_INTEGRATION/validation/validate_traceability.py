@@ -53,7 +53,7 @@ for name, expected in trace.get('reviewEvidenceHashes', {}).items():
 reqs = trace['requirements']
 tables = {row['id']: row for row in trace['tables']}
 apis = {row['id']: row for row in trace['apis']}
-assert len(reqs) == 80 and len(tables) == 70 and len(apis) == 115
+assert len(reqs) == 80 and len(tables) == 73 and len(apis) == 115
 assert sum(key.startswith('REQ-') for key in reqs) == 71
 assert sum(key.startswith('NFR-') for key in reqs) == 9
 for req, row in reqs.items():
@@ -93,6 +93,7 @@ assert len(status['issues']) == 6 and not status['stage5Complete']
 
 documents = {ROOT / name for name in trace['sourceHashes'] if name.endswith('.md')}
 documents |= {HERE.parent.parent / 'DB_API_INTEGRATION.md', HERE.parent / 'TRACEABILITY.md', HERE.parent / 'VALIDATION.md', ROOT / 'TODO/DB_API_INTEGRATION_CHECKLIST.md'}
+documents.add(ROOT / 'TODO/DB_API_STAGE5_REVIEW.md')
 for path in sorted(documents):
     text = path.read_text()
     check_links(path, text)

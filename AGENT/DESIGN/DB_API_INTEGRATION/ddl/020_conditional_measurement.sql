@@ -19,6 +19,8 @@ CREATE TABLE app.measurement_receipt (
   evidence jsonb,
   state varchar(11) NOT NULL DEFAULT 'pending',
   result_code varchar(64),
+  author_id uuid NOT NULL,
+  intake_sequence bigint NOT NULL,
   CONSTRAINT db_ana_03_1 CHECK (octet_length(reader_scope_hash) = 32),
   CONSTRAINT db_ana_03_2 CHECK (visit_sequence BETWEEN 1 AND 9007199254740991),
   CONSTRAINT db_ana_03_3 CHECK (octet_length(payload_hash) = 32),
@@ -28,7 +30,9 @@ CREATE TABLE app.measurement_receipt (
   CONSTRAINT db_ana_03_7 CHECK (state NOT IN ('pending','quarantined') OR evidence IS NOT NULL),
   CONSTRAINT db_ana_03_8 CHECK (app.json_object_keys_valid(evidence, ARRAY['visibleMillis','foreground','bodyPresented']::text[], ARRAY['visibleMillis','foreground','bodyPresented']::text[], 2048)),
   CONSTRAINT db_ana_03_9 CHECK (evidence IS NULL OR (app.json_safe_integer(evidence->'visibleMillis') AND (evidence->>'visibleMillis')::numeric<=86400000 AND jsonb_typeof(evidence->'foreground')='boolean' AND jsonb_typeof(evidence->'bodyPresented')='boolean')),
-  CONSTRAINT db_ana_03_10 CHECK (state<>'pending' OR result_code IS NULL)
+  CONSTRAINT db_ana_03_10 CHECK (state<>'pending' OR result_code IS NULL),
+  CONSTRAINT db_ana_03_11 UNIQUE (author_id,intake_sequence),
+  CONSTRAINT db_ana_03_12 CHECK (intake_sequence BETWEEN 1 AND 9007199254740991)
 );
 COMMENT ON TABLE app.measurement_receipt IS 'DB-ANA-03 analytics 보조. STATS001/002·READ001, STA003. NS-U02/03 전에는 실측 수집을 활성화하지 않는다.';
 COMMENT ON COLUMN app.measurement_receipt.event_id IS '클라이언트가 고정한 측정 입력 PK다. 필수 값.';
@@ -84,4 +88,7 @@ ALTER TABLE app.recognized_measurement ADD CONSTRAINT db_ana_04_fk_2 FOREIGN KEY
 ALTER TABLE app.recognized_measurement ADD CONSTRAINT db_ana_04_fk_3 FOREIGN KEY (source_event_id) REFERENCES app.measurement_receipt (event_id) ON UPDATE NO ACTION ON DELETE RESTRICT;
 CREATE INDEX db_ana_04_ix_1 ON app.recognized_measurement (author_id,policy_version,utc_date,story_id,metric);
 REVOKE ALL ON ALL TABLES IN SCHEMA app FROM PUBLIC;
+COMMENT ON COLUMN app.measurement_receipt.author_id IS '접수 당시 글 소유자이며 입력 순번 발급 범위다.';
+COMMENT ON COLUMN app.measurement_receipt.intake_sequence IS '작성자 잠금 아래 영속 상태에서 발급한 접수 순번이다.';
+
 COMMIT;

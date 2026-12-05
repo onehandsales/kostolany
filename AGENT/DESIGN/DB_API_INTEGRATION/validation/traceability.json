@@ -162,7 +162,10 @@
       "apis": [],
       "boundaries": [],
       "source": "| [NFR-003](../FUNCTIONAL_SPEC/COMMON.md#nfr-003) — 중복·동시 수정·응답 유실 | [전 후보 공통 품질](../API_OUTLINE.md#quality) |",
-      "tables": [],
+      "tables": [
+        "DB-ANA-06",
+        "DB-ANA-07"
+      ],
       "logicalRelation": "[명령 식별·unique·version·receipt·이벤트 근거](../AGENT/DESIGN/DATA_MODEL.md#consistency)",
       "status": "통합 추적 대조",
       "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-003"
@@ -209,7 +212,8 @@
         "DB-LIB-02",
         "DB-LIB-05",
         "DB-LIB-07",
-        "DB-SYS-01"
+        "DB-SYS-01",
+        "DB-AUD-03"
       ],
       "logicalRelation": "[본문 표현 version·Asset/Reference·임시/확정/기기 파일](../AGENT/DESIGN/DATA_MODEL.md#content)",
       "status": "통합 추적 대조",
@@ -232,7 +236,11 @@
       "apis": [],
       "boundaries": [],
       "source": "| [NFR-007](../FUNCTIONAL_SPEC/COMMON.md#nfr-007) — 결과 추적·민감 정보 보호 | [전 후보 공통 품질](../API_OUTLINE.md#quality) |",
-      "tables": [],
+      "tables": [
+        "DB-ANA-06",
+        "DB-ANA-07",
+        "DB-AUD-03"
+      ],
       "logicalRelation": "[명령/이벤트의 결과·상관 식별; 민감 payload 로그 제외](../AGENT/DESIGN/DATA_MODEL.md#consistency)",
       "status": "통합 추적 대조",
       "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-007"
@@ -595,7 +603,8 @@
         "DB-MEM-03",
         "DB-MEM-04",
         "DB-MEM-07",
-        "DB-MEM-08"
+        "DB-MEM-08",
+        "DB-AUD-03"
       ],
       "logicalRelation": "[AudioResource·PlaybackSession·선택 표현 version](../AGENT/DESIGN/DATA_MODEL.md#media)",
       "status": "통합 추적 대조",
@@ -878,7 +887,8 @@
         "DB-MEM-07",
         "DB-MEM-08",
         "DB-SHR-01",
-        "DB-SYS-01"
+        "DB-SYS-01",
+        "DB-AUD-03"
       ],
       "logicalRelation": "[EntitlementView; 본인 글 Friend Link 예외](../AGENT/DESIGN/DATA_MODEL.md#membership)",
       "status": "통합 추적 대조",
@@ -1316,7 +1326,9 @@
         "DB-ANA-04",
         "DB-ANA-05",
         "DB-CNT-03",
-        "DB-SYS-02"
+        "DB-SYS-02",
+        "DB-ANA-06",
+        "DB-ANA-07"
       ],
       "logicalRelation": "[작성자 소유·측정 주장/인정·집계/조회 투영 분리](../AGENT/DESIGN/DATA_MODEL.md#analytics)",
       "status": "조건부(STATS)",
@@ -1337,7 +1349,9 @@
         "DB-ANA-04",
         "DB-ANA-05",
         "DB-CNT-03",
-        "DB-SYS-02"
+        "DB-SYS-02",
+        "DB-ANA-06",
+        "DB-ANA-07"
       ],
       "logicalRelation": "[전송/독자 중복·Coverage/manifest·세대·미집계 null/0](../AGENT/DESIGN/DATA_MODEL.md#analytics)",
       "status": "조건부(STATS)",
@@ -2430,7 +2444,7 @@
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
-      "sourceLine": 232,
+      "sourceLine": 233,
       "ddl": "ddl/010_confirmed_structure.sql",
       "requirements": [
         "REQ-READ-001",
@@ -2565,7 +2579,7 @@
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
-      "sourceLine": 249,
+      "sourceLine": 250,
       "ddl": "ddl/010_confirmed_structure.sql",
       "requirements": [
         "REQ-READ-001",
@@ -2587,7 +2601,7 @@
           "deferred": false
         }
       ],
-      "constraintCount": 11,
+      "constraintCount": 12,
       "indexCount": 2
     },
     {
@@ -2671,10 +2685,22 @@
           "type": "varchar(64)",
           "nullable": true,
           "default": null
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "intake_sequence",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
-      "sourceLine": 277,
+      "sourceLine": 278,
       "ddl": "ddl/020_conditional_measurement.sql",
       "requirements": [
         "REQ-READ-001",
@@ -2700,10 +2726,17 @@
           "target_columns": "story_id,id",
           "delete": "RESTRICT",
           "deferred": false
+        },
+        {
+          "columns": "author_id",
+          "target": "measurement_author_state",
+          "target_columns": "author_id",
+          "delete": "RESTRICT",
+          "deferred": false
         }
       ],
-      "constraintCount": 10,
-      "indexCount": 2
+      "constraintCount": 12,
+      "indexCount": 3
     },
     {
       "id": "DB-ANA-04",
@@ -2771,7 +2804,7 @@
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
-      "sourceLine": 303,
+      "sourceLine": 306,
       "ddl": "ddl/020_conditional_measurement.sql",
       "requirements": [
         "REQ-READ-001",
@@ -2851,7 +2884,7 @@
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
-      "sourceLine": 326,
+      "sourceLine": 329,
       "ddl": "ddl/010_confirmed_structure.sql",
       "requirements": [
         "REQ-STATS-001",
@@ -3897,6 +3930,24 @@
           "type": "timestamptz(3)",
           "nullable": false,
           "default": "CURRENT_TIMESTAMP"
+        },
+        {
+          "name": "segmentation_version",
+          "type": "varchar(64)",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "segment_count",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "input_utf16_length",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
@@ -3927,7 +3978,7 @@
           "deferred": false
         }
       ],
-      "constraintCount": 20,
+      "constraintCount": 22,
       "indexCount": 1
     },
     {
@@ -10256,6 +10307,12 @@
           "type": "timestamptz(3)",
           "nullable": true,
           "default": null
+        },
+        {
+          "name": "schedule_key",
+          "type": "bytea",
+          "nullable": true,
+          "default": null
         }
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
@@ -10309,8 +10366,326 @@
       ],
       "conditional": false,
       "foreignKeys": [],
-      "constraintCount": 12,
+      "constraintCount": 15,
       "indexCount": 2
+    },
+    {
+      "id": "DB-ANA-06",
+      "name": "measurement_author_state",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/030_internal_support.sql",
+      "requirements": [
+        "REQ-STATS-001",
+        "REQ-STATS-002",
+        "NFR-003",
+        "NFR-007"
+      ],
+      "apis": [
+        "API-STA-001",
+        "API-STA-002",
+        "API-STA-003"
+      ],
+      "conditional": true,
+      "columns": [
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "last_intake_sequence",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "last_fact_sequence",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "last_report_generation",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "admission_closed_before",
+          "type": "date",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "closure_policy_version",
+          "type": "varchar(64)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz(3)",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz(3)",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      ],
+      "constraintCount": 4,
+      "indexCount": 0,
+      "foreignKeys": [
+        {
+          "columns": "author_id",
+          "target": "app_user",
+          "target_columns": "id",
+          "delete": "RESTRICT",
+          "deferred": false
+        }
+      ],
+      "sourceLine": 357
+    },
+    {
+      "id": "DB-ANA-07",
+      "name": "measurement_intake_cut",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/030_internal_support.sql",
+      "requirements": [
+        "REQ-STATS-001",
+        "REQ-STATS-002",
+        "NFR-003",
+        "NFR-007"
+      ],
+      "apis": [
+        "API-STA-001",
+        "API-STA-002",
+        "API-STA-003"
+      ],
+      "conditional": true,
+      "columns": [
+        {
+          "name": "coverage_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "intake_watermark",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "covered_from",
+          "type": "timestamptz(3)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "covered_until",
+          "type": "timestamptz(3)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "collector_version",
+          "type": "varchar(64)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "collector_evidence_hash",
+          "type": "bytea",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "pending_count",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "quarantined_count",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "gap_count",
+          "type": "bigint",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "sealed_at",
+          "type": "timestamptz(3)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz(3)",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      ],
+      "constraintCount": 7,
+      "indexCount": 1,
+      "foreignKeys": [
+        {
+          "columns": "coverage_id,author_id",
+          "target": "aggregation_coverage",
+          "target_columns": "id,user_id",
+          "delete": "CASCADE",
+          "deferred": false
+        },
+        {
+          "columns": "author_id",
+          "target": "measurement_author_state",
+          "target_columns": "author_id",
+          "delete": "RESTRICT",
+          "deferred": false
+        }
+      ],
+      "sourceLine": 379
+    },
+    {
+      "id": "DB-AUD-03",
+      "name": "audio_segment",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/030_internal_support.sql",
+      "requirements": [
+        "REQ-MEDIA-001",
+        "REQ-MEM-009",
+        "NFR-005",
+        "NFR-007"
+      ],
+      "apis": [
+        "API-MED-002",
+        "API-MED-003"
+      ],
+      "conditional": true,
+      "columns": [
+        {
+          "name": "resource_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "resource_generation",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "ordinal",
+          "type": "integer",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "start_utf16",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "end_utf16",
+          "type": "bigint",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "input_hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "state",
+          "type": "varchar(8)",
+          "nullable": false,
+          "default": "'pending'"
+        },
+        {
+          "name": "provider_task_id",
+          "type": "varchar(255)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "output_locator",
+          "type": "varchar(1024)",
+          "nullable": false,
+          "default": null
+        },
+        {
+          "name": "sha256",
+          "type": "bytea",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "duration_ms",
+          "type": "bigint",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "byte_length",
+          "type": "bigint",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "attempts",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "lease_token",
+          "type": "uuid",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "lease_until",
+          "type": "timestamptz(3)",
+          "nullable": true,
+          "default": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz(3)",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      ],
+      "constraintCount": 8,
+      "indexCount": 1,
+      "foreignKeys": [
+        {
+          "columns": "resource_id",
+          "target": "audio_resource",
+          "target_columns": "id",
+          "delete": "RESTRICT",
+          "deferred": false
+        }
+      ],
+      "sourceLine": 341
     }
   ],
   "apis": [
@@ -12038,7 +12413,8 @@
         "DB-CNT-03",
         "DB-CNT-04",
         "DB-CNT-05",
-        "DB-MEM-07"
+        "DB-MEM-07",
+        "DB-AUD-03"
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
       "status": "구조 통합",
@@ -12057,7 +12433,8 @@
         "DB-AUD-02",
         "DB-CNT-03",
         "DB-CNT-04",
-        "DB-CNT-05"
+        "DB-CNT-05",
+        "DB-AUD-03"
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
       "status": "구조 통합",
@@ -12569,7 +12946,9 @@
         "DB-ANA-03",
         "DB-ANA-04",
         "DB-ANA-05",
-        "DB-CNT-03"
+        "DB-CNT-03",
+        "DB-ANA-06",
+        "DB-ANA-07"
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md",
       "status": "조건부",
@@ -12588,7 +12967,9 @@
         "DB-ANA-01",
         "DB-ANA-02",
         "DB-ANA-05",
-        "DB-CNT-03"
+        "DB-CNT-03",
+        "DB-ANA-06",
+        "DB-ANA-07"
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md",
       "status": "조건부",
@@ -12610,7 +12991,9 @@
         "DB-ANA-03",
         "DB-ANA-04",
         "DB-CNT-03",
-        "DB-SYS-02"
+        "DB-SYS-02",
+        "DB-ANA-06",
+        "DB-ANA-07"
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md",
       "status": "조건부",
@@ -12653,33 +13036,33 @@
     "AGENT/DESIGN/API_OUTLINE/NOTIFICATIONS_STATS.md": "ab68308ad0cf6ba10330e54190d7deb466beaaac27126b7b11add928482378ba",
     "AGENT/DESIGN/API_OUTLINE/TRACEABILITY.md": "09b152e74ad9447c9f72f16d7b02c516af4391c71ab2622ebfb180992cc45e6c",
     "AGENT/DESIGN/DATA_MODEL.md": "f61d8ab704184a1ae191c96fc2f6fe7646128995ae4de178ccc8261de9e660cd",
-    "AGENT/DESIGN/DB_API_DETAIL.md": "3612496908057d0e5bf157e2c27844965c5abf812f32b018f0b81b071556fc7a",
+    "AGENT/DESIGN/DB_API_DETAIL.md": "cc3d2b71803f33a238dcf233c1cab572f1dd34cd9c00c7ce3fbe92df82d342a8",
     "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md": "17b3280b5b84baa238613dea2ea8ef91f9592fbb5b8b0bb3c2c4cd4c4a86c857",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",
-    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "33fc8282b515cab13cad1281b574f86687ecec71d933450b658adc0dd4128710",
+    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "75ea46b9e26a2bc6064405da5fb2a46ae105ceb8bf39eb8bfdb55e41ba61551e",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md": "0771a5ea849c56352c8ecea9afe43122f97f9afc6c063321858639aff3d806bb",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md": "3bb0b8cab7426399362230c5032370656e0b6ebc4d348c6dd2b93a59532dcea3",
-    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md": "9e0c3bee5530f384c238cdd163775bc143e32cc5c2bc925a3420cf1793eecf11",
+    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md": "ba781eb1f0533f43ce3b010a7b1d6ef4973b8e358ed413e8fc131cbdc18d3c6b",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md": "2c8bda99dd62c2d3fabea88122ea99c488c95ba9afe4f41d4b935c9b10a686ea",
-    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md": "1fd65bfff535aa59ae7d841da14c246d1e5318ba37bd0368811f6181e3ddb784",
-    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md": "412cf27c4cba4f72c741b639554acc1ada818c048cb7ed8a7cde35b701ebbb8d",
+    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md": "7618c9e69c32945ef3afe7769a9d73e602357aaa9d4dba66c5e6478268526e4d",
+    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md": "49bc0669e18a398c137c0014142e0651b60c87d464cb05d252ff9f0c91a6bd0a",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md": "d16b960e6c4c39460a6f64e4f5ec9fd73ee480569639fda72f715647ad4b7372",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md": "231cf2246824f01d50c765b4f4047b2b46dd07284936103169598a3691f33343",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md": "0de44b67a9fc27ce3c71f328d744c67c8171c0ffa1aebc9fe5b36d952cf89052",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md": "ddb38627e71c749252a03e3a3b9751aa80fb3afee0d3c92b578067d0683bc42d",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "bfb74dc6520830ce9f60452170e25a8381ad6e5e91241dd7eb0626f6cb71eab9",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md": "a9124ea57dbffd7f44b56137e72e5cb88ebd001460180765f293210e0146a5b7",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md": "da690628a8ddf799e66793bb7e4b625efa9c143c8fc6b4057a7db8c525078c1e",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md": "ef0be00f86e6a4da5402ed7734b0c70418baec9755f75b71ce6cd2181e7a3361",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md": "825b29a1795dbd56205dcd5323655049537021c0629c4ecebd6273eae3970e35",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md": "4e06f546a5954af506f28937f6256722eddff40c20237627ca9e989cc650906a",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md": "8d0b30fa0ff5a89b1763a8e8b74cf04c2ab030bb63ea885f531beabed58d57e9",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md": "5ab28cf36d2ba55a24ebd000fbd8049d2580a5d32d2ba9d8fe0d379b17519bea",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/PROVIDERS.md": "13065024443ab326295fe4b5c4293595b7a381ad5c789d54810a51c47d75d46d",
-    "AGENT/DESIGN/DB_API_FOUNDATION.md": "92ec67a8b7eae4562fffb37431a513296e586837b041a47c4c31fd1abf1d9364",
-    "AGENT/DESIGN/DB_API_FOUNDATION/STORAGE_MAP.md": "ee7e29d90e833ff7e9d9c2969f00c13fa0d2e0dbcebfd874520775384cffd1de",
-    "AGENT/DESIGN/DB_API_FOUNDATION/TABLE_CATALOG.md": "f5196394b8c172af7459fb7e81e76dc8c4f5e69efa9c425fc1bff631e7c34831",
-    "AGENT/DESIGN/DB_API_FOUNDATION/TRACEABILITY.md": "e30a9d08eb95adb8caf6ae675449e25cfa10dcf385bded06a179d5c588c62c9a",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md": "cb01305c032f7a97996423e015e06dbd03a0be54adf697ee57a270ee7a9c9663",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md": "cf8a191753060801f74dc075f51ef5a114a6c67fb268b983613ff980658100cb",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md": "cbfffff4d854e4fa3f9ba8a24d851c442308791c237e8b414c84b00abadc11d6",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "71d9e17a97d33c20fa9889acd54bb31a044c240d6e9c23dd6af022d3b6040fff",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md": "6d93f3699a582cd3a540947e2c0007a83e9506dd75c6f275332f325300272e62",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md": "0b340861b5d4aa0f731155e2900c23eac489fd478256b45bcd8ac142aacd7c60",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md": "7be1cd072c6ed9bf3b6df488f5853a5f4aba733ee0f60eed0562dba2506960b1",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md": "eb8fe2a3f0b20c2ae1409d283abe725dde683f84434aaa41a0f846f19d0d26af",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md": "9baa8ee15fee693de3e85907fcb39d7231d5fcc8cef04bf7177767900406c19e",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md": "80428a4df65add5cfce79fcc594c4d129a5148a03b6f387e7937436fa91cf9a2",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md": "6c750714837a41aa1cba85a6fd37ce72336c6493b01b7c371b99f5536e363279",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/PROVIDERS.md": "82b9b9d351f418561461bd51383914730e9d50bae3be5bea5be3539dc6c9e09f",
+    "AGENT/DESIGN/DB_API_FOUNDATION.md": "43ee82710fad53ef5800316161563a6d6c321e0f0a3c2cccbc229076dd8149bf",
+    "AGENT/DESIGN/DB_API_FOUNDATION/STORAGE_MAP.md": "02eebaecbbf2c60c0aeb80c1e8900306301ba08c802d190b824e09e29f996b58",
+    "AGENT/DESIGN/DB_API_FOUNDATION/TABLE_CATALOG.md": "98dc5acfb7cbc424b5553571a59a748968d8340513bcf023892b1ae899394f32",
+    "AGENT/DESIGN/DB_API_FOUNDATION/TRACEABILITY.md": "a9e2218469551a6f508763d0ae8c14a6810d52fbfbe4b76806120e65f7937d95",
     "AGENT/DESIGN/FUNCTIONAL_SPEC.md": "2f26e0e75ccdc6781cae5f5e832cea56e62a5c7fc4120a762fd06be6d8d503bd",
     "AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md": "22ca719d4b0ce9e8786dfdb14aaccd69d1bddc6338014395ca18684b87d2974a",
     "AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md": "1e10e62a2a803ccf6e72a0814e92c077ee7996321f15624f61531b31067d5c2f",
@@ -12699,18 +13082,19 @@
     "AGENT/PROJECT_SCOPE.md": "22379a7268d55027fd50d196ddf0d42dd672f746290c4e580c09f2be15dbbe48",
     "TODO/API_OUTLINE_CHECKLIST.md": "6a030eda16ac310457c22c926c14fbeabadd3b5e49499feddb38d5a56835571b",
     "TODO/DATA_MODEL_CHECKLIST.md": "992e8bff28d8adbc858509c584b0ba441c7e3f6a291c9c2fa1346fd0155cd012",
-    "TODO/DB_API_DETAIL_CHECKLIST.md": "69655ca4d2d6be562237e923cadc16d4a23852a5776bac9836cdfb8f30a4eb95",
-    "TODO/DB_API_FOUNDATION_CHECKLIST.md": "f6f5b71084b1bef09742680757e7697c801e3dac44617e799fe0027ed5c25e79",
+    "TODO/DB_API_DETAIL_CHECKLIST.md": "5578a53af59f89b895309b1b8cc8554babf033d77ec0dda65dbc376e7ce8879e",
+    "TODO/DB_API_FOUNDATION_CHECKLIST.md": "2e930c40870106518bc7afae2be971ca357d4c3d097195d77a3481395aea92f8",
     "TODO/FUNCTIONAL_SPEC_CHECKLIST.md": "57731545ac9b8b32a7510d3eaad733344f879c333613c9e7cdece8e749f7a224",
-    "TODO/REQUIREMENTS_01_RESULT.md": "ac7da653ae81d2e0c8aca155723c72c48c712a4182033e4300120cc66123b22d"
+    "TODO/REQUIREMENTS_01_RESULT.md": "ac7da653ae81d2e0c8aca155723c72c48c712a4182033e4300120cc66123b22d",
+    "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md": "3672bb6f2d8c17156d1f3a2d04f296ac7cd18d5b399cdcdd39264ae14ddcbe63"
   },
   "reviewEvidenceHashes": {
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",
-    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "33fc8282b515cab13cad1281b574f86687ecec71d933450b658adc0dd4128710",
-    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md": "412cf27c4cba4f72c741b639554acc1ada818c048cb7ed8a7cde35b701ebbb8d",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "bfb74dc6520830ce9f60452170e25a8381ad6e5e91241dd7eb0626f6cb71eab9",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md": "825b29a1795dbd56205dcd5323655049537021c0629c4ecebd6273eae3970e35",
-    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md": "4e06f546a5954af506f28937f6256722eddff40c20237627ca9e989cc650906a",
+    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "75ea46b9e26a2bc6064405da5fb2a46ae105ceb8bf39eb8bfdb55e41ba61551e",
+    "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md": "49bc0669e18a398c137c0014142e0651b60c87d464cb05d252ff9f0c91a6bd0a",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "71d9e17a97d33c20fa9889acd54bb31a044c240d6e9c23dd6af022d3b6040fff",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md": "eb8fe2a3f0b20c2ae1409d283abe725dde683f84434aaa41a0f846f19d0d26af",
+    "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md": "9baa8ee15fee693de3e85907fcb39d7231d5fcc8cef04bf7177767900406c19e",
     "FE/src/features/downloads/createDownloadStore.ts": "2e739111a4b330cd82686476bfc52d84910b8d8ee45a9db637b094a500b2369b",
     "FE/src/features/downloads/publishedDownload.ts": "c44aa47fe9577e800fa390fb371c14b33479cf5d9b0a4a3c2ec9cca28248cc56",
     "FE/src/features/onboarding/OnboardingScreen.tsx": "426a2a36e7477bc20cabcf70df57600e390722d454f5158c0fce716727ca18bf",

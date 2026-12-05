@@ -16,7 +16,7 @@ FE: [community/createRelationshipStore.ts](../../../../FE/src/features/community
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 Follow 관계 조회. |
 | 입력·검증·생략/null | query kind?:writer/publication/topic; targetIds?:UUID[] (1..100, 중복 금지, kind 필수, cursor 금지); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |
 | 성공 필드 | Page<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 일반은active관계목록, targetIds모드는부재version0/false도전부반환. 이메일값은본인조회에만,토픽최소3제한없음. |
@@ -86,7 +86,7 @@ FE: [community/FollowControl.tsx](../../../../FE/src/features/community/FollowCo
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 본인writer금지;새Follow차단검사·차단중Unfollow허용. |
+| 권한·소유권 | 초기화된 로그인 본인의 Follow 관계 변경. 본인writer금지;새Follow차단검사·차단중Unfollow허용. |
 | 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. path kind:writer/publication/topic,targetId:UUID; following:boolean필수. |
 | 성공 필드 | Mutation<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | false→true writeremail=false,unfollowemail=false같은TX. activewriter의same-true는기존email보존. 최초무행v0. 활성토픽과온보딩전이port연결. |
@@ -151,7 +151,7 @@ FE: [community/FollowControl.tsx](../../../../FE/src/features/community/FollowCo
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 현재팔로우중인차단하지않은타writer. |
+| 권한·소유권 | 초기화된 로그인 본인의 작가 이메일 수신 관계 변경. 현재팔로우중인차단하지않은타writer. |
 | 입력·검증·생략/null | operationId:UUID 필수. expectedRelationshipVersion:V; enabled:boolean필수. |
 | 성공 필드 | Mutation<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | writerFollow행만변경·version+1. 전역emailPreference/실제발송은다른책임. Follow=false이면on/off변경거절. |
@@ -216,7 +216,7 @@ FE: [moderation/types.ts](../../../../FE/src/features/moderation/types.ts) · [m
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 moderation 설정 조회. |
 | 입력·검증·생략/null | query kind:mutes/blocks/hiddenStories 필수; targetKind?:writer/publication/story와targetIds?:UUID[] 묶음(1..100,cursor금지); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |
 | 성공 필드 | Page<ModerationEntry> + complete:boolean; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 일반page complete는nextCursor=null일때true이나전체설정snapshot이라는뜻은아님. 명시 target query는 모든 ID 상태(version0 포함)를 반환한다. mutes는 writer/publication, blocks는 writer, hiddenStories는 story만 허용한다. 불일치 kind/targetKind는400이다. 개인필터판정은서버각query에서직접검사. |
@@ -288,7 +288,7 @@ FE: [moderation/types.ts](../../../../FE/src/features/moderation/types.ts) · [r
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 유효writer/publication. |
+| 권한·소유권 | 초기화된 로그인 본인의 Mute 관계 변경. 유효writer/publication. |
 | 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. muted:boolean; path kind:writer/publication,targetId:UUID. |
 | 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 상태/version변경,추천무효화. 직접읽기/Follow/저장보존. 해제같은요청은토글아닌desiredfalse. |
@@ -360,7 +360,7 @@ FE: [moderation/types.ts](../../../../FE/src/features/moderation/types.ts) · [m
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 자기차단금지. |
+| 권한·소유권 | 초기화된 로그인 본인의 Block 관계 변경. 자기차단금지. |
 | 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. blocked:boolean필수. |
 | 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | Block/version원자. 해당viewer개인접근만변경,기존관계/저장/댓글보존. actorLock으로새상호작용과차단선형화. |
@@ -426,7 +426,7 @@ FE: [moderation/types.ts](../../../../FE/src/features/moderation/types.ts) · [f
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |
+| 권한·소유권 | 초기화된 로그인 본인의 HiddenStory 관계 변경. |
 | 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. hidden:boolean,scopeId:UUID 필수; hidden=false일때 hideOperationId:UUID필수,true일때생략. |
 | 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 동일scope/current hide명령을Undo하는새operation. ended는Undo불가지만hidden원본유지. scopeUUID만맞춘다른인증수명거절. |
@@ -1163,18 +1163,18 @@ FE: [responses/data/createMockResponseSource.ts](../../../../FE/src/features/res
 | 계약 | 상세 |
 | --- | --- |
 | 권한·소유권 | 본인·상위접근·개별비삭제/비숨김. 전체closed/hidden만으로금지하지않음. |
-| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |
+| 입력·검증·생략/null | body 없음. 헤더 매핑: operationId → `Idempotency-Key`, expectedVersion → `X-Expected-Version`. [전송 규약](CONTRACTS.md#delete-transport)을 적용한다. operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |
 | 성공 필드 | Mutation<Response>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | body=null·quote삭제·reaction모든유효기여false/version증가. parent/author/자식보존. 자식없으면일반row제외. 기존성공receipt먼저처리. |
 | 검색·정렬·페이지 | 단건·검색/페이지 없음 |
 | 수용·후속 실행 시나리오 | 동시새reply는discussionlock후직접parent현재삭제검사;삭제자리작성자남음. |
 
-정상 입력 (JSON body; path ID는 경로에 포함):
+정상 입력 (전송 헤더를 JSON 객체로 표기; 실제 DELETE body는 없음):
 
 ```json
 {
-  "operationId": "00000006-0000-4000-8000-000000000001",
-  "expectedVersion": 1
+  "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+  "X-Expected-Version": 1
 }
 ```
 
@@ -1636,7 +1636,7 @@ FE: [moderation/types.ts](../../../../FE/src/features/moderation/types.ts). DB/�
 
 | 계약 | 상세 |
 | --- | --- |
-| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. report.actor만. |
+| 권한·소유권 | 초기화된 로그인 본인이 접수한 신고의 결과 조회. report.actor만. |
 | 입력·검증·생략/null | path operationId:UUID. |
 | 성공 필드 | ReportResult; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |
 | 처리·동시성·DB 효과 | 없거나타인명령404 OPERATION_NOT_FOUND. 아직없다는조회는늦은POST실패확정이아니므로원래명령으로재전송. details/대상원문반환안함. |

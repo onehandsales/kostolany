@@ -88,13 +88,32 @@
   },
   "integration": {
     "requirements": 80,
-    "tables": 70,
-    "columns": 789,
+    "tables": 73,
+    "columns": 831,
     "httpOperations": 115,
     "artifact": "written",
     "staticReview": "performed",
     "postgresExecution": "not-run"
   },
   "stage5Complete": false,
-  "scope": "recount existing review rows and residuals; not a new full FE/Medium review of all five areas"
+  "scope": "recount existing review rows and residuals; not a new full FE/Medium review of all five areas",
+  "fullReview": {
+    "baseline": "b22653b",
+    "date": "2026-12-05",
+    "record": "TODO/DB_API_STAGE5_REVIEW.md",
+    "scope": "document contracts reviewed; conditional and runtime work remains"
+  },
+  "conditionalFollowup": {
+    "date": "2026-12-05",
+    "issuesReviewed": 6,
+    "technicalContract": "supplemented",
+    "record": "TODO/DB_API_STAGE5_REVIEW.md#six-conditions-20261205",
+    "newTables": [
+      "DB-AUD-03",
+      "DB-ANA-06",
+      "DB-ANA-07"
+    ],
+    "remainingRows": 9,
+    "runtime": "not_run"
+  }
 }

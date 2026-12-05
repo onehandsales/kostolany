@@ -1,5 +1,7 @@
 # 전체 테이블·조회 구성표
 
+**6사안 보완 — 2026-12-05:** 현재 저장 구조73개·조회 구조7개·HTTP115개. 추가3개는 AUD03 음원 분할, ANA06 작성자별 영속 순번, ANA07 집계 입력 cut이다. [기술 계약](../DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)에 소유·권한·수명·조건부 범위를 기록했다. 아래 70개는 직전 통합 이력이다.
+
 **영역5 반영 — 2026-12-04:** [상세](../DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 NOT07/08·ANA04/05 추가, SYS02 채택. 현재 저장70개=기본68+조건부 ANA03/04 2개, 조회7개. 아래 이전 수치는 당시 기록이다. API는115개이며 NOT010을 추가했다.
 
 **영역4 반영 — 2026-12-04:** [결제·미디어 상세](../DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에서 MEM-07~09를 추가하고 AUD-01/02를 서버 방식으로 채택했다. 유효 저장 후보66개(기본64·조건부2)·조회7개. 조건부는 ANA-03/SYS-02이며 voice 공급자 매핑·실제 환경 검증은 별도다. 아래63/65 등은 당시 기록이다.
@@ -264,3 +266,13 @@
 | DB-ANA-04 | REQ-STATS-001/002·READ-001 → STA003/INT05 → [인정 사실](../DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md#db-ana-04) |
 | DB-ANA-05 | REQ-STATS-001/002 → STA001/002 → [글 manifest](../DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md#db-ana-05) |
 | DB-SYS-02 | REQ-NOTI-001~004·STATS-001/002와 검증된 producer 사건 → INT01/03/05 → [내구 작업](../DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md#db-sys-02) |
+
+## 6사안 내부 구조 추가 추적
+
+| 구조 | 근거·원본 책임 | 연결 |
+| --- | --- | --- |
+| DB-AUD-03 audio_segment | 긴 본문 전체 재생·불명 합성 결과 복구. media 소유, 원본 revision에서 파생 | MEDIA-001·MEM-009·NFR-005/007 → MED-002/003 → AUD02/03 |
+| DB-ANA-06 measurement_author_state | purge 뒤에도 입력/인정/보고서 순번을 재사용하지 않음. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA03/04/06 |
+| DB-ANA-07 measurement_intake_cut | 인정 사실과 접수/수집 완료를 구별. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA02/03/06/07 |
+
+새 화면·공급자 API·SQL view는 추가하지 않는다. 물리 구조의 자세한 제약/컬럼은 각 영역 DATABASE 문서와 통합 DDL, 기계 추적은 validation/traceability.json을 따른다.

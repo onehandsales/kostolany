@@ -1,0 +1,4715 @@
+{
+  "date": "2026-12-05",
+  "baselineCommit": "b22653bdbfa078a5a153f3e185a148a6ff14674b",
+  "scope": "whole service stage5 document contracts; no runtime certification; evidence groups identify inspected definitions and relevant branches, not full product test execution",
+  "requirements": {
+    "REQ-AUTH-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "AUTH",
+      "functionalSource": "../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-001",
+      "mediumFlows": [
+        "F52",
+        "F53",
+        "F61"
+      ],
+      "apis": [
+        "ACC-001",
+        "ACC-002"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03"
+      ],
+      "boundaries": [
+        "N01"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-AUTH-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "AUTH",
+      "functionalSource": "../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-002",
+      "mediumFlows": [
+        "F52",
+        "F53",
+        "F61"
+      ],
+      "apis": [
+        "ACC-002"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03"
+      ],
+      "boundaries": [
+        "N01"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-AUTH-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "AUTH",
+      "functionalSource": "../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-003",
+      "mediumFlows": [
+        "F52",
+        "F53",
+        "F61"
+      ],
+      "apis": [
+        "ACC-001"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03"
+      ],
+      "boundaries": [
+        "N01"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-AUTH-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "AUTH",
+      "functionalSource": "../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-004",
+      "mediumFlows": [
+        "F52",
+        "F53",
+        "F61"
+      ],
+      "apis": [
+        "ACC-001",
+        "ACC-002",
+        "NOT-001",
+        "NOT-006",
+        "NOT-007",
+        "NOT-010"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03",
+        "DB-NOT-02",
+        "DB-NOT-03",
+        "DB-NOT-07",
+        "DB-NOT-08",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N01"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-AUTH-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "AUTH",
+      "functionalSource": "../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-005",
+      "mediumFlows": [
+        "F52",
+        "F53",
+        "F61"
+      ],
+      "apis": [
+        "ACC-002",
+        "ACC-005",
+        "ACC-006",
+        "COM-001",
+        "COM-002",
+        "DIS-004",
+        "DIS-008"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-06",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-AUTH-006": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "AUTH",
+      "functionalSource": "../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-006",
+      "mediumFlows": [
+        "F52",
+        "F53",
+        "F61"
+      ],
+      "apis": [
+        "ACC-005",
+        "ACC-006",
+        "NOT-004",
+        "NOT-006"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-03",
+        "DB-COM-01",
+        "DB-NOT-01",
+        "DB-NOT-02",
+        "DB-NOT-08",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N03"
+      ],
+      "conditionalDependencies": []
+    },
+    "NFR-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-001",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N01"
+      ],
+      "conditionalDependencies": []
+    },
+    "NFR-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-002",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "NFR-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-003",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [
+        "DB-ANA-06",
+        "DB-ANA-07"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "NFR-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-004",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "NFR-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-005",
+      "mediumFlows": [],
+      "apis": [
+        "AST-002",
+        "AST-003",
+        "AST-004",
+        "AST-005",
+        "AST-006",
+        "AST-007",
+        "LIB-017",
+        "MED-005"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-AST-02",
+        "DB-AST-03",
+        "DB-AST-04",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-05",
+        "DB-LIB-07",
+        "DB-SYS-01",
+        "DB-AUD-03"
+      ],
+      "boundaries": [
+        "N02",
+        "N05"
+      ],
+      "conditionalDependencies": []
+    },
+    "NFR-006": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-006",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N03",
+        "N04",
+        "N05"
+      ],
+      "conditionalDependencies": []
+    },
+    "NFR-007": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-007",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [
+        "DB-ANA-06",
+        "DB-ANA-07",
+        "DB-AUD-03"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "NFR-008": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-008",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "NFR-009": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NFR",
+      "functionalSource": "../FUNCTIONAL_SPEC/COMMON.md#nfr-009",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N06"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-DISC-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "DISC",
+      "functionalSource": "../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-001",
+      "mediumFlows": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05"
+      ],
+      "apis": [
+        "COM-007",
+        "DIS-001",
+        "LIB-014"
+      ],
+      "tables": [
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-CNT-06",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-COM-05",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-09",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-DISC-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "DISC",
+      "functionalSource": "../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-002",
+      "mediumFlows": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05"
+      ],
+      "apis": [
+        "DIS-002",
+        "DIS-003",
+        "DIS-004"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CAT-04",
+        "DB-CAT-05",
+        "DB-CAT-06",
+        "DB-CAT-07",
+        "DB-CNT-03",
+        "DB-CNT-06",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-LIB-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-DISC-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "DISC",
+      "functionalSource": "../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-003",
+      "mediumFlows": [
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05"
+      ],
+      "apis": [
+        "DIS-002",
+        "DIS-004",
+        "DIS-005",
+        "DIS-006",
+        "DIS-007",
+        "DIS-008",
+        "DIS-009",
+        "DIS-010",
+        "DIS-013"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CAT-04",
+        "DB-CAT-05",
+        "DB-CAT-06",
+        "DB-CAT-07",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-06",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-COM-05",
+        "DB-LIB-01",
+        "DB-LIB-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-DISC-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "DISC",
+      "functionalSource": "../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-004",
+      "mediumFlows": [
+        "F12",
+        "F13"
+      ],
+      "apis": [
+        "COM-001",
+        "COM-002",
+        "COM-004",
+        "COM-005",
+        "DIS-001",
+        "DIS-004",
+        "DIS-008",
+        "LIB-019",
+        "LIB-022"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-CNT-06",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-COM-05",
+        "DB-LIB-06",
+        "DB-LIB-07",
+        "DB-LIB-08",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-DISC-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "DISC",
+      "functionalSource": "../FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005",
+      "mediumFlows": [
+        "F24",
+        "F26",
+        "F27",
+        "F28"
+      ],
+      "apis": [
+        "COM-004",
+        "COM-007",
+        "DIS-001",
+        "LIB-023"
+      ],
+      "tables": [
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-CNT-06",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-COM-05",
+        "DB-LIB-04",
+        "DB-LIB-09",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-LIST-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "LIST",
+      "functionalSource": "../FUNCTIONAL_SPEC/LIBRARY.md#req-list-001",
+      "mediumFlows": [
+        "F37",
+        "F41",
+        "F42",
+        "F45",
+        "F46",
+        "F47",
+        "F49",
+        "F50",
+        "F51"
+      ],
+      "apis": [
+        "LIB-001",
+        "LIB-003",
+        "LIB-004",
+        "LIB-008",
+        "LIB-009",
+        "LIB-014"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-04",
+        "DB-LIB-09",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-LIST-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "LIST",
+      "functionalSource": "../FUNCTIONAL_SPEC/LIBRARY.md#req-list-002",
+      "mediumFlows": [
+        "F37",
+        "F41",
+        "F42",
+        "F45",
+        "F46",
+        "F47",
+        "F49",
+        "F50",
+        "F51"
+      ],
+      "apis": [
+        "LIB-001",
+        "LIB-002",
+        "LIB-004",
+        "LIB-005",
+        "LIB-006"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-03",
+        "DB-LIB-04",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-LIST-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "LIST",
+      "functionalSource": "../FUNCTIONAL_SPEC/LIBRARY.md#req-list-003",
+      "mediumFlows": [
+        "F37",
+        "F41",
+        "F42",
+        "F45",
+        "F46",
+        "F47",
+        "F49",
+        "F50",
+        "F51"
+      ],
+      "apis": [
+        "LIB-003",
+        "LIB-011",
+        "LIB-012"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-LIST-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "LIST",
+      "functionalSource": "../FUNCTIONAL_SPEC/LIBRARY.md#req-list-004",
+      "mediumFlows": [
+        "F37",
+        "F41",
+        "F42",
+        "F45",
+        "F46",
+        "F47",
+        "F49",
+        "F50",
+        "F51"
+      ],
+      "apis": [
+        "LIB-003",
+        "LIB-008",
+        "LIB-009",
+        "LIB-010",
+        "LIB-023"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-04",
+        "DB-LIB-09",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-LIST-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "LIST",
+      "functionalSource": "../FUNCTIONAL_SPEC/LIBRARY.md#req-list-005",
+      "mediumFlows": [
+        "F37",
+        "F41",
+        "F42",
+        "F45",
+        "F46",
+        "F47",
+        "F49",
+        "F50",
+        "F51"
+      ],
+      "apis": [
+        "DIS-011",
+        "LIB-002",
+        "LIB-003",
+        "LIB-006",
+        "LIB-007",
+        "LIB-013",
+        "LIB-015"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-03",
+        "DB-LIB-04",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-LIST-006": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "LIST",
+      "functionalSource": "../FUNCTIONAL_SPEC/LIBRARY.md#req-list-006",
+      "mediumFlows": [
+        "F37",
+        "F41",
+        "F42",
+        "F45",
+        "F46",
+        "F47",
+        "F49",
+        "F50",
+        "F51"
+      ],
+      "apis": [
+        "COM-008",
+        "COM-010",
+        "DIS-011",
+        "LIB-001",
+        "LIB-002",
+        "LIB-003",
+        "LIB-007",
+        "LIB-013",
+        "LIB-015"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-COM-06",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-03",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEDIA-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEDIA",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEDIA.md#req-media-001",
+      "mediumFlows": [
+        "F26",
+        "F27",
+        "F28"
+      ],
+      "apis": [
+        "MED-001",
+        "MED-002",
+        "MED-003",
+        "MEM-002"
+      ],
+      "tables": [
+        "DB-AUD-01",
+        "DB-AUD-02",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-AUD-03"
+      ],
+      "boundaries": [
+        "N05"
+      ],
+      "conditionalDependencies": [
+        "MM-P01"
+      ]
+    },
+    "REQ-MEDIA-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEDIA",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEDIA.md#req-media-002",
+      "mediumFlows": [
+        "F48"
+      ],
+      "apis": [
+        "LIB-006",
+        "MED-004",
+        "MED-005",
+        "MEM-002"
+      ],
+      "tables": [
+        "DB-AST-01",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-03",
+        "DB-LIB-04",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N05"
+      ],
+      "conditionalDependencies": [
+        "CA-P03"
+      ]
+    },
+    "REQ-MEDIA-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEDIA",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEDIA.md#req-media-003",
+      "mediumFlows": [
+        "F48"
+      ],
+      "apis": [
+        "AST-004",
+        "LIB-006",
+        "MED-004",
+        "MED-005",
+        "MEM-002"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-08",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-03",
+        "DB-LIB-04",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N05"
+      ],
+      "conditionalDependencies": [
+        "CA-P03"
+      ]
+    },
+    "REQ-MEDIA-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEDIA",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEDIA.md#req-media-004",
+      "mediumFlows": [
+        "F60"
+      ],
+      "apis": [
+        "MEM-002"
+      ],
+      "tables": [
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08"
+      ],
+      "boundaries": [
+        "N03",
+        "N05"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-001",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-001",
+        "MEM-002"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-002",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-001"
+      ],
+      "tables": [
+        "DB-MEM-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": [
+        "MM-U01"
+      ]
+    },
+    "REQ-MEM-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-003",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-001",
+        "MEM-003",
+        "MEM-004"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "MM-U01"
+      ]
+    },
+    "REQ-MEM-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-004",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-002",
+        "MEM-003",
+        "MEM-004",
+        "MEM-005"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": [
+        "MM-U01"
+      ]
+    },
+    "REQ-MEM-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-005",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-002",
+        "MEM-003",
+        "MEM-004",
+        "MEM-005"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-006": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-006",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-002",
+        "MEM-004",
+        "MEM-005"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-007": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-007",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-002",
+        "MEM-003",
+        "MEM-004",
+        "MEM-005",
+        "MEM-006",
+        "MEM-008",
+        "MEM-009"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-05",
+        "DB-MEM-06",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-MEM-09",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-008": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-008",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-001",
+        "MEM-002",
+        "MEM-003",
+        "MEM-004"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "MM-U01"
+      ]
+    },
+    "REQ-MEM-009": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-009",
+      "mediumFlows": [
+        "F26",
+        "F27",
+        "F28",
+        "F48",
+        "F54",
+        "F60"
+      ],
+      "apis": [
+        "MED-002",
+        "MED-004",
+        "MEM-002",
+        "SHR-002"
+      ],
+      "tables": [
+        "DB-AUD-01",
+        "DB-AUD-02",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SHR-01",
+        "DB-SYS-01",
+        "DB-AUD-03"
+      ],
+      "boundaries": [
+        "N05"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-010": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-010",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-002",
+        "MEM-004",
+        "MEM-005",
+        "MEM-006",
+        "MEM-007",
+        "MEM-008",
+        "MEM-009"
+      ],
+      "tables": [
+        "DB-MEM-01",
+        "DB-MEM-02",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-05",
+        "DB-MEM-06",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-MEM-09",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-011": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-011",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "MEM-002",
+        "MEM-006",
+        "MEM-007",
+        "MEM-008",
+        "MEM-009"
+      ],
+      "tables": [
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-05",
+        "DB-MEM-06",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-MEM-09",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-MEM-012": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "MEM",
+      "functionalSource": "../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-012",
+      "mediumFlows": [
+        "F54"
+      ],
+      "apis": [
+        "CNT-001",
+        "MEM-001",
+        "MEM-002"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-05",
+        "DB-MEM-01",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08"
+      ],
+      "boundaries": [
+        "N06"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-NOTI-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NOTI",
+      "functionalSource": "../FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-001",
+      "mediumFlows": [
+        "F06"
+      ],
+      "apis": [
+        "COM-013",
+        "NOT-001",
+        "NOT-002",
+        "NOT-003"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-COM-09",
+        "DB-NOT-03",
+        "DB-NOT-07",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ]
+    },
+    "REQ-NOTI-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NOTI",
+      "functionalSource": "../FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-002",
+      "mediumFlows": [
+        "F43",
+        "F44",
+        "F58",
+        "F59"
+      ],
+      "apis": [
+        "COM-003",
+        "NOT-004",
+        "NOT-005"
+      ],
+      "tables": [
+        "DB-COM-01",
+        "DB-COM-03",
+        "DB-NOT-01",
+        "DB-NOT-04",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "NS-U01"
+      ]
+    },
+    "REQ-NOTI-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NOTI",
+      "functionalSource": "../FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-003",
+      "mediumFlows": [
+        "F58",
+        "F59"
+      ],
+      "apis": [
+        "NOT-004",
+        "NOT-006",
+        "NOT-007",
+        "NOT-010"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-NOT-01",
+        "DB-NOT-02",
+        "DB-NOT-04",
+        "DB-NOT-08",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N03"
+      ],
+      "conditionalDependencies": [
+        "NS-U03"
+      ]
+    },
+    "REQ-NOTI-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "NOTI",
+      "functionalSource": "../FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-004",
+      "mediumFlows": [
+        "F43",
+        "F44"
+      ],
+      "apis": [
+        "NOT-008",
+        "NOT-009"
+      ],
+      "tables": [
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-NOT-03",
+        "DB-NOT-04",
+        "DB-NOT-05",
+        "DB-NOT-06"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ]
+    },
+    "REQ-READ-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "READ",
+      "functionalSource": "../FUNCTIONAL_SPEC/READING.md#req-read-001",
+      "mediumFlows": [
+        "F16"
+      ],
+      "apis": [
+        "AST-004",
+        "CNT-001",
+        "COM-008",
+        "COM-010",
+        "COM-011",
+        "DIS-006",
+        "DIS-013",
+        "LIB-014",
+        "LIB-020",
+        "MED-005",
+        "STA-003"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-ANA-01",
+        "DB-ANA-02",
+        "DB-ANA-03",
+        "DB-ANA-04",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-08",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-COM-05",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-COM-09",
+        "DB-LIB-01",
+        "DB-LIB-02",
+        "DB-LIB-05",
+        "DB-LIB-06",
+        "DB-LIB-07",
+        "DB-LIB-08",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "NS-U02"
+      ]
+    },
+    "REQ-READ-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "READ",
+      "functionalSource": "../FUNCTIONAL_SPEC/READING.md#req-read-002",
+      "mediumFlows": [
+        "F16"
+      ],
+      "apis": [
+        "ACC-007",
+        "ACC-008",
+        "CNT-002"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-05",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-COM-03",
+        "DB-LIB-05",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-READ-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "READ",
+      "functionalSource": "../FUNCTIONAL_SPEC/READING.md#req-read-003",
+      "mediumFlows": [
+        "F25",
+        "F29"
+      ],
+      "apis": [
+        "CNT-001",
+        "CNT-002",
+        "LIB-016",
+        "LIB-017",
+        "LIB-018"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-ACC-05",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-05",
+        "DB-LIB-07",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-READ-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "READ",
+      "functionalSource": "../FUNCTIONAL_SPEC/READING.md#req-read-004",
+      "mediumFlows": [
+        "F25",
+        "F29"
+      ],
+      "apis": [
+        "CNT-001",
+        "CNT-002",
+        "COM-014",
+        "LIB-016",
+        "LIB-017",
+        "SHR-001"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-ACC-05",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-LIB-01",
+        "DB-LIB-05",
+        "DB-LIB-07",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N02",
+        "N03"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-READ-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "READ",
+      "functionalSource": "../FUNCTIONAL_SPEC/READING.md#req-read-005",
+      "mediumFlows": [
+        "F14",
+        "F15"
+      ],
+      "apis": [
+        "LIB-019",
+        "LIB-020",
+        "LIB-021",
+        "LIB-022"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-LIB-06",
+        "DB-LIB-07",
+        "DB-LIB-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SET-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SET",
+      "functionalSource": "../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-001",
+      "mediumFlows": [
+        "F24",
+        "F62"
+      ],
+      "apis": [
+        "ACC-009",
+        "ACC-010"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-04",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SET-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SET",
+      "functionalSource": "../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002",
+      "mediumFlows": [
+        "F58",
+        "F59"
+      ],
+      "apis": [
+        "ACC-001",
+        "ACC-003",
+        "ACC-004",
+        "COM-001",
+        "COM-003",
+        "COM-004",
+        "COM-006",
+        "NOT-004",
+        "NOT-005"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-COM-01",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-NOT-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N01"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SET-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SET",
+      "functionalSource": "../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-003",
+      "mediumFlows": [
+        "F58",
+        "F59"
+      ],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N03",
+        "N06"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SET-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SET",
+      "functionalSource": "../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-004",
+      "mediumFlows": [
+        "F58",
+        "F59"
+      ],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N03"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-STATS-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "STATS",
+      "functionalSource": "../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001",
+      "mediumFlows": [
+        "F63"
+      ],
+      "apis": [
+        "STA-001",
+        "STA-002",
+        "STA-003"
+      ],
+      "tables": [
+        "DB-ANA-01",
+        "DB-ANA-02",
+        "DB-ANA-03",
+        "DB-ANA-04",
+        "DB-ANA-05",
+        "DB-CNT-03",
+        "DB-SYS-02",
+        "DB-ANA-06",
+        "DB-ANA-07"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": [
+        "NS-U02",
+        "NS-U03"
+      ]
+    },
+    "REQ-STATS-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "STATS",
+      "functionalSource": "../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-002",
+      "mediumFlows": [
+        "F63"
+      ],
+      "apis": [
+        "STA-001",
+        "STA-002",
+        "STA-003"
+      ],
+      "tables": [
+        "DB-ANA-01",
+        "DB-ANA-02",
+        "DB-ANA-03",
+        "DB-ANA-04",
+        "DB-ANA-05",
+        "DB-CNT-03",
+        "DB-SYS-02",
+        "DB-ANA-06",
+        "DB-ANA-07"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": [
+        "NS-U02",
+        "NS-U03"
+      ]
+    },
+    "REQ-SHARE-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SHARE",
+      "functionalSource": "../FUNCTIONAL_SPEC/SHARING.md#req-share-001",
+      "mediumFlows": [
+        "F39",
+        "F40"
+      ],
+      "apis": [
+        "DIS-009",
+        "SHR-001",
+        "SHR-003"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-COM-01",
+        "DB-COM-03",
+        "DB-COM-07",
+        "DB-LIB-01",
+        "DB-SHR-01"
+      ],
+      "boundaries": [
+        "N03"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SHARE-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SHARE",
+      "functionalSource": "../FUNCTIONAL_SPEC/SHARING.md#req-share-002",
+      "mediumFlows": [
+        "F39",
+        "F40"
+      ],
+      "apis": [
+        "MEM-002",
+        "SHR-002",
+        "SHR-003"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-COM-03",
+        "DB-COM-07",
+        "DB-LIB-01",
+        "DB-MEM-03",
+        "DB-MEM-04",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SHR-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SHARE-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SHARE",
+      "functionalSource": "../FUNCTIONAL_SPEC/SHARING.md#req-share-003",
+      "mediumFlows": [
+        "F39",
+        "F40"
+      ],
+      "apis": [
+        "CNT-001",
+        "SHR-001",
+        "SHR-002",
+        "SHR-003"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-COM-07",
+        "DB-LIB-01",
+        "DB-LIB-05",
+        "DB-MEM-07",
+        "DB-MEM-08",
+        "DB-SHR-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SHARE-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SHARE",
+      "functionalSource": "../FUNCTIONAL_SPEC/SHARING.md#req-share-004",
+      "mediumFlows": [
+        "F39",
+        "F40"
+      ],
+      "apis": [
+        "AST-004",
+        "SHR-001"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-08",
+        "DB-LIB-01"
+      ],
+      "boundaries": [
+        "N03"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-001",
+      "mediumFlows": [
+        "F17",
+        "F19",
+        "F20",
+        "F21",
+        "F55",
+        "F56",
+        "F57"
+      ],
+      "apis": [
+        "ACC-001",
+        "ACC-003",
+        "ACC-004",
+        "AST-002",
+        "AST-003",
+        "AST-004",
+        "AST-005",
+        "AST-006",
+        "AST-007",
+        "CNT-003",
+        "DIS-009",
+        "DIS-010",
+        "DIS-011",
+        "DIS-012"
+      ],
+      "tables": [
+        "DB-ACC-01",
+        "DB-ACC-02",
+        "DB-ACC-03",
+        "DB-AST-01",
+        "DB-AST-02",
+        "DB-AST-03",
+        "DB-AST-04",
+        "DB-CAT-01",
+        "DB-CAT-05",
+        "DB-CNT-01",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-COM-01",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-002",
+      "mediumFlows": [
+        "F17",
+        "F19",
+        "F20",
+        "F21"
+      ],
+      "apis": [
+        "COM-001",
+        "COM-002",
+        "COM-003",
+        "DIS-012"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-COM-01",
+        "DB-COM-03",
+        "DB-NOT-04",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-003",
+      "mediumFlows": [
+        "F18",
+        "F22",
+        "F23"
+      ],
+      "apis": [
+        "COM-004",
+        "COM-005",
+        "COM-006",
+        "COM-021"
+      ],
+      "tables": [
+        "DB-CAT-01",
+        "DB-CNT-03",
+        "DB-COM-02",
+        "DB-COM-03",
+        "DB-COM-04",
+        "DB-COM-07",
+        "DB-COM-10",
+        "DB-LIB-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-004",
+      "mediumFlows": [
+        "F38"
+      ],
+      "apis": [
+        "COM-008",
+        "COM-009"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-01",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N06"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-005",
+      "mediumFlows": [
+        "F25",
+        "F29",
+        "F30",
+        "F31",
+        "F32",
+        "F33",
+        "F34",
+        "F35",
+        "F36"
+      ],
+      "apis": [
+        "COM-010",
+        "COM-011",
+        "COM-012",
+        "COM-013",
+        "COM-014",
+        "COM-015",
+        "COM-016"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-COM-03",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-COM-09",
+        "DB-LIB-01",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-006": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-006",
+      "mediumFlows": [
+        "F30",
+        "F31",
+        "F32",
+        "F33",
+        "F34",
+        "F35",
+        "F36"
+      ],
+      "apis": [
+        "CNT-001",
+        "COM-010",
+        "COM-011",
+        "COM-015",
+        "COM-016",
+        "COM-017",
+        "COM-018",
+        "COM-019",
+        "COM-020"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-03",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-COM-09",
+        "DB-LIB-01",
+        "DB-LIB-05",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-007": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-007",
+      "mediumFlows": [
+        "F18",
+        "F22",
+        "F23"
+      ],
+      "apis": [
+        "COM-006",
+        "COM-021",
+        "COM-022"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-07",
+        "DB-COM-10",
+        "DB-LIB-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N03"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-008": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-008",
+      "mediumFlows": [
+        "F30",
+        "F31",
+        "F32",
+        "F33",
+        "F34",
+        "F35",
+        "F36"
+      ],
+      "apis": [
+        "COM-016",
+        "COM-017"
+      ],
+      "tables": [
+        "DB-COM-03",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-COM-09",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-SOC-009": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "SOC",
+      "functionalSource": "../FUNCTIONAL_SPEC/SOCIAL.md#req-soc-009",
+      "mediumFlows": [
+        "F30",
+        "F31",
+        "F32",
+        "F33",
+        "F34",
+        "F35",
+        "F36"
+      ],
+      "apis": [
+        "COM-011",
+        "COM-012",
+        "COM-013",
+        "COM-019"
+      ],
+      "tables": [
+        "DB-CNT-03",
+        "DB-COM-03",
+        "DB-COM-06",
+        "DB-COM-07",
+        "DB-COM-08",
+        "DB-COM-09",
+        "DB-LIB-01",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02",
+        "N06"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WEB-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WEB",
+      "functionalSource": "../FUNCTIONAL_SPEC/WEB.md#req-web-001",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N04"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WEB-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WEB",
+      "functionalSource": "../FUNCTIONAL_SPEC/WEB.md#req-web-002",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N04"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WEB-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WEB",
+      "functionalSource": "../FUNCTIONAL_SPEC/WEB.md#req-web-003",
+      "mediumFlows": [],
+      "apis": [],
+      "tables": [],
+      "boundaries": [
+        "N04",
+        "N06"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-001": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-001",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "CNT-004",
+        "CNT-005"
+      ],
+      "tables": [
+        "DB-AST-01",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-002": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-002",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "AST-005",
+        "AST-006",
+        "CNT-004",
+        "CNT-005"
+      ],
+      "tables": [
+        "DB-AST-01",
+        "DB-AST-02",
+        "DB-AST-03",
+        "DB-AST-04",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-003": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-003",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "AST-001",
+        "AST-002",
+        "AST-003",
+        "AST-004",
+        "AST-005",
+        "AST-006",
+        "AST-007",
+        "CNT-005",
+        "CNT-010"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-AST-02",
+        "DB-AST-03",
+        "DB-AST-04",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-004": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-004",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "AST-005",
+        "CNT-003",
+        "CNT-004",
+        "CNT-005"
+      ],
+      "tables": [
+        "DB-AST-01",
+        "DB-AST-02",
+        "DB-AST-03",
+        "DB-AST-04",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-SYS-01"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-005": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-005",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "CNT-004",
+        "CNT-005",
+        "CNT-006",
+        "CNT-008",
+        "CNT-009"
+      ],
+      "tables": [
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [
+        "N02"
+      ],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-006": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-006",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "CNT-006",
+        "CNT-007",
+        "CNT-009"
+      ],
+      "tables": [
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    },
+    "REQ-WRITE-007": {
+      "review": "document-and-trace-reviewed; runtime not verified",
+      "evidenceGroup": "WRITE",
+      "functionalSource": "../FUNCTIONAL_SPEC/WRITING.md#req-write-007",
+      "mediumFlows": [
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11"
+      ],
+      "apis": [
+        "CNT-001",
+        "CNT-005",
+        "CNT-006",
+        "CNT-007",
+        "DIS-010"
+      ],
+      "tables": [
+        "DB-ACC-02",
+        "DB-AST-01",
+        "DB-CAT-01",
+        "DB-CAT-02",
+        "DB-CAT-03",
+        "DB-CAT-05",
+        "DB-CNT-01",
+        "DB-CNT-02",
+        "DB-CNT-03",
+        "DB-CNT-04",
+        "DB-CNT-05",
+        "DB-CNT-06",
+        "DB-CNT-07",
+        "DB-CNT-08",
+        "DB-COM-03",
+        "DB-COM-05",
+        "DB-LIB-05",
+        "DB-SYS-01",
+        "DB-SYS-02"
+      ],
+      "boundaries": [],
+      "conditionalDependencies": []
+    }
+  },
+  "evidenceGroups": {
+    "AUTH": [
+      "FE/src/features/auth/types.ts",
+      "FE/src/features/auth/emailAuthSource.ts",
+      "FE/src/features/auth/createAuthStore.test.ts",
+      "FE/src/features/onboarding/onboardingSource.ts",
+      "FE/src/features/onboarding/onboarding.test.ts"
+    ],
+    "DISC": [
+      "FE/src/features/feed/types.ts",
+      "FE/src/features/feed/data/mockFeedSource.test.ts",
+      "FE/src/features/search/data/mockSearchSource.test.ts",
+      "FE/src/features/search/catalogSearch.test.ts",
+      "FE/src/features/recommendations/types.ts",
+      "FE/src/features/topics/types.ts"
+    ],
+    "LIST": [
+      "FE/src/features/bookmarks/types.ts",
+      "FE/src/features/bookmarks/listTypes.ts",
+      "FE/src/features/bookmarks/data/createMockUserListSource.ts",
+      "FE/src/features/public-lists/types.ts",
+      "FE/src/features/public-lists/createPublicListStore.test.ts"
+    ],
+    "MEDIA": [
+      "FE/src/features/listening/types.ts",
+      "FE/src/features/listening/listeningOptions.ts",
+      "FE/src/features/listening/createListeningStore.test.ts",
+      "FE/src/features/downloads/types.ts",
+      "FE/src/features/downloads/publishedDownload.test.ts",
+      "FE/src/features/app-icon/types.ts"
+    ],
+    "MEM": [
+      "FE/src/features/membership/types.ts",
+      "FE/src/features/membership/createMockMembershipSource.ts",
+      "FE/src/features/membership/createMembershipSession.test.ts"
+    ],
+    "NOTI": [
+      "FE/src/features/notifications/types.ts",
+      "FE/src/features/notifications/notifications.test.ts",
+      "FE/src/features/digest/types.ts",
+      "FE/src/features/digest/createDigestStore.test.ts"
+    ],
+    "READ": [
+      "FE/src/features/article/types.ts",
+      "FE/src/features/article/explanationTypes.ts",
+      "FE/src/features/article/ExplanationPreference.test.tsx",
+      "FE/src/features/highlights/types.ts",
+      "FE/src/features/reading-history/types.ts",
+      "FE/src/features/reading-history/ReadingHistoryDeletion.test.ts"
+    ],
+    "SET": [
+      "FE/src/features/settings/displayTypes.ts",
+      "FE/src/features/settings/types.ts",
+      "FE/src/features/settings/createDisplaySettingsStore.test.ts",
+      "FE/src/features/settings/settingsDestinations.ts"
+    ],
+    "STATS": [
+      "FE/src/features/story-stats/types.ts",
+      "FE/src/features/story-stats/statsValidation.ts"
+    ],
+    "SHARE": [
+      "FE/src/features/sharing/types.ts",
+      "FE/src/features/sharing/types.test.ts"
+    ],
+    "SOC": [
+      "FE/src/features/profile/types.ts",
+      "FE/src/features/profile/profileValidation.ts",
+      "FE/src/features/profile/ProfileDetails.test.tsx",
+      "FE/src/features/community/types.ts",
+      "FE/src/features/moderation/types.ts",
+      "FE/src/features/reactions/types.ts",
+      "FE/src/features/responses/types.ts",
+      "FE/src/features/responses/responseVisibility.ts",
+      "FE/src/features/responses/data/createMockResponseSource.ts",
+      "FE/src/features/responses/ResponseModeration.test.ts",
+      "FE/src/features/likes/types.ts"
+    ],
+    "WRITE": [
+      "FE/src/features/editor/editorModel.ts",
+      "FE/src/features/editor/publishing.ts",
+      "FE/src/features/editor/draftSource.ts",
+      "FE/src/features/editor/draftSession.test.ts",
+      "FE/src/features/editor/publishing.test.ts",
+      "FE/src/features/editor/publishedSelection.test.ts"
+    ],
+    "WEB": [
+      "Web/src/features/support/contact.ts",
+      "Web/src/features/support/SupportPage.tsx",
+      "Web/src/shared/ThemeSwitcher.tsx",
+      "Web/src/features/policies/PolicyPage.tsx",
+      "FE/src/features/settings/settingsDestinations.ts"
+    ],
+    "NFR": [
+      "AGENT/SOFTWARE_AGENT/COMMON/ENGINEERING_RULES.md",
+      "AGENT/SOFTWARE_AGENT/COMMON/API_CONTRACT.md",
+      "AGENT/SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md",
+      "AGENT/SOFTWARE_AGENT/BACKEND_AGENT/TRANSACTION.md",
+      "AGENT/SOFTWARE_AGENT/DB_AGENT/SUPABASE_SETUP.md"
+    ]
+  },
+  "mediumFlows": {
+    "F01": "medium/flows/Explore/ANALYSIS.md",
+    "F02": "medium/flows/Explore/Searching Medium/ANALYSIS.md",
+    "F03": "medium/flows/Explore/Topic detail/ANALYSIS.md",
+    "F04": "medium/flows/Explore/Topic detail/Browse curated list/ANALYSIS.md",
+    "F05": "medium/flows/Home/ANALYSIS.md",
+    "F06": "medium/flows/Home/Notifications/ANALYSIS.md",
+    "F07": "medium/flows/Home/Publishing a story/Adding topics/ANALYSIS.md",
+    "F08": "medium/flows/Home/Publishing a story/ANALYSIS.md",
+    "F09": "medium/flows/Home/Publishing a story/Changing text format/ANALYSIS.md",
+    "F10": "medium/flows/Home/Publishing a story/Drafts/ANALYSIS.md",
+    "F11": "medium/flows/Home/Publishing a story/Mentioning a user/ANALYSIS.md",
+    "F12": "medium/flows/Home/Refine recommendations/ANALYSIS.md",
+    "F13": "medium/flows/Home/Refine recommendations/Filtering suggestions/ANALYSIS.md",
+    "F14": "medium/flows/Home/Refine recommendations/Reading history/ANALYSIS.md",
+    "F15": "medium/flows/Home/Refine recommendations/Reading history/Clearing history/ANALYSIS.md",
+    "F16": "medium/flows/Home/Story detail/ANALYSIS.md",
+    "F17": "medium/flows/Home/Story detail/Author detail/ANALYSIS.md",
+    "F18": "medium/flows/Home/Story detail/Author detail/Blocking an author/ANALYSIS.md",
+    "F19": "medium/flows/Home/Story detail/Author detail/Following an author/ANALYSIS.md",
+    "F20": "medium/flows/Home/Story detail/Author detail/Following an author/Unfollowing an author/ANALYSIS.md",
+    "F21": "medium/flows/Home/Story detail/Author detail/Following list/ANALYSIS.md",
+    "F22": "medium/flows/Home/Story detail/Author detail/Muting an author/ANALYSIS.md",
+    "F23": "medium/flows/Home/Story detail/Author detail/Reporting an author/ANALYSIS.md",
+    "F24": "medium/flows/Home/Story detail/Changing display/ANALYSIS.md",
+    "F25": "medium/flows/Home/Story detail/Highlighting a phrase/ANALYSIS.md",
+    "F26": "medium/flows/Home/Story detail/Listening to a story/ANALYSIS.md",
+    "F27": "medium/flows/Home/Story detail/Listening to a story/Changing playback speed/ANALYSIS.md",
+    "F28": "medium/flows/Home/Story detail/Listening to a story/Changing voice/ANALYSIS.md",
+    "F29": "medium/flows/Home/Story detail/Responding to a phrase/ANALYSIS.md",
+    "F30": "medium/flows/Home/Story detail/Responses/ANALYSIS.md",
+    "F31": "medium/flows/Home/Story detail/Responses/Commenting a story/ANALYSIS.md",
+    "F32": "medium/flows/Home/Story detail/Responses/Commenting a story/Deleting a response/ANALYSIS.md",
+    "F33": "medium/flows/Home/Story detail/Responses/Commenting a story/Editing a response/ANALYSIS.md",
+    "F34": "medium/flows/Home/Story detail/Responses/Medium policy/ANALYSIS.md",
+    "F35": "medium/flows/Home/Story detail/Responses/Replying a response/ANALYSIS.md",
+    "F36": "medium/flows/Home/Story detail/Responses/Sorting responses/ANALYSIS.md",
+    "F37": "medium/flows/Home/Story detail/Saving a story/ANALYSIS.md",
+    "F38": "medium/flows/Home/Story detail/Sending claps/ANALYSIS.md",
+    "F39": "medium/flows/Home/Story detail/Sharing a story/ANALYSIS.md",
+    "F40": "medium/flows/Home/Story detail/Sharing a story/Downloading an image/ANALYSIS.md",
+    "F41": "medium/flows/Library/ANALYSIS.md",
+    "F42": "medium/flows/Library/Creating a list/ANALYSIS.md",
+    "F43": "medium/flows/Library/Filtering digest/ANALYSIS.md",
+    "F44": "medium/flows/Library/Filtering digest/Digest settings/ANALYSIS.md",
+    "F45": "medium/flows/Library/List detail/Adding a note/ANALYSIS.md",
+    "F46": "medium/flows/Library/List detail/ANALYSIS.md",
+    "F47": "medium/flows/Library/List detail/Deleting a list/ANALYSIS.md",
+    "F48": "medium/flows/Library/List detail/Downloading a list/ANALYSIS.md",
+    "F49": "medium/flows/Library/List detail/Making a list private/ANALYSIS.md",
+    "F50": "medium/flows/Library/List detail/Removing a story/ANALYSIS.md",
+    "F51": "medium/flows/Library/List detail/Reordering items/ANALYSIS.md",
+    "F52": "medium/flows/Logging in/ANALYSIS.md",
+    "F53": "medium/flows/Onboarding/ANALYSIS.md",
+    "F54": "medium/flows/Onboarding/Subscribing to Medium/ANALYSIS.md",
+    "F55": "medium/flows/Profile/ANALYSIS.md",
+    "F56": "medium/flows/Profile/Editing profile information/Adding pronouns/ANALYSIS.md",
+    "F57": "medium/flows/Profile/Editing profile information/ANALYSIS.md",
+    "F58": "medium/flows/Profile/Settings/ANALYSIS.md",
+    "F59": "medium/flows/Profile/Settings/Changing notification settings/ANALYSIS.md",
+    "F60": "medium/flows/Profile/Settings/Custom app icon/ANALYSIS.md",
+    "F61": "medium/flows/Profile/Settings/Logging out/ANALYSIS.md",
+    "F62": "medium/flows/Profile/Settings/Switching to dark mode/ANALYSIS.md",
+    "F63": "medium/flows/Profile/Story stats/ANALYSIS.md"
+  },
+  "evidenceHashes": {
+    "AGENT/SOFTWARE_AGENT/BACKEND_AGENT/TRANSACTION.md": "e3a5c116a386b75069a1517ec0dc38d3ccb9cd90f09b5682e50816974bbb017b",
+    "AGENT/SOFTWARE_AGENT/COMMON/API_CONTRACT.md": "45cf79c89a788feef30b43c78bc566db9d8c4dab3795f054140b6f093c936b69",
+    "AGENT/SOFTWARE_AGENT/COMMON/ENGINEERING_RULES.md": "f16ed2506f15b344d41741a7e769980deb14401b2b5bb3d9e3fa2da8c4ed6f07",
+    "AGENT/SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md": "d0c523f230ad01a1acce66705ef6b2e0b9a99570e5e1120d8622b1d4d16b95df",
+    "AGENT/SOFTWARE_AGENT/DB_AGENT/SUPABASE_SETUP.md": "4c4052cc88b619bc36be463d2bd5abe78ce5f2c68164e9fc6426003edbc10fd6",
+    "FE/src/features/app-icon/types.ts": "c8d9042e5a2e367327684b1df9921d68fefa4e7486f06541a31ec609a2a66302",
+    "FE/src/features/article/ExplanationPreference.test.tsx": "288f1f317de0b98821621d07dd750a66169b36a21f93cbf11710491ace9fb1ea",
+    "FE/src/features/article/explanationTypes.ts": "aeb902455faf1a70ff45a8a67bd4c36e17bf348abb02490de91f1dc73d5c8b62",
+    "FE/src/features/article/types.ts": "fde6c32be62c567a4a6aa86859bd0d0e01fc0bb22f52f2c2ec68ec9ab24979cb",
+    "FE/src/features/auth/createAuthStore.test.ts": "3653fd296cc7c3e0387e6d8a1988a40308dee63748ed71078c0cbf59120b064b",
+    "FE/src/features/auth/emailAuthSource.ts": "f47a1f8d6030775e32ff23da8282d5ec73a1f5265deb5685292e43f62e5e310e",
+    "FE/src/features/auth/types.ts": "6d8609543d0e92ade390e6943d3d5a6711e265db05d2636a187b7e4b1faa9646",
+    "FE/src/features/bookmarks/data/createMockUserListSource.ts": "1323aa9ff08561db86c52b29a65e7b9491a153b9d1929a1340dd0b47e2c7b33a",
+    "FE/src/features/bookmarks/listTypes.ts": "7c100fde5b977e3967c889153e5d89c99c40b841d7f04330d38cff5fbdd4b9ac",
+    "FE/src/features/bookmarks/types.ts": "1ddba82a6d1196f2c7acced34432bf7a33b73606661757ba5abf3b6a662b2b48",
+    "FE/src/features/community/types.ts": "151183dae381fd164cea4268bf3978e0f391cc2df824956288a26b146f6e32d1",
+    "FE/src/features/digest/createDigestStore.test.ts": "c679bb45b40bf040dbd624d0ce292846230ab59504fe3b75cbd4e0499a71fbb2",
+    "FE/src/features/digest/types.ts": "7306b7ceaff20e48be56ccc248ebdbb0a126415b2b16db9c5d5fd32cc9e93070",
+    "FE/src/features/downloads/publishedDownload.test.ts": "5764302c683a9dd91e35b0afd89b125a8d084b68a4816d8c705aa7532ea86004",
+    "FE/src/features/downloads/types.ts": "55e991ffee463ead9ca7a81102acd703af0d653eb69bf730670781185c43b4ea",
+    "FE/src/features/editor/draftSession.test.ts": "dcee5ae2322de791330527a9d1e515834b5aae86f35c64db56a19c6d3795dea9",
+    "FE/src/features/editor/draftSource.ts": "07f3d8b6be337dcb15710c5b0cc73ea19656b0921fb11e30227e121b16dacc5f",
+    "FE/src/features/editor/editorModel.ts": "8ebe6859919e18f74ee1acd1e78bac00a53822e26aaf854817594b37288f94a6",
+    "FE/src/features/editor/publishedSelection.test.ts": "0061cbdc77ee3de751a09184c1e11b322a1bb3e27bfa912a5d5a96ffa10f7ae5",
+    "FE/src/features/editor/publishing.test.ts": "2513023b09ea0f0a605f3ebd5e757adfd4db8b0012f3d4415285ce88ad00e9f1",
+    "FE/src/features/editor/publishing.ts": "7d5991c1943da30732cf5b4c2845696e3d21b53ec12a3a6e44193a89196c5fbd",
+    "FE/src/features/feed/data/mockFeedSource.test.ts": "a921a0bc13a9542909ab17fb024a86b2bd64408f63f8f92bd5fc8249de400749",
+    "FE/src/features/feed/types.ts": "ce8d06b55b0cefbf69f132ea5920e319a93fa40a9b4e89e0126cc6944136fdd9",
+    "FE/src/features/highlights/types.ts": "4d6577e740a8ce72410ad6f0fbcf9cd7b6abe9a099a567d4a5332f0fc3c6ea97",
+    "FE/src/features/listening/createListeningStore.test.ts": "2023ebb1cd170b2e6c3bc95a10b882c85108b24c4ecd01084958b68e26a9692f",
+    "FE/src/features/listening/listeningOptions.ts": "3114f81fae89d31808925a84cf6873f752b96128443a7bef8552b28692e986a5",
+    "FE/src/features/listening/types.ts": "d79a5e5f8a55fe080584aadc2ad47888d64c3d1ed30c982910651003f7d75d4d",
+    "FE/src/features/membership/createMembershipSession.test.ts": "645bfce250adc45a1ff2063905b784b71b25fff2e1ce49a098dd2ec42a88fa45",
+    "FE/src/features/membership/createMockMembershipSource.ts": "74ac14639f4dc206e4563a611c4aa045bf623d1bbc0685a5238a1f0b1df79404",
+    "FE/src/features/membership/types.ts": "5da253ee8d261390bfe845ab5def37501c2a5a119c168af1ffb28e76eb48b499",
+    "FE/src/features/moderation/types.ts": "53f28f341e4efab6f16abbc00318e7fc70b75f9b76f86059d409a529cd5c32ce",
+    "FE/src/features/notifications/notifications.test.ts": "d179e68f0a9cd9189dca2f8e7a8021eb96f608ead3ebbed36d096e74de801909",
+    "FE/src/features/notifications/types.ts": "edab806561cce9773073cc9ff99aff7114fc0b4737e57d8c4428eefc29179bd2",
+    "FE/src/features/onboarding/onboarding.test.ts": "e550cef134b012cc1aa50b65fff69fdd7cdb688166c5549a82a5d87b674a39c2",
+    "FE/src/features/onboarding/onboardingSource.ts": "5c72b267bb86af181304a6e35f7c136a38d0140df7715109b6a81cd16c04a3e3",
+    "FE/src/features/profile/ProfileDetails.test.tsx": "64b9227835dd5786c420165eb155c0894a557c0d95ba470b2ae45286af10f6c5",
+    "FE/src/features/profile/profileValidation.ts": "90c6095aa76c4c44ca120018b16eaf159bc140ae689e75ba66ae1da6d2c419a8",
+    "FE/src/features/profile/types.ts": "a04d0f03cc2b360cc57f94e7694af36d3fac444c81dbdc066cfc9b8ebbd522de",
+    "FE/src/features/public-lists/createPublicListStore.test.ts": "5e36abf130504bf5d1024e8cdab8eeb7697a30857b909f62c8da494bcb6fe8ba",
+    "FE/src/features/public-lists/types.ts": "50d538171c9b50db494bf8ada75fffd99032c50650a9ba262dda6095d687aeef",
+    "FE/src/features/reactions/types.ts": "4a049913075ca22a76c56fdfb366b58500d4fb63d4cd434a20c4227adb5bdb0d",
+    "FE/src/features/reading-history/ReadingHistoryDeletion.test.ts": "8c3491dea5b0435002d42976837322c5157ff15afb6adf07e41e613db9628e63",
+    "FE/src/features/reading-history/types.ts": "c4b3130f5f805af66e2acfe4eda7d16b81549b52fa1be21fe8804e12fa4653eb",
+    "FE/src/features/recommendations/types.ts": "a69c32eda70983ebfca84d64126c5b353ae0f1e936cc88c2b404ae62132f46d0",
+    "FE/src/features/responses/ResponseModeration.test.ts": "89cc8543b49ca466c371a27cd8f26b88113e6fe2f474ef9d59ac21a56a76de56",
+    "FE/src/features/responses/data/createMockResponseSource.ts": "489f1edb3f007239a286d40ae72205de4936c80ab5f6c0148ab6fd7363c485da",
+    "FE/src/features/responses/responseVisibility.ts": "0a73228ddbfd6c9f658c670d064a9be9227cbef85128e7867da23743840cff66",
+    "FE/src/features/responses/types.ts": "ea367a7932994111d33a1885e38fcee97622f03ae6de3784bb72f90631913024",
+    "FE/src/features/search/catalogSearch.test.ts": "6b7049d7e9335fa302d0aa87dc1fc09e81e28c6858934b53be1f282d00045744",
+    "FE/src/features/search/data/mockSearchSource.test.ts": "abaf2345ab2fdf1fea4db49355fef9dbec5865dbe5bc29ea1a4d6bf73a11584d",
+    "FE/src/features/settings/createDisplaySettingsStore.test.ts": "0df0bd12b16d5dbbbe8ae331d01acd44c436915fd9e5ae253f86a927012b4d5f",
+    "FE/src/features/settings/displayTypes.ts": "dde51fb9c1e217bf0b68c7529192a19b45c22426313e2854f563cf6cde80acf9",
+    "FE/src/features/settings/settingsDestinations.ts": "8a7f3506c111fd78f3cbdc9fb077e40a870e0d677d0f3c7627642ee482a3986d",
+    "FE/src/features/settings/types.ts": "605348ba97b7b12c8c86afbf53b99653f95c335f8c20c66afda1c377447dd063",
+    "FE/src/features/sharing/types.test.ts": "b9f0d038ea914dfff7c9588c820c4ee51dca37d4c0bb5989ce57977e2d5a156d",
+    "FE/src/features/sharing/types.ts": "9de4fe2dc7dfc50d1732b4890a5af0b8afd4719612c0fe63c8f94138df376117",
+    "FE/src/features/story-stats/statsValidation.ts": "2ba4fcadec6ea4eb3a1859bd188715cda3caf93d5b62b6d0f08f205a7aa6cffb",
+    "FE/src/features/story-stats/types.ts": "1b13b95c201263fe22122d666efa0b92dac479235d497b97fbc2f5074d491f19",
+    "FE/src/features/topics/types.ts": "2bec0f47a57033196fcf05c4406a6d6c104e8d9f0188e417e000f516a64eeb93",
+    "Web/src/features/policies/PolicyPage.tsx": "ab3d171cce041c93f855c4159e457050db15940810c938ce2401a6abdc67973f",
+    "Web/src/features/support/SupportPage.tsx": "2446f173215745af6613b5a07f1909e085b2d7fd8c7b23c7eccf6754ae0dd262",
+    "Web/src/features/support/contact.ts": "2e2291e7a0419ace7a87f8341546006c9e8cbdb6cc2087f277b700d85567148d",
+    "Web/src/shared/ThemeSwitcher.tsx": "8d787af6177cc3d46563a9a3ca0720d80040abe93078c586ad5d55dfa79a9268",
+    "medium/flows/Explore/ANALYSIS.md": "f607eab58e4c450c73931136c1375ecdf849683d183e04c47fddc6a7fcfb7ce0",
+    "medium/flows/Explore/Searching Medium/ANALYSIS.md": "7a92417cf17124bfcc14f65177ba45e8dce352b76d901ac561d671b714e1a21b",
+    "medium/flows/Explore/Topic detail/ANALYSIS.md": "b4530c65aacfffde23155b66f9f066a2162cedf1bdad99f676bf8021e7e1e176",
+    "medium/flows/Explore/Topic detail/Browse curated list/ANALYSIS.md": "512149cb79b684d472bc8ac7accb9c13c8de9e5996d1e41cebf878838077e885",
+    "medium/flows/Home/ANALYSIS.md": "e2d227700b3e246ddcd482f65c580ef9dca03fd5d77ae6a94f4a195126eec6b0",
+    "medium/flows/Home/Notifications/ANALYSIS.md": "f19f55a7f9f820326f5073e8c2b698dd37dfe31d9b2fac93ffdc5629995805cc",
+    "medium/flows/Home/Publishing a story/ANALYSIS.md": "1b41eebe15cdc5fe4706861b86012ad436a7ed426e6f174de91046c7391cdce8",
+    "medium/flows/Home/Publishing a story/Adding topics/ANALYSIS.md": "509865f9c4757ecc8233603a7f65b9aec8a46b364bb91899ced69e39f2baa284",
+    "medium/flows/Home/Publishing a story/Changing text format/ANALYSIS.md": "e77ed4836fb9cb4694513e2f27f31f4d3d5755747933d6ffe99c98408c6b2f55",
+    "medium/flows/Home/Publishing a story/Drafts/ANALYSIS.md": "7acefe507ebbddae9f079c65b9302eefc6c446b7d3b82e7a384e08c178c69d2f",
+    "medium/flows/Home/Publishing a story/Mentioning a user/ANALYSIS.md": "2c6ac9144158b11239109b4dc1a17a133cd4f6edc6345eee9be4b1f036e97ac9",
+    "medium/flows/Home/Refine recommendations/ANALYSIS.md": "09b4061023f58eeb37190447a30d8adea256921ca92a8430c4353280069da4e2",
+    "medium/flows/Home/Refine recommendations/Filtering suggestions/ANALYSIS.md": "58e8630b01e05d1d9d6e4a64a3d1fec30eb3c626751e252f8dbfd504e9dd3684",
+    "medium/flows/Home/Refine recommendations/Reading history/ANALYSIS.md": "4a8c2c5bec31d69b3f634b7bab9755c3ea1a5ee889636381c6147227d785e629",
+    "medium/flows/Home/Refine recommendations/Reading history/Clearing history/ANALYSIS.md": "848f7b6e1edbc722d43d6e278f57b115bfad5aa25052068d39430bfda9562e16",
+    "medium/flows/Home/Story detail/ANALYSIS.md": "6466175539987d653c4e3767a3ab965a0b8880c2cb7c9db70b41319f562edc81",
+    "medium/flows/Home/Story detail/Author detail/ANALYSIS.md": "1506420ccac0e490d974c9b482aaad02b21ecd971f8cb7eac4f4f67a06ac53c0",
+    "medium/flows/Home/Story detail/Author detail/Blocking an author/ANALYSIS.md": "b710524bff2029d9a3deaef4ee6855cd9ee796cc8d4da60924e4eb692b3f4c71",
+    "medium/flows/Home/Story detail/Author detail/Following an author/ANALYSIS.md": "a2f15e3ebccdc4d84eb261cf505bd5054155e0ff549055ce27035d7a4aee7b3a",
+    "medium/flows/Home/Story detail/Author detail/Following an author/Unfollowing an author/ANALYSIS.md": "bec8a95afa2715e33287b9966f6b2bb3275c1478bc41b68f01e05a6d3ef07bf8",
+    "medium/flows/Home/Story detail/Author detail/Following list/ANALYSIS.md": "4e0ffb5e2b48b3695d238302a073b102df743aa2045f5a3a72f10b8f05aea1d1",
+    "medium/flows/Home/Story detail/Author detail/Muting an author/ANALYSIS.md": "81052063143c2594ba062e8ccfdd84d349648930e6145520be02624093f6fa6a",
+    "medium/flows/Home/Story detail/Author detail/Reporting an author/ANALYSIS.md": "658ecbbb24444303f69a8880020a92ae02f422142b23389d79780062c1a00026",
+    "medium/flows/Home/Story detail/Changing display/ANALYSIS.md": "f3183cba5fec7f787d3a3274f533b2b57474930ada81f9e1284a987abceb3c4a",
+    "medium/flows/Home/Story detail/Highlighting a phrase/ANALYSIS.md": "7d758fc968943f17a4cd1e79e4944250c1d8323362bb4074aef686f3e5474836",
+    "medium/flows/Home/Story detail/Listening to a story/ANALYSIS.md": "b04a9ca771d5a12f01c344a73c9933d498528ff4d0a03d11b87dc397b2346100",
+    "medium/flows/Home/Story detail/Listening to a story/Changing playback speed/ANALYSIS.md": "c23685fdfb445ed5aed5bf9fea0099fbc983cecbbd15b28b2d1aeb388e0b850c",
+    "medium/flows/Home/Story detail/Listening to a story/Changing voice/ANALYSIS.md": "0f4bd267723b6a810aaac40c5bca5736a73f6054b916fbb17ea441dc0806e808",
+    "medium/flows/Home/Story detail/Responding to a phrase/ANALYSIS.md": "7bf54bcac7a54720aa4b27fab756748fd93f7c553707b9b5f8f6d4081f5b1c9c",
+    "medium/flows/Home/Story detail/Responses/ANALYSIS.md": "f0046bb754551a49fd43c8462b59a6a134a3978bebb7dca1f6d4c7a8559bf5c0",
+    "medium/flows/Home/Story detail/Responses/Commenting a story/ANALYSIS.md": "416f77a67abcd67e3ccac34830b9451577c8af5c6aec7920410be10c16c3ecc8",
+    "medium/flows/Home/Story detail/Responses/Commenting a story/Deleting a response/ANALYSIS.md": "ca76cb64deab50fba6fdbc5ea87304d567eab887091322bbda2e3c94c7b06034",
+    "medium/flows/Home/Story detail/Responses/Commenting a story/Editing a response/ANALYSIS.md": "f5ca3d0f3b69e6e26c445613d342926b644ac0a9d608d6b07181bd4faefbf064",
+    "medium/flows/Home/Story detail/Responses/Medium policy/ANALYSIS.md": "518c7e3dd3f826e0d5af19fcc981bcc4c7da0ed86b468c6d295b3e05209427fd",
+    "medium/flows/Home/Story detail/Responses/Replying a response/ANALYSIS.md": "d40e26aafc2baa7b718058318f8b990bdcb8e1dbcfe2555571e82a4207fbe18c",
+    "medium/flows/Home/Story detail/Responses/Sorting responses/ANALYSIS.md": "cca29ccb9af06946ac1ea45ee12c567d174c0b1faa58142a2a5a3bcd0c51aa29",
+    "medium/flows/Home/Story detail/Saving a story/ANALYSIS.md": "ffb1672cb38fa062ac0da222a38f37a0379c52363e6f81402a2204de2f4ac030",
+    "medium/flows/Home/Story detail/Sending claps/ANALYSIS.md": "d2c340ac56932fa7b2747ddc64e9301236f64a49ae2487758b190f50af9fbccb",
+    "medium/flows/Home/Story detail/Sharing a story/ANALYSIS.md": "8dd344bb4cbdad4bdda97c36416a845870cf03c6acdaaf563a5765d4c30dad95",
+    "medium/flows/Home/Story detail/Sharing a story/Downloading an image/ANALYSIS.md": "0d8143ae843a683d1f11b0e8e19780188076e9ad9acc1ba8c525f0a42fdefcae",
+    "medium/flows/Library/ANALYSIS.md": "38c397009f70206b0a6fa813d7a8aa4d72321f7994b4207d166ffea99e37af39",
+    "medium/flows/Library/Creating a list/ANALYSIS.md": "202f2964c52facfd600d467025dded3a09e1c9fa4adceed0489d679a21a2a3a9",
+    "medium/flows/Library/Filtering digest/ANALYSIS.md": "dcec14d12bcd0b1c42dd4fdb57d2bf987c9d14762db2c8ccb227881a61fc89be",
+    "medium/flows/Library/Filtering digest/Digest settings/ANALYSIS.md": "da8bb64816427b8ded6b2c2f0710208af9c5e16c16826c35bdb623265c7892d4",
+    "medium/flows/Library/List detail/ANALYSIS.md": "1f6c7fec507ab413e6e3bfea48545b5c5ff869fb13cce727179e3ac1649d5304",
+    "medium/flows/Library/List detail/Adding a note/ANALYSIS.md": "65a4f81e7959128923412142fda8a18369d09d14b43fcede3cc2fe1f473598b4",
+    "medium/flows/Library/List detail/Deleting a list/ANALYSIS.md": "12043ae707a0b5150988e97cbe83baf2648d5cfe5cf95c03277ab42075fa6e26",
+    "medium/flows/Library/List detail/Downloading a list/ANALYSIS.md": "39f99b7d700ca91bceff9d5732f5fa4f2d6f48ea4627eacc4c439c4d225545d3",
+    "medium/flows/Library/List detail/Making a list private/ANALYSIS.md": "2db8b0e5d884851f43e7ff27885648922e7e84e0787c1f9284e029f7a715a62a",
+    "medium/flows/Library/List detail/Removing a story/ANALYSIS.md": "dd995164fb909fccbac43597e4f2e263f1c011df3afe63538bb8c43d157b126a",
+    "medium/flows/Library/List detail/Reordering items/ANALYSIS.md": "37f8f423111c3779e4dac0c9f1f67d29612027b933a84128ab315a45e4e77bf4",
+    "medium/flows/Logging in/ANALYSIS.md": "51f2dbc1694748bf28e7398ee1f1da21e3b4fcc584a8fce2d67ffff895ef5102",
+    "medium/flows/Onboarding/ANALYSIS.md": "c98ab60a27697a8f3801358821a318a8bbb01ef75965b6925838a73cb423a393",
+    "medium/flows/Onboarding/Subscribing to Medium/ANALYSIS.md": "01c853cff4f477135a2596712267af4ba0d39563c72418207bda6be687f30e5f",
+    "medium/flows/Profile/ANALYSIS.md": "a7517ff00506508466062c8fa728a9d761df39688b4b7043de0aed798b872457",
+    "medium/flows/Profile/Editing profile information/ANALYSIS.md": "200c478f02d1eb4f1c63b280bb5f58b4de280c4a4eb7811d02c5ac1366eff936",
+    "medium/flows/Profile/Editing profile information/Adding pronouns/ANALYSIS.md": "dec76c17cc0c1d78a86a92cf41ffe3634c505125f99a0e022e6c74859a59bca6",
+    "medium/flows/Profile/Settings/ANALYSIS.md": "fa20b6024e957180dfb681ee0b287ace48e10dd323d4c02e6f1328b96ed95df6",
+    "medium/flows/Profile/Settings/Changing notification settings/ANALYSIS.md": "c5fcaa0de82f6db88d8181d0e5e32c851c6911c3528da8aa0b8355690edd465e",
+    "medium/flows/Profile/Settings/Custom app icon/ANALYSIS.md": "6b7f9f666ad6561baba6e42bfa42921a20bb866272082f7f3104c8d07e6e4c8c",
+    "medium/flows/Profile/Settings/Logging out/ANALYSIS.md": "d049438fa15168a21ee4308b95985359db744fb4c9b4fa2bee510adf6e316b37",
+    "medium/flows/Profile/Settings/Switching to dark mode/ANALYSIS.md": "6bf8223dec5cf44e2568ca01e0cb302991eae2e9b6034b974ec80092750f7707",
+    "medium/flows/Profile/Story stats/ANALYSIS.md": "4c6fc0e0b9dfdd02cbb6b8c9f28f33f5493d17d48e860d6f2ed8de146ddaf761",
+    "FE/src/features/likes/types.ts": "7bb06734e8e93cd001317f8398395e20e5d7b42f6d890037382d33a487dddfd1"
+  },
+  "tables": [
+    {
+      "id": "DB-ACC-01",
+      "name": "app_user",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ACC-02",
+      "name": "profile",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ACC-03",
+      "name": "onboarding_progress",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ACC-04",
+      "name": "display_preference",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ACC-05",
+      "name": "reading_preference",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ANA-01",
+      "name": "story_day_aggregate",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ANA-02",
+      "name": "aggregation_coverage",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ANA-03",
+      "name": "measurement_receipt",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/020_conditional_measurement.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": true,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ANA-04",
+      "name": "recognized_measurement",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/020_conditional_measurement.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": true,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ANA-05",
+      "name": "aggregation_story",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-AST-01",
+      "name": "asset",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-AST-02",
+      "name": "asset_preparation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-AST-03",
+      "name": "asset_hold",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-AST-04",
+      "name": "asset_hold_item",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-AUD-01",
+      "name": "audio_preparation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-AUD-02",
+      "name": "audio_resource",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-01",
+      "name": "publication",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-02",
+      "name": "publication_write_access",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-03",
+      "name": "topic",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-04",
+      "name": "related_topic",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-05",
+      "name": "discovery_placement",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-06",
+      "name": "curation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CAT-07",
+      "name": "topic_curation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-01",
+      "name": "draft",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-02",
+      "name": "draft_topic",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-03",
+      "name": "story",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-04",
+      "name": "published_revision",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-05",
+      "name": "level_content",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-06",
+      "name": "story_topic",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-07",
+      "name": "publish_receipt",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-CNT-08",
+      "name": "document_reference",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-01",
+      "name": "follow",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-02",
+      "name": "mute",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-03",
+      "name": "block",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-04",
+      "name": "hidden_story",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-05",
+      "name": "clap_contribution",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-06",
+      "name": "discussion",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-07",
+      "name": "response",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-08",
+      "name": "response_quote",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-09",
+      "name": "response_reaction",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-COM-10",
+      "name": "report",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-01",
+      "name": "story_list",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-02",
+      "name": "list_item",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-03",
+      "name": "saved_list",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-04",
+      "name": "list_item_removal",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-05",
+      "name": "highlight",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-06",
+      "name": "reading_history",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-07",
+      "name": "library_user_state",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-08",
+      "name": "history_story_boundary",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-LIB-09",
+      "name": "library_undo_scope",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-01",
+      "name": "product_offer",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-02",
+      "name": "purchase_operation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-03",
+      "name": "verified_transaction",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-04",
+      "name": "subscription",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-05",
+      "name": "provider_event",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-06",
+      "name": "membership_reconciliation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-07",
+      "name": "membership_account",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-08",
+      "name": "subscription_item",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-MEM-09",
+      "name": "membership_reconciliation_item",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-01",
+      "name": "notification_preference",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-02",
+      "name": "device_registration",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-03",
+      "name": "notification",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-04",
+      "name": "delivery_attempt",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-05",
+      "name": "digest_issue",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-06",
+      "name": "digest_entry",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-07",
+      "name": "notification_account_state",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-NOT-08",
+      "name": "device_binding_challenge",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-SHR-01",
+      "name": "friend_link_grant",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-SYS-01",
+      "name": "command_receipt",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-SYS-02",
+      "name": "outbox_event",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "ddl": "ddl/010_confirmed_structure.sql",
+      "review": "source/structure/reference/comment static review",
+      "conditional": false,
+      "execution": "not_run"
+    },
+    {
+      "id": "DB-ANA-06",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "execution": "not_run",
+      "review": "6사안 기술 보완·별도 정적 검토 대상",
+      "requirements": [
+        "REQ-STATS-001",
+        "REQ-STATS-002",
+        "NFR-003",
+        "NFR-007"
+      ],
+      "apis": [
+        "API-STA-001",
+        "API-STA-002",
+        "API-STA-003"
+      ]
+    },
+    {
+      "id": "DB-ANA-07",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md",
+      "execution": "not_run",
+      "review": "6사안 기술 보완·별도 정적 검토 대상",
+      "requirements": [
+        "REQ-STATS-001",
+        "REQ-STATS-002",
+        "NFR-003",
+        "NFR-007"
+      ],
+      "apis": [
+        "API-STA-001",
+        "API-STA-002",
+        "API-STA-003"
+      ]
+    },
+    {
+      "id": "DB-AUD-03",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md",
+      "execution": "not_run",
+      "review": "6사안 기술 보완·별도 정적 검토 대상",
+      "requirements": [
+        "REQ-MEDIA-001",
+        "REQ-MEM-009",
+        "NFR-005",
+        "NFR-007"
+      ],
+      "apis": [
+        "API-MED-002",
+        "API-MED-003"
+      ]
+    }
+  ],
+  "apis": [
+    {
+      "id": "API-ACC-001",
+      "method": "GET",
+      "path": "/v1/me",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-002",
+      "method": "PUT",
+      "path": "/v1/me/bootstrap",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-003",
+      "method": "GET",
+      "path": "/v1/me/profile",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-004",
+      "method": "PUT",
+      "path": "/v1/me/profile",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-005",
+      "method": "GET",
+      "path": "/v1/me/onboarding",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-006",
+      "method": "POST",
+      "path": "/v1/me/onboarding/transitions",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 4,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-007",
+      "method": "GET",
+      "path": "/v1/me/preferences/reading",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-008",
+      "method": "PUT",
+      "path": "/v1/me/preferences/reading",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-009",
+      "method": "GET",
+      "path": "/v1/me/preferences/display",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-ACC-010",
+      "method": "PUT",
+      "path": "/v1/me/preferences/display",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-001",
+      "method": "GET",
+      "path": "/v1/assets/image-candidates",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-002",
+      "method": "POST",
+      "path": "/v1/me/asset-preparations",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-003",
+      "method": "POST",
+      "path": "/v1/me/asset-preparations/{preparationId}/confirmation",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-004",
+      "method": "GET",
+      "path": "/v1/assets/{assetId}/access",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "CA-P03",
+        "NS-U02"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-005",
+      "method": "PUT",
+      "path": "/v1/me/asset-holds/{holdId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-006",
+      "method": "DELETE",
+      "path": "/v1/me/asset-holds/{holdId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-AST-007",
+      "method": "GET",
+      "path": "/v1/me/asset-preparations/{preparationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-001",
+      "method": "GET",
+      "path": "/v1/stories/{storyId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-002",
+      "method": "GET",
+      "path": "/v1/stories/{storyId}/explanations/{level}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-003",
+      "method": "GET",
+      "path": "/v1/me/drafts",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-004",
+      "method": "GET",
+      "path": "/v1/me/drafts/{draftId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-005",
+      "method": "PUT",
+      "path": "/v1/me/drafts/{draftId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-006",
+      "method": "POST",
+      "path": "/v1/me/drafts/{draftId}/publications",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-007",
+      "method": "GET",
+      "path": "/v1/me/drafts/{draftId}/publications/{operationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-008",
+      "method": "GET",
+      "path": "/v1/publishing/topics",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-009",
+      "method": "GET",
+      "path": "/v1/me/publishing/publications",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-CNT-010",
+      "method": "GET",
+      "path": "/v1/mention-candidates",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-001",
+      "method": "GET",
+      "path": "/v1/me/follows",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-002",
+      "method": "PUT",
+      "path": "/v1/me/follows/{kind}/{targetId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-003",
+      "method": "PUT",
+      "path": "/v1/me/writer-email-subscriptions/{writerId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-004",
+      "method": "GET",
+      "path": "/v1/me/moderation-preferences",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-005",
+      "method": "PUT",
+      "path": "/v1/me/mutes/{kind}/{targetId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-006",
+      "method": "PUT",
+      "path": "/v1/me/blocks/{writerId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-007",
+      "method": "PUT",
+      "path": "/v1/me/hidden-stories/{storyId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-008",
+      "method": "GET",
+      "path": "/v1/reaction-targets/{kind}/{targetId}/claps",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-009",
+      "method": "POST",
+      "path": "/v1/reaction-targets/{kind}/{targetId}/clap-commands",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-010",
+      "method": "GET",
+      "path": "/v1/discussions/{kind}/{targetId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-011",
+      "method": "GET",
+      "path": "/v1/discussions/{kind}/{targetId}/responses",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-012",
+      "method": "GET",
+      "path": "/v1/responses/{responseId}/replies",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-013",
+      "method": "GET",
+      "path": "/v1/responses/{responseId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-014",
+      "method": "POST",
+      "path": "/v1/discussions/{kind}/{targetId}/responses",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-015",
+      "method": "PATCH",
+      "path": "/v1/responses/{responseId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-016",
+      "method": "DELETE",
+      "path": "/v1/responses/{responseId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-017",
+      "method": "PUT",
+      "path": "/v1/responses/{responseId}/my-reaction",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-018",
+      "method": "PUT",
+      "path": "/v1/discussions/{kind}/{targetId}/state",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-019",
+      "method": "PUT",
+      "path": "/v1/responses/{responseId}/visibility",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-020",
+      "method": "GET",
+      "path": "/v1/discussions/{kind}/{targetId}/hidden-responses",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-021",
+      "method": "POST",
+      "path": "/v1/me/reports",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-COM-022",
+      "method": "GET",
+      "path": "/v1/me/report-operations/{operationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-001",
+      "method": "GET",
+      "path": "/v1/feed",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-002",
+      "method": "GET",
+      "path": "/v1/explore",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-003",
+      "method": "GET",
+      "path": "/v1/search",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-004",
+      "method": "GET",
+      "path": "/v1/topics",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-005",
+      "method": "GET",
+      "path": "/v1/topics/{topicId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-006",
+      "method": "GET",
+      "path": "/v1/topics/{topicId}/stories",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-007",
+      "method": "GET",
+      "path": "/v1/curations/{curationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-008",
+      "method": "GET",
+      "path": "/v1/recommendations",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-009",
+      "method": "GET",
+      "path": "/v1/identities/{kind}/{identityId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-010",
+      "method": "GET",
+      "path": "/v1/identities/{kind}/{identityId}/stories",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-011",
+      "method": "GET",
+      "path": "/v1/identities/{kind}/{identityId}/lists",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-012",
+      "method": "GET",
+      "path": "/v1/identities/{kind}/{identityId}/relationships",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-DIS-013",
+      "method": "GET",
+      "path": "/v1/stories/{storyId}/related-stories",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-001",
+      "method": "GET",
+      "path": "/v1/me/lists",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-002",
+      "method": "GET",
+      "path": "/v1/lists/{listId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-003",
+      "method": "GET",
+      "path": "/v1/lists/{listId}/items",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-004",
+      "method": "POST",
+      "path": "/v1/me/lists",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-005",
+      "method": "PATCH",
+      "path": "/v1/lists/{listId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-006",
+      "method": "DELETE",
+      "path": "/v1/lists/{listId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "CA-P03"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-007",
+      "method": "PUT",
+      "path": "/v1/lists/{listId}/visibility",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-008",
+      "method": "PUT",
+      "path": "/v1/lists/{listId}/items/{storyId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-009",
+      "method": "DELETE",
+      "path": "/v1/lists/{listId}/items/{storyId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-010",
+      "method": "POST",
+      "path": "/v1/lists/{listId}/item-restorations",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-011",
+      "method": "PUT",
+      "path": "/v1/lists/{listId}/items/{storyId}/note",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-012",
+      "method": "PUT",
+      "path": "/v1/lists/{listId}/item-order",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-013",
+      "method": "GET",
+      "path": "/v1/me/saved-lists",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-014",
+      "method": "POST",
+      "path": "/v1/me/story-memberships/query",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-015",
+      "method": "PUT",
+      "path": "/v1/me/saved-lists/{listId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-016",
+      "method": "GET",
+      "path": "/v1/me/highlights",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-017",
+      "method": "POST",
+      "path": "/v1/me/highlights",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-018",
+      "method": "DELETE",
+      "path": "/v1/me/highlights/{highlightId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-019",
+      "method": "GET",
+      "path": "/v1/me/reading-history",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-020",
+      "method": "POST",
+      "path": "/v1/me/reading-visits",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-021",
+      "method": "DELETE",
+      "path": "/v1/me/reading-history/{storyId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-022",
+      "method": "POST",
+      "path": "/v1/me/reading-history/clear",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-LIB-023",
+      "method": "PUT",
+      "path": "/v1/me/library-scopes/{scopeId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MED-001",
+      "method": "GET",
+      "path": "/v1/audio/voices",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-P01"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MED-002",
+      "method": "POST",
+      "path": "/v1/me/audio-preparations",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-P01"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MED-003",
+      "method": "GET",
+      "path": "/v1/me/audio-preparations/{preparationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-P01"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MED-004",
+      "method": "GET",
+      "path": "/v1/me/lists/{listId}/download-manifest",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "CA-P03"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MED-005",
+      "method": "GET",
+      "path": "/v1/me/lists/{listId}/download-stories/{storyId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "CA-P03",
+        "NS-U02"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-001",
+      "method": "GET",
+      "path": "/v1/membership/offers",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-U01"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-002",
+      "method": "GET",
+      "path": "/v1/me/membership",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "CA-P03",
+        "MM-P01",
+        "MM-U01"
+      ],
+      "examples": 1,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-003",
+      "method": "POST",
+      "path": "/v1/me/purchase-operations",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-U01"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-004",
+      "method": "POST",
+      "path": "/v1/me/purchase-operations/{purchaseOperationId}/verification",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-U01"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-005",
+      "method": "GET",
+      "path": "/v1/me/purchase-operations/{purchaseOperationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "MM-U01"
+      ],
+      "examples": 0,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-006",
+      "method": "POST",
+      "path": "/v1/me/membership-reconciliations",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-007",
+      "method": "GET",
+      "path": "/v1/me/membership-reconciliations/{reconciliationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 0,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-008",
+      "method": "POST",
+      "path": "/v1/provider-events/apple/subscriptions",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-MEM-009",
+      "method": "POST",
+      "path": "/v1/provider-events/google/subscriptions",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-001",
+      "method": "GET",
+      "path": "/v1/me/notifications",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-002",
+      "method": "GET",
+      "path": "/v1/me/notifications/{notificationId}/destination",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-003",
+      "method": "PUT",
+      "path": "/v1/me/notifications/{notificationId}/read",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-004",
+      "method": "GET",
+      "path": "/v1/me/notification-preferences",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-005",
+      "method": "PUT",
+      "path": "/v1/me/notification-preferences/{field}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-006",
+      "method": "PUT",
+      "path": "/v1/me/device-registrations/{installationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U03"
+      ],
+      "examples": 5,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-007",
+      "method": "DELETE",
+      "path": "/v1/me/device-registrations/{installationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U03"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-008",
+      "method": "GET",
+      "path": "/v1/me/digest-issues",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-009",
+      "method": "GET",
+      "path": "/v1/me/digest-issues/{issueId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U01",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-NOT-010",
+      "method": "GET",
+      "path": "/v1/me/device-registrations/{installationId}",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-SHR-001",
+      "method": "POST",
+      "path": "/v1/share-addresses/query",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-SHR-002",
+      "method": "POST",
+      "path": "/v1/stories/{storyId}/friend-links",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-SHR-003",
+      "method": "POST",
+      "path": "/v1/share-links/resolve",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [],
+      "examples": 3,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-STA-001",
+      "method": "GET",
+      "path": "/v1/me/story-stats/monthly",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-STA-002",
+      "method": "GET",
+      "path": "/v1/me/story-stats/lifetime",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02",
+        "NS-U03"
+      ],
+      "examples": 2,
+      "execution": "not_run"
+    },
+    {
+      "id": "API-STA-003",
+      "method": "POST",
+      "path": "/v1/measurement-events",
+      "source": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md",
+      "review": "purpose/authority/command/query and schema/example trace reviewed",
+      "conditionalDependencies": [
+        "NS-U02",
+        "NS-U03"
+      ],
+      "examples": 3,
+      "execution": "not_run"
+    }
+  ],
+  "conditions": {
+    "CA-P03": [
+      "CA-F17",
+      "MM-F15"
+    ],
+    "MM-P01": [
+      "MM-F13"
+    ],
+    "MM-U01": [
+      "MM-F08"
+    ],
+    "NS-U01": [
+      "NS-F12",
+      "NS-F17"
+    ],
+    "NS-U02": [
+      "NS-F20",
+      "NS-F21"
+    ],
+    "NS-U03": [
+      "NS-F22"
+    ]
+  },
+  "sourceCoverageLimits": [
+    "Medium observations and business-rules sections reviewed; all 200 original images were not re-inspected",
+    "FE tests read as contract evidence, not executed",
+    "conditionalDependencies are affected subcontracts, not new requirements or whole-feature exclusion",
+    "SQL execution, external provider calls, platform behavior, performance and exact undocumented Medium algorithms remain unverified"
+  ],
+  "changedSchemas": [
+    "ACC004Request",
+    "COM016Request",
+    "Display",
+    "IdentityRef",
+    "LIB006Request",
+    "LIB009Request",
+    "LIB018Request",
+    "LIB021Request",
+    "ListMembership",
+    "NOT007Request",
+    "NotificationActor",
+    "Onboarding",
+    "PublicIdentity",
+    "PublicMembership",
+    "Reading",
+    "Recommendation",
+    "Relationship",
+    "Response",
+    "ShareCardData"
+  ],
+  "affectedApisBySchema": [
+    "API-ACC-004",
+    "API-ACC-005",
+    "API-ACC-006",
+    "API-ACC-007",
+    "API-ACC-008",
+    "API-ACC-009",
+    "API-ACC-010",
+    "API-COM-001",
+    "API-COM-002",
+    "API-COM-003",
+    "API-COM-010",
+    "API-COM-011",
+    "API-COM-014",
+    "API-COM-012",
+    "API-COM-013",
+    "API-COM-015",
+    "API-COM-016",
+    "API-COM-018",
+    "API-COM-019",
+    "API-COM-020",
+    "API-DIS-001",
+    "API-DIS-002",
+    "API-DIS-003",
+    "API-DIS-006",
+    "API-DIS-007",
+    "API-DIS-008",
+    "API-DIS-009",
+    "API-DIS-010",
+    "API-DIS-011",
+    "API-DIS-012",
+    "API-DIS-013",
+    "API-LIB-001",
+    "API-LIB-004",
+    "API-LIB-002",
+    "API-LIB-005",
+    "API-LIB-006",
+    "API-LIB-003",
+    "API-LIB-007",
+    "API-LIB-008",
+    "API-LIB-009",
+    "API-LIB-010",
+    "API-LIB-011",
+    "API-LIB-013",
+    "API-LIB-014",
+    "API-LIB-018",
+    "API-LIB-019",
+    "API-LIB-020",
+    "API-LIB-021",
+    "API-LIB-022",
+    "API-NOT-001",
+    "API-NOT-007",
+    "API-SHR-001"
+  ],
+  "schemaImpactMeaning": "shared-schema impact is a recheck set; every operation/schema and all source examples were statically revalidated, not an HTTP execution claim",
+  "followupReview": {
+    "date": "2026-12-05",
+    "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+    "addedTables": [
+      "DB-ANA-06",
+      "DB-ANA-07",
+      "DB-AUD-03"
+    ],
+    "note": "기존 b22653b 회귀 검사는 유지하고 추가 구조는 별도 조건부 검증으로 대조"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-05",
+  "baselineCommit": "b22653bdbfa078a5a153f3e185a148a6ff14674b",
+  "baselineOpenapiSha256": "bb57c40adb2909681e3b5b617ecbe3da31a33113f716cddb4464276fb5e54cdc",
+  "currentOpenapiSha256": "92ecd04252b166354eb4ab4403e5964efbcbb9fc4066808c14dee90c872a2ff8",
+  "schemaCases": 63,
+  "positivePreserved": 27,
+  "previouslyAcceptedNowRejected": 36,
+  "repairedDeleteOperations": 6,
+  "transportCases": 59,
+  "assertions": 1344,
+  "result": "passed",
+  "scope": "synthetic document/schema/header conversion checks only; no HTTP, product, proxy, provider or DB execution",
+  "coverage": {
+    "requirements": 80,
+    "tables": 73,
+    "apis": 115,
+    "archivedFlows": 63,
+    "evidenceHashes": 132
+  }
+}

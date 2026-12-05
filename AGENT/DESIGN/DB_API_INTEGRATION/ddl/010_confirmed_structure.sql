@@ -180,7 +180,8 @@ CREATE TABLE app.aggregation_coverage (
   CONSTRAINT db_ana_02_8 UNIQUE (user_id,generation),
   CONSTRAINT db_ana_02_9 CHECK (state IN ('building','ready','failed')),
   CONSTRAINT db_ana_02_10 CHECK (start_date<end_date_exclusive AND complete_cell_count<=expected_cell_count),
-  CONSTRAINT db_ana_02_11 CHECK ((state='ready')=(published_at IS NOT NULL))
+  CONSTRAINT db_ana_02_11 CHECK ((state='ready')=(published_at IS NOT NULL)),
+  CONSTRAINT db_ana_02_12 UNIQUE (id,user_id)
 );
 COMMENT ON TABLE app.aggregation_coverage IS 'DB-ANA-02 analytics 집계 완료 근거. STATS001/002, STA001/002·INT05. 이전의 scope/date 후보를 **작성자 전체 보고서 세대**로 구체화한다.';
 COMMENT ON COLUMN app.aggregation_coverage.id IS '집계 snapshot PK다. 필수 값.';
@@ -565,6 +566,9 @@ CREATE TABLE app.audio_resource (
   last_error_code varchar(64),
   created_at timestamptz(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamptz(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  segmentation_version varchar(64) NOT NULL,
+  segment_count integer NOT NULL,
+  input_utf16_length bigint NOT NULL,
   CONSTRAINT db_aud_02_1 CHECK (octet_length(input_digest) = 32),
   CONSTRAINT db_aud_02_2 CHECK (generation BETWEEN 1 AND 9007199254740991),
   CONSTRAINT db_aud_02_3 CHECK (duration_ms BETWEEN 1 AND 9007199254740991),
@@ -584,7 +588,9 @@ CREATE TABLE app.audio_resource (
   CONSTRAINT db_aud_02_17 CHECK (provider_task_id ~ '^[\x01-\x7F]+$'),
   CONSTRAINT db_aud_02_18 CHECK (output_locator ~ '^[\x01-\x7F]+$'),
   CONSTRAINT db_aud_02_19 CHECK (storage_key ~ '^[\x01-\x7F]+$'),
-  CONSTRAINT db_aud_02_20 CHECK (mime_type ~ '^[\x01-\x7F]+$')
+  CONSTRAINT db_aud_02_20 CHECK (mime_type ~ '^[\x01-\x7F]+$'),
+  CONSTRAINT db_aud_02_21 CHECK (segment_count > 0 AND input_utf16_length BETWEEN 1 AND 9007199254740991),
+  CONSTRAINT db_aud_02_22 CHECK (length(segmentation_version) BETWEEN 1 AND 64)
 );
 COMMENT ON TABLE app.audio_resource IS 'DB-AUD-02 역할: 확정 본문에서 합성한 재사용 가능한 음원 메타·외부 결과 복구. 공개 음원 원본이 아니라 권한 검증 후 전달하는 파생 산출물이다. MED-002/003, REQ-MEDIA-001/NFR-005.';
 COMMENT ON COLUMN app.audio_resource.id IS '음원 자원 ID다. 필수 값.';
@@ -2416,6 +2422,7 @@ CREATE TABLE app.outbox_event (
   last_error_code varchar(64),
   created_at timestamptz(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   completed_at timestamptz(3),
+  schedule_key bytea,
   CONSTRAINT db_sys_02_1 CHECK (source_version BETWEEN 1 AND 9007199254740991),
   CONSTRAINT db_sys_02_2 CHECK (octet_length(payload_hash) = 32),
   CONSTRAINT db_sys_02_3 CHECK (generation BETWEEN 0 AND 9007199254740991),
@@ -2423,17 +2430,20 @@ CREATE TABLE app.outbox_event (
   CONSTRAINT db_sys_02_5 PRIMARY KEY (id),
   CONSTRAINT db_sys_02_6 UNIQUE (producer,event_id,consumer,scope_id),
   CONSTRAINT db_sys_02_7 CHECK (producer IN ('account','content','library','community','membership','notification','analytics')),
-  CONSTRAINT db_sys_02_8 CHECK (consumer IN ('notification.create','delivery.prepare','digest.publish','analytics.build','device.challenge')),
+  CONSTRAINT db_sys_02_8 CHECK (consumer IN ('notification.create','delivery.prepare','digest.publish','analytics.build','device.challenge','notification.fanout','digest.schedule')),
   CONSTRAINT db_sys_02_9 CHECK (state IN ('pending','processing','done','suppressed','quarantined')),
   CONSTRAINT db_sys_02_10 CHECK (payload IS NULL OR (jsonb_typeof(payload)='object' AND octet_length(payload::text)<=4096)),
   CONSTRAINT db_sys_02_11 CHECK (state NOT IN ('done','suppressed') OR (completed_at IS NOT NULL AND next_attempt_at IS NULL AND lease_until IS NULL)),
-  CONSTRAINT db_sys_02_12 CHECK (consumer<>'device.challenge' OR payload IS NULL OR app.json_object_keys_valid(payload,ARRAY['challengeId'],ARRAY['challengeId'],4096))
+  CONSTRAINT db_sys_02_12 CHECK (consumer<>'device.challenge' OR payload IS NULL OR app.json_object_keys_valid(payload,ARRAY['challengeId'],ARRAY['challengeId'],4096)),
+  CONSTRAINT db_sys_02_13 CHECK (octet_length(schedule_key)=32 AND ((consumer='digest.schedule')=(schedule_key IS NOT NULL))),
+  CONSTRAINT db_sys_02_14 UNIQUE (producer,consumer,scope_id,schedule_key),
+  CONSTRAINT db_sys_02_15 CHECK (consumer<>'digest.schedule' OR (payload IS NOT NULL AND app.json_object_keys_valid(payload,ARRAY['policyVersion','channel','frequency','slotStartUTC','slotEndUTC'],ARRAY['policyVersion','channel','frequency','slotStartUTC','slotEndUTC'],4096)))
 );
 COMMENT ON TABLE app.outbox_event IS 'DB-SYS-02 공통 persistence, producer/consumer가 업무를 소유한다. NOTI001~004·STATS001/002·NFR003/007, INT01/03/05. 사건 원본을 두 번 소유하지 않고 확정 후 처리할 작업을 내구 저장한다.';
 COMMENT ON COLUMN app.outbox_event.id IS '소비 작업 PK이며 업무 event_id와 구별한다. 필수 값.';
 COMMENT ON COLUMN app.outbox_event.producer IS 'account/content/library/community/membership/notification/analytics 중 등록된 내부 producer 모듈이다. 필수 값.';
 COMMENT ON COLUMN app.outbox_event.event_id IS 'producer가 원본 commit에 부여한 사건 ID다. 필수 값.';
-COMMENT ON COLUMN app.outbox_event.consumer IS 'notification.create/delivery.prepare/digest.publish/analytics.build/device.challenge 중 소비 종류다. 필수 값.';
+COMMENT ON COLUMN app.outbox_event.consumer IS '알림 분배·생성·발송 준비·Digest 예약과 발행·집계·기기 검증 중 소비 종류다. 필수 값.';
 COMMENT ON COLUMN app.outbox_event.scope_id IS '수신자/작성자/설치 등 소비 단위의 ID이며 consumer가 종류를 판정한다. 필수 값.';
 COMMENT ON COLUMN app.outbox_event.source_id IS '검증된 업무 원본 식별자다. 필수 값.';
 COMMENT ON COLUMN app.outbox_event.source_version IS '확정 업무 원본 버전이다. 필수 값.';
@@ -2760,4 +2770,11 @@ ALTER TABLE app.command_receipt ADD CONSTRAINT db_sys_01_fk_1 FOREIGN KEY (actor
 CREATE INDEX db_sys_02_ix_1 ON app.outbox_event (next_attempt_at,id) WHERE state IN ('pending','processing');
 CREATE INDEX db_sys_02_ix_2 ON app.outbox_event (producer,source_id,source_version);
 REVOKE ALL ON ALL TABLES IN SCHEMA app FROM PUBLIC;
+COMMENT ON COLUMN app.audio_resource.segmentation_version IS '본문 추출과 유니코드 분할 규칙의 불변 버전이다.';
+COMMENT ON COLUMN app.audio_resource.segment_count IS '전체 본문 분할 계획에 포함된 조각 수다.';
+COMMENT ON COLUMN app.audio_resource.input_utf16_length IS '전체 합성 입력의 UTF-16 길이이며 부분 생략을 검사한다.';
+
+
+COMMENT ON COLUMN app.outbox_event.schedule_key IS 'Digest의 수신자·채널·빈도·확정 슬롯을 결속한 중복 예약 방지 hash다.';
+
 COMMIT;

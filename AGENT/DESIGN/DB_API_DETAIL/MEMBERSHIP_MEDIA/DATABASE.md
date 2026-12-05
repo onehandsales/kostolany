@@ -310,6 +310,9 @@ PK(id), unique(id,user_id), user FK→app_user, 복합 FK(story_id,revision_id)�
 | protected_until | T | Y | NULL | 명시적 준비가 확보한 전달/정리 보호 기한이다. |
 | W | 공통 작업 열 | — | — | 합성·확인·정리의 fencing 상태다. |
 | C | 공통 열 | — | — | 생성·변경 시각이다. |
+| segmentation_version | varchar(64) | N | — | 본문 추출과 유니코드 분할 규칙의 불변 버전이다. |
+| segment_count | integer | N | — | 전체 본문 분할 계획에 포함된 조각 수다. |
+| input_utf16_length | bigint | N | — | 전체 합성 입력의 UTF-16 길이이며 부분 생략을 검사한다. |
 
 PK(id), unique(revision_id,representation,input_digest,voice_binding_id), 복합FK(story_id,revision_id)→published_revision. ready이면 storage_key/duration_ms/byte_length/sha256/mime 필수, duration_ms>0·byte_length>0, 모두 JS안전정수 이내. 파일 검사 전 공급자 completed만으로 ready 금지. 원본의 immutable contentVersion과 매핑이 일치해야 한다. storage_key unique, story FK/상태 due 인덱스. 동일 입력 동시 요청은 이 unique 아래 하나의 resource로 모이고 각 사용자 preparation은 별도다.
 
@@ -331,3 +334,33 @@ ready 조회에서 last_access_granted_at을 갱신하는 GET 부작용을 만�
 | OS 설치 상태 | 실제 적용 아이콘 | 서버 회원 프로필/설정과 별도이며 로그아웃으로 자동 초기화하지 않는다. |
 
 MEM-01→상품·선택, MEM-02→의도·결과, MEM-03/04/08→검증/구독·혜택·공개 회원 표시, MEM-05→수신·재처리, MEM-06/09→복원·부분 성공, MEM-07→소유/binding·동시성, AUD-01/02→실제 재생 준비로 역추적한다. 다운로드 작업/파일, OS 아이콘, 공유 카드·grant는 이 영역의 새 DB 원본으로 추가하지 않는다.
+
+
+<a id="db-aud-03"></a>
+
+## DB-AUD-03 `audio_segment` — 조건부 내부 복구 구조
+
+media 소유 전체 본문 분할 계획과 조각별 불명 결과. 재생 속도·위치는 저장하지 않는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 한글 의미·제약 |
+| --- | --- | --- | --- | --- |
+| resource_id | uuid | N | — | 소속 음원 AUD02 FK다. |
+| resource_generation | bigint | N | — | 음원 합성 객체의 고정 세대다. |
+| ordinal | integer | N | — | 분할 순번으로 0부터 연속한다. |
+| start_utf16 | bigint | N | — | 추출한 합성 입력의 시작 UTF-16 위치다. |
+| end_utf16 | bigint | N | — | 합성 입력의 끝 제외 UTF-16 위치다. |
+| input_hash | bytea | N | — | 해당 조각과 binding 및 분할 버전을 결속한 SHA-256이다. |
+| state | varchar(8) | N | 'pending' | pending/sending/ready/failed/unknown 상태다. |
+| provider_task_id | varchar(255) | Y | — | 공급자에게 확인한 이 조각의 작업 식별자다. |
+| output_locator | varchar(1024) | N | — | 이 세대와 순번에 예약된 private 결과 경로다. |
+| sha256 | bytea | Y | — | 검사 완료한 조각 음원의 SHA-256이다. |
+| duration_ms | bigint | Y | — | 검사 완료한 조각의 실제 길이다. |
+| byte_length | bigint | Y | — | 검사 완료한 조각 바이트 수다. |
+| attempts | integer | N | 0 | 이 조각의 외부 호출 시도 횟수다. |
+| lease_token | uuid | Y | — | 외부 작업 결과 확정의 fencing 토큰이다. |
+| lease_until | timestamptz(3) | Y | — | 조각 작업 lease 만료 시각이다. |
+| updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 같은 세대 결과의 마지막 변경 시각이다. |
+
+제약: PRIMARY KEY (resource_id,resource_generation,ordinal); UNIQUE (output_locator); CHECK (resource_generation BETWEEN 1 AND 9007199254740991 AND ordinal>=0 AND start_utf16>=0 AND end_utf16>start_utf16 AND end_utf16<=9007199254740991); CHECK (octet_length(input_hash)=32 AND octet_length(sha256)=32); CHECK (state IN ('pending','sending','ready','failed','unknown')); CHECK (state<>'ready' OR (num_nonnulls(sha256,duration_ms,byte_length)=3 AND duration_ms>0 AND byte_length>0)); CHECK (duration_ms BETWEEN 1 AND 9007199254740991 AND byte_length BETWEEN 1 AND 9007199254740991); CHECK (attempts>=0 AND num_nonnulls(lease_token,lease_until) IN (0,2) AND (state<>'sending' OR lease_token IS NOT NULL)). FK: resource_id → audio_resource(id), DELETE RESTRICT. ID UPDATE는 NO ACTION이다.
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)의 잠금·원자 확정·삭제 순서를 함께 적용한다. 선언 제약만으로 교차 행 완료 판정이나 외부 실행을 보장하지 않는다.

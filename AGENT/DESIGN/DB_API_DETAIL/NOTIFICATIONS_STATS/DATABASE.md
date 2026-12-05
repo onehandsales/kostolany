@@ -143,7 +143,7 @@ notification 소유. NOTI004/002, NOT008/009·INT-03. 한 수신자에게 완성
 | policy_version | varchar(64) | N | — | 편성·표시 날짜·선정의 적용 정책 버전이다. |
 | version | bigint | N | 1 | 불변 발행 구성 버전이며 현재는1이다. |
 
-UNIQUE(recipient_id,source_task_id), 인덱스 `(recipient_id,published_at DESC,id ASC)`로 최신10호. 날짜 unique는 강제하지 않는다. 빈 발행분은 허용하되 `발행 없음`과 구분한다. 모든 entry와 issue 및 선택 발송 작업을 같은 TX에 생성한다. 부분 편성은 issue로 공개하지 않는다. 편성 초안/일정은 SYS02 상태에 두며 제품 일정은 NS-U01이다.
+UNIQUE(recipient_id,source_task_id), 인덱스 `(recipient_id,published_at DESC,id ASC)`로 최신10호. 날짜 unique는 강제하지 않는다. 빈 발행분은 허용하되 `발행 없음`과 구분한다. 모든 entry와 issue 및 선택 발송 작업을 같은 TX에 생성한다. 부분 편성은 issue로 공개하지 않는다. 편성 초안/일정은 SYS02 상태와 digest.schedule의 안정 slot 키에 두며 제품 일정은 NS-U01이다. 구성 버전 변경만으로 같은 slot을 재발행하지 않는다.
 
 <a id="db-not-06"></a>
 
@@ -207,7 +207,7 @@ UNIQUE(installation_id,generation), partial UNIQUE(installation_id) WHERE state=
 | id | uuid | N | — | 소비 작업 PK이며 업무 event_id와 구별한다. |
 | producer | varchar(32) | N | — | account/content/library/community/membership/notification/analytics 중 등록된 내부 producer 모듈이다. |
 | event_id | uuid | N | — | producer가 원본 commit에 부여한 사건 ID다. |
-| consumer | varchar(32) | N | — | notification.create/delivery.prepare/digest.publish/analytics.build/device.challenge 중 소비 종류다. |
+| consumer | varchar(32) | N | — | notification.create/delivery.prepare/digest.publish/analytics.build/device.challenge/notification.fanout/digest.schedule 중 소비 종류다. |
 | scope_id | uuid | N | — | 수신자/작성자/설치 등 소비 단위의 ID이며 consumer가 종류를 판정한다. |
 | source_id | uuid | N | — | 검증된 업무 원본 식별자다. |
 | source_version | bigint | N | — | 확정 업무 원본 버전이다. |
@@ -222,6 +222,7 @@ UNIQUE(installation_id,generation), partial UNIQUE(installation_id) WHERE state=
 | last_error_code | varchar(64) | Y | — | 비밀 없는 마지막 오류 분류다. |
 | created_at | timestamptz(3) | N | now | 작업 생성 시각이다. |
 | completed_at | timestamptz(3) | Y | — | done/suppressed 확정 시각이며 미종결이면 NULL이다. |
+| schedule_key | bytea | Y | — | digest.schedule에만 필수인 32byte 예약 키다. 수신자·채널·빈도·슬롯을 결속하며 정책 버전 변경으로 재발행하지 않는다. |
 
 UNIQUE(producer,event_id,consumer,scope_id). 한 사건의 여러 수신자/소비를 허용하므로 event_id 단독unique로 만들지 않는다. 동일 키/다른 hash는 quarantine·경보이며 새 알림을 만들지 않는다. payload는 JSON object 4096byte 이하, 소비별 고정 허용 키/타입/ID를 검증한다. 본문·이메일·token·nonce 원문은 금지하고 device.challenge는 challengeId만 둔다. PostgreSQL CHECK는 object/크기/소비 enum을, 업무 port는 교차표 의미를 검사한다. 범용 source FK를 가장하지 않는다.
 
@@ -270,7 +271,7 @@ analytics 집계 완료 근거. STATS001/002, STA001/002·INT05. 이전의 scope
 
 UNIQUE(user_id,generation). CHECK start<end,0<=complete<=expected; ready는 published_at 필수. ready는 월간 부분 집계도 가능하며 Lifetime 성공에는 모든 대상 셀이 complete여야 한다. 글이0개면 expected/complete=0이고 명시적 빈 보고서다. 대상 글 집합은 ANA05의 고정 manifest를 원본으로 삼고 ANA01의 story_id 집합 및 현재 소유/발행 query의 hash/count로 대조한다. worker는 빠진 글을0으로 메우지 않는다.
 
-`(user_id,generation DESC) WHERE state=ready`는 최신 읽기, `(expires_at) WHERE expires_at IS NOT NULL`은 캐시 정리다. 같은 author의 생성/공개 순번은 AppUser 잠금 아래 발급한다. building 도중 late 사실/새 글은 다음 세대로 넘기며 최신 원본 집합과 달라진 보고서는 새 조회에서 부분/재계산으로 표시한다. 오래된 build가 최신 ready를 대체하지 못한다. 세대/기간/완료의 실제 공개 프로토콜은 [통계](ANALYTICS.md#aggregation)를 따른다.
+`(user_id,generation DESC) WHERE state=ready`는 최신 읽기, `(expires_at) WHERE expires_at IS NOT NULL`은 캐시 정리다. 같은 author의 생성 순번은 AppUser→ANA06 잠금 아래 last_report_generation에서 발급하고 공개도 같은 잠금 순서를 따른다. building 도중 late 사실/새 글은 다음 세대로 넘기며 최신 원본 집합과 달라진 보고서는 새 조회에서 부분/재계산으로 표시한다. 오래된 build가 최신 ready를 대체하지 못한다. 세대/기간/완료의 실제 공개 프로토콜은 [통계](ANALYTICS.md#aggregation)를 따른다.
 
 <a id="db-ana-03"></a>
 
@@ -293,6 +294,8 @@ analytics 보조. STATS001/002·READ001, STA003. NS-U02/03 전에는 실측 수�
 | evidence | jsonb | Y | — | 허용한 최소 관찰 근거이며 처리/보존 정책에 따라 제거한다. |
 | state | varchar(11) | N | pending | pending/accepted/rejected/quarantined 인정 처리 상태다. |
 | result_code | varchar(64) | Y | — | 확정 판단 코드이며 pending이면 NULL이다. |
+| author_id | uuid | N | — | 접수 당시 글 소유자이며 입력 순번 발급 범위다. |
+| intake_sequence | bigint | N | — | 작성자 잠금 아래 영속 상태에서 발급한 접수 순번이다. |
 
 event_id 충돌은 reader 범위/hash까지 일치해야 동일 입력이다. 타 범위 요청에는 존재/결과를 노출하지 않는다. evidence JSON object<=2048byte, 본문/IP/email/경로 탐색 로그 금지, schema는 STA003 허용 필드만. `(state,received_at,event_id)` pending index는 인정 worker, `(story_id,observed_at)`는 제한된 재평가다. 본문 revision의 story 일치를 FK 또는 기존 복합키로 강제한다. receipt 존재가 인정된 View/Read라는 뜻이 아니다.
 
@@ -319,7 +322,7 @@ analytics 최소 인정 원본. STATS001/002, STA003·INT05. 모든 클릭/원�
 
 UNIQUE(author_id,author_sequence), UNIQUE(policy_version,metric,recognition_key). 한 행은1회 인정이며 클라이언트 증가량을 받지 않는다. recognition_key는 공개 사용자/일 중복 제거 의미를 따른다. 실제 독자 범위·일 경계와 글 식별자 포함 범위는 NS-U02에서 확정해야 하며 방문별 키로 대체하지 않는다. 현재 story별 사실만으로 작성자 전체 합산이 항상 가능하다고 판단하지 않는다. 같은 행의 날짜/metric을 제자리 수정하지 않고 정책별 재평가는 새 generation으로 분리한다. 다른 정책 세대 사실을 합산하지 않는다.
 
-`(author_id,author_sequence)`는 watermark, `(author_id,policy_version,utc_date,story_id,metric)`는 재집계다. author lock 아래 max(sequence)+1로 발급하며 PK/unique로 방어한다. 이 초안에서는 ANA04 원본 자동 삭제를 허용하지 않아 순번이 재사용되지 않는다. 추후 purge를 허용하려면 별도 영속 high-water checkpoint와 인정 중복 fence를 먼저 설계하고 기존 snapshot보다 작은 순번이 재발급되지 않게 해야 한다. receipt 확정+사실 insert+SYS02 build 예약을 한 TX로 처리한다. source receipt 정리 시 FK가 가리키는 최소표식은 보존하고 근거 원문만 분리한다. 인정 원본 영구 삭제/익명화/정정은 NS-U03에 의한 별도 운영 계약 없이는 실행하지 않는다.
+`(author_id,author_sequence)`는 watermark, `(author_id,policy_version,utc_date,story_id,metric)`는 재집계다. AppUser→ANA06 잠금 아래 영속 last_fact_sequence를 증가시켜 발급하며 PK/unique로 방어한다. 정리된 사실의 MAX를 순번 원본으로 사용하지 않는다. ANA06의 접수 종료 경계는 승인된 폐기 구간의 재인정을 막지만, 그 자체로 원본 purge나 완전한 비식별 checkpoint를 승인하지 않는다. receipt 확정+사실 insert+SYS02 build 예약을 한 TX로 처리한다. source receipt 정리 시 FK가 가리키는 최소표식은 보존하고 근거 원문만 분리한다. 인정 원본 영구 삭제/익명화/정정은 NS-U03에 의한 별도 운영 계약 없이는 실행하지 않는다.
 
 <a id="db-ana-05"></a>
 
@@ -347,3 +350,51 @@ ANA02 building 생성과 ANA05 전체 삽입, 대상 hash/count 계산은 짧은
 선호/읽음/기기 최소 명령 표식은 AppUser·대상 식별자 수명 동안 유지한다. 같은 ID를 보존 기간이 지났다고 새 명령으로 실행하지 않는다. 이 선택은 원문 payload 무기한 저장이나 법정 보존 기간 승인이 아니다. 상세 정리는 [수명표](DELIVERY.md#retention)를 따른다.
 
 OS 권한 원본·알림 시트 초안·대상 이동 중 표시·Stats 월/일 선택/정렬·Digest 선택/스크롤·실제 설치 수신 여부는 추가 서버 원본 테이블이 아니다. Storage에 알림 본문/통계 JSON 사본을 만들지 않는다.
+
+
+<a id="db-ana-06"></a>
+
+## DB-ANA-06 `measurement_author_state` — 조건부 내부 복구 구조
+
+analytics 소유 영속 순번·접수 종료 경계. 개인 독자 식별자를 추가 저장하지 않는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 한글 의미·제약 |
+| --- | --- | --- | --- | --- |
+| author_id | uuid | N | — | 통계 작성자 PK이며 AppUser를 참조한다. |
+| last_intake_sequence | bigint | N | 0 | 마지막 접수 순번으로 자료 정리 후에도 감소하거나 재사용하지 않는다. |
+| last_fact_sequence | bigint | N | 0 | 마지막 인정 순번으로 원본 최대값을 다시 계산하지 않는다. |
+| last_report_generation | bigint | N | 0 | 마지막 보고서 세대로 캐시 정리 후에도 감소하지 않는다. |
+| admission_closed_before | date | Y | — | 승인된 폐기 절차가 신규 접수를 영구 종료한 UTC 날짜 경계다. |
+| closure_policy_version | varchar(64) | Y | — | 종료 경계의 목적별 보존 근거 버전이며 숫자 기본값은 없다. |
+| created_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 상태 생성 시각이다. |
+| updated_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 잠금 아래 마지막 변경 시각이다. |
+
+제약: PRIMARY KEY (author_id); CHECK (last_intake_sequence BETWEEN 0 AND 9007199254740991 AND last_fact_sequence BETWEEN 0 AND 9007199254740991 AND last_report_generation BETWEEN 0 AND 9007199254740991); CHECK (num_nonnulls(admission_closed_before,closure_policy_version) IN (0,2)); CHECK (updated_at >= created_at). FK: author_id → app_user(id), DELETE RESTRICT. ID UPDATE는 NO ACTION이다.
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)의 잠금·원자 확정·삭제 순서를 함께 적용한다. 선언 제약만으로 교차 행 완료 판정이나 외부 실행을 보장하지 않는다.
+
+
+<a id="db-ana-07"></a>
+
+## DB-ANA-07 `measurement_intake_cut` — 조건부 내부 복구 구조
+
+analytics 소유 보고서별 접수 범위·미판정·수집 단절 근거. 인정 사실 watermark와 별개다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 한글 의미·제약 |
+| --- | --- | --- | --- | --- |
+| coverage_id | uuid | N | — | ANA02 보고서 세대 PK이며 하나의 고정 입력 범위를 가진다. |
+| author_id | uuid | N | — | 해당 보고서 소유자이며 복합 FK로 소유를 결속한다. |
+| intake_watermark | bigint | N | — | 보고서 생성 시 잠금 아래 고정한 접수 순번 상한이다. |
+| covered_from | timestamptz(3) | Y | — | 검증한 수집 범위 시작이며 알 수 없으면 NULL이다. |
+| covered_until | timestamptz(3) | Y | — | 검증한 수집 범위 끝이며 보고서 기준 시각 이하이다. |
+| collector_version | varchar(64) | Y | — | 실제 수집 adapter와 운영 관측 계약의 불변 버전이다. |
+| collector_evidence_hash | bytea | Y | — | 내부 관측 근거 묶음의 SHA-256이며 그 자체로 완전성을 증명하지 않는다. |
+| pending_count | bigint | N | — | 고정 범위의 아직 미판정 입력 수다. |
+| quarantined_count | bigint | N | — | 고정 범위의 격리되어 미해결인 입력 수다. |
+| gap_count | bigint | Y | — | 확인된 수집 단절 구간 수이며 감시 미구성은 NULL이다. |
+| sealed_at | timestamptz(3) | Y | — | 입력 판정과 수집 근거를 검증하여 고정한 시각이다. |
+| created_at | timestamptz(3) | N | CURRENT_TIMESTAMP | 입력 범위 생성 시각이다. |
+
+제약: PRIMARY KEY (coverage_id); CHECK (intake_watermark BETWEEN 0 AND 9007199254740991); CHECK (pending_count BETWEEN 0 AND 9007199254740991 AND quarantined_count BETWEEN 0 AND 9007199254740991 AND gap_count BETWEEN 0 AND 9007199254740991); CHECK (num_nonnulls(covered_from,covered_until,collector_version,collector_evidence_hash) IN (0,4)); CHECK (octet_length(collector_evidence_hash) = 32); CHECK (covered_from <= covered_until AND sealed_at >= created_at); CHECK (sealed_at IS NULL OR (pending_count=0 AND quarantined_count=0 AND gap_count IS NOT NULL AND gap_count=0 AND covered_from IS NOT NULL AND covered_until IS NOT NULL AND collector_version IS NOT NULL AND collector_evidence_hash IS NOT NULL)). FK: coverage_id,author_id → aggregation_coverage(id,user_id), DELETE CASCADE; author_id → measurement_author_state(author_id), DELETE RESTRICT. ID UPDATE는 NO ACTION이다.
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)의 잠금·원자 확정·삭제 순서를 함께 적용한다. 선언 제약만으로 교차 행 완료 판정이나 외부 실행을 보장하지 않는다.

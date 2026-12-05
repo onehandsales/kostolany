@@ -81,3 +81,7 @@
 [Unsplash API Terms §6](https://unsplash.com/api-terms)·[Hotlinking](https://help.unsplash.com/en/articles/2511271-guideline-hotlinking-images)을 다시 대조했다. API 이미지 URL 직접 사용·사용 event 의무와 별도 인프라 협의 경로는 확인했으나 앱 영속 오프라인 사본의 통지·재연결·삭제 조건을 자동 허용하는 설명은 찾지 못했다. 따라서 **CA-P03은 공급자 확인 잔여**다. CA-P02의 선택 event 복구를 offline view 통지로 재사용하지 않는다. 사진을 누락하고 전체 다운로드를 성공시킬 수 없다. 현재 공유 카드는 본문 사진을 포함하지 않으므로 이 잔여의 영향 대상이 아니다.
 
 앱 아이콘은 기존 [AppIconStore](../../../../FE/src/features/app-icon/createAppIconStore.ts)의 read/apply·미지원·결과 일치 검사를 유지한다. 이번에는 native 모듈/스토어 실제 실행·새 SDK 호환성을 검증하지 않았다. 디스크 캐시·암호키·시계 역행·OS 삭제/복구는 기기 adapter의 수용 시나리오이며 웹 메모리 성공으로 대체하지 않는다.
+
+## 조건부 기술 보완 — 2026-12-05
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)을 함께 적용한다. 실제 자산 이용 근거·음성/스토어 구성은 검증된 자료에만 연결한다. AUD03 전체 본문 분할, SYS02 영속 분배/일정 키, ANA06/07 입력 cut·순번과 목적별 정리 순서를 구체화했다. 이 문서의 기존 API·화면·성공/오류 형태는 유지하며, 기술 설계 보완을 실제 실행 또는 미공개 제품 규칙 확인으로 판정하지 않는다.

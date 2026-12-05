@@ -2380,7 +2380,7 @@
           "AST"
         ],
         "summary": "GET `/v1/assets/{assetId}/access`",
-        "description": "\n\n공개 profile/story 는 guest 가능, private context 는 본인이다. 해당 참조의 실제 포함 여부를 검사한다. hold ID 를 공개 context 로 받아 권한을 우회하지 않는다. 준비된 사진의 편집 표시는 본인 preparation context 를 쓴다.200 응답은 {asset:AssetMetadata,access:{kind:signed/external,url:string,expiresAt:UTC|null}}이다. external 만 expiresAt=null 이며 공급자 영구 가용성을 보장하는 값이 아니다.\n\n없는/타인 context 는 404 E-NOTFOUND, 미준비 409 ASSET_NOT_READY, 정리 중/삭제 404, 현재 글 접근 제한 403, 서명 실패 503 E-PROVIDER 다. GET 은 참조·hold·준비 수명을 연장하지 않는다. 만료 후 재발급은 현재 권한을 다시 검사하고 계정/화면 변경 뒤 이미지를 다른 대상에 적용하지 않는다. 이미 발급된 URL 의 최대 60 초 철회 지연과 캐시 격리는 영역 기준 §5 다. 이 응답만으로 오프라인 성공을 판정하지 않는다. CA-AC01/10.",
+        "description": "\n\n공개 profile/story 는 guest 가능, private context 는 본인이다. 해당 참조의 실제 포함 여부를 검사한다. hold ID 를 공개 context 로 받아 권한을 우회하지 않는다. 준비된 사진의 편집 표시는 본인 preparation context 를 쓴다.200 응답은 {asset:AssetMetadata,access:{kind:signed/external,url:string,expiresAt:UTC|null}}이다. external 만 expiresAt=null 이며 공급자 영구 가용성을 보장하는 값이 아니다.\n\n없는/타인 context 는 404 E-NOTFOUND, 미준비 409 ASSET_NOT_READY, 정리 중/삭제 404, 현재 글 접근 제한 403, 서명 실패 503 E-PROVIDER 다. GET 은 참조·hold·준비 수명을 연장하지 않는다. 만료 후 재발급은 현재 권한을 다시 검사하고 계정/화면 변경 뒤 이미지를 다른 대상에 적용하지 않는다. 이미 발급된 URL 의 최대 60 초 철회 지연과 캐시 격리는 영역 기준 §5 다. 이 응답만으로 오프라인 성공을 판정하지 않는다. CA-AC01/10.\n\n2026-12-05 기술 보완: 온라인 자산 접근은 기존 계약을 유지한다. 별도 오프라인 이용 근거가 미확인이라는 이유로 온라인 hotlink를 허가된 영속 사본으로 바꾸지 않는다. 전체 오프라인 패키지 조건은 MED-004/005에서 검사한다.",
         "parameters": [
           {
             "name": "assetId",
@@ -2607,7 +2607,17 @@
           {
             "AppBearer": []
           }
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "CA-P03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "온라인 자산 접근은 기존 계약을 유지한다. 별도 오프라인 이용 근거가 미확인이라는 이유로 온라인 hotlink를 허가된 영속 사본으로 바꾸지 않는다. 전체 오프라인 패키지 조건은 MED-004/005에서 검사한다."
+        }
       }
     },
     "/v1/me/asset-holds/{holdId}": {
@@ -3168,7 +3178,7 @@
           "CNT"
         ],
         "summary": "GET `/v1/stories/{storyId}`",
-        "description": "memberOnly는 표시이며 새 paywall이 아니다. readerContext는 NS-U02/03 적용 조건을 충족할 때만 선택 제공. GET/토큰 발급은 측정 인정이나 방문 저장이 아니다.\n\n입력: path storyId UUID 필수, query friendLinkToken(string 최대 4096) 선택. 생략은 일반 경로이며 문자열 'null'은 허용하지 않는다. 검증한 공유 문맥에만 사용한다. 게스트·Unlisted 직접 접근을 허용하며 memberOnly 표시로 새 paywall 을 만들지 않는다. 본문/사진 metadata 는 현재 접근권을 검사하고 사진 URL 은 AST-004 에서 발급한다. 정상 200 Story, 검색·정렬·페이지 없음. 조회 실패를 빈 본문으로 위장하지 않는다.\n\n실패 입력: UUID 가 아닌 경로→400 E-VALIDATION `/path/storyId`, 없는 글→404 E-NOTFOUND, 제한 403·토큰 401·DB 장애 503. Cancel/뒤로는 조회를 종료하고 이미 선택한 다른 글에 늦은 결과를 적용하지 않는다. 재진입/Retry 는 같은 ID 의 현재 확정값이다. GET 은 방문 이력·View/Read·개인 강조·댓글을 만들지 않는다. 수용: 세 본문 유형·missing·public/unlisted·차단·사진 문맥·정책 글의 구절 미지원(CA-AC01/05/14).",
+        "description": "memberOnly는 표시이며 새 paywall이 아니다. readerContext는 NS-U02/03 적용 조건을 충족할 때만 선택 제공. GET/토큰 발급은 측정 인정이나 방문 저장이 아니다.\n\n입력: path storyId UUID 필수, query friendLinkToken(string 최대 4096) 선택. 생략은 일반 경로이며 문자열 'null'은 허용하지 않는다. 검증한 공유 문맥에만 사용한다. 게스트·Unlisted 직접 접근을 허용하며 memberOnly 표시로 새 paywall 을 만들지 않는다. 본문/사진 metadata 는 현재 접근권을 검사하고 사진 URL 은 AST-004 에서 발급한다. 정상 200 Story, 검색·정렬·페이지 없음. 조회 실패를 빈 본문으로 위장하지 않는다.\n\n실패 입력: UUID 가 아닌 경로→400 E-VALIDATION `/path/storyId`, 없는 글→404 E-NOTFOUND, 제한 403·토큰 401·DB 장애 503. Cancel/뒤로는 조회를 종료하고 이미 선택한 다른 글에 늦은 결과를 적용하지 않는다. 재진입/Retry 는 같은 ID 의 현재 확정값이다. GET 은 방문 이력·View/Read·개인 강조·댓글을 만들지 않는다. 수용: 세 본문 유형·missing·public/unlisted·차단·사진 문맥·정책 글의 구절 미지원(CA-AC01/05/14).\n\n2026-12-05 기술 보완: 본문 조회는 기존 권한 계약대로 제공하고 수집 구성이 없으면 선택 readerContext만 생략한다. 본문 GET으로 측정을 접수/인정하지 않는다. 신규 수집의 MEASUREMENT_NOT_CONFIGURED는 STA-003에만 적용한다.",
         "parameters": [
           {
             "name": "storyId",
@@ -3351,7 +3361,17 @@
           {
             "AppBearer": []
           }
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U02"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "본문 조회는 기존 권한 계약대로 제공하고 수집 구성이 없으면 선택 readerContext만 생략한다. 본문 GET으로 측정을 접수/인정하지 않는다. 신규 수집의 MEASUREMENT_NOT_CONFIGURED는 STA-003에만 적용한다."
+        }
       }
     },
     "/v1/stories/{storyId}/explanations/{level}": {
@@ -5386,7 +5406,7 @@
           "COM"
         ],
         "summary": "내 팔로우·이메일 구독 조회",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | query kind?:writer/publication/topic; targetIds?:UUID[] (1..100, 중복 금지, kind 필수, cursor 금지); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 일반은active관계목록, targetIds모드는부재version0/false도전부반환. 이메일값은본인조회에만,토픽최소3제한없음. |\n| 검색·정렬·페이지 | Following 표시명 ICU en sort→typedkey;targetIds는입력순서. |\n| 수용·후속 실행 시나리오 | 전체수/필터가같은순서,미조회target을inactive로추측하지않음. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: targetIds와kind누락. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 Follow 관계 조회. |\n| 입력·검증·생략/null | query kind?:writer/publication/topic; targetIds?:UUID[] (1..100, 중복 금지, kind 필수, cursor 금지); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 일반은active관계목록, targetIds모드는부재version0/false도전부반환. 이메일값은본인조회에만,토픽최소3제한없음. |\n| 검색·정렬·페이지 | Following 표시명 ICU en sort→typedkey;targetIds는입력순서. |\n| 수용·후속 실행 시나리오 | 전체수/필터가같은순서,미조회target을inactive로추측하지않음. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: targetIds와kind누락. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "cursor",
@@ -5603,7 +5623,7 @@
           "COM"
         ],
         "summary": "팔로우 설정·해제",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 본인writer금지;새Follow차단검사·차단중Unfollow허용. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. path kind:writer/publication/topic,targetId:UUID; following:boolean필수. |\n| 성공 필드 | Mutation<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | false→true writeremail=false,unfollowemail=false같은TX. activewriter의same-true는기존email보존. 최초무행v0. 활성토픽과온보딩전이port연결. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | unfollow와emailOn경합에서email만존속불가.온보딩부분성공보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 본인writer에following=true. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 Follow 관계 변경. 본인writer금지;새Follow차단검사·차단중Unfollow허용. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. path kind:writer/publication/topic,targetId:UUID; following:boolean필수. |\n| 성공 필드 | Mutation<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | false→true writeremail=false,unfollowemail=false같은TX. activewriter의same-true는기존email보존. 최초무행v0. 활성토픽과온보딩전이port연결. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | unfollow와emailOn경합에서email만존속불가.온보딩부분성공보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 본인writer에following=true. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "kind",
@@ -5801,7 +5821,7 @@
           "COM"
         ],
         "summary": "팔로우 작가 이메일 선택",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 현재팔로우중인차단하지않은타writer. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedRelationshipVersion:V; enabled:boolean필수. |\n| 성공 필드 | Mutation<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | writerFollow행만변경·version+1. 전역emailPreference/실제발송은다른책임. Follow=false이면on/off변경거절. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 처음Follow off,Refollow off,전역email off여도개별선택보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: unfollow된writer에enabled=true. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 작가 이메일 수신 관계 변경. 현재팔로우중인차단하지않은타writer. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedRelationshipVersion:V; enabled:boolean필수. |\n| 성공 필드 | Mutation<Relationship>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | writerFollow행만변경·version+1. 전역emailPreference/실제발송은다른책임. Follow=false이면on/off변경거절. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 처음Follow off,Refollow off,전역email off여도개별선택보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: unfollow된writer에enabled=true. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "writerId",
@@ -5986,7 +6006,7 @@
           "COM"
         ],
         "summary": "개인 음소거·차단·숨긴 글 조회",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | query kind:mutes/blocks/hiddenStories 필수; targetKind?:writer/publication/story와targetIds?:UUID[] 묶음(1..100,cursor금지); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<ModerationEntry> + complete:boolean; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 일반page complete는nextCursor=null일때true이나전체설정snapshot이라는뜻은아님. 명시 target query는 모든 ID 상태(version0 포함)를 반환한다. mutes는 writer/publication, blocks는 writer, hiddenStories는 story만 허용한다. 불일치 kind/targetKind는400이다. 개인필터판정은서버각query에서직접검사. |\n| 검색·정렬·페이지 | mutes는catalog순서,blocks/hiddenStories는updatedAt ASC→typedkey,대상batch입력순서. |\n| 수용·후속 실행 시나리오 | 부분page로차단없음오판금지;서버failclosed. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: kind=\"all\". HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 moderation 설정 조회. |\n| 입력·검증·생략/null | query kind:mutes/blocks/hiddenStories 필수; targetKind?:writer/publication/story와targetIds?:UUID[] 묶음(1..100,cursor금지); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<ModerationEntry> + complete:boolean; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 일반page complete는nextCursor=null일때true이나전체설정snapshot이라는뜻은아님. 명시 target query는 모든 ID 상태(version0 포함)를 반환한다. mutes는 writer/publication, blocks는 writer, hiddenStories는 story만 허용한다. 불일치 kind/targetKind는400이다. 개인필터판정은서버각query에서직접검사. |\n| 검색·정렬·페이지 | mutes는catalog순서,blocks/hiddenStories는updatedAt ASC→typedkey,대상batch입력순서. |\n| 수용·후속 실행 시나리오 | 부분page로차단없음오판금지;서버failclosed. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: kind=\"all\". HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "cursor",
@@ -6269,7 +6289,7 @@
           "COM"
         ],
         "summary": "작가·Publication 음소거 설정",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 유효writer/publication. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. muted:boolean; path kind:writer/publication,targetId:UUID. |\n| 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 상태/version변경,추천무효화. 직접읽기/Follow/저장보존. 해제같은요청은토글아닌desiredfalse. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 음소거→직접본문허용→추천제외→해제후현재조회. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: kind=topic. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 Mute 관계 변경. 유효writer/publication. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. muted:boolean; path kind:writer/publication,targetId:UUID. |\n| 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 상태/version변경,추천무효화. 직접읽기/Follow/저장보존. 해제같은요청은토글아닌desiredfalse. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 음소거→직접본문허용→추천제외→해제후현재조회. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: kind=topic. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "kind",
@@ -6464,7 +6484,7 @@
           "COM"
         ],
         "summary": "작가 차단·해제",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 자기차단금지. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. blocked:boolean필수. |\n| 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | Block/version원자. 해당viewer개인접근만변경,기존관계/저장/댓글보존. actorLock으로새상호작용과차단선형화. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | owner의응답subtree숨김은owner화면만,다른독자화면에전파하지않음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 본인writer차단. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 Block 관계 변경. 자기차단금지. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. blocked:boolean필수. |\n| 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | Block/version원자. 해당viewer개인접근만변경,기존관계/저장/댓글보존. actorLock으로새상호작용과차단선형화. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | owner의응답subtree숨김은owner화면만,다른독자화면에전파하지않음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 본인writer차단. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "writerId",
@@ -6649,7 +6669,7 @@
           "COM"
         ],
         "summary": "Show less·Undo",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. hidden:boolean,scopeId:UUID 필수; hidden=false일때 hideOperationId:UUID필수,true일때생략. |\n| 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 동일scope/current hide명령을Undo하는새operation. ended는Undo불가지만hidden원본유지. scopeUUID만맞춘다른인증수명거절. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | hide→Undo→옛hide재전송=미복원,showless가bookmark/history삭제하지않음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 옛hideOperationId의Undo. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 HiddenStory 관계 변경. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. hidden:boolean,scopeId:UUID 필수; hidden=false일때 hideOperationId:UUID필수,true일때생략. |\n| 성공 필드 | Mutation<ModerationEntry>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 동일scope/current hide명령을Undo하는새operation. ended는Undo불가지만hidden원본유지. scopeUUID만맞춘다른인증수명거절. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | hide→Undo→옛hide재전송=미복원,showless가bookmark/history삭제하지않음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 옛hideOperationId의Undo. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "storyId",
@@ -8450,7 +8470,7 @@
           "COM"
         ],
         "summary": "본인 응답 삭제",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 본인·상위접근·개별비삭제/비숨김. 전체closed/hidden만으로금지하지않음. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |\n| 성공 필드 | Mutation<Response>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | body=null·quote삭제·reaction모든유효기여false/version증가. parent/author/자식보존. 자식없으면일반row제외. 기존성공receipt먼저처리. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 동시새reply는discussionlock후직접parent현재삭제검사;삭제자리작성자남음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 타인응답삭제. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 본인·상위접근·개별비삭제/비숨김. 전체closed/hidden만으로금지하지않음. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |\n| 성공 필드 | Mutation<Response>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | body=null·quote삭제·reaction모든유효기여false/version증가. parent/author/자식보존. 자식없으면일반row제외. 기존성공receipt먼저처리. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 동시새reply는discussionlock후직접parent현재삭제검사;삭제자리작성자남음. |\n\n정상 입력 (파싱 후 헤더 값; DELETE body 없음):\n\n정상 200:\n\n실패 사례: 타인응답삭제. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.\n\nDELETE 전송은 body 없이 명시한 단일 헤더를 사용한다. 정규 명령 필드는 x-command-field로 연결하며 명령 ID·대상·버전·세대를 같은 fingerprint에 결속한다. 중복 헤더/빈 값/JSON body는 400이다. 숫자 헤더는 정규 십진 정수로 파싱하고 안전 정수 범위를 검사한다. 권한/결과 재확인 규칙은 그대로다.\n헤더 매핑: operationId → Idempotency-Key, expectedVersion → X-Expected-Version.",
         "parameters": [
           {
             "name": "responseId",
@@ -8459,6 +8479,26 @@
             "schema": {
               "$ref": "#/components/schemas/UUID"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "operationId",
+            "description": "operationId 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedVersion",
+            "description": "expectedVersion 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
           }
         ],
         "responses": {
@@ -8615,15 +8655,8 @@
           "API_OUTLINE",
           "FUNCTIONAL_SPEC"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/COM016Request"
-              }
-            }
-          }
+        "x-command-schema": {
+          "$ref": "#/components/schemas/COM016Request"
         }
       }
     },
@@ -9614,7 +9647,7 @@
           "COM"
         ],
         "summary": "신고 명령 확정 결과 조회",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. report.actor만. |\n| 입력·검증·생략/null | path operationId:UUID. |\n| 성공 필드 | ReportResult; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 없거나타인명령404 OPERATION_NOT_FOUND. 아직없다는조회는늦은POST실패확정이아니므로원래명령으로재전송. details/대상원문반환안함. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 조회로차단/접수재실행없음,최초blockedWriterId와현재Block구분. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 존재하지않는신고operation. HTTP 404; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인이 접수한 신고의 결과 조회. report.actor만. |\n| 입력·검증·생략/null | path operationId:UUID. |\n| 성공 필드 | ReportResult; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 없거나타인명령404 OPERATION_NOT_FOUND. 아직없다는조회는늦은POST실패확정이아니므로원래명령으로재전송. details/대상원문반환안함. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 조회로차단/접수재실행없음,최초blockedWriterId와현재Block구분. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 존재하지않는신고operation. HTTP 404; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "operationId",
@@ -12474,7 +12507,7 @@
           "LIB"
         ],
         "summary": "내 목록과 북마크 상태 조회",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | query storyId?:UUID; cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<List> + memberships:ListMembership[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | storyId 미지정이면 memberships=[]; 지정하면 해당 page 목록의 소속을 제공하되 bookmarked union은 LIB-014에서 별도 전체 조회. bootstrap Reading list 초기화, GET 쓰기 없음. |\n| 검색·정렬·페이지 | Reading 먼저→custom createdAt ASC,id ASC; snapshot은 목록 구성/메타 fingerprint. |\n| 수용·후속 실행 시나리오 | 전체 목록페이지 밖의 소속도 LIB-014 union에 포함; 조회 실패를 전체 미저장으로 바꾸지 않음. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: limit=0. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 소유 목록 조회. |\n| 입력·검증·생략/null | query storyId?:UUID; cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<List> + memberships:ListMembership[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | storyId 미지정이면 memberships=[]; 지정하면 해당 page 목록의 소속을 제공하되 bookmarked union은 LIB-014에서 별도 전체 조회. bootstrap Reading list 초기화, GET 쓰기 없음. |\n| 검색·정렬·페이지 | Reading 먼저→custom createdAt ASC,id ASC; snapshot은 목록 구성/메타 fingerprint. |\n| 수용·후속 실행 시나리오 | 전체 목록페이지 밖의 소속도 LIB-014 union에 포함; 조회 실패를 전체 미저장으로 바꾸지 않음. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: limit=0. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "cursor",
@@ -12722,7 +12755,7 @@
           "LIB"
         ],
         "summary": "일반 목록 생성",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | operationId:UUID 필수. name:Text 필수(NFC/trim/공백통합1..60코드포인트); description?:Text 기본빈문자열(NFC<=280); visibility?:public/private 기본public; null불가. |\n| 성공 필드 | Mutation<List>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | name_key는locale독립Unicode소문자, 소유자내중복·예약어두개검사. actor잠금과unique경쟁검사. 생성리스트id는receipt.result_id. 시트안성공목록은SaveToCancel뒤유지. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 예약어·정규화·emoji60경계·동시동명409 LIST_NAME_CONFLICT·유실동일ID·생성후SaveToCancel을대조. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: name=\" Reading   LIST \". HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인이 새 custom 목록의 소유자가 된다. 기존 목록 소유를 요구하지 않으며 Publication 관리권은 부여하지 않는다. |\n| 입력·검증·생략/null | operationId:UUID 필수. name:Text 필수(NFC/trim/공백통합1..60코드포인트); description?:Text 기본빈문자열(NFC<=280); visibility?:public/private 기본public; null불가. |\n| 성공 필드 | Mutation<List>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | name_key는locale독립Unicode소문자, 소유자내중복·예약어두개검사. actor잠금과unique경쟁검사. 생성리스트id는receipt.result_id. 시트안성공목록은SaveToCancel뒤유지. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 예약어·정규화·emoji60경계·동시동명409 LIST_NAME_CONFLICT·유실동일ID·생성후SaveToCancel을대조. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: name=\" Reading   LIST \". HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -13267,7 +13300,7 @@
           "LIB"
         ],
         "summary": "일반 목록 삭제",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. reading 삭제불가. 확인 후 제출. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |\n| 성공 필드 | Mutation<List>(deleted current); 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | expectedVersion=list전체. list tombstone+metadata/composition/전체version+publicEpoch,항목/note/Undo payload종결. 원문·타목록·discussion/report원본보존,모든일반접근차단. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 삭제후reorder/note/Undo거절,동일삭제유실확인은성공1회. 재공개/복원API없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 기본Reading list 삭제. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. reading 삭제불가. 확인 후 제출. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. |\n| 성공 필드 | Mutation<List>(deleted current); 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | expectedVersion=list전체. list tombstone+metadata/composition/전체version+publicEpoch,항목/note/Undo payload종결. 원문·타목록·discussion/report원본보존,모든일반접근차단. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 삭제후reorder/note/Undo거절,동일삭제유실확인은성공1회. 재공개/복원API없음. |\n\n정상 입력 (파싱 후 헤더 값; DELETE body 없음):\n\n정상 200:\n\n실패 사례: 기본Reading list 삭제. HTTP 403; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.\n\nDELETE 전송은 body 없이 명시한 단일 헤더를 사용한다. 정규 명령 필드는 x-command-field로 연결하며 명령 ID·대상·버전·세대를 같은 fingerprint에 결속한다. 중복 헤더/빈 값/JSON body는 400이다. 숫자 헤더는 정규 십진 정수로 파싱하고 안전 정수 범위를 검사한다. 권한/결과 재확인 규칙은 그대로다.\n헤더 매핑: operationId → Idempotency-Key, expectedVersion → X-Expected-Version.",
         "parameters": [
           {
             "name": "listId",
@@ -13276,6 +13309,26 @@
             "schema": {
               "$ref": "#/components/schemas/UUID"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "operationId",
+            "description": "operationId 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedVersion",
+            "description": "expectedVersion 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
           }
         ],
         "responses": {
@@ -13433,15 +13486,8 @@
           "FUNCTIONAL_SPEC",
           "PROTECTED_READING_LIST"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LIB006Request"
-              }
-            }
-          }
+        "x-command-schema": {
+          "$ref": "#/components/schemas/LIB006Request"
         }
       }
     },
@@ -14173,7 +14219,7 @@
           "LIB"
         ],
         "summary": "목록 항목 제거·복구 근거 발급",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 원문미가용이어도본인소속제거허용. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedCompositionVersion:V; incarnation:UUID; scopeId:UUID? 필수. null=일반해제/Undo없음. |\n| 성공 필드 | Mutation<ItemChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 현재incarnation/CAS검사. scope가active인경우메모/이웃/index를LIB-04에저장. 항목삭제/위치재배치/버전/receipt원자. nullscope이면removalId=null. 재시도같은removal을돌려주되종결된snapshot은복원하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 메모/이웃확정+제거원자,응답유실같은receipt,삭제원문에도제거가능. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 제거후재추가된다른incarnation으로제거. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 원문미가용이어도본인소속제거허용. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedCompositionVersion:V; incarnation:UUID; scopeId:UUID? 필수. null=일반해제/Undo없음. |\n| 성공 필드 | Mutation<ItemChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 현재incarnation/CAS검사. scope가active인경우메모/이웃/index를LIB-04에저장. 항목삭제/위치재배치/버전/receipt원자. nullscope이면removalId=null. 재시도같은removal을돌려주되종결된snapshot은복원하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 메모/이웃확정+제거원자,응답유실같은receipt,삭제원문에도제거가능. |\n\n정상 입력 (파싱 후 헤더 값; DELETE body 없음):\n\n정상 200:\n\n실패 사례: 제거후재추가된다른incarnation으로제거. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.\n\nDELETE 전송은 body 없이 명시한 단일 헤더를 사용한다. 정규 명령 필드는 x-command-field로 연결하며 명령 ID·대상·버전·세대를 같은 fingerprint에 결속한다. 중복 헤더/빈 값/JSON body는 400이다. 숫자 헤더는 정규 십진 정수로 파싱하고 안전 정수 범위를 검사한다. X-Library-Scope-Id 생략만 scopeId=null로 해석한다. 권한/결과 재확인 규칙은 그대로다.\n헤더 매핑: operationId → Idempotency-Key, expectedCompositionVersion → X-Expected-Composition-Version, incarnation → X-Item-Incarnation, scopeId → X-Library-Scope-Id.",
         "parameters": [
           {
             "name": "listId",
@@ -14190,6 +14236,47 @@
             "schema": {
               "$ref": "#/components/schemas/UUID"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "operationId",
+            "description": "operationId 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Composition-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedCompositionVersion",
+            "description": "expectedCompositionVersion 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Item-Incarnation",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "incarnation",
+            "description": "incarnation 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Library-Scope-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "scopeId",
+            "description": "scopeId 정규 명령 값. 생략하면 null(Undo 없음). 빈 문자열/null 문자열은 거절한다.",
+            "x-command-null-on-omission": true
           }
         ],
         "responses": {
@@ -14345,15 +14432,8 @@
           "FUNCTIONAL_SPEC",
           "ITEM_CHANGED"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LIB009Request"
-              }
-            }
-          }
+        "x-command-schema": {
+          "$ref": "#/components/schemas/LIB009Request"
         }
       }
     },
@@ -14920,7 +15000,7 @@
           "LIB"
         ],
         "summary": "타인 저장 목록 조회·설정",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | query cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<List>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | active/currentepoch/public/notdeleted만저장표시. ownerBlock은조회제외이지행삭제아님. public재전환으로옛epoch부활없음. |\n| 검색·정렬·페이지 | savedAt ASC→listId ASC;현재접근fingerprint. |\n| 수용·후속 실행 시나리오 | Unblock으로다시보일수있는관계와private로효력종료된관계구별. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: cursor에다른계정문맥. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 저장 관계 조회. 각 대상 목록의 현재 공개·접근과 publicEpoch를 검사한다. |\n| 입력·검증·생략/null | query cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<List>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | active/currentepoch/public/notdeleted만저장표시. ownerBlock은조회제외이지행삭제아님. public재전환으로옛epoch부활없음. |\n| 검색·정렬·페이지 | savedAt ASC→listId ASC;현재접근fingerprint. |\n| 수용·후속 실행 시나리오 | Unblock으로다시보일수있는관계와private로효력종료된관계구별. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: cursor에다른계정문맥. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "cursor",
@@ -15104,7 +15184,7 @@
           "LIB"
         ],
         "summary": "여러 카드의 개인 목록 소속 요약",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | body storyIds:UUID[] 필수,1..100·중복금지. |\n| 성공 필드 | items:MembershipSummary[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 조회전용POST. 입력순서대로전체내목록소속을반환. 존재확인되지않은글도개인소속없음만반환하며타인Story메타노출없음. 서버쓰기/operation없음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 원문차단후개인소속존재와본문접근을혼동하지않음. 100개batch순서/중복/부분목록union대조. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: storyIds=[]. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 활성 소유 목록에 대한 글 소속 조회. |\n| 입력·검증·생략/null | body storyIds:UUID[] 필수,1..100·중복금지. |\n| 성공 필드 | items:MembershipSummary[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 조회전용POST. 입력순서대로전체내목록소속을반환. 존재확인되지않은글도개인소속없음만반환하며타인Story메타노출없음. 서버쓰기/operation없음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 원문차단후개인소속존재와본문접근을혼동하지않음. 100개batch순서/중복/부분목록union대조. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: storyIds=[]. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -15291,7 +15371,7 @@
           "LIB"
         ],
         "summary": "타인 공개 목록 저장·해제",
-        "description": "saved=true일 때 현재 공개 epoch와 목록 접근 재검사. private→public 뒤 옛 SavedList가 자동 복원되지 않는다.\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. true는비소유자·현재public접근, false는본인참조. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. saved:boolean; expectedPublicEpoch:V는saved=true일때필수,false일때생략. |\n| 성공 필드 | Mutation<SavedState>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | SavedState=listId:UUID/saved:boolean/version:V/publicEpoch:V?;접근불가해제에서는epoch=null. false/옛epoch행version은리셋하지않음. true는epochCAS와savedversionCAS같은list잠금. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 재공개후새명령만저장,응답유실뒤해제의최종의도보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 비공개→재공개전의expectedPublicEpoch 제출. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "saved=true일 때 현재 공개 epoch와 목록 접근 재검사. private→public 뒤 옛 SavedList가 자동 복원되지 않는다.\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 SavedList 관계 변경. 대상 목록 소유권을 요구하지 않는다. true는비소유자·현재public접근, false는본인참조. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. saved:boolean; expectedPublicEpoch:V는saved=true일때필수,false일때생략. |\n| 성공 필드 | Mutation<SavedState>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | SavedState=listId:UUID/saved:boolean/version:V/publicEpoch:V?;접근불가해제에서는epoch=null. false/옛epoch행version은리셋하지않음. true는epochCAS와savedversionCAS같은list잠금. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 재공개후새명령만저장,응답유실뒤해제의최종의도보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 비공개→재공개전의expectedPublicEpoch 제출. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "listId",
@@ -15474,7 +15554,7 @@
           "LIB"
         ],
         "summary": "개인 하이라이트 조회",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | query storyId?:UUID, contentVersion?:Text(최대96,storyId와함께); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<Highlight> + version:V; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 개인snapshot조회는원문Block로제거하지않음. canOpen은현재권한판정,원문이동에서본문표현재검사. |\n| 검색·정렬·페이지 | createdAt DESC→id ASC;집합version+filter+현재open조건fingerprint. |\n| 수용·후속 실행 시나리오 | Block후quote/title조회·삭제가능,원문전체추가조회는거절. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: storyId없이contentVersion만제공. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 개인 Highlight 조회. |\n| 입력·검증·생략/null | query storyId?:UUID, contentVersion?:Text(최대96,storyId와함께); cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. |\n| 성공 필드 | Page<Highlight> + version:V; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 개인snapshot조회는원문Block로제거하지않음. canOpen은현재권한판정,원문이동에서본문표현재검사. |\n| 검색·정렬·페이지 | createdAt DESC→id ASC;집합version+filter+현재open조건fingerprint. |\n| 수용·후속 실행 시나리오 | Block후quote/title조회·삭제가능,원문전체추가조회는거절. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: storyId없이contentVersion만제공. HTTP 400; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "cursor",
@@ -15726,7 +15806,7 @@
           "LIB"
         ],
         "summary": "개인 하이라이트 저장",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 현재읽기/개인선택허용. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedCollectionVersion:V 필수; passage:Passage 필수. |\n| 성공 필드 | Mutation<CollectionChange<Highlight>>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 서버원문에서제목/작가snapshot확정. 같은활성범위는기존row/createdAt유지,집합승인version은증가. 제거이후새저장은새UUID. 미도착옛create는집합CAS로거절. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | UTF16emoji중간·사진교차·타revision·본문정규화왜곡거절,삭제후옛save부활없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 본문substring과다른passage.text. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 개인 Highlight 생성. 현재읽기/개인선택허용. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedCollectionVersion:V 필수; passage:Passage 필수. |\n| 성공 필드 | Mutation<CollectionChange<Highlight>>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 서버원문에서제목/작가snapshot확정. 같은활성범위는기존row/createdAt유지,집합승인version은증가. 제거이후새저장은새UUID. 미도착옛create는집합CAS로거절. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | UTF16emoji중간·사진교차·타revision·본문정규화왜곡거절,삭제후옛save부활없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 본문substring과다른passage.text. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -15901,7 +15981,7 @@
           "LIB"
         ],
         "summary": "개인 하이라이트 제거",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 강조소유자,원문접근불가도허용. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedVersion:V=해당Highlight.version; expectedCollectionVersion:V 필수. |\n| 성공 필드 | Mutation<CollectionChange<Highlight>>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | snapshot행삭제+collectionversion+receipt. 같은highlightID재사용없음. 반복성공은새범위저장을삭제하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 타계정404,원문Block후자기삭제허용,삭제유실+새저장+옛delete에서새ID보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 다른 계정의 private/삭제 대상 ID로 요청. HTTP 404; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 개인 Highlight 제거. 강조소유자,원문접근불가도허용. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedVersion:V=해당Highlight.version; expectedCollectionVersion:V 필수. |\n| 성공 필드 | Mutation<CollectionChange<Highlight>>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | snapshot행삭제+collectionversion+receipt. 같은highlightID재사용없음. 반복성공은새범위저장을삭제하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 타계정404,원문Block후자기삭제허용,삭제유실+새저장+옛delete에서새ID보존. |\n\n정상 입력 (파싱 후 헤더 값; DELETE body 없음):\n\n정상 200:\n\n실패 사례: 다른 계정의 private/삭제 대상 ID로 요청. HTTP 404; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.\n\nDELETE 전송은 body 없이 명시한 단일 헤더를 사용한다. 정규 명령 필드는 x-command-field로 연결하며 명령 ID·대상·버전·세대를 같은 fingerprint에 결속한다. 중복 헤더/빈 값/JSON body는 400이다. 숫자 헤더는 정규 십진 정수로 파싱하고 안전 정수 범위를 검사한다. 권한/결과 재확인 규칙은 그대로다.\n헤더 매핑: operationId → Idempotency-Key, expectedVersion → X-Expected-Version, expectedCollectionVersion → X-Expected-Collection-Version.",
         "parameters": [
           {
             "name": "highlightId",
@@ -15910,6 +15990,36 @@
             "schema": {
               "$ref": "#/components/schemas/UUID"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "operationId",
+            "description": "operationId 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedVersion",
+            "description": "expectedVersion 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Collection-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedCollectionVersion",
+            "description": "expectedCollectionVersion 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
           }
         ],
         "responses": {
@@ -16064,15 +16174,8 @@
           "FUNCTIONAL_SPEC",
           "RESOURCE_UNAVAILABLE"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LIB018Request"
-              }
-            }
-          }
+        "x-command-schema": {
+          "$ref": "#/components/schemas/LIB018Request"
         }
       }
     },
@@ -16083,7 +16186,7 @@
           "LIB"
         ],
         "summary": "읽기 기록 조회",
-        "description": "storyIds와 cursor/contextStoryId 동시 금지. contextStoryId에서만 visitContext 필수. 전체 page의 개인 방문과 View/Read 인정은 별개.\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. |\n| 입력·검증·생략/null | query storyIds?:UUID[] (1..100, 중복 금지), contextStoryId?:UUID, cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. storyIds와cursor동시금지;contextStoryId와storyIds동시금지. |\n| 성공 필드 | Page<HistoryEntry> + version:V, clearGeneration:V, visitContext:VisitContext?, viewedStates:ViewedState[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | contextStoryId가있으면현재본문access검사후서명VisitContext필수(non-null),페이지items는기존이력. 일반조회visitContext=null. storyIds모드는해당글ViewedState={storyId:UUID,viewed:boolean,boundaryVersion:V}를입력순으로전부반환,없는이력false. 카드는Block후unavailable. GET쓰기없음. |\n| 검색·정렬·페이지 | visitedAt DESC→storyId ASC,historycollection+개인접근fingerprint. |\n| 수용·후속 실행 시나리오 | 빈이력에서도경계/clearGeneration·context확보,최근500을보존상한으로사용하지않음. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: contextStoryId가현재읽기불가. HTTP 404; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
+        "description": "storyIds와 cursor/contextStoryId 동시 금지. contextStoryId에서만 visitContext 필수. 전체 page의 개인 방문과 View/Read 인정은 별개.\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 조회. |\n| 입력·검증·생략/null | query storyIds?:UUID[] (1..100, 중복 금지), contextStoryId?:UUID, cursor?:Text, limit?:integer: PageQuery 기본/한도 적용. storyIds와cursor동시금지;contextStoryId와storyIds동시금지. |\n| 성공 필드 | Page<HistoryEntry> + version:V, clearGeneration:V, visitContext:VisitContext?, viewedStates:ViewedState[]; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | contextStoryId가있으면현재본문access검사후서명VisitContext필수(non-null),페이지items는기존이력. 일반조회visitContext=null. storyIds모드는해당글ViewedState={storyId:UUID,viewed:boolean,boundaryVersion:V}를입력순으로전부반환,없는이력false. 카드는Block후unavailable. GET쓰기없음. |\n| 검색·정렬·페이지 | visitedAt DESC→storyId ASC,historycollection+개인접근fingerprint. |\n| 수용·후속 실행 시나리오 | 빈이력에서도경계/clearGeneration·context확보,최근500을보존상한으로사용하지않음. |\n\n정상 입력 (query; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: contextStoryId가현재읽기불가. HTTP 404; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.",
         "parameters": [
           {
             "name": "cursor",
@@ -16372,7 +16475,7 @@
           "LIB"
         ],
         "summary": "활성 본문 방문 기록",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 현재활성본문방문adapter,현재Story접근. |\n| 입력·검증·생략/null | operationId:UUID 필수. visitContext:Text(<=2048) 필수. client visitedAt/userId/별도storyId입력없음. |\n| 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 서명actor/session/story/세대검사. boundary CAS후visitedAt=서명observedAt·historyversion증가,완독통계없음. 토큰재발급으로옛실패방문을새방문으로자동전환금지. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 방문확정→clear→동일visit재전송=부활없음,미도착옛visit도거절;새실제방문만새context. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: clear이전세대서명context전송. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 변경. 현재활성본문방문adapter,현재Story접근. |\n| 입력·검증·생략/null | operationId:UUID 필수. visitContext:Text(<=2048) 필수. client visitedAt/userId/별도storyId입력없음. |\n| 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 서명actor/session/story/세대검사. boundary CAS후visitedAt=서명observedAt·historyversion증가,완독통계없음. 토큰재발급으로옛실패방문을새방문으로자동전환금지. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 방문확정→clear→동일visit재전송=부활없음,미도착옛visit도거절;새실제방문만새context. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: clear이전세대서명context전송. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -16547,7 +16650,7 @@
           "LIB"
         ],
         "summary": "개별 읽기 기록 삭제",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 원문미가용이어도허용,확인후. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedBoundaryVersion:V, expectedClearGeneration:V 필수. |\n| 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 현재boundary와cleargeneration비교,방문행삭제·boundary+1·collection+1. 이미무행이어도동일유효경계의명시delete는새boundary확정. receipt는최초결과. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 새방문뒤옛delete재시도가새방문을지우지않음. Cancel무변경·Undo없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: expectedVersion을 이전 값으로 제출. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 삭제. 원문미가용이어도허용,확인후. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedBoundaryVersion:V, expectedClearGeneration:V 필수. |\n| 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | 현재boundary와cleargeneration비교,방문행삭제·boundary+1·collection+1. 이미무행이어도동일유효경계의명시delete는새boundary확정. receipt는최초결과. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 새방문뒤옛delete재시도가새방문을지우지않음. Cancel무변경·Undo없음. |\n\n정상 입력 (파싱 후 헤더 값; DELETE body 없음):\n\n정상 200:\n\n실패 사례: expectedVersion을 이전 값으로 제출. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.\n\nDELETE 전송은 body 없이 명시한 단일 헤더를 사용한다. 정규 명령 필드는 x-command-field로 연결하며 명령 ID·대상·버전·세대를 같은 fingerprint에 결속한다. 중복 헤더/빈 값/JSON body는 400이다. 숫자 헤더는 정규 십진 정수로 파싱하고 안전 정수 범위를 검사한다. 권한/결과 재확인 규칙은 그대로다.\n헤더 매핑: operationId → Idempotency-Key, expectedBoundaryVersion → X-Expected-Boundary-Version, expectedClearGeneration → X-Expected-Clear-Generation.",
         "parameters": [
           {
             "name": "storyId",
@@ -16556,6 +16659,36 @@
             "schema": {
               "$ref": "#/components/schemas/UUID"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "operationId",
+            "description": "operationId 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Boundary-Version",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedBoundaryVersion",
+            "description": "expectedBoundaryVersion 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Clear-Generation",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/V"
+            },
+            "x-command-field": "expectedClearGeneration",
+            "description": "expectedClearGeneration 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
           }
         ],
         "responses": {
@@ -16710,15 +16843,8 @@
           "FUNCTIONAL_SPEC",
           "VERSION_CONFLICT"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LIB021Request"
-              }
-            }
-          }
+        "x-command-schema": {
+          "$ref": "#/components/schemas/LIB021Request"
         }
       }
     },
@@ -16729,7 +16855,7 @@
           "LIB"
         ],
         "summary": "전체 읽기 기록 삭제",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. 전체삭제확인후. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedHistoryGeneration:V 필수(clearGeneration). |\n| 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | actor잠금에서확정전모든활성방문삭제·generation+1·collection+1. 후속새방문은새generation으로생성. 범위는전체이고page일부아님. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 동일clear응답유실재전송은새generation방문보존,Stats/북마크/강조변경없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 이미clear된이전expectedHistoryGeneration. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 읽기 기록 전체 삭제. 전체삭제확인후. |\n| 입력·검증·생략/null | operationId:UUID 필수. expectedHistoryGeneration:V 필수(clearGeneration). |\n| 성공 필드 | Mutation<HistoryChange>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | actor잠금에서확정전모든활성방문삭제·generation+1·collection+1. 후속새방문은새generation으로생성. 범위는전체이고page일부아님. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 동일clear응답유실재전송은새generation방문보존,Stats/북마크/강조변경없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: 이미clear된이전expectedHistoryGeneration. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -16903,7 +17029,7 @@
           "LIB"
         ],
         "summary": "Undo 작업 수명 시작·종료",
-        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인. 목록 변경은 현재 ownerUserId=actor인 활성 목록. Publication 관리권 없음. JWT session_id에결속. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. path scopeId:UUID (클라이언트가 이 작업 수명 최초에 생성, 불변); state:active/ended 필수. 최초expectedVersion=0,종료재활성화금지. |\n| 성공 필드 | Mutation<Scope>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | active는수명시작,ended는그수명의removeUndo/ShowlessUndo차단및removal원문삭제. Showless숨김상태자체는보존. 첫end도tombstone생성하여역순active를거절. 같은state재전송receipt우선. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | end먼저도착/중복end/다른JWTsession/프로세스중단·정상Logout인계. 단순상세back은scope종료아님. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: ended scope를active로변경. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
+        "description": "\n\n| 계약 | 상세 |\n| --- | --- |\n| 권한·소유권 | 초기화된 로그인 본인의 library 작업 수명 변경. JWT session_id에결속. |\n| 입력·검증·생략/null | operationId:UUID 필수.expectedVersion:V 필수, 현재 저장 버전. path scopeId:UUID (클라이언트가 이 작업 수명 최초에 생성, 불변); state:active/ended 필수. 최초expectedVersion=0,종료재활성화금지. |\n| 성공 필드 | Mutation<Scope>; 필드 전체는 공통 DTO. 추가 결과형은 이 절에서 명시. |\n| 처리·동시성·DB 효과 | active는수명시작,ended는그수명의removeUndo/ShowlessUndo차단및removal원문삭제. Showless숨김상태자체는보존. 첫end도tombstone생성하여역순active를거절. 같은state재전송receipt우선. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | end먼저도착/중복end/다른JWTsession/프로세스중단·정상Logout인계. 단순상세back은scope종료아님. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n정상 200:\n\n실패 사례: ended scope를active로변경. HTTP 409; 최초 실패 요청은 DB 변경 없음(조회도 부작용 없음).\n\n성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](../../DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.",
         "parameters": [
           {
             "name": "scopeId",
@@ -17085,7 +17211,7 @@
           "MED"
         ],
         "summary": "음성 후보",
-        "description": "\n\n응답200 `{catalogVersion:string1..64,defaultVoiceId:'emma',items:Voice[]}`. 논리 사전의 표시명·섹션·국가를 임의로 공급자 이름에 맞춰 바꾸지 않는다. 미매핑 항목도 availability=unconfigured로 구분하며 선택 적용은503이다. 모든15개가 ready가 되기 전 전체 음성 재현 완료로 표시하지 않는다(MM-P01).\n\n실패400 VALIDATION_FAILED(none),403 MEMBERSHIP_REQUIRED(none),503 VOICE_CATALOG_UNAVAILABLE(later). 검색 중 최신 query 세대만 반영하고 옵션 제출 중 검색 중지. 취소는 이전 확정 설정을 유지한다. 수용: q 공백/대소문자/보조평면 문자 길이/0건·실패 구분, 미확인 음성을 다른 음성으로 대체하지 않는다.",
+        "description": "\n\n응답200 `{catalogVersion:string1..64,defaultVoiceId:'emma',items:Voice[]}`. 논리 사전의 표시명·섹션·국가를 임의로 공급자 이름에 맞춰 바꾸지 않는다. 미매핑 항목도 availability=unconfigured로 구분하며 선택 적용은503이다. 모든15개가 ready가 되기 전 전체 음성 재현 완료로 표시하지 않는다(MM-P01).\n\n실패400 VALIDATION_FAILED(none),403 MEMBERSHIP_REQUIRED(none),503 VOICE_CATALOG_UNAVAILABLE(later). 검색 중 최신 query 세대만 반영하고 옵션 제출 중 검색 중지. 취소는 이전 확정 설정을 유지한다. 수용: q 공백/대소문자/보조평면 문자 길이/0건·실패 구분, 미확인 음성을 다른 음성으로 대체하지 않는다.\n\n2026-12-05 기술 보완: 기존 15개 논리 음성·기본 Emma 메뉴는 유지한다. 미확인 binding을 다른 실제 음성으로 대체하지 않으며 실제 합성 준비의 활성 조건은 MED-002/003에서 검사한다.",
         "parameters": [
           {
             "name": "q",
@@ -17283,7 +17409,17 @@
           "MEMBERSHIP_REQUIRED",
           "VALIDATION_FAILED",
           "VOICE_CATALOG_UNAVAILABLE"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-P01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 15개 논리 음성·기본 Emma 메뉴는 유지한다. 미확인 binding을 다른 실제 음성으로 대체하지 않으며 실제 합성 준비의 활성 조건은 MED-002/003에서 검사한다."
+        }
       }
     },
     "/v1/me/audio-preparations": {
@@ -17293,7 +17429,7 @@
           "MED"
         ],
         "summary": "재생 자료 준비",
-        "description": "\n\nAppUser→MEM-07→본문 접근에 필요한 기존 순서→AUD resource→preparation 순 잠금, 동일 입력 resource unique로 합류한다. 다른 사용자도 동일 파일을 쓸 수 있으나 각 사용자에게 현재 권한을 따로 검사한다. 새 접수202 AudioPreparation(preparing), 즉시 재사용/동일 명령200. 보호기한24시간은 새 명시 준비로만 확보하며 최소 음원 receipt는 파일 삭제와 독립이다. 외부 합성은 commit 뒤 worker. ready 전에 duration/hash/파일 검증 필수다.\n\n실패404 RESOURCE_NOT_FOUND(none),403 MEMBERSHIP_REQUIRED/STORY_ACCESS_DENIED(none),409 OPERATION_CONFLICT(none)/CONTENT_CHANGED/VOICE_CATALOG_CHANGED(reload),503 VOICE_NOT_CONFIGURED(later). 자료 크기/언어 미지원은422 AUDIO_INPUT_UNSUPPORTED(none)이며 입력을 잘라 성공시키지 않는다. 후속 공급자 매핑에서 모든 지원 본문의 합성 범위를 충족해야 전체 재현 완료다.\n\n수용: 같은 글 loading 중 중복 호출 없음, 음성 변경 실패/취소에는 이전 확정 옵션과 음원을 유지, 다른 글/계정·A→B→A 늦은 결과 폐기. 배속만 변경할 때 서버 재합성을 요청하지 않는다. 동일 명령 재전송으로 과금 합성 횟수가 증가하지 않는다.",
+        "description": "\n\nAppUser→MEM-07→본문 접근에 필요한 기존 순서→AUD resource→preparation 순 잠금, 동일 입력 resource unique로 합류한다. 다른 사용자도 동일 파일을 쓸 수 있으나 각 사용자에게 현재 권한을 따로 검사한다. 새 접수202 AudioPreparation(preparing), 즉시 재사용/동일 명령200. 보호기한24시간은 새 명시 준비로만 확보하며 최소 음원 receipt는 파일 삭제와 독립이다. 외부 합성은 commit 뒤 worker. ready 전에 duration/hash/파일 검증 필수다.\n\n실패404 RESOURCE_NOT_FOUND(none),403 MEMBERSHIP_REQUIRED/STORY_ACCESS_DENIED(none),409 OPERATION_CONFLICT(none)/CONTENT_CHANGED/VOICE_CATALOG_CHANGED(reload),503 VOICE_NOT_CONFIGURED(later). 자료 크기/언어 미지원은422 AUDIO_INPUT_UNSUPPORTED(none)이며 입력을 잘라 성공시키지 않는다. 후속 공급자 매핑에서 모든 지원 본문의 합성 범위를 충족해야 전체 재현 완료다.\n\n수용: 같은 글 loading 중 중복 호출 없음, 음성 변경 실패/취소에는 이전 확정 옵션과 음원을 유지, 다른 글/계정·A→B→A 늦은 결과 폐기. 배속만 변경할 때 서버 재합성을 요청하지 않는다. 동일 명령 재전송으로 과금 합성 횟수가 증가하지 않는다.\n\n2026-12-05 기술 보완: 검증된 불변 voice binding과 AUD02/03 전체 분할 범위·최종 파일 검사를 통과한 같은 generation만 ready다. 일부 성공·unknown·옛 generation은 성공이 아니다. 새 유료 POST로 자동 복구하지 않으며 현재 혜택·본문 권한을 재검사한다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -17488,6 +17624,16 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-P01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "검증된 불변 voice binding과 AUD02/03 전체 분할 범위·최종 파일 검사를 통과한 같은 generation만 ready다. 일부 성공·unknown·옛 generation은 성공이 아니다. 새 유료 POST로 자동 복구하지 않으며 현재 혜택·본문 권한을 재검사한다."
         }
       }
     },
@@ -17498,7 +17644,7 @@
           "MED"
         ],
         "summary": "준비 결과",
-        "description": "\n\n파일 세대가 다르거나 삭제/보호 만료이면200 status=unavailable,resource=null,errorCode=AUDIO_RESOURCE_UNAVAILABLE. 현재 권한 상실은403, private 소유 불일치404. URL 만료만이면 같은003으로 재조회하며 GET에서 보호를 연장하지 않는다. 기술 보호 만료 후 명시 재생은002 새명령이며 자동 재구매가 아니다. 같은 version이라도 현재 가용성과 URL 만료를 별도 검사한다. 준비 실패는 status=failed,errorCode 안전값, 미확정 외부 합성은 unknown이다.\n\n수용: expired URL을 무한 반복하지 않고 현재 권한을 다시 확인한다. close/뒤로는 화면·player만 종료; 이미 받은 외부 task의 취소/과금 취소를 보장하지 않는다. background→pause, foreground→사용자 수동 재개다.",
+        "description": "\n\n파일 세대가 다르거나 삭제/보호 만료이면200 status=unavailable,resource=null,errorCode=AUDIO_RESOURCE_UNAVAILABLE. 현재 권한 상실은403, private 소유 불일치404. URL 만료만이면 같은003으로 재조회하며 GET에서 보호를 연장하지 않는다. 기술 보호 만료 후 명시 재생은002 새명령이며 자동 재구매가 아니다. 같은 version이라도 현재 가용성과 URL 만료를 별도 검사한다. 준비 실패는 status=failed,errorCode 안전값, 미확정 외부 합성은 unknown이다.\n\n수용: expired URL을 무한 반복하지 않고 현재 권한을 다시 확인한다. close/뒤로는 화면·player만 종료; 이미 받은 외부 task의 취소/과금 취소를 보장하지 않는다. background→pause, foreground→사용자 수동 재개다.\n\n2026-12-05 기술 보완: 검증된 불변 voice binding과 AUD02/03 전체 분할 범위·최종 파일 검사를 통과한 같은 generation만 ready다. 일부 성공·unknown·옛 generation은 성공이 아니다. 새 유료 POST로 자동 복구하지 않으며 현재 혜택·본문 권한을 재검사한다.",
         "parameters": [
           {
             "name": "preparationId",
@@ -17660,7 +17806,17 @@
         "x-runtime-validation": "not-run",
         "x-error-codes": [
           "AUDIO_RESOURCE_UNAVAILABLE"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-P01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "검증된 불변 voice binding과 AUD02/03 전체 분할 범위·최종 파일 검사를 통과한 같은 generation만 ready다. 일부 성공·unknown·옛 generation은 성공이 아니다. 새 유료 POST로 자동 복구하지 않으며 현재 혜택·본문 권한을 재검사한다."
+        }
       }
     },
     "/v1/me/lists/{listId}/download-manifest": {
@@ -17670,7 +17826,7 @@
           "MED"
         ],
         "summary": "다운로드 manifest",
-        "description": "\n\n| query | 필수·검증 |\n| --- | --- |\n| knownListVersion | 선택 V>=1. 현재와 다르면409 COLLECTION_CHANGED. 미제공이면 현재 확정값 |\n| limit | 선택1..100,기본20. 큰 응답은 byte 한도 안에서 더 적게 반환 가능 |\n| cursor | 선택 ASCII<=2048. actor/listId/list.version/전체 snapshotId/limit/마지막position+ID의 서명 cursor. null 불가 |\n\n응답200 DownloadManifest. LIB-01/02·현재 CNT revision/선택 표현·자산 메타·접근·QRY-03을 같은 일관된 읽기 snapshot에서 계산한다. 서버 작업행/다운로드 완료 표시는 없다. 순서는 position→storyId. 목록 meta/note/소속 incarnation/현재 contentVersion/자산 version·hash/권리 근거/현재 접근 상태·공개 author snapshot을 포함한 ordered descriptor 집합의 JCS hash가 snapshotId다. 발급시각·만료하는 URL·서명은 hash에서 제외한다. 한 페이지 읽을 때도 전체 집합의 작은 식별/버전 descriptor를 확인해 변경을 검출하며 네트워크 호출 중 DB transaction을 유지하지 않는다.\n\n실패400 INVALID_CURSOR,404 RESOURCE_NOT_FOUND,403 MEMBERSHIP_REQUIRED,409 EMPTY_COLLECTION/COLLECTION_CHANGED/CURSOR_STALE(reload),503 ASSET_METADATA_UNAVAILABLE(later). 전체 fingerprint가 페이지 중 바뀌면409이며 부분 페이지를 섞지 않는다. mutation 폭주 때409 반복을 성공으로 숨기지 않고 사용자 재시도로 돌린다. 아직 허용되는 이전 사본은 기기 규칙에 따라 보존한다.\n\n수용: 이름·설명·메모·순서·목록 항목 제거 후 재추가/Undo·다른 계정까지 snapshot 변경을 감지한다. 여러 페이지 모두 받기 전 전체 파일 수·성공을 확정하지 않는다. 현재 snapshot에 불가 항목이 남으면 전체 complete가 될 수 없다. 이 문장은 발행 글 삭제/복원 API를 추가하는 뜻이 아니다.",
+        "description": "\n\n| query | 필수·검증 |\n| --- | --- |\n| knownListVersion | 선택 V>=1. 현재와 다르면409 COLLECTION_CHANGED. 미제공이면 현재 확정값 |\n| limit | 선택1..100,기본20. 큰 응답은 byte 한도 안에서 더 적게 반환 가능 |\n| cursor | 선택 ASCII<=2048. actor/listId/list.version/전체 snapshotId/limit/마지막position+ID의 서명 cursor. null 불가 |\n\n응답200 DownloadManifest. LIB-01/02·현재 CNT revision/선택 표현·자산 메타·접근·QRY-03을 같은 일관된 읽기 snapshot에서 계산한다. 서버 작업행/다운로드 완료 표시는 없다. 순서는 position→storyId. 목록 meta/note/소속 incarnation/현재 contentVersion/자산 version·hash/권리 근거/현재 접근 상태·공개 author snapshot을 포함한 ordered descriptor 집합의 JCS hash가 snapshotId다. 발급시각·만료하는 URL·서명은 hash에서 제외한다. 한 페이지 읽을 때도 전체 집합의 작은 식별/버전 descriptor를 확인해 변경을 검출하며 네트워크 호출 중 DB transaction을 유지하지 않는다.\n\n실패400 INVALID_CURSOR,404 RESOURCE_NOT_FOUND,403 MEMBERSHIP_REQUIRED,409 EMPTY_COLLECTION/COLLECTION_CHANGED/CURSOR_STALE(reload),503 ASSET_METADATA_UNAVAILABLE(later). 전체 fingerprint가 페이지 중 바뀌면409이며 부분 페이지를 섞지 않는다. mutation 폭주 때409 반복을 성공으로 숨기지 않고 사용자 재시도로 돌린다. 아직 허용되는 이전 사본은 기기 규칙에 따라 보존한다.\n\n수용: 이름·설명·메모·순서·목록 항목 제거 후 재추가/Undo·다른 계정까지 snapshot 변경을 감지한다. 여러 페이지 모두 받기 전 전체 파일 수·성공을 확정하지 않는다. 현재 snapshot에 불가 항목이 남으면 전체 complete가 될 수 없다. 이 문장은 발행 글 삭제/복원 API를 추가하는 뜻이 아니다.\n\n2026-12-05 기술 보완: 외부 API 사진의 영속 사본 근거와 모든 파일의 완전성을 검사한다. 사진 생략 성공은 금지하며 전달 시 현재 자산 정책을 재검사한다. 허용된 로컬/업로드 자산에는 해당 기능을 유지한다.",
         "parameters": [
           {
             "name": "listId",
@@ -17868,7 +18024,17 @@
           "INVALID_CURSOR",
           "MEMBERSHIP_REQUIRED",
           "RESOURCE_NOT_FOUND"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "CA-P03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "외부 API 사진의 영속 사본 근거와 모든 파일의 완전성을 검사한다. 사진 생략 성공은 금지하며 전달 시 현재 자산 정책을 재검사한다. 허용된 로컬/업로드 자산에는 해당 기능을 유지한다."
+        }
       }
     },
     "/v1/me/lists/{listId}/download-stories/{storyId}": {
@@ -17878,7 +18044,7 @@
           "MED"
         ],
         "summary": "글 package 획득",
-        "description": "현재 권한·item incarnation·manifest snapshot·bodyHash·모든 자산을 대조. CA-P03 미확인 Unsplash는 package 성공 금지. 200은 기기 저장 성공이 아니다.\n\n현재 actor/list owner/membership/item incarnation/story접근·현재 contentVersion(body만)/자산준비/오프라인 허용과 전체 snapshotId를 다시 대조한다. 유효 grant라도 현재 권한을 우회할 수 없다. bodyHash와 전체 필수 이미지의 길이/hash/MIME가 확보되어야200 DownloadPackage다. local 자산은 현재 AST 메타, bundle은 앱과 서버에 동일한 검증 catalog hash, Unsplash는CA-P03 근거가 없으면409이다. 사진을 삭제한 본문으로 성공하지 않는다.\n\n예시 hash/JWS는 구조 설명값이며 실제 hash 일치 증거가 아니다. bundle 항목은 files의 asset metadata만 제공하며 url/expiresAt=null, 동일 app bundle hash를 검사한다. remote eligible 자산만 HTTPS URL과 만료를 함께 제공한다. URL 수명은 현재 승인 자격 종료/서명 정책 내 최대 60초다. 만료되면 같은005를 재호출하며 현재 권한을 검사한다. Storage 서명 발급 실패·현재 원본 변경은 전체 오류이고 일부 files 누락 성공은 없다.\n\n실패 예시409:\n\n수용: 본문+모든 파일 로컬 쓰기/hash검증/atomic rename 뒤에만 항목complete.200은 서버 전달 준비 성공이고 기기 저장 완료가 아니다. 권한/목록 변경 직전에 발급된 URL의 유효 수명 동안 접근 가능성이 남는 한계를 숨기지 않는다. 삭제후Undo에는 새incarnation과 새자료를 받는다.",
+        "description": "현재 권한·item incarnation·manifest snapshot·bodyHash·모든 자산을 대조. CA-P03 미확인 Unsplash는 package 성공 금지. 200은 기기 저장 성공이 아니다.\n\n현재 actor/list owner/membership/item incarnation/story접근·현재 contentVersion(body만)/자산준비/오프라인 허용과 전체 snapshotId를 다시 대조한다. 유효 grant라도 현재 권한을 우회할 수 없다. bodyHash와 전체 필수 이미지의 길이/hash/MIME가 확보되어야200 DownloadPackage다. local 자산은 현재 AST 메타, bundle은 앱과 서버에 동일한 검증 catalog hash, Unsplash는CA-P03 근거가 없으면409이다. 사진을 삭제한 본문으로 성공하지 않는다.\n\n예시 hash/JWS는 구조 설명값이며 실제 hash 일치 증거가 아니다. bundle 항목은 files의 asset metadata만 제공하며 url/expiresAt=null, 동일 app bundle hash를 검사한다. remote eligible 자산만 HTTPS URL과 만료를 함께 제공한다. URL 수명은 현재 승인 자격 종료/서명 정책 내 최대 60초다. 만료되면 같은005를 재호출하며 현재 권한을 검사한다. Storage 서명 발급 실패·현재 원본 변경은 전체 오류이고 일부 files 누락 성공은 없다.\n\n실패 예시409:\n\n수용: 본문+모든 파일 로컬 쓰기/hash검증/atomic rename 뒤에만 항목complete.200은 서버 전달 준비 성공이고 기기 저장 완료가 아니다. 권한/목록 변경 직전에 발급된 URL의 유효 수명 동안 접근 가능성이 남는 한계를 숨기지 않는다. 삭제후Undo에는 새incarnation과 새자료를 받는다.\n\n2026-12-05 기술 보완: 외부 API 사진의 영속 사본 근거와 모든 파일의 완전성을 검사한다. 사진 생략 성공은 금지하며 전달 시 현재 자산 정책을 재검사한다. 허용된 로컬/업로드 자산에는 해당 기능을 유지한다.",
         "parameters": [
           {
             "name": "listId",
@@ -18094,7 +18260,17 @@
           "OFFLINE_GRANT_INVALID",
           "RESOURCE_NOT_FOUND",
           "STORY_ACCESS_DENIED"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "CA-P03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "외부 API 사진의 영속 사본 근거와 모든 파일의 완전성을 검사한다. 사진 생략 성공은 금지하며 전달 시 현재 자산 정책을 재검사한다. 허용된 로컬/업로드 자산에는 해당 기능을 유지한다."
+        }
       }
     },
     "/v1/membership/offers": {
@@ -18104,7 +18280,7 @@
           "MEM"
         ],
         "summary": "상품·혜택",
-        "description": "\n\n| 입력 | 필수·타입·검증 |\n| --- | --- |\n| query.platform | 필수 ios/android. 환경/app ID는 서버 배포 구성에서 결정 |\n| query.locale | 선택 string1..64 ASCII, 없으면 OS 기본 표시 맥락 없음. null/빈값 불가 |\n| query.storefront | 선택 string1..64 ASCII, 없으면 미제공. 공급자 지역 정보의 대조용이며 판매 권한 근거 아님 |\n\n응답200 `{offerVersion:string1..64,offers:Offer[]}`. offerVersion은 활성 매핑 집합의 digest다. 고정 순서 Member monthly/annually→Friend monthly/annually, 검색/페이지 없음. 미설정 매핑은 판매하지 않고 빈 offers+설정 version을 반환할 수 있다. 혜택 설명은 기존 문구/실행 구분을 유지한다. 실제 가격은 정확히 매핑된 OS ProductDetails/Product의 현지화 금액/기간으로 표시한다. 서버의 tiers와 다른 store 상품은 선택 금지다.\n\n실패:400 VALIDATION_FAILED(none),503 MEMBERSHIP_UNAVAILABLE(later). 닫기/주기 전환은 로컬 수명을 따르고 오래된 조회가 새 선택을 덮지 않는다.\n\n수용: fixture 가격 없이 정확한 SKU가 매칭되고 같은 플랜·직접 하향·알려진 타 스토어·변경 미설정 상태가 구분된다. 카탈로그 구성 장애를 empty 성공으로 숨기지 않는다.",
+        "description": "\n\n| 입력 | 필수·타입·검증 |\n| --- | --- |\n| query.platform | 필수 ios/android. 환경/app ID는 서버 배포 구성에서 결정 |\n| query.locale | 선택 string1..64 ASCII, 없으면 OS 기본 표시 맥락 없음. null/빈값 불가 |\n| query.storefront | 선택 string1..64 ASCII, 없으면 미제공. 공급자 지역 정보의 대조용이며 판매 권한 근거 아님 |\n\n응답200 `{offerVersion:string1..64,offers:Offer[]}`. offerVersion은 활성 매핑 집합의 digest다. 고정 순서 Member monthly/annually→Friend monthly/annually, 검색/페이지 없음. 미설정 매핑은 판매하지 않고 빈 offers+설정 version을 반환할 수 있다. 혜택 설명은 기존 문구/실행 구분을 유지한다. 실제 가격은 정확히 매핑된 OS ProductDetails/Product의 현지화 금액/기간으로 표시한다. 서버의 tiers와 다른 store 상품은 선택 금지다.\n\n실패:400 VALIDATION_FAILED(none),503 MEMBERSHIP_UNAVAILABLE(later). 닫기/주기 전환은 로컬 수명을 따르고 오래된 조회가 새 선택을 덮지 않는다.\n\n수용: fixture 가격 없이 정확한 SKU가 매칭되고 같은 플랜·직접 하향·알려진 타 스토어·변경 미설정 상태가 구분된다. 카탈로그 구성 장애를 empty 성공으로 숨기지 않는다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [
           {
             "name": "platform",
@@ -18317,7 +18493,17 @@
           "FUNCTIONAL_SPEC",
           "MEMBERSHIP_UNAVAILABLE",
           "VALIDATION_FAILED"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
+        }
       }
     },
     "/v1/me/membership": {
@@ -18506,7 +18692,7 @@
           "MEM"
         ],
         "summary": "구매 준비",
-        "description": "OS 가격/상품 매핑을 대조한 후 구매 의도를 준비한다. 외부 청구 성공이 아니다. binding/증거를 토큰·로그에 노출하지 않는다.\n\n실패409 OPERATION_CONFLICT(none)/OFFER_CHANGED(reload)/VERSION_CONFLICT(reload)/PLAN_ALREADY_ACTIVE(reload)/PLAN_CHANGE_NOT_ALLOWED(none)/SUBSCRIPTION_MANAGED_ELSEWHERE(none)/PLAN_CHANGE_UNCONFIGURED(none). 같은 계정에 검증 중/pending/unknown인 제출 증거가 있으면409 PURCHASE_IN_PROGRESS(checkOperation), 오류에 다른 계정/거래 ID를 넣지 않는다. provider의 명시적 취소 관찰이 없는 오래된 prepared는 임의 만료하지 않는다. 앱은 같은 계정에 보존한 시도 ID로005를 조회하고 OS current/unfinished와006으로 조정한다. prepared만 있다는 이유로 이후 명시적 구매를 영구 차단하지 않는다. OS가 userCancelled를 명시적으로 반환한 호출은 현재 자격 재조회 뒤 사용자가 새 시도를 선택할 수 있다. timeout/kill처럼 결과가 불명인 호출은 SDK 구매 조회/unfinished와006으로 먼저 확인하고 새 구매창을 자동 반복하지 않는다. 서버는 로컬 취소를 거래 취소 증거로 저장하지 않는다.\n\n수용: 응답 유실 시005 조회→없음이면 같은 명령만 재전송. 준비 재전송이나 동일 버튼 중복으로 OS 청구가 자동 반복되지 않는다. 닫기/주기 변경은 선택 UI만 초기화하며 DB 구매 원본을 삭제하지 않는다.",
+        "description": "OS 가격/상품 매핑을 대조한 후 구매 의도를 준비한다. 외부 청구 성공이 아니다. binding/증거를 토큰·로그에 노출하지 않는다.\n\n실패409 OPERATION_CONFLICT(none)/OFFER_CHANGED(reload)/VERSION_CONFLICT(reload)/PLAN_ALREADY_ACTIVE(reload)/PLAN_CHANGE_NOT_ALLOWED(none)/SUBSCRIPTION_MANAGED_ELSEWHERE(none)/PLAN_CHANGE_UNCONFIGURED(none). 같은 계정에 검증 중/pending/unknown인 제출 증거가 있으면409 PURCHASE_IN_PROGRESS(checkOperation), 오류에 다른 계정/거래 ID를 넣지 않는다. provider의 명시적 취소 관찰이 없는 오래된 prepared는 임의 만료하지 않는다. 앱은 같은 계정에 보존한 시도 ID로005를 조회하고 OS current/unfinished와006으로 조정한다. prepared만 있다는 이유로 이후 명시적 구매를 영구 차단하지 않는다. OS가 userCancelled를 명시적으로 반환한 호출은 현재 자격 재조회 뒤 사용자가 새 시도를 선택할 수 있다. timeout/kill처럼 결과가 불명인 호출은 SDK 구매 조회/unfinished와006으로 먼저 확인하고 새 구매창을 자동 반복하지 않는다. 서버는 로컬 취소를 거래 취소 증거로 저장하지 않는다.\n\n수용: 응답 유실 시005 조회→없음이면 같은 명령만 재전송. 준비 재전송이나 동일 버튼 중복으로 OS 청구가 자동 반복되지 않는다. 닫기/주기 변경은 선택 UI만 초기화하며 DB 구매 원본을 삭제하지 않는다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -18704,6 +18890,16 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
         }
       }
     },
@@ -18714,7 +18910,7 @@
           "MEM"
         ],
         "summary": "증거 제출·검증",
-        "description": "\n\n접수202 Purchase(verifying/pending/unknown/scheduled), 이미 확정200 Purchase(confirmed/rejected). 인증·형식/선택 불일치가 즉시 확인되면 오류 HTTP이며, 영속 접수 후 판정은 Purchase.state+rejectionCode다. timeout/공급자5xx/DB 적용 실패는 rejected가 아니라 unknown/재처리다. 외부 검증은 transaction 밖; 검증 거래·구독 전체 항목·혜택 version·명령 결과는 함께 commit한다.\n\n접수 단계에서 추출한 identity는 검증 대기용 지문일 뿐이다. 다른 JWS bytes가 같은 ID를 주장해도 서명·상품·소유·환경 검증을 통과하기 전 기존 암호문이나 검증 거래를 덮지 않는다. MEM-006의 정렬 지문에도 같은 원칙을 적용한다. 검증되지 않은 digest만으로 다른 사용자의 거래 존재를 응답하지 않는다.\n\n실패例(400 PROOF_INVALID, 실패 후에도 실제 청구 없음으로 단정하지 않음):\n\n그 외404 RESOURCE_NOT_FOUND(none),409 PURCHASE_ACCOUNT_MISMATCH(none)/PURCHASE_PRODUCT_MISMATCH(reload),503 PROVIDER_UNAVAILABLE(checkOperation). FE는 canonical result의 사용자/선택/시각·서버 기록 참조를 대조한다. **새 요청 ID와 과거 canonical requestId가 다르다는 이유만으로 유효 재전송을 실패시키지 않는다.** 현재 선택과 현재 혜택도 맞을 때 열린 같은 시트에서만 success→welcome. historical confirmed/current free이면 과거 결과만 보여 주고 유료 UI를 복구하지 않는다. scheduled는 환영으로 넘어가지 않는다.\n\n수용: store 성공→DB 실패→같은 증거 재시도에 거래1개. 타 계정 전환 중 결과는 새 계정에 적용 안 함. Google PENDING/Apple pending은 혜택 없음. refund/만료 후 같은 거래 replay가 자격을 부활시키지 않음.",
+        "description": "\n\n접수202 Purchase(verifying/pending/unknown/scheduled), 이미 확정200 Purchase(confirmed/rejected). 인증·형식/선택 불일치가 즉시 확인되면 오류 HTTP이며, 영속 접수 후 판정은 Purchase.state+rejectionCode다. timeout/공급자5xx/DB 적용 실패는 rejected가 아니라 unknown/재처리다. 외부 검증은 transaction 밖; 검증 거래·구독 전체 항목·혜택 version·명령 결과는 함께 commit한다.\n\n접수 단계에서 추출한 identity는 검증 대기용 지문일 뿐이다. 다른 JWS bytes가 같은 ID를 주장해도 서명·상품·소유·환경 검증을 통과하기 전 기존 암호문이나 검증 거래를 덮지 않는다. MEM-006의 정렬 지문에도 같은 원칙을 적용한다. 검증되지 않은 digest만으로 다른 사용자의 거래 존재를 응답하지 않는다.\n\n실패例(400 PROOF_INVALID, 실패 후에도 실제 청구 없음으로 단정하지 않음):\n\n그 외404 RESOURCE_NOT_FOUND(none),409 PURCHASE_ACCOUNT_MISMATCH(none)/PURCHASE_PRODUCT_MISMATCH(reload),503 PROVIDER_UNAVAILABLE(checkOperation). FE는 canonical result의 사용자/선택/시각·서버 기록 참조를 대조한다. **새 요청 ID와 과거 canonical requestId가 다르다는 이유만으로 유효 재전송을 실패시키지 않는다.** 현재 선택과 현재 혜택도 맞을 때 열린 같은 시트에서만 success→welcome. historical confirmed/current free이면 과거 결과만 보여 주고 유료 UI를 복구하지 않는다. scheduled는 환영으로 넘어가지 않는다.\n\n수용: store 성공→DB 실패→같은 증거 재시도에 거래1개. 타 계정 전환 중 결과는 새 계정에 적용 안 함. Google PENDING/Apple pending은 혜택 없음. refund/만료 후 같은 거래 replay가 자격을 부활시키지 않음.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [
           {
             "name": "purchaseOperationId",
@@ -18922,6 +19118,16 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
         }
       }
     },
@@ -18932,7 +19138,7 @@
           "MEM"
         ],
         "summary": "구매 결과",
-        "description": "\n\n수용: 유실 뒤 결과 조회로 충분하며 새 operation/구매창 불필요. pending/unknown과 영속 확정 거절을 구분한다. 오래된 결과가 최신 상태를 덮지 않는다.",
+        "description": "\n\n수용: 유실 뒤 결과 조회로 충분하며 새 operation/구매창 불필요. pending/unknown과 영속 확정 거절을 구분한다. 오래된 결과가 최신 상태를 덮지 않는다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [
           {
             "name": "purchaseOperationId",
@@ -19096,7 +19302,17 @@
         ],
         "x-contract-status": "integrated",
         "x-runtime-validation": "not-run",
-        "x-error-codes": []
+        "x-error-codes": [],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
+        }
       }
     },
     "/v1/me/membership-reconciliations": {
@@ -19106,7 +19322,7 @@
           "MEM"
         ],
         "summary": "복원·재동기화",
-        "description": "\n\n실패400 VALIDATION_FAILED/413 PAYLOAD_TOO_LARGE/409 OPERATION_CONFLICT. 개별 invalid/mismatch는 항목 rejected/accountMismatch로 기록해 다른 유효 항목을 막지 않는다. 원문·상대 계정 정보 미반환. AppStore.sync는 명시적인 사용자 복구에서만 호출하며 앱 시작마다 인증 dialog를 띄우지 않는다. StoreKit unfinished/updates와 Play queryPurchasesAsync 재시작 관찰은 adapter의 책임이다.\n\n수용: A계정 거래를 B가 제출해도 이동/중복 혜택 없음. A로 돌아와 재확인 가능. iOS에서 Android 구독이 이미 서버에 있으면 함께 조정하되 해당 스토어 SDK 증거가 없다고 삭제하지 않는다.",
+        "description": "\n\n실패400 VALIDATION_FAILED/413 PAYLOAD_TOO_LARGE/409 OPERATION_CONFLICT. 개별 invalid/mismatch는 항목 rejected/accountMismatch로 기록해 다른 유효 항목을 막지 않는다. 원문·상대 계정 정보 미반환. AppStore.sync는 명시적인 사용자 복구에서만 호출하며 앱 시작마다 인증 dialog를 띄우지 않는다. StoreKit unfinished/updates와 Play queryPurchasesAsync 재시작 관찰은 adapter의 책임이다.\n\n수용: A계정 거래를 B가 제출해도 이동/중복 혜택 없음. A로 돌아와 재확인 가능. iOS에서 Android 구독이 이미 서버에 있으면 함께 조정하되 해당 스토어 SDK 증거가 없다고 삭제하지 않는다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -19297,6 +19513,16 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
         }
       }
     },
@@ -19307,7 +19533,7 @@
           "MEM"
         ],
         "summary": "조정 결과",
-        "description": "\n\n수용: 일부 실패·유실을 성공 batch에 숨기지 않고 unknown 재개가 가능하다. 과거 complete가 현재 유효 구독을 보장하지 않는다. 복원 완료 표시 전에 모든 batch·모든 페이지 종결을 확인한다.",
+        "description": "\n\n수용: 일부 실패·유실을 성공 batch에 숨기지 않고 unknown 재개가 가능하다. 과거 complete가 현재 유효 구독을 보장하지 않는다. 복원 완료 표시 전에 모든 batch·모든 페이지 종결을 확인한다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [
           {
             "name": "reconciliationId",
@@ -19492,7 +19718,17 @@
           "INVALID_CURSOR",
           "MEMBERSHIP_UNAVAILABLE",
           "RESOURCE_NOT_FOUND"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
+        }
       }
     },
     "/v1/provider-events/apple/subscriptions": {
@@ -19502,7 +19738,7 @@
           "MEM"
         ],
         "summary": "Apple 서버 통지",
-        "description": "HTTP 앱 bearer가 아닌 signedPayload JWS 인증이다. 체인·서명·bundle/environment/앱 허용 검사 후 durable inbox, 이후 worker. 200은 접수이며 혜택 확정이 아니다.\n\n형식400 PROVIDER_PAYLOAD_INVALID, 서명/앱/환경403 PROVIDER_AUTH_INVALID, 영속 접수 실패503 PROVIDER_INGEST_UNAVAILABLE. 앱 오류 DTO의 retry는 later; provider가 JSON retry값을 따르는 계약이 아니며 HTTP 공식 재전송 규칙이 우선이다. 유효하지만 지원하지 않는 이벤트는 격리 후200·경보, 동일 eventId에 다른 내용도 기존 사실을 보존한 격리 조사 후200(권한 적용 안 함). 인증되지 않은 공격 요청에200 주지 않는다.\n\n수용: 중복/역순 이벤트가 동일 거래를 재발급하지 않는다. 앱 미수신 거래도 binding으로 복구. refund/revoke/grace/renewal preference는 현재 API 재조회로 반영한다. sandbox는 자동 재전송을 전제하지 않아 수동 테스트 재발송/이력 복구를 별도 검증한다.",
+        "description": "HTTP 앱 bearer가 아닌 signedPayload JWS 인증이다. 체인·서명·bundle/environment/앱 허용 검사 후 durable inbox, 이후 worker. 200은 접수이며 혜택 확정이 아니다.\n\n형식400 PROVIDER_PAYLOAD_INVALID, 서명/앱/환경403 PROVIDER_AUTH_INVALID, 영속 접수 실패503 PROVIDER_INGEST_UNAVAILABLE. 앱 오류 DTO의 retry는 later; provider가 JSON retry값을 따르는 계약이 아니며 HTTP 공식 재전송 규칙이 우선이다. 유효하지만 지원하지 않는 이벤트는 격리 후200·경보, 동일 eventId에 다른 내용도 기존 사실을 보존한 격리 조사 후200(권한 적용 안 함). 인증되지 않은 공격 요청에200 주지 않는다.\n\n수용: 중복/역순 이벤트가 동일 거래를 재발급하지 않는다. 앱 미수신 거래도 binding으로 복구. refund/revoke/grace/renewal preference는 현재 API 재조회로 반영한다. sandbox는 자동 재전송을 전제하지 않아 수동 테스트 재발송/이력 복구를 별도 검증한다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -19604,6 +19840,16 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
         }
       }
     },
@@ -19614,7 +19860,7 @@
           "MEM"
         ],
         "summary": "Google RTDN",
-        "description": "Pub/Sub OIDC JWT의 issuer/audience/email/email_verified/expiry와 subscription/app을 검증. data는 base64 UTF8 RTDN. 필수 서명/앱 필드 누락은 거절, 미지 유형은 격리. 환경은 후속 실제 구매 검증으로 결정.\n\n실패400 PROVIDER_PAYLOAD_INVALID,403 PROVIDER_AUTH_INVALID,503 PROVIDER_INGEST_UNAVAILABLE; 앱 오류 구조+later/none를 사용하되 HTTP ack가 원본이다. 인증된 유효 unknown유형은 보관/격리 후200. RTDN 자체로 tier/종료/가격 확정 금지. 이벤트 payload에 없는 환경/원래 계정을 추측하지 않는다.\n\n수용: 먼저 온 renew 뒤 늦은 cancel에도 현재 공급자 상태로 수렴한다. ack 응답 유실 재조회, PENDING→PURCHASED 기한 시작, grace→hold→recovery, linked token 교체, 누락 통지 후006 복구를 sandbox에서 검사한다. 현재 Google 계약이 요구하는 확정 미제공 구매의 처리/운영은 MM-H01이며 여기서 실제 revoke/refund 호출이나 새 고객 환불 기능을 만들지 않는다.",
+        "description": "Pub/Sub OIDC JWT의 issuer/audience/email/email_verified/expiry와 subscription/app을 검증. data는 base64 UTF8 RTDN. 필수 서명/앱 필드 누락은 거절, 미지 유형은 격리. 환경은 후속 실제 구매 검증으로 결정.\n\n실패400 PROVIDER_PAYLOAD_INVALID,403 PROVIDER_AUTH_INVALID,503 PROVIDER_INGEST_UNAVAILABLE; 앱 오류 구조+later/none를 사용하되 HTTP ack가 원본이다. 인증된 유효 unknown유형은 보관/격리 후200. RTDN 자체로 tier/종료/가격 확정 금지. 이벤트 payload에 없는 환경/원래 계정을 추측하지 않는다.\n\n수용: 먼저 온 renew 뒤 늦은 cancel에도 현재 공급자 상태로 수렴한다. ack 응답 유실 재조회, PENDING→PURCHASED 기한 시작, grace→hold→recovery, linked token 교체, 누락 통지 후006 복구를 sandbox에서 검사한다. 현재 Google 계약이 요구하는 확정 미제공 구매의 처리/운영은 MM-H01이며 여기서 실제 revoke/refund 호출이나 새 고객 환불 기능을 만들지 않는다.\n\n2026-12-05 기술 보완: 기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -19719,6 +19965,16 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "MM-U01"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 상품별 mappingVersion·활성 집합 offerVersion을 유지한다. 플랫폼/상품/기간/지역/변경 경로 구성을 대조하고 진행 중 구매·과거 검증 거래는 고정한 당시 매핑으로 복구한다. 현재 신규 상품 미설정만으로 기존 검증 혜택·접수 결과 조회를 무효화하지 않는다. 미확인 신규 구매/변경 경로에만 unavailable을 적용한다."
         }
       }
     },
@@ -19729,7 +19985,7 @@
           "NOT"
         ],
         "summary": "GET `/v1/me/notifications`",
-        "description": "\n\n| 입력/결과 | 타입·검증·의미 |\n| --- | --- |\n| query limit/cursor | 선택 integer1..100 기본20 / 선택 opaque<=4096ASCII. 빈 문자열/null 거절 |\n| userId/version | 본인UUID / inboxVersion(행 없으면0) |\n| notifications | NotificationRow 배열. limit 이하, 중복 id/eventId 없음 |\n| unreadCount | 현재 본인 알림 전체 중 readAt=NULL 수, 현 페이지 개수가 아님 |\n| nextCursor | string 또는NULL. 끝/빈 결과는NULL |\n| NotificationRow | id,eventId(UUID), occurredAt(UTC),read(boolean),readAt(UTC 또는NULL),version>=1,availability=available/unavailable,kind=follow/list-story/clap/response/mention, actor/subject/target |\n| actor | available이면 {id:UUID,name:string1..50codepoint,photoAssetId:UUID 또는NULL,avatarBundleKey:string1..256ASCII 또는NULL(배포 manifest 키)}; unavailable이면NULL |\n| subject | available이면 현재 권한 있는 제목·안전한 표시값 string0..10,000 UTF-16; unavailable이면NULL. response 원문 미리보기는 추가하지 않음 |\n| target | available이면 아래 typed union, unavailable이면NULL |\n\n정렬 occurredAt DESC→id ASC. cursor는 소유자/inboxVersion/마지막 정렬키/발급시각·만료를 서명 결속한다. NOT07 version이 바뀌면409 INBOX_CHANGED로 첫 페이지 재조회한다. read 상태와 미읽음 count를 같은 SQL snapshot에서 읽는다. 각 페이지에도 현재 접근을 재검사하되 unavailable 행을 숨겨 페이지/count를 다르게 만들지 않는다. 서명 cursor만으로 과거 제목/사진을 반환하지 않는다.\n\n실패 요청 `?limit=0`→400/limit 필드, 유효 cursor 뒤 새 알림→409 아래. 오류로 기존 세션을 다른 계정 데이터로 교체하지 않는다.\n\n수용: 동률 정렬/빈함/다음 페이지/삽입·읽음 경합, 늦게 접수된 과거 occurredAt, 알림 내용 마스킹과 unread 일치, 조회 반복 시 읽음/측정 무변경. 같은 세션 ensureInbox는 이미 읽은 상태를 사용하고 pull refresh/Retry/새 인증 세션에서 재조회한다.",
+        "description": "\n\n| 입력/결과 | 타입·검증·의미 |\n| --- | --- |\n| query limit/cursor | 선택 integer1..100 기본20 / 선택 opaque<=4096ASCII. 빈 문자열/null 거절 |\n| userId/version | 본인UUID / inboxVersion(행 없으면0) |\n| notifications | NotificationRow 배열. limit 이하, 중복 id/eventId 없음 |\n| unreadCount | 현재 본인 알림 전체 중 readAt=NULL 수, 현 페이지 개수가 아님 |\n| nextCursor | string 또는NULL. 끝/빈 결과는NULL |\n| NotificationRow | id,eventId(UUID), occurredAt(UTC),read(boolean),readAt(UTC 또는NULL),version>=1,availability=available/unavailable,kind=follow/list-story/clap/response/mention, actor/subject/target |\n| actor | available이면 {id:UUID,name:string1..50codepoint,photoAssetId:UUID 또는NULL,avatarBundleKey:string1..256ASCII 또는NULL(배포 manifest 키)}; unavailable이면NULL |\n| subject | available이면 현재 권한 있는 제목·안전한 표시값 string0..10,000 UTF-16; unavailable이면NULL. response 원문 미리보기는 추가하지 않음 |\n| target | available이면 아래 typed union, unavailable이면NULL |\n\n정렬 occurredAt DESC→id ASC. cursor는 소유자/inboxVersion/마지막 정렬키/발급시각·만료를 서명 결속한다. NOT07 version이 바뀌면409 INBOX_CHANGED로 첫 페이지 재조회한다. read 상태와 미읽음 count를 같은 SQL snapshot에서 읽는다. 각 페이지에도 현재 접근을 재검사하되 unavailable 행을 숨겨 페이지/count를 다르게 만들지 않는다. 서명 cursor만으로 과거 제목/사진을 반환하지 않는다.\n\n실패 요청 `?limit=0`→400/limit 필드, 유효 cursor 뒤 새 알림→409 아래. 오류로 기존 세션을 다른 계정 데이터로 교체하지 않는다.\n\n수용: 동률 정렬/빈함/다음 페이지/삽입·읽음 경합, 늦게 접수된 과거 occurredAt, 알림 내용 마스킹과 unread 일치, 조회 반복 시 읽음/측정 무변경. 같은 세션 ensureInbox는 이미 읽은 상태를 사용하고 pull refresh/Retry/새 인증 세션에서 재조회한다.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [
           {
             "name": "cursor",
@@ -19950,7 +20206,18 @@
         "x-error-codes": [
           "INBOX_CHANGED",
           "LIBRARY_COMMUNITY"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
+        }
       }
     },
     "/v1/me/notifications/{notificationId}/destination": {
@@ -19960,7 +20227,7 @@
           "NOT"
         ],
         "summary": "GET `/v1/me/notifications/{notificationId}/destination`",
-        "description": "\n\n입력 notificationId UUID. 수신자 확인 후 writer 존재·현재 story 접근·list owner/공개·response가 같은 story의 표시 가능한 미삭제 응답인지 검사한다. 개인 정책 조회 실패는503이고 빈 차단목록으로 진행하지 않는다. 정상200: `notificationId,target,readProof`. readProof는 string<=2048ASCII 서명값으로 `{purpose:notification.read,userId,authSessionId,notificationId,targetDigest,issuedAt,keyVersion}`를 결속한다. 일반 본문 접근에 쓸 수 없고 임의 URL이 아니다. GET은 DB 쓰기/읽음 변경 없음이다.\n\n실패: 타인/없는 알림404 RESOURCE_NOT_FOUND, 자신의 알림이지만 현재 대상 불가404 DESTINATION_UNAVAILABLE. 서버는 상세 삭제 이유/비공개 제목을 노출하지 않는다.\n\nFE는 현재 화면 수명에서만 target으로 이동한다. 성공적인 onOpen 뒤 proof와 고정 읽음 명령을 제출한다. 뒤로/inactive/계정 변경 또는 navigation 실패면 NOT003 호출 없음. 목적지 화면/본문 API도 현재 권한을 확인하므로 이 proof로 접근 철회를 우회하지 않는다. 수용: 차단 작가 프로필 허용, 차단 작가 글 거절, private목록·삭제/숨김응답 거절, 이동 대기 중 계정변경과 late response 무효.",
+        "description": "\n\n입력 notificationId UUID. 수신자 확인 후 writer 존재·현재 story 접근·list owner/공개·response가 같은 story의 표시 가능한 미삭제 응답인지 검사한다. 개인 정책 조회 실패는503이고 빈 차단목록으로 진행하지 않는다. 정상200: `notificationId,target,readProof`. readProof는 string<=2048ASCII 서명값으로 `{purpose:notification.read,userId,authSessionId,notificationId,targetDigest,issuedAt,keyVersion}`를 결속한다. 일반 본문 접근에 쓸 수 없고 임의 URL이 아니다. GET은 DB 쓰기/읽음 변경 없음이다.\n\n실패: 타인/없는 알림404 RESOURCE_NOT_FOUND, 자신의 알림이지만 현재 대상 불가404 DESTINATION_UNAVAILABLE. 서버는 상세 삭제 이유/비공개 제목을 노출하지 않는다.\n\nFE는 현재 화면 수명에서만 target으로 이동한다. 성공적인 onOpen 뒤 proof와 고정 읽음 명령을 제출한다. 뒤로/inactive/계정 변경 또는 navigation 실패면 NOT003 호출 없음. 목적지 화면/본문 API도 현재 권한을 확인하므로 이 proof로 접근 철회를 우회하지 않는다. 수용: 차단 작가 프로필 허용, 차단 작가 글 거절, private목록·삭제/숨김응답 거절, 이동 대기 중 계정변경과 late response 무효.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [
           {
             "name": "notificationId",
@@ -20144,7 +20411,18 @@
         "x-error-codes": [
           "DESTINATION_UNAVAILABLE",
           "RESOURCE_NOT_FOUND"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
+        }
       }
     },
     "/v1/me/notifications/{notificationId}/read": {
@@ -20154,7 +20432,7 @@
           "NOT"
         ],
         "summary": "PUT `/v1/me/notifications/{notificationId}/read`",
-        "description": "\n\n입력 `{operationId:UUID,read:true,readProof:string}` 모두필수; false/null 거절. 새 명령은 수신자·현재 JWT session과 proof/고정 target 일치를 확인한다. proof는 해당 Auth 세션 수명에만 유효하고 고정 분 단위 TTL로 이미 이동한 읽음만 재시도하는 동작을 깨지 않는다. 키 회전 시 살아 있는 세션 proof 검증 키를 보존한다. 최초 proof 발급 이후 대상이 삭제/숨김/private로 바뀌어도 읽음만 허용하며 원문 접근을 재허가하지 않는다. 서버가 실제 UI 이동을 증명하는 것은 아니다.\n\n읽음 저장만 실패한 같은 세션은 같은 proof/operationId로 재시도하며 navigation 반복 없음. 새 로그인으로 최초 미적용 proof가 만료되면 재로그인 화면 상태에서 성공을 가장하지 않는다. 수용: commit 후 유실/다른 명령 중복/대상 삭제 후 재전송, readAt 불변·미읽음 한 번 감소·History/Reads 무변경.",
+        "description": "\n\n입력 `{operationId:UUID,read:true,readProof:string}` 모두필수; false/null 거절. 새 명령은 수신자·현재 JWT session과 proof/고정 target 일치를 확인한다. proof는 해당 Auth 세션 수명에만 유효하고 고정 분 단위 TTL로 이미 이동한 읽음만 재시도하는 동작을 깨지 않는다. 키 회전 시 살아 있는 세션 proof 검증 키를 보존한다. 최초 proof 발급 이후 대상이 삭제/숨김/private로 바뀌어도 읽음만 허용하며 원문 접근을 재허가하지 않는다. 서버가 실제 UI 이동을 증명하는 것은 아니다.\n\n읽음 저장만 실패한 같은 세션은 같은 proof/operationId로 재시도하며 navigation 반복 없음. 새 로그인으로 최초 미적용 proof가 만료되면 재로그인 화면 상태에서 성공을 가장하지 않는다. 수용: commit 후 유실/다른 명령 중복/대상 삭제 후 재전송, readAt 불변·미읽음 한 번 감소·History/Reads 무변경.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [
           {
             "name": "notificationId",
@@ -20327,6 +20605,17 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
         }
       }
     },
@@ -20337,7 +20626,7 @@
           "NOT"
         ],
         "summary": "GET `/v1/me/notification-preferences`",
-        "description": "\n\n실패 요청 `?userId=타인`은400 알 수 없는 입력, DB조회 실패503:\n\n수용: 일부 행만 저장돼도 나머지 가상기본 유지, 오류를 기본값 확정으로 표현하지 않음, A/B 격리. FE의 기존 단일 PreferenceResponse.version은 필드 버전 map으로 교체해야 한다. 임의 max(version)로 전체 응답 최신성을 판단하지 않는다.",
+        "description": "\n\n실패 요청 `?userId=타인`은400 알 수 없는 입력, DB조회 실패503:\n\n수용: 일부 행만 저장돼도 나머지 가상기본 유지, 오류를 기본값 확정으로 표현하지 않음, A/B 격리. FE의 기존 단일 PreferenceResponse.version은 필드 버전 map으로 교체해야 한다. 임의 max(version)로 전체 응답 최신성을 판단하지 않는다.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -20510,7 +20799,18 @@
         "x-runtime-validation": "not-run",
         "x-error-codes": [
           "READ_UNAVAILABLE"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
+        }
       }
     },
     "/v1/me/notification-preferences/{field}": {
@@ -20520,7 +20820,7 @@
           "NOT"
         ],
         "summary": "PUT `/v1/me/notification-preferences/{field}`",
-        "description": "field별 value 타입: boolean 10개, tailored/all/off 5개, daily/weekly/off 2개. 단일 field CAS, 다른 필드 성공을 rollback하지 않는다.\n\n같은 field만 직렬 제출하며 다른 field 응답은 독립 병합한다. current.version>appliedVersion인 replay에서 제출값 echo를 기대하지 않는다. 중간 실패가 다른 필드 성공을 rollback하지 않는다. 동일 필드 다른 기기 변경은409 VERSION_CONFLICT 후 현재값 조회/의도 재확인; 단순히 version만 바꿔 오래된 의도를 재전송하지 않는다. pending 최신선택은 앞선 자기 명령의 current==applied일 때만 후속 제출한다.\n\n실패 입력 `/writers`에 value=true는400 /value. 즉시 토글과 선택 시트 Done을 구분한다. Cancel은 미제출 초안만 폐기, 닫기 이후 제출 명령은 계속될 수 있다. emailEnabled=false도 개별 email flags/작가 Follow를 지우지 않는다. 수용: on→off→on, 서로 다른 필드 성공/실패 역전, 재시도 연타·잘못된 타입·A→B→A·빈도 두 필드 독립.",
+        "description": "field별 value 타입: boolean 10개, tailored/all/off 5개, daily/weekly/off 2개. 단일 field CAS, 다른 필드 성공을 rollback하지 않는다.\n\n같은 field만 직렬 제출하며 다른 field 응답은 독립 병합한다. current.version>appliedVersion인 replay에서 제출값 echo를 기대하지 않는다. 중간 실패가 다른 필드 성공을 rollback하지 않는다. 동일 필드 다른 기기 변경은409 VERSION_CONFLICT 후 현재값 조회/의도 재확인; 단순히 version만 바꿔 오래된 의도를 재전송하지 않는다. pending 최신선택은 앞선 자기 명령의 current==applied일 때만 후속 제출한다.\n\n실패 입력 `/writers`에 value=true는400 /value. 즉시 토글과 선택 시트 Done을 구분한다. Cancel은 미제출 초안만 폐기, 닫기 이후 제출 명령은 계속될 수 있다. emailEnabled=false도 개별 email flags/작가 Follow를 지우지 않는다. 수용: on→off→on, 서로 다른 필드 성공/실패 역전, 재시도 연타·잘못된 타입·A→B→A·빈도 두 필드 독립.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [
           {
             "name": "field",
@@ -20693,6 +20993,17 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
         }
       }
     },
@@ -20919,7 +21230,7 @@
           "NOT"
         ],
         "summary": "DELETE `/v1/me/device-registrations/{installationId}`",
-        "description": "registrationGeneration > expectedRegistrationGeneration. 다른 계정 binding은 해제 금지. 최소 세대/proof는 유지하며 token/nonce만 제거한다.\n\n입력 operationId, `expectedRegistrationGeneration`(조회한현재), `registrationGeneration`(기기에서 새로 증가, 기대값보다 큼) 필수. 정상은 unbound 상태 WriteResult. 기존 최소proof/세대는 남기고 token/user/session·pendingnonce를 제거한다. 다른 계정 또는 다른 generation이면409; 전체 설치 행 물리삭제로 ABA보호를 잃지 않는다.\n\n실패 예: 오래된 해제가 B의 binding을 만나면409 REGISTRATION_STALE, 응답 유실은 같은명령 재시도.\n\n서버 해제 후 Auth logout 실패는 기존 세션 검증 후 새 generation 등록으로 복구한다. 해제 전에 인증이 이미 폐기됐다면 JWT 없는 임의 DELETE를 허용하지 않고 발송 시 활성 Auth session 검사로 차단하며 청소 worker가 남은 연결을 해제한다. offline logout 성공을 새 기능으로 약속하지 않는다. 수용: 해제 유실 재시도·Auth 실패 복구·새B보존·다른기기와선호/OS권한보존.",
+        "description": "registrationGeneration > expectedRegistrationGeneration. 다른 계정 binding은 해제 금지. 최소 세대/proof는 유지하며 token/nonce만 제거한다.\n\n입력 operationId, `expectedRegistrationGeneration`(조회한현재), `registrationGeneration`(기기에서 새로 증가, 기대값보다 큼) 필수. 정상은 unbound 상태 WriteResult. 기존 최소proof/세대는 남기고 token/user/session·pendingnonce를 제거한다. 다른 계정 또는 다른 generation이면409; 전체 설치 행 물리삭제로 ABA보호를 잃지 않는다.\n\n실패 예: 오래된 해제가 B의 binding을 만나면409 REGISTRATION_STALE, 응답 유실은 같은명령 재시도.\n\n서버 해제 후 Auth logout 실패는 기존 세션 검증 후 새 generation 등록으로 복구한다. 해제 전에 인증이 이미 폐기됐다면 JWT 없는 임의 DELETE를 허용하지 않고 발송 시 활성 Auth session 검사로 차단하며 청소 worker가 남은 연결을 해제한다. offline logout 성공을 새 기능으로 약속하지 않는다. 수용: 해제 유실 재시도·Auth 실패 복구·새B보존·다른기기와선호/OS권한보존.\n\nDELETE 전송은 body 없이 명시한 단일 헤더를 사용한다. 정규 명령 필드는 x-command-field로 연결하며 명령 ID·대상·버전·세대를 같은 fingerprint에 결속한다. 중복 헤더/빈 값/JSON body는 400이다. 숫자 헤더는 정규 십진 정수로 파싱하고 안전 정수 범위를 검사한다. 권한/결과 재확인 규칙은 그대로다.\n헤더 매핑: operationId → Idempotency-Key, expectedRegistrationGeneration → X-Expected-Registration-Generation, registrationGeneration → X-Registration-Generation.",
         "parameters": [
           {
             "name": "installationId",
@@ -20936,6 +21247,36 @@
             "schema": {
               "$ref": "#/components/schemas/Base64Secret"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            },
+            "x-command-field": "operationId",
+            "description": "operationId 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Expected-Registration-Generation",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Positive"
+            },
+            "x-command-field": "expectedRegistrationGeneration",
+            "description": "expectedRegistrationGeneration 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
+          },
+          {
+            "name": "X-Registration-Generation",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Positive"
+            },
+            "x-command-field": "registrationGeneration",
+            "description": "registrationGeneration 정규 명령 값. 중복·빈 값은 거절한다. 숫자는 정규 십진 안전 정수다."
           }
         ],
         "responses": {
@@ -21092,15 +21433,8 @@
           "REGISTRATION_STALE",
           "WRITE_RETRY_REQUIRED"
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NOT007Request"
-              }
-            }
-          }
+        "x-command-schema": {
+          "$ref": "#/components/schemas/NOT007Request"
         }
       },
       "get": {
@@ -21290,7 +21624,7 @@
           "NOT"
         ],
         "summary": "GET `/v1/me/digest-issues`",
-        "description": "\n\n조회 실패503이며 정상 발행 없음은issues=[]다.\n\n수용: 10개 불연속 날짜/빈호/동시각ID순, 기존 선택이 있으면유지·없으면최신, 목록 실패와 내용 실패분리. 기존 FE 소스가 동일시각을 입력순으로 유지하던 부분은 명세의 안정 ID순으로 변환한다.",
+        "description": "\n\n조회 실패503이며 정상 발행 없음은issues=[]다.\n\n수용: 10개 불연속 날짜/빈호/동시각ID순, 기존 선택이 있으면유지·없으면최신, 목록 실패와 내용 실패분리. 기존 FE 소스가 동일시각을 입력순으로 유지하던 부분은 명세의 안정 ID순으로 변환한다.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [],
         "responses": {
           "200": {
@@ -21462,7 +21796,18 @@
         "x-runtime-validation": "not-run",
         "x-error-codes": [
           "READ_UNAVAILABLE"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
+        }
       }
     },
     "/v1/me/digest-issues/{issueId}": {
@@ -21472,7 +21817,7 @@
           "NOT"
         ],
         "summary": "GET `/v1/me/digest-issues/{issueId}`",
-        "description": "최근 10호는 목록 선택 범위이며 이미 받은 본인 issueId의 보존/접근 만료 조건이 아니다. 현재 Block/Mute 적용, HiddenStory 제외.\n\n입력 issueId UUID, 선택 limit1..100 기본20/cursor. 최근10개는 NOT008의 목록 선택 범위다. 이미 받은 본인 issueId는 새 호가 추가되어도 그 이유만으로 접근을 차단하지 않는다. 보관 원본이 존재하고 본인 소유이면 현재 접근 필터를 적용해 조회한다. 과거 browsing UI를 새로 추가하지 않는다. 타인/없는호404. 콘텐츠는 public 또는 수신자 본인 Unlisted만 편성 가능(타인 Unlisted 직접 링크와 발견은 구분). 현재 접근 불가·writer/Publication mute는 필터하고 HiddenStory는 적용하지 않는다. 응답은 `{userId,digest:{id,date,publishedAt,version,articleIds},nextCursor}`; 각 페이지는 필터 후 position ASC이며 articleIds UUID중복없음. 카드의 내용은 기존 CNT 읽기/공개 projection을 통해현재권한으로 조회하며 snapshot사진/제목을 복제하지 않는다.\n\n고정 편성은 불변이다. cursor는user/issue/version/마지막position/기한에 결속. 차단·mute·권한은 페이지마다 재검사하며 새로 제한된 항목이 빠질 수 있다. 이전 페이지로 돌아와 자동 보충하지 않고 새로고침에서 현재 필터를 반영한다. 이미 로딩한 카드도 권한 변화 관측 후 제거한다. 수신자 소유권과 현재 대상 접근은 매 요청 적용한다.\n\nFE 기존source는 한 호의 전체articleIds를 기대한다. adapter가 같은호 페이지를 합쳐 중복/버전/수명을 검사하고 완료한 자료만 기존 화면 source로 전달하거나 후속 페이지 UI를 별도 검증한다. 부분 실패를 빈호 성공으로 만들지 않는다. 날짜시트Cancel은현재호유지,Done뒤조회; 다른호선택은스크롤초기화·같은호왕복은보존. 수용: 빈호/전부필터/목록실패/내용실패/중간page실패/A→B→A·mute해제·최신호추가.",
+        "description": "최근 10호는 목록 선택 범위이며 이미 받은 본인 issueId의 보존/접근 만료 조건이 아니다. 현재 Block/Mute 적용, HiddenStory 제외.\n\n입력 issueId UUID, 선택 limit1..100 기본20/cursor. 최근10개는 NOT008의 목록 선택 범위다. 이미 받은 본인 issueId는 새 호가 추가되어도 그 이유만으로 접근을 차단하지 않는다. 보관 원본이 존재하고 본인 소유이면 현재 접근 필터를 적용해 조회한다. 과거 browsing UI를 새로 추가하지 않는다. 타인/없는호404. 콘텐츠는 public 또는 수신자 본인 Unlisted만 편성 가능(타인 Unlisted 직접 링크와 발견은 구분). 현재 접근 불가·writer/Publication mute는 필터하고 HiddenStory는 적용하지 않는다. 응답은 `{userId,digest:{id,date,publishedAt,version,articleIds},nextCursor}`; 각 페이지는 필터 후 position ASC이며 articleIds UUID중복없음. 카드의 내용은 기존 CNT 읽기/공개 projection을 통해현재권한으로 조회하며 snapshot사진/제목을 복제하지 않는다.\n\n고정 편성은 불변이다. cursor는user/issue/version/마지막position/기한에 결속. 차단·mute·권한은 페이지마다 재검사하며 새로 제한된 항목이 빠질 수 있다. 이전 페이지로 돌아와 자동 보충하지 않고 새로고침에서 현재 필터를 반영한다. 이미 로딩한 카드도 권한 변화 관측 후 제거한다. 수신자 소유권과 현재 대상 접근은 매 요청 적용한다.\n\nFE 기존source는 한 호의 전체articleIds를 기대한다. adapter가 같은호 페이지를 합쳐 중복/버전/수명을 검사하고 완료한 자료만 기존 화면 source로 전달하거나 후속 페이지 UI를 별도 검증한다. 부분 실패를 빈호 성공으로 만들지 않는다. 날짜시트Cancel은현재호유지,Done뒤조회; 다른호선택은스크롤초기화·같은호왕복은보존. 수용: 빈호/전부필터/목록실패/내용실패/중간page실패/A→B→A·mute해제·최신호추가.\n\n2026-12-05 기술 보완: 기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다.",
         "parameters": [
           {
             "name": "issueId",
@@ -21688,7 +22033,18 @@
         "x-runtime-validation": "not-run",
         "x-error-codes": [
           "DIGEST_SELECTION_CHANGED"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U01",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 알림/선호/읽음/Digest 조회·저장을 유지한다. SYS02 원자 fan-out과 schedule_key는 신규 생성·편성·발송의 내부 계약이며 기존 조회를 정책 미설정으로 일괄 차단하지 않는다. 최근10호와 보존 기간, 알림 읽음과 발송 결과는 별개다."
+        }
       }
     },
     "/v1/share-addresses/query": {
@@ -22248,7 +22604,7 @@
           "STA"
         ],
         "summary": "GET `/v1/me/story-stats/monthly`",
-        "description": "View>=5초, Read>=30초, 공개 사용자/일 중복 제거. 글별 합계는 지표의 글 포함 중복 범위가 확인될 때만 작가 값으로 합산한다. 날짜별 두 수는 함께 null 또는 안전 정수; null은 미집계, 검증된 완료만 0. UTC·Updated daily 유지.\n\n| 응답 필드 | 타입·NULL·의미 |\n| --- | --- |\n| userId/month | 본인UUID / 요청월문자열 |\n| period | {start,endExclusive,asOf} UTC문자열. start=월첫날, endExclusive=min(다음월시작,asOf의UTC다음날00시). asOf는이조회서버기준시각 |\n| days | period내모든날짜가오름차순1회씩. {date:YYYY-MM-DD,views:integer 또는NULL,reads:integer 또는NULL}. 두수는함께NULL/안전정수 |\n| views/reads | 완료날짜합의안전정수. 모든날짜NULL여도DTO합계0 |\n| aggregation | {snapshotId:UUID 또는NULL,calculatedAsOf:UTC 또는NULL,status:complete/partial/unavailable,completeDates:YYYY-MM-DD[]} |\n\n`period.asOf`는 FE가 기간끝을 검증하는 서버현재기준이고 `calculatedAsOf`는 선택 집계의 계산기준이다. 자료가오래됐으면없는날짜는NULL이며갱신된값으로가장하지않는다. snapshot없으면days전부NULL·합계0·unavailable, 실제DB조회실패는503이다. 이전월조회도query시각을asOf로사용하되기간은해당월에고정한다. 월간sumoverflow는503 STATS_UNAVAILABLE이며JS정수를넘겨보내지않는다.\n\n미래월/잘못된월400 /month, 타인userIdquery400. 정상저장효과없음. 실패503은다른Lifetime성공을되돌리지않는다.\n\n수용: 윤년/월말/UTC일경계, 일부글미집계→날짜NULL, 전체NULL화면합계미집계,0완료,부분합·양수안전정수,asOf/end정확성·새글포함hash변화. 빠른월선택은요청세대검사,월변경은선택날짜초기화. Refresh는기존값을가리고해당query loading;뒤로/계정변경은late응답폐기. 조회로ANA03/04를쓰지않는다.",
+        "description": "View>=5초, Read>=30초, 공개 사용자/일 중복 제거. 글별 합계는 지표의 글 포함 중복 범위가 확인될 때만 작가 값으로 합산한다. 날짜별 두 수는 함께 null 또는 안전 정수; null은 미집계, 검증된 완료만 0. UTC·Updated daily 유지.\n\n| 응답 필드 | 타입·NULL·의미 |\n| --- | --- |\n| userId/month | 본인UUID / 요청월문자열 |\n| period | {start,endExclusive,asOf} UTC문자열. start=월첫날, endExclusive=min(다음월시작,asOf의UTC다음날00시). asOf는이조회서버기준시각 |\n| days | period내모든날짜가오름차순1회씩. {date:YYYY-MM-DD,views:integer 또는NULL,reads:integer 또는NULL}. 두수는함께NULL/안전정수 |\n| views/reads | 완료날짜합의안전정수. 모든날짜NULL여도DTO합계0 |\n| aggregation | {snapshotId:UUID 또는NULL,calculatedAsOf:UTC 또는NULL,status:complete/partial/unavailable,completeDates:YYYY-MM-DD[]} |\n\n`period.asOf`는 FE가 기간끝을 검증하는 서버현재기준이고 `calculatedAsOf`는 선택 집계의 계산기준이다. 자료가오래됐으면없는날짜는NULL이며갱신된값으로가장하지않는다. snapshot없으면days전부NULL·합계0·unavailable, 실제DB조회실패는503이다. 이전월조회도query시각을asOf로사용하되기간은해당월에고정한다. 월간sumoverflow는503 STATS_UNAVAILABLE이며JS정수를넘겨보내지않는다.\n\n미래월/잘못된월400 /month, 타인userIdquery400. 정상저장효과없음. 실패503은다른Lifetime성공을되돌리지않는다.\n\n수용: 윤년/월말/UTC일경계, 일부글미집계→날짜NULL, 전체NULL화면합계미집계,0완료,부분합·양수안전정수,asOf/end정확성·새글포함hash변화. 빠른월선택은요청세대검사,월변경은선택날짜초기화. Refresh는기존값을가리고해당query loading;뒤로/계정변경은late응답폐기. 조회로ANA03/04를쓰지않는다.\n\n2026-12-05 기술 보완: 기존 검증된 snapshot 조회는 해당 조회 계약대로 유지한다. 새 complete/0 공개에는 ANA06/07 입력 cut·미판정/단절·fact/receipt 이중 상한 근거가 필요하다. 새 인정 정책 미설정만으로 보관된 검증 결과를 지우지 않는다. 미집계 범위는 기존 paired null/Lifetime 준비 오류 계약을 따른다.",
         "parameters": [
           {
             "name": "month",
@@ -22413,7 +22769,18 @@
         "x-error-codes": [
           "INVALID_MONTH",
           "VALIDATION_FAILED"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U02",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 검증된 snapshot 조회는 해당 조회 계약대로 유지한다. 새 complete/0 공개에는 ANA06/07 입력 cut·미판정/단절·fact/receipt 이중 상한 근거가 필요하다. 새 인정 정책 미설정만으로 보관된 검증 결과를 지우지 않는다. 미집계 범위는 기존 paired null/Lifetime 준비 오류 계약을 따른다."
+        }
       }
     },
     "/v1/me/story-stats/lifetime": {
@@ -22423,7 +22790,7 @@
           "STA"
         ],
         "summary": "GET `/v1/me/story-stats/lifetime`",
-        "description": "전체 written Public/Unlisted 소유 글 manifest와 기간을 고정. publishedAt<=asOf. firstPublishedAt은 전체 보고서 기준. latest=발행DESC/IDASC, views·reads=값DESC/발행DESC/IDASC. FE adapter는 전체 페이지를 모아 검증. 완료 근거 없으면 503이며 임의 0 금지.\n\n응답 `{userId,sort,asOf,firstPublishedAt,stories,nextCursor,snapshotId}` 필수. `firstPublishedAt`는**페이지가아닌전체보고서**의최초발행UTC시각(글0이면NULL), `asOf`는고정집계기준이다. stories는 `{storyId:UUID,title:string·nonblank·10,000 UTF-16 이하(콘텐츠 원문 한도),publishedAt:UTC,unlisted:boolean,views:nonnegative safe integer,reads:nonnegative safe integer}` 배열. Lifetime값을nullable로확대하지않는다. 보고서안모든대상글의필요구간이완료되기전503 STATS_NOT_READY이며비어있는페이지/가짜0으로성공시키지않는다. 단,검증된글0건은200 stories=[]·firstPublishedAt=null·nextCursor=null이다.\n\n모든 manifest 행은 publishedAt<=고정 asOf이고, 제목·Unlisted·발행일·본문 revision·전체 최초 발행일을 같은 세대로 고정한다. 현재 작성자 소유/접근 철회는 페이지마다 재확인한다.\n\n정렬 Latest=publishedAt DESC→storyId ASC, Views/Reads=해당값 DESC→publishedAt DESC→storyId ASC. SQL SUM과응답합계의overflow검증은각각수행한다. 다른정책세대fact를합산하지않는다. cursor의보고서가오래됐어도asOf를새요청시각으로바꾸지않는다.\n\n실패: sort=popular400/ sort, 만료snapshot409 STATS_SNAPSHOT_EXPIRED/reload, DB/집계503,owner접근401/404. 본문접근은글을눌렀을때다시검사한다. 다른작성자의private통계/Unlisted내용이검색으로노출되지않는다.\n\n현재 FE `validateLifetimeStats`는 전달된전체stories의최솟값이firstPublishedAt와같은지검사한다. 후속adapter는동일snapshot의모든page를완료한뒤기존source에전달하거나별도의page검증을도입해야한다. 한page의최솟값으로global최솟값을검증하지않는다. 두번째page실패/만료면부분보고서를전체성공으로표시하지않고같은snapshot재시도/전체재조회한다. 추가page표시는이번제품변경이아니다.",
+        "description": "전체 written Public/Unlisted 소유 글 manifest와 기간을 고정. publishedAt<=asOf. firstPublishedAt은 전체 보고서 기준. latest=발행DESC/IDASC, views·reads=값DESC/발행DESC/IDASC. FE adapter는 전체 페이지를 모아 검증. 완료 근거 없으면 503이며 임의 0 금지.\n\n응답 `{userId,sort,asOf,firstPublishedAt,stories,nextCursor,snapshotId}` 필수. `firstPublishedAt`는**페이지가아닌전체보고서**의최초발행UTC시각(글0이면NULL), `asOf`는고정집계기준이다. stories는 `{storyId:UUID,title:string·nonblank·10,000 UTF-16 이하(콘텐츠 원문 한도),publishedAt:UTC,unlisted:boolean,views:nonnegative safe integer,reads:nonnegative safe integer}` 배열. Lifetime값을nullable로확대하지않는다. 보고서안모든대상글의필요구간이완료되기전503 STATS_NOT_READY이며비어있는페이지/가짜0으로성공시키지않는다. 단,검증된글0건은200 stories=[]·firstPublishedAt=null·nextCursor=null이다.\n\n모든 manifest 행은 publishedAt<=고정 asOf이고, 제목·Unlisted·발행일·본문 revision·전체 최초 발행일을 같은 세대로 고정한다. 현재 작성자 소유/접근 철회는 페이지마다 재확인한다.\n\n정렬 Latest=publishedAt DESC→storyId ASC, Views/Reads=해당값 DESC→publishedAt DESC→storyId ASC. SQL SUM과응답합계의overflow검증은각각수행한다. 다른정책세대fact를합산하지않는다. cursor의보고서가오래됐어도asOf를새요청시각으로바꾸지않는다.\n\n실패: sort=popular400/ sort, 만료snapshot409 STATS_SNAPSHOT_EXPIRED/reload, DB/집계503,owner접근401/404. 본문접근은글을눌렀을때다시검사한다. 다른작성자의private통계/Unlisted내용이검색으로노출되지않는다.\n\n현재 FE `validateLifetimeStats`는 전달된전체stories의최솟값이firstPublishedAt와같은지검사한다. 후속adapter는동일snapshot의모든page를완료한뒤기존source에전달하거나별도의page검증을도입해야한다. 한page의최솟값으로global최솟값을검증하지않는다. 두번째page실패/만료면부분보고서를전체성공으로표시하지않고같은snapshot재시도/전체재조회한다. 추가page표시는이번제품변경이아니다.\n\n2026-12-05 기술 보완: 기존 검증된 snapshot 조회는 해당 조회 계약대로 유지한다. 새 complete/0 공개에는 ANA06/07 입력 cut·미판정/단절·fact/receipt 이중 상한 근거가 필요하다. 새 인정 정책 미설정만으로 보관된 검증 결과를 지우지 않는다. 미집계 범위는 기존 paired null/Lifetime 준비 오류 계약을 따른다.",
         "parameters": [
           {
             "name": "sort",
@@ -22616,7 +22983,18 @@
         "x-error-codes": [
           "STATS_NOT_READY",
           "STATS_SNAPSHOT_EXPIRED"
-        ]
+        ],
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U02",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "기존 검증된 snapshot 조회는 해당 조회 계약대로 유지한다. 새 complete/0 공개에는 ANA06/07 입력 cut·미판정/단절·fact/receipt 이중 상한 근거가 필요하다. 새 인정 정책 미설정만으로 보관된 검증 결과를 지우지 않는다. 미집계 범위는 기존 paired null/Lifetime 준비 오류 계약을 따른다."
+        }
       }
     },
     "/v1/measurement-events": {
@@ -22626,7 +23004,7 @@
           "STA"
         ],
         "summary": "POST `/v1/measurement-events` — 조건부 상세",
-        "description": "관찰 주장 접수 202이며 View/Read 인정이 아니다. eventId 전송 중복과 사용자/일 인정 중복은 별개. NS-U02/03 미구성 신규 수집은 503·저장0행. 실제 독자 식별·누적·일 경계·완료 근거는 조건부.\n\n허용 수집 정책이 활성화되기 전 신규 입력은503 MEASUREMENT_NOT_CONFIGURED, DB수집0행. 기존 접수의 중복 확인은 아래 재전송 계약을 따르며 새 수집/인정을 만들지 않는다. 신규 접수와 기존 접수 확인 모두 JWT가 있으면 완전 검증한 현재 AppUser/session을 사용한다. bearer가 잘못됐으면401이며 guest로 재해석하지 않는다. guest는 정책이 guest범위 발급/수명/고지를 정한 경우에만 서버 서명 `readerContext`로 허용하고, 없거나 정책에서 허용하지 않으면403 MEASUREMENT_SCOPE_UNAVAILABLE이다. 앱에서 보낸 임의 userId/이메일/기기광고ID/IP hash를 신원으로 신뢰하지 않는다.\n\n`readerContext`는 기존 CNT-001의 권한 있는 실제 읽기 응답에 추가하는 **서명된 불투명 수집 허용 문맥**이다. {purpose,storyId,revisionId,viewerScope,authSessionId 또는 guestScope,issuedAt,expiresAt,policyVersion}를 결속한다. 발급은 DB측정/집계 쓰기 없이 가능하며 이 토큰 자체가 실제 읽기 인정은 아니다. guestScope의 지속/수명·context 허용 지연은 NS-U02/03에서 필수 구성하고 미설정이면 발급하지 않는다. 따라서 기존 모든 본문 응답에 새 tracking ID를 무조건 넣지 않는다.\n\n이는 입력 형식 예시이며10000ms가 view/read로 인정된다는 뜻이 아니다. 정상202는 입력 접수/중복만 반환한다. `{eventId,receiptStatus:\"received\"|\"duplicate\",aggregationStatus:\"pending\"}` 전부필수, 실제 인정 수는 공개하지 않는다. 같은eventId/다른payload409 MEASUREMENT_CONFLICT, scope불일치404 RESOURCE_NOT_FOUND, 입력형식400, 인증401, 상한429. 동기 validation 실패는 저장없음. 승인 후 응답유실은 같은eventId/payload 재전송한다. 프로세스종료 후 미보관입력을 새로운ID로 자동생성하지 않는다. offline queue·다중event batch는 이번 API에 추가하지 않는다.\n\n**접수 응답 유실과 재처리:** 동일 eventId/정규 payload가 이미 접수된 경우 현재 인증된 동일 독자 범위와 서명 문맥의 무결성을 검증한 뒤 duplicate를 반환한다. 이 확인만으로는 만료된 문맥을 새 입력에 허용하거나 옛 Auth session을 재활성화하지 않는다. 같은 계정 새 세션은 기존 접수 확인만 가능하며 최초 미접수 입력은 옛 세션 문맥으로 새로 접수하지 않는다. 다른 계정/검증할 수 없는 guest 범위는 결과를 노출하지 않는다. context가 만료되었거나 원문 접근이 철회된 후의 응답 유실 복구에서도 입력/인정을 재생성하지 않는다. 같은 eventId/다른 payload는409, 새 eventId는 신규 접수 검사를 모두 거친다. 필요한 검증 키/최소 receipt 수명은 NS-U03과 연결하며 비밀 토큰 원문은 저장하지 않는다.\n\n수용: 기존 GET/Refresh로수집0회, 동일event동시수신한receipt, 다른event같은인정범위는한fact, 시간/본문/권한/context불일치, 자기글·guest·늦은event는확정정책버전대로분기, A→B→A에서관찰을Bbearer로전송금지. rate 기술초기값: 확인된 reader scope당60후보/분, 요청64KiB; anonymous 네트워크 남용 제한은 키를 일반 로그에 남기지 않는 edge구성으로 실제 부하검증. 인정정책과 rate를혼동하지않는다.",
+        "description": "관찰 주장 접수 202이며 View/Read 인정이 아니다. eventId 전송 중복과 사용자/일 인정 중복은 별개. NS-U02/03 미구성 신규 수집은 503·저장0행. 실제 독자 식별·누적·일 경계·완료 근거는 조건부.\n\n허용 수집 정책이 활성화되기 전 신규 입력은503 MEASUREMENT_NOT_CONFIGURED, DB수집0행. 기존 접수의 중복 확인은 아래 재전송 계약을 따르며 새 수집/인정을 만들지 않는다. 신규 접수와 기존 접수 확인 모두 JWT가 있으면 완전 검증한 현재 AppUser/session을 사용한다. bearer가 잘못됐으면401이며 guest로 재해석하지 않는다. guest는 정책이 guest범위 발급/수명/고지를 정한 경우에만 서버 서명 `readerContext`로 허용하고, 없거나 정책에서 허용하지 않으면403 MEASUREMENT_SCOPE_UNAVAILABLE이다. 앱에서 보낸 임의 userId/이메일/기기광고ID/IP hash를 신원으로 신뢰하지 않는다.\n\n`readerContext`는 기존 CNT-001의 권한 있는 실제 읽기 응답에 추가하는 **서명된 불투명 수집 허용 문맥**이다. {purpose,storyId,revisionId,viewerScope,authSessionId 또는 guestScope,issuedAt,expiresAt,policyVersion}를 결속한다. 발급은 DB측정/집계 쓰기 없이 가능하며 이 토큰 자체가 실제 읽기 인정은 아니다. guestScope의 지속/수명·context 허용 지연은 NS-U02/03에서 필수 구성하고 미설정이면 발급하지 않는다. 따라서 기존 모든 본문 응답에 새 tracking ID를 무조건 넣지 않는다.\n\n이는 입력 형식 예시이며10000ms가 view/read로 인정된다는 뜻이 아니다. 정상202는 입력 접수/중복만 반환한다. `{eventId,receiptStatus:\"received\"|\"duplicate\",aggregationStatus:\"pending\"}` 전부필수, 실제 인정 수는 공개하지 않는다. 같은eventId/다른payload409 MEASUREMENT_CONFLICT, scope불일치404 RESOURCE_NOT_FOUND, 입력형식400, 인증401, 상한429. 동기 validation 실패는 저장없음. 승인 후 응답유실은 같은eventId/payload 재전송한다. 프로세스종료 후 미보관입력을 새로운ID로 자동생성하지 않는다. offline queue·다중event batch는 이번 API에 추가하지 않는다.\n\n**접수 응답 유실과 재처리:** 동일 eventId/정규 payload가 이미 접수된 경우 현재 인증된 동일 독자 범위와 서명 문맥의 무결성을 검증한 뒤 duplicate를 반환한다. 이 확인만으로는 만료된 문맥을 새 입력에 허용하거나 옛 Auth session을 재활성화하지 않는다. 같은 계정 새 세션은 기존 접수 확인만 가능하며 최초 미접수 입력은 옛 세션 문맥으로 새로 접수하지 않는다. 다른 계정/검증할 수 없는 guest 범위는 결과를 노출하지 않는다. context가 만료되었거나 원문 접근이 철회된 후의 응답 유실 복구에서도 입력/인정을 재생성하지 않는다. 같은 eventId/다른 payload는409, 새 eventId는 신규 접수 검사를 모두 거친다. 필요한 검증 키/최소 receipt 수명은 NS-U03과 연결하며 비밀 토큰 원문은 저장하지 않는다.\n\n수용: 기존 GET/Refresh로수집0회, 동일event동시수신한receipt, 다른event같은인정범위는한fact, 시간/본문/권한/context불일치, 자기글·guest·늦은event는확정정책버전대로분기, A→B→A에서관찰을Bbearer로전송금지. rate 기술초기값: 확인된 reader scope당60후보/분, 요청64KiB; anonymous 네트워크 남용 제한은 키를 일반 로그에 남기지 않는 edge구성으로 실제 부하검증. 인정정책과 rate를혼동하지않는다.\n\n2026-12-05 기술 보완: 인정 의미·실제 수집 구성이 없으면 신규 입력은 503 MEASUREMENT_NOT_CONFIGURED와 DB수집0행이다. 기존 receipt의 동일 범위 재확인은 별도다. ANA06 접수 순번과 ANA07 입력 cut을 사용하고 접수를 인정 성공으로 반환하지 않는다.",
         "parameters": [],
         "responses": {
           "202": {
@@ -22824,6 +23202,17 @@
               }
             }
           }
+        },
+        "x-conditional-contract": {
+          "source": "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md",
+          "issues": [
+            "NS-U02",
+            "NS-U03"
+          ],
+          "technicalDesign": "documented",
+          "providerExecution": "not_run",
+          "activation": "해당 외부 효과 또는 신규 수집의 활성 조건이며 기존 설정·목록·허용된 본문 조회를 일괄 차단하지 않는다.",
+          "appliesTo": "인정 의미·실제 수집 구성이 없으면 신규 입력은 503 MEASUREMENT_NOT_CONFIGURED와 DB수집0행이다. 기존 receipt의 동일 범위 재확인은 별도다. ANA06 접수 순번과 ANA07 입력 cut을 사용하고 접수를 인정 성공으로 반환하지 않는다."
         }
       }
     }
@@ -23338,6 +23727,176 @@
           "startedAt",
           "updatedAt",
           "completedAt"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "accountKind": {
+                    "type": "string",
+                    "enum": [
+                      "existing"
+                    ]
+                  },
+                  "eligible": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "started": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "step": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "enum": [
+                      0
+                    ]
+                  },
+                  "notificationChoice": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "startedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "completedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "accountKind": {
+                    "type": "string",
+                    "enum": [
+                      "new"
+                    ]
+                  },
+                  "step": {
+                    "type": "string",
+                    "enum": [
+                      "welcome",
+                      "interests",
+                      "following",
+                      "notifications",
+                      "membership",
+                      "complete"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "started": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "enum": [
+                      0
+                    ]
+                  },
+                  "startedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "completedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "started": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "version": {
+                    "$ref": "#/components/schemas/Positive"
+                  },
+                  "startedAt": {
+                    "$ref": "#/components/schemas/Time"
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Time"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "type": "string",
+                    "enum": [
+                      "complete"
+                    ]
+                  },
+                  "eligible": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "completedAt": {
+                    "$ref": "#/components/schemas/Time"
+                  },
+                  "notificationChoice": {
+                    "type": "string",
+                    "enum": [
+                      "enabled",
+                      "denied",
+                      "skipped"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "step": {
+                    "not": {
+                      "type": "string",
+                      "enum": [
+                        "complete"
+                      ]
+                    }
+                  },
+                  "completedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "Reading": {
@@ -23369,6 +23928,37 @@
           "defaultLevel",
           "version",
           "updatedAt"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "enum": [
+                      0
+                    ]
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "$ref": "#/components/schemas/Positive"
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Time"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "Display": {
@@ -23431,6 +24021,37 @@
           "showHighlights",
           "version",
           "updatedAt"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "enum": [
+                      0
+                    ]
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "$ref": "#/components/schemas/Positive"
+                  },
+                  "updatedAt": {
+                    "$ref": "#/components/schemas/Time"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "EditorDocument": {
@@ -24864,6 +25485,31 @@
           "photoAssetId",
           "avatarBundleKey",
           "verified"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/UUID"
+                  },
+                  "avatarBundleKey": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "Topic": {
@@ -25419,6 +26065,37 @@
           "compositionVersion",
           "incarnation",
           "itemVersion"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "incarnation": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "itemVersion": {
+                    "type": "integer",
+                    "enum": [
+                      0
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "incarnation": {
+                    "$ref": "#/components/schemas/UUID"
+                  },
+                  "itemVersion": {
+                    "$ref": "#/components/schemas/Positive"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "ListItem": {
@@ -25791,6 +26468,51 @@
           "active",
           "emailEnabled",
           "version"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "emailEnabled": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "emailEnabled": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "target": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "writer"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "ModerationEntry": {
@@ -26158,6 +26880,89 @@
           "canReply",
           "canEdit",
           "canDelete"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "deleted": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "body": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "deleted": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "body": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "quote": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "hidden": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "referenceClaps": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "reaction": {
+                    "type": "object",
+                    "properties": {
+                      "active": {
+                        "type": "boolean",
+                        "enum": [
+                          false
+                        ]
+                      },
+                      "total": {
+                        "type": "integer",
+                        "enum": [
+                          0
+                        ]
+                      }
+                    }
+                  },
+                  "canReply": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "canEdit": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "canDelete": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "ResponseReaction": {
@@ -26362,6 +27167,31 @@
           "avatarBundleKey",
           "relationship",
           "referenceDisplay"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/UUID"
+                  },
+                  "avatarBundleKey": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "PublicIdentity": {
@@ -26463,6 +27293,57 @@
           "referenceDisplay",
           "canReadStories",
           "canReadLists"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "identity": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "writer"
+                        ]
+                      }
+                    }
+                  },
+                  "membership": {
+                    "$ref": "#/components/schemas/PublicMembership"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "identity": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "publication"
+                        ]
+                      }
+                    }
+                  },
+                  "pronouns": {
+                    "type": "array",
+                    "maxItems": 0,
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "membership": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "PublicMembership": {
@@ -26509,6 +27390,72 @@
           "friend",
           "memberSince",
           "friendSince"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "member": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "friend": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "memberSince": {
+                    "$ref": "#/components/schemas/Null"
+                  },
+                  "friendSince": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "member": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "friend": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "friendSince": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "member": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  },
+                  "friend": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "TopicDetail": {
@@ -26802,6 +27749,31 @@
           "readingMinutes",
           "avatarBundleKey",
           "bodyImagesIncluded"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/UUID"
+                  },
+                  "avatarBundleKey": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "FriendGrant": {
@@ -28906,6 +29878,31 @@
           "name",
           "photoAssetId",
           "avatarBundleKey"
+        ],
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "photoAssetId": {
+                    "$ref": "#/components/schemas/UUID"
+                  },
+                  "avatarBundleKey": {
+                    "$ref": "#/components/schemas/Null"
+                  }
+                }
+              }
+            ]
+          }
         ]
       },
       "NotificationRow": {
@@ -29672,7 +30669,8 @@
           "visibleMillis",
           "foreground",
           "bodyPresented"
-        ]
+        ],
+        "description": "관찰 주장만 전달한다. visibleMillis의 누적/구간 의미는 고정 recognition policy가 정하며, 5초 View·30초 Read 공개 정의와 식별·중복·시간 누적·수집 완료의 구현 검증은 별개다. 클라이언트 카운트나 작성자 fixture ID를 인정 근거로 쓰지 않는다."
       },
       "DraftState": {
         "oneOf": [
@@ -33106,7 +34104,7 @@
             "$ref": "#/components/schemas/UUID"
           },
           "expectedVersion": {
-            "$ref": "#/components/schemas/V"
+            "$ref": "#/components/schemas/Positive"
           },
           "name": {
             "type": "string",
@@ -33694,7 +34692,8 @@
         "required": [
           "operationId",
           "expectedVersion"
-        ]
+        ],
+        "description": "HTTP JSON body가 아닌 정규 내부 명령 값. 해당 DELETE의 header parameters 및 x-command-field로 전송한다."
       },
       "COM017Request": {
         "type": "object",
@@ -33925,7 +34924,8 @@
         "required": [
           "operationId",
           "expectedVersion"
-        ]
+        ],
+        "description": "HTTP JSON body가 아닌 정규 내부 명령 값. 해당 DELETE의 header parameters 및 x-command-field로 전송한다."
       },
       "LIB007Request": {
         "type": "object",
@@ -34007,7 +35007,8 @@
           "expectedCompositionVersion",
           "incarnation",
           "scopeId"
-        ]
+        ],
+        "description": "HTTP JSON body가 아닌 정규 내부 명령 값. 해당 DELETE의 header parameters 및 x-command-field로 전송한다."
       },
       "LIB010Request": {
         "type": "object",
@@ -34191,7 +35192,8 @@
           "operationId",
           "expectedVersion",
           "expectedCollectionVersion"
-        ]
+        ],
+        "description": "HTTP JSON body가 아닌 정규 내부 명령 값. 해당 DELETE의 header parameters 및 x-command-field로 전송한다."
       },
       "LIB020Request": {
         "type": "object",
@@ -34230,7 +35232,8 @@
           "operationId",
           "expectedBoundaryVersion",
           "expectedClearGeneration"
-        ]
+        ],
+        "description": "HTTP JSON body가 아닌 정규 내부 명령 값. 해당 DELETE의 header parameters 및 x-command-field로 전송한다."
       },
       "LIB022Request": {
         "type": "object",
@@ -34627,7 +35630,8 @@
           "operationId",
           "expectedRegistrationGeneration",
           "registrationGeneration"
-        ]
+        ],
+        "description": "HTTP JSON body가 아닌 정규 내부 명령 값. 해당 DELETE의 header parameters 및 x-command-field로 전송한다."
       },
       "SHR001Request": {
         "type": "object",

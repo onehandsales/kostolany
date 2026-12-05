@@ -61,8 +61,8 @@ visitId/sequence는 ANA03의 방문2열과 evidence로 재처리할 수 있어�
 
 1. 요청 형식·현재 인증/검증된 reader 범위를 확인한 뒤 기존 eventId와 정규 입력 hash를 대조한다. 기존 접수의 동일 범위/동일 hash는 중복 확인만 반환하고, 신규 입력만 현재 원문 권한/context 기한/정책을 검사하여 ANA03에 접수한다. unique(eventId) 경합은 전체 transaction 재시도 후 같은 순서로 확인한다. 상태조회/재전송은 count를 늘리지 않는다.
 2. 인정 worker는 고정 policyVersion을 읽고 원문소유·발행시각/불변본문을 재검사한다. `recognitionKey=HMAC(policyVersion,metric,확정된 지표 대상 범위,검증reader범위,확정된 일 경계)`으로 같은인정 중복을 제거한다. 이때 read와view는 별도키이며 근거없이Reads<=Views를가정하지않는다. 자기글/봇/재방문/guest판정은 policy version의 규칙이 없으면 quarantine이다.
-3. writer AppUser 잠금 아래 ANA04의 author_sequence를 발급하고 fact insert·receipt 판정·SYS02 analytics.build 예약을 같은TX에확정한다. 기존 factunique충돌은 기존인정 재사용이며 두번증가없음. 다른날짜로늦게들어온fact는관찰일정책대로그날짜집계대상이다. observedAt를receivedAt로조용히바꾸지않는다.
-4. build는 짧은 REPEATABLE READ로 **원본사실 watermark·현재 작성자 written Public/Unlisted 글집합·발행시각·policy·기준시각**을 고정한다. ANA02 building과 ANA05의 전체 글 manifest를 같은 transaction에 저장한다. 이후 별도 batch transaction은 ANA05와 불변 fact의 고정 watermark까지 읽는다. 원본삭제/수정과경합하지않도록해당build의 watermark까지근거를보존한다. worker generation은 SYS02 claim이소유한다. 각batch1000셀·단일DBtransaction5초, 전체build60초를초기경보한도로두고초과는중단/재시작·분할복구한다. 큰작가보고서를허위완료로줄이지않는다.
+3. writer AppUser→ANA06 잠금 아래 영속 last_fact_sequence를 증가시켜 author_sequence를 발급하고 fact insert·receipt 판정·SYS02 analytics.build 예약을 같은TX에확정한다. 기존 factunique충돌은 기존인정 재사용이며 두번증가없음. 다른날짜로늦게들어온fact는관찰일정책대로그날짜집계대상이다. observedAt를receivedAt로조용히바꾸지않는다.
+4. build는 짧은 REPEATABLE READ로 **고정 입력 cut과 판정 완료 후의 원본사실 watermark·현재 작성자 written Public/Unlisted 글집합·발행시각·policy·기준시각**을 고정한다. ANA02 building과 ANA05의 전체 글 manifest를 같은 transaction에 저장한다. 이후 별도 batch transaction은 ANA05와 불변 fact의 고정 watermark까지 읽는다. 원본삭제/수정과경합하지않도록해당build의 watermark까지근거를보존한다. worker generation은 SYS02 claim이소유한다. 각batch1000셀·단일DBtransaction5초, 전체build60초를초기경보한도로두고초과는중단/재시작·분할복구한다. 큰작가보고서를허위완료로줄이지않는다.
 5. ANA01에 글×발행일~기준일의 필요한 셀을 채운다. **검증된 수집 원본이 해당 구간까지 완전하며 대상 글이 포함됨을 확인한 경우에만0**이다. 입력커버리지미확인/부분batch면둘다NULL·complete=false다. 현재날짜 complete는하루종료가아니라그세대asOf/watermark까지완료라는뜻이다. 원본수집단절은row부재와다르며 ingest감시/정책상watermark확인없이는완료로승격하지않는다.
 6. 모든 셀·storySetHash/count·expected/complete수를 대조한 뒤 사용자 잠금 아래 ready 공개한다. 이전 ready가 더높은generation이면늦은build는폐기한다. 데이터+coverage전환은같은TX, building/failed를조회에노출하지않는다. 최신원본집합과불일치한새조회는월간null 또는 Lifetime503로새집계를기다린다. cursor로고정한기존세대는그asOf의보고서로만읽는다.
 7. 다음세대가ready가되어도이전세대는15분페이지유예동안유지한다. 새cursor는발급시부터최대15분이며 **세대교체시각+15분을넘기지않는다**. 최신세대에는만료를설정하지않는다. 만료cursor409 STATS_SNAPSHOT_EXPIRED→첫page부터다시조회한다. 현재작성자소유권은매page확인한다.
@@ -71,7 +71,7 @@ visitId/sequence는 ANA03의 방문2열과 evidence로 재처리할 수 있어�
 
 현재 DB의ready snapshot만으로 소스 수집 완전성을 증명하지 않는다. **집계 계산의 완료와 실제 관찰 누락 없음은 다르다**. 정책/수집기가정한확정구간이없으면coverage는partial로남는다. 실제수집완료의watermark규칙은NS-U02이며모든기기에서모든독서를관찰했다는보장은아니다.
 
-**NS-F21의 남은 기술 경계:** ANA04 source_watermark는 인정된 사실의 상한일 뿐 ANA03 pending/quarantined가 모두 판정되었다는 증거가 아니다. 고정 수집 범위 안의 미판정 입력·수집 단절을 함께 확인해야 하며, 현재 초안에는 그 입력 범위와 수집 커버리지의 영속 완료 근거가 아직 없다. 따라서 현재14표만으로 실측 완료 판정을 구현할 수 있다고 표시하지 않는다. 이 누락은 서버 기술 상세의 잔여이고 사용자에게 집계 알고리즘을 선택받을 항목이 아니다. FE/medium에 없는 늦은 입력 허용 범위를 임의 정하지 않은 상태에서 필요한 완료 근거 구조를 최종 동결하지 않는다. 늦은 사실은 새 세대에 반영하고 이미 공개한 세대의 수치/asOf를 제자리 변경하지 않는다.
+**NS-F21 기술 보완 — 2026-12-05:** ANA06 영속 순번·ANA07 입력 cut과 ANA03 접수 순번을 추가했다. [6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)의 접수 상한·미판정/격리·수집 단절 근거를 검증한 뒤에만 셀 완료를 판단한다. source_watermark만으로 완료를 판정하지 않는다. 고정 접수 순번 이하 receipt에 연결된 사실만 합산하고, 늦은 입력은 새 세대로 처리한다. 실제 수집기의 범위/관측 증거와 인정 정책 의미는 여전히 미확인이며 구조 작성만으로 실측 완료를 뜻하지 않는다.
 
 재집계는 보관된 ANA04 사실로 새 generation을 만들고 합산/해시/개수를 검증한 뒤 공개한다. 인정 정책 자체를 재평가하려면 ANA03 evidence가 남아 있어야 한다. evidence 제거 이후에는 당시 인정 사실의 재합산만 가능하다. ANA04까지 제거한 기간은 검증된 checkpoint/백업과 policy/cutoff가 필요하며 없으면복구불가/미집계다. 미보관기간을0으로메우지않는다. NS-U03의보존/익명화결정전원본을자동purge하지않으며무기한개인정보보관을승인한것도아니다.
 
@@ -144,3 +144,7 @@ REQ-STATS-001/002. ANA01/02/05+QRY05, FE readLifetime/validateLifetimeStats. JWT
 | NS-A08 | 통계JSON에반null/float/중복글/합계오류 | adapter가잘못된성공거절,DBrollback을추측하지않음 |
 
 위는 문서 수용 시나리오이며 실제 실행하지 않았다. 인정정책/개인정보보존·공급자/실제PG·기기 계측을 검증하기 전 실측 서비스 완료로 표시하지 않는다.
+
+## 조건부 기술 보완 — 2026-12-05
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)을 함께 적용한다. 실제 자산 이용 근거·음성/스토어 구성은 검증된 자료에만 연결한다. AUD03 전체 본문 분할, SYS02 영속 분배/일정 키, ANA06/07 입력 cut·순번과 목적별 정리 순서를 구체화했다. 이 문서의 기존 API·화면·성공/오류 형태는 유지하며, 기술 설계 보완을 실제 실행 또는 미공개 제품 규칙 확인으로 판정하지 않는다.

@@ -1,5 +1,7 @@
 # 데이터 저장 위치·원본·파생값
 
+**6사안 보완 — 2026-12-05:** 현재 저장 구조73개·조회 구조7개·HTTP115개. 추가3개는 AUD03 음원 분할, ANA06 작성자별 영속 순번, ANA07 집계 입력 cut이다. [기술 계약](../DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)에 소유·권한·수명·조건부 범위를 기록했다. 아래 70개는 직전 통합 이력이다.
+
 **영역5 현재 배치 — 2026-12-04:** [DB 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/DATABASE.md)의 NOT01~08·ANA01~05·SYS02를 PostgreSQL에 배치한다. ANA03/04는 측정/보존 정책 조건부, SYS02는 채택했다. ANA05는 원본 글의 snapshot 파생 구조다. 기기 proof/generation은 보안 저장소, OS 권한은 OS, UI 선택은 화면, 원격 결과는 공급자 원본이다. Auth/Storage에 알림·통계 중복 원본을 만들지 않는다. 아래 SYS02 조건부 설명은 변경 전 기록이다.
 
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../../PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
@@ -119,3 +121,13 @@
 PostgreSQL: LIB-01~09·COM-01~10·SHR-01와 기존 CAT/SYS. 보관 표시 JSON은 ACC-02/CAT-01/03/CNT-04/LIB-01 소유에 한정한다. count/bookmark/public profile/card/search는 원본의 query이며 중복 원본 테이블이 아니다. Supabase Auth는 세션 원본이며 account 읽기 adapter만 auth.sessions를 확인하고 업무 FK cascade를 두지 않는다. Storage의 사진은 AST 경계를 그대로 사용한다.
 
 기기/배포 bundle: Explore 칩 라벨과 미수록 Staff Pick 조각, 검증 avatar bundle, 캡처 임시파일/앨범·Web 전달. 화면 세션: SaveTo 선택·정렬 초안·검색/탭/scroll·답글 펼침·Share 색상/ready. scopeId는 작업 수명 식별자만 서버에 결속하며 해당 UI 상태 전체를 저장하지 않는다. [scope/삭제 수명](../DB_API_DETAIL/LIBRARY_COMMUNITY.md#undo)은 사진 보유 임대와 다르다.
+
+## 6사안 내부 구조 추가 추적
+
+| 구조 | 근거·원본 책임 | 연결 |
+| --- | --- | --- |
+| DB-AUD-03 audio_segment | 긴 본문 전체 재생·불명 합성 결과 복구. media 소유, 원본 revision에서 파생 | MEDIA-001·MEM-009·NFR-005/007 → MED-002/003 → AUD02/03 |
+| DB-ANA-06 measurement_author_state | purge 뒤에도 입력/인정/보고서 순번을 재사용하지 않음. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA03/04/06 |
+| DB-ANA-07 measurement_intake_cut | 인정 사실과 접수/수집 완료를 구별. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA02/03/06/07 |
+
+새 화면·공급자 API·SQL view는 추가하지 않는다. 물리 구조의 자세한 제약/컬럼은 각 영역 DATABASE 문서와 통합 DDL, 기계 추적은 validation/traceability.json을 따른다.

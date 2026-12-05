@@ -1,5 +1,7 @@
 # DB·API 공통 설계 기준·전체 테이블 구성 체크리스트
 
+**b22653b 기준 서비스5 전체 재검토 — 2026-12-05:** [최신 결과](DB_API_STAGE5_REVIEW.md). 공통 원본/파생·소유권·수명·영역 간 참조와80개 요구의 연결을 재대조했다. 본문에 남은 이전114HTTP/64+2 저장 집계를115/68+2로 통일하고, 원문728컬럼 타입/NULL 독립 검사와 DDL+manifest 동시 오류 반례를 추가했다. 전체70표/789컬럼의 구조·한글 주석·168FK 정적 검사는 통과했다. 기존 T/P/E 및 조건부9행/6사안과 실제 실행 미완료 판정은 유지한다.
+
 **내부 순서6 통합 대조 — 2026-12-05:** [통합 DDL·OpenAPI](../AGENT/DESIGN/DB_API_INTEGRATION.md)에 현재70개 저장 구조·789컬럼·115개 HTTP를 연결했다. TABLE_CATALOG 분류 합계66→70, SET-002의 NOT01/NOT004·005 추적을 보완했다. 한글 주석·FK·공통 타입·원본 대응은 정적 검사했으며 실제 PG 적용/제약/주석/경합·역할·성능은 미실행이다. [별도 검토와 잔여](DB_API_INTEGRATION_CHECKLIST.md)를 따르고 기존 T/P/E 항목의 독립 미완료를 완료하지 않는다.
 
 **영역5 영향 재대조 — 2026-12-04:** NOTI001~004·STATS001/002와 AUTH004/SET002/READ001 연결을 [영역5 상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 확장했다. NOT010 추가로 HTTP115개, NOT07/08·ANA04/05 추가 및 SYS02 채택으로 저장70개(기본68/조건부2)·조회7개다. 새 자료의 작성/재검토 판정은 [영역5 기록](DB_API_DETAIL_CHECKLIST.md#ns-review)을 따른다. 과거 완료 판정으로 새 계약/실제 실행을 자동 완료 처리하지 않는다.
@@ -252,3 +254,11 @@ V01~V13은 이번 검토 묶음이며 신규 요구사항이나 새로운 완료
 ## 영역3 상세 인계 — 2026-12-04
 
 [상세](../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md)와 [검토](DB_API_DETAIL_CHECKLIST.md#lc-review)에 LIB-023/DB-LIB-09·CAT-05 배치 확장·기존 계정 공개 metadata/보관 표시의 영향을 연결했다. T04 목록/소통과 T05 탐색·T07 공유 주소·T08 이번 명령/Undo 최소 수명을 구체화했으며 실제 환경과 다른 영역의 잔여를 닫지 않는다. CA-T01/CA-P02는 유지하고 계정 P01·CA-P03은 별도 잔여다. Friend 자격/public membership 포트는 다음 결제·구독·혜택 상세, 알림/발송/Stats 포트는 그다음 영역에 넘긴다. 제품/DB 미변경·Git 커밋 미실행이다.
+
+## 조건부 6사안 보완 — 2026-12-05
+
+[기술 계약·이유·대안·영향](../AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md) · [사안별 확인 자료](../AGENT/DESIGN/DB_API_INTEGRATION/validation/conditional-register.json) · [별도 재검토 기록](DB_API_STAGE5_REVIEW.md#six-conditions-20261205).
+
+기존 검토를 그대로 승계하지 않고 AUD02/03, ANA02/03/04/06/07, SYS02 및 연결 MED/STA/NOT/MEM/AST 계약과 추적·DDL·OpenAPI 검사를 다시 열어 대조했다. 현재 통합은 저장73개·831컬럼·HTTP115개·요구80개다. 6사안의 기술 보완은 작성했으나 9개 조건부 행을 실제 검증 완료로 바꾸지 않았다. 상세 작성135/135·기존 계약 검토126/135·조건부9행/6사안이며 CA-F17과 MM-F15는 중복 집계하지 않는다. 다른 영역의 독립 잔여는 유지한다.
+
+통계의 접수 완료 구조, 긴 본문 분할, 알림 분배·일정 키, 최소 원본 정리 순서는 문서로 보완했다. 실제 공급자 카탈로그·상품·자산 조건, 공개 자료로 확인되지 않는 제품 세부 동작, 실제 수집/발송/DB/기기 실행은 구분하여 남긴다. 이번 표는 전체80개 FE 동작의 재실사나 실제 실행 통과 기록이 아니다.

@@ -12,6 +12,12 @@ Path의 `{listId,storyId,responseId,scopeId,highlightId,topicId,curationId,ident
 
 GET body 없음. Path와query의타입도각API표에기록한다. query생략은명시기본, 문자열`null`/빈cursor는400이다. 요청 JSON의알수없는필드/중복key는400, query의중복single-value key도400이다. 오류메시지는분기키가아니며FE는code/fieldErrors/retry를소비한다.
 
+<a id="delete-transport"></a>
+
+**2026-12-05 서비스5 전체 재검토 — DELETE 전송:** LIB-006/009/018/021·COM-016은 JSON body 없이 각 API에 명시한 헤더로 명령을 전달한다. operationId는 `Idempotency-Key`, 나머지 버전/대상 경계는 해당 `X-Expected-*`·`X-Item-Incarnation`·`X-Library-Scope-Id`다. 숫자 헤더는 정규 십진 문자열을 안전 정수로 파싱한다(부호·소수·지수·앞자리0·상한 초과 거절, 값0은 허용 범위에서만 사용). UUID는 기존 공통 검증을 적용한다. 중복·빈 헤더와 body는400이다. LIB-009의 scope 헤더 생략만 정규 명령의 scopeId=null로 정규화하고 Undo 없는 제거를 뜻한다. 명시한 문자열 `null`은 허용하지 않는다. 예시 JSON은 파싱 후 헤더 값의 표기이며 전송 body가 아니다. path 대상·헤더에서 얻은 정규 명령을 기존 fingerprint에 함께 결속하므로 재시도·CAS·Undo·소유권 의미는 바뀌지 않는다. 기존 AST-006의 If-Match 계약은 그대로 유지한다.
+
+이유: 고정한 [OpenAPI 3.0.4 Operation Object](https://spec.openapis.org/oas/v3.0.4.html#operation-object)는 DELETE requestBody를 소비 도구가 무시하도록 규정한다(2026-12-05 확인). POST 명령 endpoint로 바꾸거나 OAS 버전을 올리는 대안보다 기존 method/path/API ID를 보존하는 scalar header 전송을 택했다. 실제 클라이언트·서버·프록시의 헤더 전달/중복 거절·재전송 검증은 LC-E01 후속이며 정적 검사가 이를 대신하지 않는다. 다른 HTTP의 JSON body 계약은 유지한다.
+
 | 공통 입력 | 필수·검증·의미 |
 | --- | --- |
 | operationId:UUID | 모든변경필수. 최초전송고정, 같은ID/변경payload409. 조회POST에는없음 |

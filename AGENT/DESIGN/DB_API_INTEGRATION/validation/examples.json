@@ -1882,12 +1882,12 @@
     "api": "COM-016",
     "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md",
     "line": 1174,
-    "label": "ceipt먼저처리. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 동시새reply는discussionlock후직접parent현재삭제검사;삭제자리작성자남음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n",
+    "label": "ceipt먼저처리. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 동시새reply는discussionlock후직접parent현재삭제검사;삭제자리작성자남음. |\n\n정상 입력 (전송 헤더; DELETE body 없음):\n\n",
     "value": {
-      "operationId": "00000006-0000-4000-8000-000000000001",
-      "expectedVersion": 1
+      "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+      "X-Expected-Version": 1
     },
-    "role": "body"
+    "role": "headers"
   },
   {
     "api": "COM-016",
@@ -3523,12 +3523,12 @@
     "api": "LIB-006",
     "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
     "line": 464,
-    "label": "모든일반접근차단. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 삭제후reorder/note/Undo거절,동일삭제유실확인은성공1회. 재공개/복원API없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n",
+    "label": "모든일반접근차단. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 삭제후reorder/note/Undo거절,동일삭제유실확인은성공1회. 재공개/복원API없음. |\n\n정상 입력 (전송 헤더; DELETE body 없음):\n\n",
     "value": {
-      "operationId": "00000006-0000-4000-8000-000000000001",
-      "expectedVersion": 1
+      "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+      "X-Expected-Version": 1
     },
-    "role": "body"
+    "role": "headers"
   },
   {
     "api": "LIB-006",
@@ -3722,14 +3722,14 @@
     "api": "LIB-009",
     "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
     "line": 708,
-    "label": "주되종결된snapshot은복원하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 메모/이웃확정+제거원자,응답유실같은receipt,삭제원문에도제거가능. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n",
+    "label": "주되종결된snapshot은복원하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 메모/이웃확정+제거원자,응답유실같은receipt,삭제원문에도제거가능. |\n\n정상 입력 (전송 헤더; DELETE body 없음):\n\n",
     "value": {
-      "operationId": "00000006-0000-4000-8000-000000000001",
-      "expectedCompositionVersion": 2,
-      "incarnation": "00000041-0000-4000-8000-000000000001",
-      "scopeId": "00000012-0000-4000-8000-000000000001"
+      "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+      "X-Expected-Composition-Version": 2,
+      "X-Item-Incarnation": "00000041-0000-4000-8000-000000000001",
+      "X-Library-Scope-Id": "00000012-0000-4000-8000-000000000001"
     },
-    "role": "body"
+    "role": "headers"
   },
   {
     "api": "LIB-009",
@@ -4298,13 +4298,13 @@
     "api": "LIB-018",
     "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
     "line": 1419,
-    "label": "새범위저장을삭제하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 타계정404,원문Block후자기삭제허용,삭제유실+새저장+옛delete에서새ID보존. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n",
+    "label": "새범위저장을삭제하지않음. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 타계정404,원문Block후자기삭제허용,삭제유실+새저장+옛delete에서새ID보존. |\n\n정상 입력 (전송 헤더; DELETE body 없음):\n\n",
     "value": {
-      "operationId": "00000006-0000-4000-8000-000000000001",
-      "expectedVersion": 1,
-      "expectedCollectionVersion": 1
+      "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+      "X-Expected-Version": 1,
+      "X-Expected-Collection-Version": 1
     },
-    "role": "body"
+    "role": "headers"
   },
   {
     "api": "LIB-018",
@@ -4511,13 +4511,13 @@
     "api": "LIB-021",
     "source": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_LIBRARY.md",
     "line": 1677,
-    "label": "정. receipt는최초결과. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 새방문뒤옛delete재시도가새방문을지우지않음. Cancel무변경·Undo없음. |\n\n정상 입력 (JSON body; path ID는 경로에 포함):\n\n",
+    "label": "정. receipt는최초결과. |\n| 검색·정렬·페이지 | 단건·검색/페이지 없음 |\n| 수용·후속 실행 시나리오 | 새방문뒤옛delete재시도가새방문을지우지않음. Cancel무변경·Undo없음. |\n\n정상 입력 (전송 헤더; DELETE body 없음):\n\n",
     "value": {
-      "operationId": "00000006-0000-4000-8000-000000000001",
-      "expectedBoundaryVersion": 1,
-      "expectedClearGeneration": 0
+      "Idempotency-Key": "00000006-0000-4000-8000-000000000001",
+      "X-Expected-Boundary-Version": 1,
+      "X-Expected-Clear-Generation": 0
     },
-    "role": "body"
+    "role": "headers"
   },
   {
     "api": "LIB-021",
@@ -5499,11 +5499,11 @@
     "line": 184,
     "label": " 필수. 정상은 unbound 상태 WriteResult. 기존 최소proof/세대는 남기고 token/user/session·pendingnonce를 제거한다. 다른 계정 또는 다른 generation이면409; 전체 설치 행 물리삭제로 ABA보호를 잃지 않는다.\n\n",
     "value": {
-      "operationId": "30000000-0000-4000-8000-000000000005",
-      "expectedRegistrationGeneration": 4,
-      "registrationGeneration": 5
+      "Idempotency-Key": "30000000-0000-4000-8000-000000000005",
+      "X-Expected-Registration-Generation": 4,
+      "X-Registration-Generation": 5
     },
-    "role": "body"
+    "role": "headers"
   },
   {
     "api": "NOT-007",

@@ -1,6 +1,10 @@
 # 통합 추적표
 
+**6사안 보완 — 2026-12-05:** 현재 저장 구조73개·조회 구조7개·HTTP115개. 추가3개는 AUD03 음원 분할, ANA06 작성자별 영속 순번, ANA07 집계 입력 cut이다. [기술 계약](../DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)에 소유·권한·수명·조건부 범위를 기록했다. 아래 70개는 직전 통합 이력이다.
+
 [통합 기준](../DB_API_INTEGRATION.md) · [기계 검증용 전체 관계](validation/traceability.json)
+
+**2026-12-05 b22653b 기준 전체 재검토:** [판정·수정·잔여](../../../TODO/DB_API_STAGE5_REVIEW.md) 및 [요구별/API별/테이블별 검토 목록](validation/stage5-review-inventory.json)을 함께 읽는다. 아래80/70/115개 ID와 관계는 유지했다. API 전송·응답의 보완이 관련 문서 계약에 반영됐으며, 추적 대조를 전체 정책 확정·실제 실행 완료로 해석하지 않는다.
 
 이 표의 연결은 원본/조회 의존성이다. 모든 연결을 하나의 JOIN 또는 독립 테이블로 구현한다는 뜻이 아니다. 상세 소유권·비HTTP 경계는 원본을 함께 읽는다. 조건부와 실제 실행 미검증은 전 항목에 별도로 적용한다.
 
@@ -287,3 +291,13 @@
 ## 조회·서버 외 경계
 
 QRY-01~07은 원본에서 계산하는 조회 구조이며 SQL view를 생성하지 않았다. Auth와 계정 세션(N01), 기기 권한·파일·재생·아이콘·공유·화면 상태(N02~06), 내부 처리(INT-01~05)는 [기존 경계](../API_OUTLINE/BOUNDARIES.md)를 유지한다. 각 요구의 API가 없거나 저장이 필요 없는 이유는 해당 경계와 논리 관계 체크리스트에서 추적한다.
+
+## 6사안 내부 구조 추가 추적
+
+| 구조 | 근거·원본 책임 | 연결 |
+| --- | --- | --- |
+| DB-AUD-03 audio_segment | 긴 본문 전체 재생·불명 합성 결과 복구. media 소유, 원본 revision에서 파생 | MEDIA-001·MEM-009·NFR-005/007 → MED-002/003 → AUD02/03 |
+| DB-ANA-06 measurement_author_state | purge 뒤에도 입력/인정/보고서 순번을 재사용하지 않음. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA03/04/06 |
+| DB-ANA-07 measurement_intake_cut | 인정 사실과 접수/수집 완료를 구별. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA02/03/06/07 |
+
+새 화면·공급자 API·SQL view는 추가하지 않는다. 물리 구조의 자세한 제약/컬럼은 각 영역 DATABASE 문서와 통합 DDL, 기계 추적은 validation/traceability.json을 따른다.

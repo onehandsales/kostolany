@@ -894,3 +894,7 @@ FE 는 retryAt 또는 1 초→2 초→최대 5 초 간격으로 화면이 열려
 기존 FE 의 모의 draftID/operationID/written: alias/local asset URI 와 실제 DTO 는 다르다. 새 선택의 ready final bytes 확보, hold 임대 갱신, 만료 후 recoveryOfAssetId 재준비와 현재/Undo/Redo/제출 snapshot alias 처리는 후속 adapter의 필수 이행이다. 이미 전송한 operation은 원래 payload로 먼저 결과를 확인한다. source/adapter 에서 canonical UUID·storedVersion·준비 metadata·상태 union 을 매핑한다. 표시 authorName 와 권한 ID 를 구분하고 fixture 숫자를 운영 원본으로 복사하지 않는다. 이번 작업에서는 FE 코드를 수정하지 않았다.
 
 17개 API의 작성/대조 판정은 체크리스트를 따른다. 현재 수명/중복 표식과 event 복구는 보완했으며 Unsplash 영속 오프라인 허용은 CA-P03 잔여다. 계정 원본·편집 version·사진 alias의 이행과 실제 환경 검증은 별도다. 전체 DB/API·공급자 연동 완료를 뜻하지 않는다.
+
+## 조건부 기술 보완 — 2026-12-05
+
+[6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)을 함께 적용한다. 실제 자산 이용 근거·음성/스토어 구성은 검증된 자료에만 연결한다. AUD03 전체 본문 분할, SYS02 영속 분배/일정 키, ANA06/07 입력 cut·순번과 목적별 정리 순서를 구체화했다. 이 문서의 기존 API·화면·성공/오류 형태는 유지하며, 기술 설계 보완을 실제 실행 또는 미공개 제품 규칙 확인으로 판정하지 않는다.

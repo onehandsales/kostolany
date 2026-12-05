@@ -1,0 +1,128 @@
+{
+  "date": "2026-12-05",
+  "result": "passed",
+  "assertions": 140,
+  "specificationCases": [
+    {
+      "name": "known complete input range",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "pending input blocks seal",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "quarantine blocks seal",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "unknown gaps are not zero",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "observed gap blocks seal",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "missing collector evidence blocks seal",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "future covered range is not current proof",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "fact within both cutoffs",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "newer receipt with lower fact sequence excluded",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "newer fact excluded",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "another author excluded",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "whole long body ready",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "gap",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "overlap",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "missing ordinal",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "unknown synthesis",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "old generation",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "truncated last segment",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "empty body is not ready audio",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "policy change does not create second same slot",
+      "expected": true,
+      "actual": true
+    },
+    {
+      "name": "recipient scope differs",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "email and app schedules differ",
+      "expected": false,
+      "actual": false
+    },
+    {
+      "name": "new interval differs",
+      "expected": false,
+      "actual": false
+    }
+  ],
+  "negativeMutationControls": 8,
+  "issues": 6,
+  "conditionalRows": 9,
+  "tables": 73,
+  "httpOperations": 115,
+  "scope": "static source/SQL/OAS links and synthetic contract invariants only; PostgreSQL, FE, providers, collection and delivery not executed"
+}
