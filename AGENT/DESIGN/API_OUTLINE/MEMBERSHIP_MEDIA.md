@@ -222,13 +222,13 @@ FE 사용 지점: [listening/listeningOptions.ts](../../../FE/src/features/liste
 
 | 항목 | API 후보 계약 |
 | --- | --- |
-| 진입·인증·권한·소유권 | 로그인·듣기 가능 Member/Friend. native 엔진 사전이면 N05로 대체할 조건부 서버 후보. |
+| 진입·인증·권한·소유권 | 로그인·듣기 가능 Member/Friend. 현재 논리 모델의 서버 음원 선택에 따른 카탈로그 조회. native 전용 엔진은 이전 대안이다. |
 | 주요 입력·검증 | q ≤100 UTF-16; NFC/trim/lowercase 부분 일치 name/section/country, 빈값 전체. |
 | 성공 결과 | 실제로 사용 가능한 voiceId·표시명·섹션·국가·기본 대응. |
 | 논리 데이터·상태·함께 확정할 효과 | AudioResource 공급 엔진 카탈로그 query. mock Emma가 실제 공급자 ID라고 가정하지 않음. |
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-R/G-X. 실패 재검색, 0건 표시; 옵션 제출 중 검색 중지/취소는 UI. |
 | 검색·정렬·페이지 | 후보 검색 필요, 규모에 따른 페이지 T06. |
-| 외부 의존·관련 영향·상세 설계 | 엔진/voice 매핑 미선정 E05/T06. 속도0.5~4 step0.5는 현재 FE 옵션; 공급자 지원 대조 필요. |
+| 외부 의존·관련 영향·상세 설계 | 서버 음원 방식을 적용하되 실제 공급자의 15음성 매핑/긴 본문 합성 MM-P01과 실기기 검증은 미완료 E05/T06. 속도0.5~4 step0.5는 현재 FE 옵션; 공급자 지원 대조 필요. |
 
 <a id="api-med-002"></a>
 
@@ -247,7 +247,7 @@ FE 사용 지점: [listening/createListeningStore.ts](../../../FE/src/features/l
 | 진입·인증·권한·소유권 | 현재 계정·Story 접근·Member/Friend 검사. |
 | 주요 입력·검증 | storyId·contentVersion·voiceId·operationId. 플레이어 위치/속도는 서버 원문 쓰기 아님. |
 | 성공 결과 | preparationId·ready/pending/error·duration·음원/스트림 참조·허용 자격 근거. |
-| 논리 데이터·상태·함께 확정할 효과 | 실제 엔진이 서버 자료를 필요로 할 때 AudioResource 준비. 같은 자료 재사용도 요청자 자격 재검사. |
+| 논리 데이터·상태·함께 확정할 효과 | 채택한 서버 음원 방식의 AudioResource 준비. 같은 자료 재사용도 요청자 자격 재검사. |
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-C/G-X. 같은 글 loading 중 중복 준비 방지, 다른 글/계정으로 바뀐 응답 무시. 준비 완료 전 성공 재생 금지. |
 | 검색·정렬·페이지 | 단건. |
 | 외부 의존·관련 영향·상세 설계 | 영역4에서 서버 준비/음원 AUD-01/02 채택. 온디바이스 TTS는 비교한 미채택 대안. 실제15음성·긴 본문 공급자 매핑 MM-P01, fake timer는 실제 재생 근거 아님. |
@@ -272,7 +272,7 @@ FE 사용 지점: [listening/createListeningStore.ts](../../../FE/src/features/l
 | 논리 데이터·상태·함께 확정할 효과 | 준비 결과 읽기, playback 위치 저장 없음. |
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-R/G-X. 자격 상실 시 준비된 URL을 무조건 재발급하지 않음. close는 로컬 재생 종료; 외부 생성 작업 취소 보장은 별도 T06. |
 | 검색·정렬·페이지 | 단건. |
-| 외부 의존·관련 영향·상세 설계 | seek/10초뒤로/30초앞으로/pause/background 수동 재개는 N05. 서버 엔진 비동기일 때만 필요. |
+| 외부 의존·관련 영향·상세 설계 | seek/10초뒤로/30초앞으로/pause/background 수동 재개는 N05. 채택한 서버 음원 준비의 pending/실패/ready 복구 조회다. 실제 공급자·재생 검증은 T06/MM-P01 잔여이며 비동기 결과를 FE 무음 mock 성공으로 입증하지 않는다. |
 
 <a id="api-med-004"></a>
 

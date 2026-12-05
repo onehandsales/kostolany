@@ -113,7 +113,7 @@ FE 사용 지점: [editor/draftSource.ts](../../../FE/src/features/editor/draftS
 | 항목 | API 후보 계약 |
 | --- | --- |
 | 진입·인증·권한·소유권 | 본인 편집 가능 Draft. 최초 저장은 충돌하지 않는 생성 ID와 create-if-absent 조건. |
-| 주요 입력·검증 | schemaVersion 3 구조·단조 증가 문서 version·제목/본문/blocks/marks/images/mentions·publishing·operationId·expectedStoredVersion(최초 없음). 서식/링크/참조 검증. 링크 http/https·host 검증, scheme 생략 https 보완, 인증정보/공백/실행 scheme 거부. 지원 블록/mark/멘션 참조를 평문으로 손실시키지 않음. |
+| 주요 입력·검증 | schemaVersion 3 구조·단조 증가 문서 version·제목/본문/blocks/marks/images/mentions·publishing·operationId·expectedStoredVersion(최초 저장은 저장본 부재 조건, 기존 상세의 0 표현과 대응). 서식/링크/참조 검증. 링크 http/https·host 검증, scheme 생략 https 보완, 인증정보/공백/실행 scheme 거부. 지원 블록/mark/멘션 참조를 평문으로 손실시키지 않음. |
 | 성공 결과 | 확정 Draft 문서/옵션·저장 version·updatedAt. 오래된 동일 재전송은 적용 여부와 최신 상태를 구분. |
 | 논리 데이터·상태·함께 확정할 효과 | content가 snapshot·발행 옵션·DocumentReference를 같은 확정 단위로 저장. 미제출 Undo 이력 없음. 저장용 버전은 Undo 후에도 증가. |
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-C/G-V. FE의 stale save는 최신값 반환/재조회로 적응하되 새 입력 덮기 금지. 동일 문서 version의 다른 내용 충돌. 종결 후 어떤 ID 재시도도 초안 부활 금지. Close/Next flush 실패 세 선택 유지. |

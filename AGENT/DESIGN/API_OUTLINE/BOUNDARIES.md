@@ -12,11 +12,11 @@
 
 [REQ-AUTH-001](../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-001) · [REQ-AUTH-002](../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-002) · [REQ-AUTH-003](../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-003) · [REQ-AUTH-004](../FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-004) · [REQ-SET-002](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) · [NFR-001](../FUNCTIONAL_SPEC/COMMON.md#nfr-001)
 
-Supabase Auth/공급자 SDK가 OAuth·이메일 코드 요청/검증/재전송·세션 복원/갱신·현재 기기 로그아웃을 담당한다. 우리 /login·/otp·비밀번호 DB를 중복 설계하지 않는다. 가입4수단/로그인 X 포함5수단과 이메일6자리 UI는 현재 계약이며 실제 공급자 활성화·OTP 템플릿·만료/횟수는 T01 검증 대상이다. provider identity와 Supabase sub, AppUser ID를 구분한다. 로그인 후 기존 화면으로 돌아가도 저장/댓글을 자동 재실행하지 않는다. Auth 성공과 앱 bootstrap 실패는 분리하여 ACC-002만 안전하게 재시도한다. 로그아웃 실패는 기존 세션 유지, 성공 후 A의 늦은 요청/캐시/기기 연결을 B와 분리한다. 이메일/가입 이름은 trim 후 빈값 거부, 이름 최대40 UTF-16·코드 숫자6자리. 코드 재전송은 새 challenge로 교체/입력 초기화, 만료·오입력·이전 challenge는 성공 거부. 이메일/이름 변경·뒤로/닫기·세션 변경은 이전 시도 무효화하며 입력 보존·실패 Retry를 구분한다. 실제 이메일 형식/한도·challenge 만료 수치와 재전송 제한은 공급자 T01에서 검증한다.
+Supabase Auth/공급자 SDK가 OAuth·이메일 코드 요청/검증/재전송·세션 복원/갱신·현재 기기 로그아웃을 담당한다. 우리 /login·/otp·비밀번호 DB를 중복 설계하지 않는다. 가입 Google·Apple·이메일 3수단/로그인 X 포함 4수단과 이메일6자리 UI는 현재 계약이며 실제 공급자 활성화·OTP 템플릿·만료/횟수는 T01 검증 대상이다. provider identity와 Supabase sub, AppUser ID를 구분한다. 로그인 후 기존 화면으로 돌아가도 저장/댓글을 자동 재실행하지 않는다. Auth 성공과 앱 bootstrap 실패는 분리하여 ACC-002만 안전하게 재시도한다. 로그아웃 실패는 기존 세션 유지, 성공 후 A의 늦은 요청/캐시/기기 연결을 B와 분리한다. 이메일/가입 이름은 trim 후 빈값 거부, 이름 최대40 UTF-16·코드 숫자6자리. 코드 재전송은 새 challenge로 교체/입력 초기화, 만료·오입력·이전 challenge는 성공 거부. 이메일/이름 변경·뒤로/닫기·세션 변경은 이전 시도 무효화하며 입력 보존·실패 Retry를 구분한다. 실제 이메일 형식/한도·challenge 만료 수치와 재전송 제한은 공급자 T01에서 검증한다.
 
 FE: [auth/createAuthStore.ts](../../../FE/src/features/auth/createAuthStore.ts) · [auth/types.ts](../../../FE/src/features/auth/types.ts)
 
-서버 연결: [API-ACC-001](ACCOUNT.md#api-acc-001) · [API-ACC-002](ACCOUNT.md#api-acc-002) · [API-ACC-011](ACCOUNT.md#api-acc-011) · [API-ACC-012](ACCOUNT.md#api-acc-012) · [API-ACC-013](ACCOUNT.md#api-acc-013) · [API-NOT-006](NOTIFICATIONS_STATS.md#api-not-006) · [API-NOT-007](NOTIFICATIONS_STATS.md#api-not-007)
+서버 연결: [API-ACC-001](ACCOUNT.md#api-acc-001) · [API-ACC-002](ACCOUNT.md#api-acc-002) · [API-NOT-006](NOTIFICATIONS_STATS.md#api-not-006) · [API-NOT-007](NOTIFICATIONS_STATS.md#api-not-007) · [API-NOT-010](NOTIFICATIONS_STATS.md#api-not-010). Facebook/P01 제외를 적용한 연결이며 FE에 남은 Facebook 타입/버튼은 후속 구현 제거 대상이다.
 
 <a id="n02"></a>
 
@@ -58,7 +58,7 @@ Web: [현재 앱 라우트](../../../Web/src/app/App.tsx) · [기능 명세/세�
 
 [REQ-MEDIA-001](../FUNCTIONAL_SPEC/MEDIA.md#req-media-001) · [REQ-MEDIA-002](../FUNCTIONAL_SPEC/MEDIA.md#req-media-002) · [REQ-MEDIA-003](../FUNCTIONAL_SPEC/MEDIA.md#req-media-003) · [REQ-MEDIA-004](../FUNCTIONAL_SPEC/MEDIA.md#req-media-004) · [REQ-MEM-009](../FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-009) · [NFR-005](../FUNCTIONAL_SPEC/COMMON.md#nfr-005) · [NFR-006](../FUNCTIONAL_SPEC/COMMON.md#nfr-006)
 
-재생 위치·속도·미니/확장·seek·close·background 정지/수동 재개는 기기 플레이어 상태. 실제 엔진 준비만 MED-001~003 조건부 API다. 다운로드 job 시작/취소/부분 완료/사본 remove/outdated/재시도·파일 검증은 설치+계정+목록 캐시 상태이며 /downloads/cancel 서버 업무 API를 억지로 만들지 않는다. 원본 snapshot/자격 자료는 MED-004/005. 받은 파일을 앱 재실행 후 읽을 수 있는지는 실제 기기 연동 검증 대상이다. 오프라인 상태에서 서버의 최신 철회를 즉시 안다고 주장하지 않고 T06에서 검증 자료/시간/재조정 프로토콜을 정한다.
+재생 위치·속도·미니/확장·seek·close·background 정지/수동 재개는 기기 플레이어 상태. 현재 논리 모델의 서버 음원 선택에 따라 카탈로그/음원 준비/결과 조회가 MED-001~003이다. 기기 전용 엔진은 이전 대안이며 현재 채택안이 아니다. 실제 15음성 매핑·긴 본문 합성 MM-P01과 기기 재생 검증은 여전히 잔여다. 다운로드 job 시작/취소/부분 완료/사본 remove/outdated/재시도·파일 검증은 설치+계정+목록 캐시 상태이며 /downloads/cancel 서버 업무 API를 억지로 만들지 않는다. 원본 snapshot/자격 자료는 MED-004/005. 받은 파일을 앱 재실행 후 읽을 수 있는지는 실제 기기 연동 검증 대상이다. 오프라인 상태에서 서버의 최신 철회를 즉시 안다고 주장하지 않고 T06에서 검증 자료/시간/재조정 프로토콜을 정한다.
 
 FE: [listening/createListeningStore.ts](../../../FE/src/features/listening/createListeningStore.ts) · [downloads/createDownloadStore.ts](../../../FE/src/features/downloads/createDownloadStore.ts) · [app-icon/createAppIconStore.ts](../../../FE/src/features/app-icon/createAppIconStore.ts)
 
@@ -112,6 +112,6 @@ Profile/DocumentReference를 원본으로 AssetReference 사용 투영과 임시
 
 ### INT-05 — 통계 인정·집계·검색/피드 투영
 
-검증 MeasurementInput→StoryDayAggregate/AggregationCoverage. 개인 이력과 수명 분리. public/private·Block/HiddenStory 변경을 query 접근 검사에 반영하고 비동기 색인 지연이 접근 허가가 되지 않도록 한다. 재집계/색인 복구/페이지 안정성 T05/T08.
+측정 주장/접수→검증된 인정 사실→StoryDayAggregate→AggregationCoverage에 의한 공개 가능 범위를 분리한다. 공개 5초/30초·사용자/일 중복 제거를 채택하되 전송 dedup과 독자/일 dedup·글별→작가 합산 가능 조건·수집 완료 근거는 [통계 경계](NOTIFICATIONS_STATS.md#stats-contract)를 따른다. 개인 이력과 수명 분리. public/private·Block/HiddenStory 변경을 query 접근 검사에 반영하고 비동기 색인 지연이 접근 허가가 되지 않도록 한다. 재집계/색인 복구/페이지 안정성 T05/T08.
 
-2026-12-05 영역5 재검증: STA003의 visitId/sequence는 조건부 ANA03에 최소 재처리 근거로 연결한다. 인정 사실 watermark만으로 미판정 입력/수집 단절의 완료를 선언할 수 없어 NS-F21은 기술 잔여와 원본 미확인 범위를 함께 유지한다. [측정·집계 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#aggregation). History 삭제·알림 읽음은 측정/통계 삭제·증가 명령으로 바꾸지 않는다.
+2026-12-05 영역5의 기존 연결 기록(이번 4단계에서 최종 수집 키를 확정하지 않음): STA003의 visitId/sequence는 조건부 ANA03에 최소 재처리 근거로 연결한다. 인정 사실 watermark만으로 미판정 입력/수집 단절의 완료를 선언할 수 없어 NS-F21은 기술 잔여와 원본 미확인 범위를 함께 유지한다. [측정·집계 상세](../DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#aggregation). History 삭제·알림 읽음은 측정/통계 삭제·증가 명령으로 바꾸지 않는다.

@@ -1,5 +1,7 @@
 # 전체 API 윤곽
 
+**4단계 전체 재검토 — 2026-12-05:** 입력 HEAD `bd349bc`, 최신 1~3단계와 FE·보관 medium을 기준으로 80개 요구·115개 HTTP 후보·비HTTP 6개/내부 5개 경계를 다시 대조했다. 작성/대조 수행 80/80·윤곽 적합 78/80이며, 통계 STATS-001/002와 STA-001~003은 인정/중복/집계 완료 계약이 조건부다. 최신 판정·근거·5단계 재검토 순서는 [이번 기록](../../TODO/API_OUTLINE_CHECKLIST.md#recheck-20261205)을 따른다. 아래 과거 단계 완료 수치·당시 다음 순서는 이력이며 이번에 다른 단계의 잔여를 완료로 바꾸지 않았다.
+
 **영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.
 
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
@@ -8,11 +10,11 @@
 
 **현재 설계 진척 — 2026-12-04:** [목록·소통·탐색·공유](DB_API_DETAIL/LIBRARY_COMMUNITY.md)의 20개 테이블·61개 API와 기기 공유 경계를 작성·검토했다. 기능 체크62/62·공통 품질9/9·적용 규칙23/23(비대상2)이며 실제 실행 검증과 구분한다. [작성·검토 기록](../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress)이 최신 판정 원본이다. 계정 P01은 Facebook 제외로 종결했고 남은 계정 메뉴 계약은 재대조했다. 콘텐츠16/17·Unsplash 영속 오프라인 CA-P03 및 실제 연동 검증은 별도 잔여다. 현재 서비스10단계의5 내부 영역3이며 모바일 재현7단계와 구분한다. 다음은 결제·구독·혜택·미디어 상세 설계다. 전체 DB/API·통합 DDL/OpenAPI·실제 연동은 미완료이며 아래 이전 시점의 기록은 당시 이력이다.
 
-기준일: 2026-12-03 · 기준 코드/문서 HEAD: `49751cb` · 상태: **API 윤곽 작성·문서 대조 검토 완료**
+최초 작성 이력: 2026-12-03 · 당시 기준 코드/문서 HEAD: `49751cb` · 상태: **API 윤곽 작성·문서 대조 검토 완료**
 
 [요구사항](REQUIREMENTS.md) · [기능 명세](FUNCTIONAL_SPEC.md) · [데이터 관계](DATA_MODEL.md) · [작성·검토 체크리스트](../../TODO/API_OUTLINE_CHECKLIST.md) · [양방향 대조](API_OUTLINE/TRACEABILITY.md)
 
-후속 상세 설계 첫 작업: [공통 기준·전체 테이블 구성](DB_API_FOUNDATION.md) · [체크리스트](../../TODO/DB_API_FOUNDATION_CHECKLIST.md). 전체 컬럼·최종JSON·DDL/OpenAPI는 미완료다. 아래 윤곽의 선택지는 후속 기준과 함께 읽는다.
+기존 상세 설계 입구(다음 작업은 최신 입력에 대한 재검토): [공통 기준·전체 테이블 구성](DB_API_FOUNDATION.md) · [체크리스트](../../TODO/DB_API_FOUNDATION_CHECKLIST.md). 전체 컬럼·최종JSON·DDL/OpenAPI는 미완료다. 아래 윤곽의 선택지는 후속 기준과 함께 읽는다.
 
 <a id="scope"></a>
 
@@ -20,11 +22,11 @@
 
 현재 FE·보관 Medium의 전체 재현 범위이며 멤버십·구독·결제·혜택을 포함한다. 71개 기능과 9개 공통 요구를 **API 후보 또는 서버 API가 필요 없는 경계**에 연결한다. API는 요구사항과 1:1이 아니다. 동일 본문·프로필·목록·관계·구독 API를 여러 화면이 사용한다.
 
-아래 method/path·ID·분할은 우리 서비스의 **설계 초안**이다. Medium 내부 API를 알아낸 결과가 아니며 실행 서버가 있다는 뜻도 아니다. 경로의 `/v1`도 호환성 검토를 위한 초안이다. 조건부 후보는 실제 엔진/adapter 선택에 따라 합치거나 없앨 수 있다. 물리 테이블·DDL·최종 OpenAPI·전체 DTO·제품 코드·배포·Git 커밋은 이번 작업에 포함하지 않는다.
+아래 method/path·ID·분할은 우리 서비스의 **설계 초안**이다. Medium 내부 API를 알아낸 결과가 아니며 실행 서버가 있다는 뜻도 아니다. 경로의 `/v1`도 호환성 검토를 위한 초안이다. 분할 후보는 구현 adapter에 따라 합치거나 없앨 수 있다. 이러한 분할 선택과 통계 인정/완료 근거의 조건부 판정은 구분한다. 현재 서버 음원 선택은 유지하며 실제 공급자 매핑 확인은 별도다. 물리 테이블·DDL·최종 OpenAPI·전체 DTO·제품 코드·배포·Git 커밋은 이번 작업에 포함하지 않는다.
 
 제품 동작은 [기능 명세](FUNCTIONAL_SPEC.md), 논리 관계는 [DATA_MODEL](DATA_MODEL.md)이 원본이다. 이 문서는 그 사이의 조회·명령 계약을 소유하고 진행/발견 기록은 TODO에만 남긴다. 서로 다른 초안을 중복 생성하지 않는다.
 
-현재 **115개 HTTP 작업 후보**(영역5 NOT010 추가; 이전117개에서 Facebook 전용3개 제외한114개가 직전 기준; 최초116개 이력 보존)이며 공급자 수신 2개·조건부 후보를 포함한다. 구현 endpoint 개수 확정이 아니다.
+현재 **115개 HTTP 작업 후보**(영역5 NOT010 추가; 이전117개에서 Facebook 전용3개 제외한114개가 직전 기준; 최초116개 이력 보존)이며 공급자 수신 2개·조건부 후보를 포함한다. 구현 endpoint 개수 확정이 아니다. 앱 호출 후보 113개와 공급자 수신 2개이며, 윤곽 적합 112개·통계 조건부 3개(STA-001~003)다. STA-003은 수집 방식에 따라 존재 자체도 조건부이고, STA-001/002는 필요한 조회이나 인정/집계 결과의 정확성이 조건부다. 적합은 이 단계의 책임/사용자 동작/추적 계약 판정이며 외부 공급자·최종 상세·실행 잔여 완료가 아니다.
 
 | 상세 문서 | 후보 수 |
 | --- | --- |
@@ -74,7 +76,7 @@ HTTP 초안은 인증 문제 `401`, 인증 후 권한 부족 `403`, 존재 은�
 | [NFR-003](FUNCTIONAL_SPEC/COMMON.md#nfr-003) | 모든 변경·외부 결과; CNT-006/007, MEM-003~009, LIB-009/010/020~022, COM-009/021/022 | G-C/G-V/G-X, payload 고정·응답 유실·경합·옛 결과·중복 거래. 실제 concurrent/rollback 검증은 후속. |
 | [NFR-004](FUNCTIONAL_SPEC/COMMON.md#nfr-004) | 모든 조회/변경·N01~N05 | 로딩/빈/실패/Cancel/뒤로/재진입/Retry를 기능별로 보존. 화면이 닫혔다고 외부 결과를 취소하지 않음. |
 | [NFR-005](FUNCTIONAL_SPEC/COMMON.md#nfr-005) | CNT-001~007, AST-001~007, LIB-016~018, COM-014/015, MED-004/005, SHR-001~003 | 본문 표현 version/UTF-16·사진/멘션 참조·임시 파일 보유·확정 참조·캐시 완전성. 실제 native 선택/파일 검증은 후속. |
-| [NFR-006](FUNCTIONAL_SPEC/COMMON.md#nfr-006) | AST, MED, MEM, SHR, NOT-006/007, N01/N03/N04/N05 | iOS/Android/브라우저 지원·거부·미지원·실제 결과. 화면 접근성/포커스는 FE 책임, 공급자/OS 실기기 검증과 문서 검토 구분. |
+| [NFR-006](FUNCTIONAL_SPEC/COMMON.md#nfr-006) | AST, MED, MEM, SHR, NOT-006/007/010, N01/N03/N04/N05 | iOS/Android/브라우저 지원·거부·미지원·실제 결과. 화면 접근성/포커스는 FE 책임, 공급자/OS 실기기 검증과 문서 검토 구분. |
 | [NFR-007](FUNCTIONAL_SPEC/COMMON.md#nfr-007) | 모든 API·내부 INT-01~05 | requestId·업무/operation ID·version·결과 단계로 추적. 인증/메일/내용/신고/결제 증거/토큰/서명URL 로그 최소화, 접근 제한·보존 T08. |
 | [NFR-008](FUNCTIONAL_SPEC/COMMON.md#nfr-008) | 모든 API, 특히 DIS/LIB/COM 목록·MEM/AST 외부 처리 | G-L·페이지/본문/업로드 크기·rate limit·지원 모바일 버전·enum/필드 호환·복구. 숫자/성능 목표·migration·부하 검증은 T08. |
 | [NFR-009](FUNCTIONAL_SPEC/COMMON.md#nfr-009) | 전 후보·TRACEABILITY·TODO | 기능 명세/FE mock/보관 자료/공식 문서/실제 설정/실제 실행을 다른 근거로 기록. 문서 체크 완료는 구현·결제·스토어·실기기 완료가 아님. |
@@ -113,7 +115,7 @@ Kotlin/Spring 단일 배포의 논리 책임 분리를 기본으로 한다. api�
 
 | 근거 | 이번 확인 | 아직 확인하지 않은 사항 |
 | --- | --- | --- |
-| E01 [Supabase JWT](https://supabase.com/docs/guides/auth/jwts), [passwordless email](https://supabase.com/docs/guides/auth/auth-email-passwordless) | sub/서명 검증 및 토큰 경계, 이메일 요청의 OTP/링크 방식은 템플릿·설정과 연결됨 | 실제 서명키/issuer/audience·가입/로그인 공급자 활성화·6자리 UI와 템플릿·만료/재전송·Facebook 연결/해제·세션 정책 |
+| E01 [Supabase JWT](https://supabase.com/docs/guides/auth/jwts), [passwordless email](https://supabase.com/docs/guides/auth/auth-email-passwordless) | sub/서명 검증 및 토큰 경계, 이메일 요청의 OTP/링크 방식은 템플릿·설정과 연결됨 | 실제 서명키/issuer/audience·가입/로그인 공급자 활성화·6자리 UI와 템플릿·만료/재전송·세션 정책(Facebook/P01은 후속 범위 제외) |
 | E02 [Storage 접근 제어](https://supabase.com/docs/guides/storage/security/access-control) | 파일 접근 제어에 Storage 정책/권한 경계 필요 | 실제 bucket/public 여부·RLS·서명 URL·업로드 제한·파일 검증/고아 정리·service key 사용 경로 |
 | E03 [App Store Server Notifications](https://developer.apple.com/documentation/appstoreservernotifications) | 서버 통지와 HTTPS 수신 URL, 환경별 설정 및 V2 경계 확인 | 실제 구독 상품·가격·구매 증거/JWS 검증·이벤트별 필드·재전송 응답·finish·플랜 변경 효력/환불/복원 |
 | E04 [Play Billing 보안](https://developer.android.com/google/play/billing/security), [RTDN](https://developer.android.com/google/play/billing/rtdn-reference) | 서버 구매 검증·pending 자격 금지, RTDN 후 Developer API로 현재 구매 상태 확인, messageId 중복 경계 | 실제 상품/offer·계정 binding·API 버전·Pub/Sub 인증/ack·구독 변경·환불/복원·acknowledgement 재처리 |
@@ -129,11 +131,11 @@ T01~T09는 [요구사항에서 이어진 기술 인계](FUNCTIONAL_SPEC/COMMON.m
 
 | 항목 | 상세 설계에서 닫을 계약 | 영향 |
 | --- | --- | --- |
-| T01 | Auth 공급자·OTP/세션·앱 bootstrap·Facebook 연결/해제·로그아웃/기기 해제 순서 | ACC, N01, NOT-006/007 |
+| T01 | Auth 공급자·OTP/세션·앱 bootstrap·로그아웃/기기 해제·현재 세대 복구 순서. Facebook/P01 제외 | ACC, N01, NOT-006/007/010 |
 | T02 | 문서 schema/길이/URL·본문 표현/선택·버전·발행 영수증·Publication 권한·파일 준비/검증/임시 참조 | CNT/AST, ACC-004, LIB-017, COM-014, SHR |
 | T03 | [영역4 설계 반영](DB_API_DETAIL/MEMBERSHIP_MEDIA.md#purchase-lifecycle): binding·거래/구독/복원·검증/순서·ack/finish·합집합. 실제 판매값/Google 변경 설정 MM-U01·실행 MM-E02는 잔여 | MEM 전체·혜택 API |
 | T04 | typed target FK/XOR·목록 순서/Undo 증거·소속/북마크 집계·토론·반응·신고·이력 삭제 경계·정규화 | LIB/COM/DIS의 개인 상태 |
-| T05 | 검색/추천/관련 글/관계 목록의 운영 순위·페이지·알림 읽음 증거·기기 세대·발송/편성·측정 인정/coverage | DIS/NOT/STA·INT-01/03/05 |
+| T05 | 검색/추천/관련 글/관계 목록의 운영 순위·페이지·알림 읽음 증거·기기 세대·발송/편성. 통계의 공개 5초/30초·사용자/일 정의 채택 후 실제 식별/시간 누적/중복 키·일 경계·합산 조건·완료 근거/재집계는 [조건부](API_OUTLINE/NOTIFICATIONS_STATS.md#stats-contract) | DIS/NOT/STA·INT-01/03/05 |
 | T06 | [영역4 설계 반영](DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md): 서버 음원·기기 완전성/서명 자격·재조정/정리. 실제15음성/대형 합성 MM-P01·Unsplash CA-P03·실기기 MM-E03은 잔여 | MED/AST·N03/N05 |
 | T07 | 도메인·딥링크/fallback·일반 주소·Friend Link 증거/검증·구절 매핑 | SHR |
 | T08 | PK/FK/unique/check/index·명령 키/보존·lock/transaction·DTO/null/단위/HTTP/오류·숫자 한도·관측/호환/복구·migration·앱 소유 테이블/컬럼/뷰의 한글 한 줄 주석 및 실제 PostgreSQL 검증 | 전 API·DB 상세 설계 |
@@ -145,6 +147,6 @@ T01~T09는 [요구사항에서 이어진 기술 인계](FUNCTIONAL_SPEC/COMMON.m
 
 ## 검토 및 다음 순서
 
-116개 후보와 비API 경계에 요구80개를 연결했다. 초기 1~4차 기록에 이어 [사용자 요청 5차 추가 검토](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)에서 공개 프로필 표시 정보·개인 강조 조회/재저장·검색 결과·추천 문맥의 4개 발견 묶음을 보완했다. 영향받는 API 요구13개·관계 요구6개를 다시 대조했고 마지막 의미 대조에서 추가 문제를 발견하지 않았다. 전체 후보의 입력·권한·결과·효과 및 요구→API/비API·API→기능/FE/논리 데이터 연결을 확인했다. 보관 Medium63개 흐름·FE27개 영역·C01~C72 연결도 유지한다. 기존 테스트 첫 실행의 1건 시간 초과와 단독 재실행 통과를 TODO에 함께 기록했다. 이미지 전수 재검사·실제 API/결제/OS 실행 검증은 이번 문서 검토가 아니다.
+2026-12-03 당시 116개 후보와 비API 경계에 요구80개를 연결했다. 초기 1~4차 기록에 이어 [사용자 요청 5차 추가 검토](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)에서 공개 프로필 표시 정보·개인 강조 조회/재저장·검색 결과·추천 문맥의 4개 발견 묶음을 보완했다. 영향받는 API 요구13개·관계 요구6개를 다시 대조했고 마지막 의미 대조에서 추가 문제를 발견하지 않았다. 전체 후보의 입력·권한·결과·효과 및 요구→API/비API·API→기능/FE/논리 데이터 연결을 확인했다. 보관 Medium63개 흐름·FE27개 영역·C01~C72 연결도 유지한다. 기존 테스트 첫 실행의 1건 시간 초과와 단독 재실행 통과를 TODO에 함께 기록했다. 이미지 전수 재검사·실제 API/결제/OS 실행 검증은 이번 문서 검토가 아니다.
 
-다음은 **DB 물리 설계와 API 상세 계약을 함께 작성·대조**하는 단계다. 위 T항목의 필요한 계약을 닫고 키/제약·저장 형식·transaction과 최종 요청/응답/오류/페이지 예제를 맞춘다. 전체 상세 설계 검토 뒤 기능별 구현·연동 검증·수정 보완·서비스 운영 중 지속 검증으로 이어간다. 뒤늦게 계약이 바뀌면 영향을 받은 요구/관계/API/검토 항목을 다시 연다.
+현재 다음 작업은 **5단계 기존 DB/API 상세 설계 재검토**다. [인계 순서](../../TODO/API_OUTLINE_CHECKLIST.md#handoff-20261205)에 따라 공통 기준과 영역1~5를 최신 입력에 대조하고 통계 조건부·공급자 잔여를 구분한다. 이번 판정은 전체 DDL/최종 OpenAPI 통합 착수·완료 판정이 아니다. 상세 계약이 달라지면 영향받은 요구/관계/API/검토를 다시 연다.

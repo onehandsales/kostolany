@@ -206,6 +206,19 @@ FE 사용 지점: [digest/types.ts](../../../FE/src/features/digest/types.ts) ·
 | 검색·정렬·페이지 | 발행분 내 고정 순서, 대규모 페이지 분할 필요 여부 T05. |
 | 외부 의존·관련 영향·상세 설계 | 발행 당시 내용 보존 방식과 최신 접근 필터는 구분, 원문 무제한 복사본 미확정. |
 
+<a id="stats-contract"></a>
+
+## 통계 공개 정의·조회·측정 경계 — 2026-12-05
+
+최신 [기능 명세](../FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001)·[논리 관계](../DATA_MODEL.md#analytics)와 FE의 [타입](../../../FE/src/features/story-stats/types.ts)·[전체 배열 검증](../../../FE/src/features/story-stats/statsValidation.ts)·[mock 소유 범위](../../../FE/src/features/story-stats/createMockStoryStatsSource.ts)를 대조했다. **STA-001/002는 조회 후보이고 STA-003은 측정 주장 접수 후보**다. 세 후보 모두 통계 인정/완료 계약의 미확인 부분을 포함하여 윤곽 판정은 조건부다. 3단계 STATS-001/002를 완료된 입력으로 취급하지 않는다.
+
+- View 5초 이상·Read 30초 이상, 공개 사용자/일 단위 중복 제거 의미를 적용한다. fixture의 `userId`는 작성자 소유 필터이며 독자 식별/실측 dedup 구현의 근거가 아니다. 로그인/guest 식별, 활성 시간 누적·세션 간 결합, story 차원을 포함한 중복 키, 일 경계와 UTC 표시의 관계는 아직 확정되지 않았다.
+- 글별 일별 수를 작성자 통계로 단순 합산할 수 있는 것은 **독자/일 중복 범위가 글별이고 동일 대상·기간·집계 세대가 완결된 경우**다. 작가 범위로 같은 독자를 한 번 세는 정의라면 글 사이 교집합 제거가 필요하다. 공개 문구만으로 어느 범위인지 결정하거나 fixture 합계를 증거로 삼지 않는다. Monthly의 완료된 일 합계 규칙은 유지하되 그 일 수치를 만드는 관계는 조건부다.
+- 접수·인정·집계·공개 가능한 완료는 다른 단계다. `asOf`나 인정 사실 watermark만으로 수집 단절/미판정 입력까지 완료됐다고 표시하지 않는다. 늦은 입력은 재검증·재집계 세대를 거쳐 같은 조회 snapshot에 공개해야 한다. 삭제/접근 철회는 현재 조회 권한에 반영하고, 사실/중복 최소표식/원문 정리 수명을 따로 검토한다. 임의 보존 일수·지연 상한은 추가하지 않는다.
+- 기술 선택: 현재 FE의 전체 배열 계약을 보존하기 위해 페이지를 도입할 경우 동일 snapshot의 전체 합성을 기준안으로 둔다. 대안은 점진 로딩 source 계약을 별도로 재검토하는 것이며, 페이지별 최솟값을 전체 기간으로 표시하는 방식은 제외한다. 수치만 고정하고 글 목록을 최신 상태로 섞으면 중복/누락·기간 불일치가 생기므로 대상 집합/표시 정보도 함께 고정한다. 현재 권한 철회는 snapshot보다 우선하며 안정적으로 이어갈 수 없으면 다시 조회한다. 최종 DTO/구현을 정한 것은 아니다.
+
+공식 확인일 **2026-12-05**, [Medium Stats](https://help.medium.com/hc/en-us/articles/215108608-Stats)·[Stats FAQ](https://help.medium.com/hc/en-us/articles/360024113314-Frequently-asked-questions-about-Medium-Stats), 문서 표시 갱신일 2026-11-13. Web/App 안내의 공개 정의와 단기 수치가 중복 제거 후 달라질 수 있다는 설명을 확인했다. 현재 공식 Monthly는 시간 단위, Lifetime은 발행 시점에 따라 시간/일 단위 갱신을 안내하지만 **보관 medium·FE의 UTC·Updated daily·Latest/Views/Reads·0/null 표시를 유지**한다. 새 지표/탭/수익 정렬을 추가하지 않는다. 이 도움말은 Medium 내부 API·식별 키·우리 집계 완료/보존 규칙의 증거가 아니다. [이번 검토·5단계 인계](../../../TODO/API_OUTLINE_CHECKLIST.md#recheck-20261205)를 따른다.
+
 <a id="api-sta-001"></a>
 
 ## API-STA-001 — 작성자 월간 통계 조회
@@ -220,13 +233,13 @@ FE 사용 지점: [story-stats/types.ts](../../../FE/src/features/story-stats/ty
 
 | 항목 | API 후보 계약 |
 | --- | --- |
-| 진입·인증·권한·소유권 | 로그인 본인의 Public/Unlisted 발행 글만. |
+| 진입·인증·권한·소유권 | 로그인 본인의 Public/Unlisted 발행 글 중 publishedAt≤asOf인 대상만. 초안·타인 글·같은 UTC 날짜라도 asOf 이후 발행은 제외. 작성자 소유 범위와 측정 독자 식별은 별개이며 응답에 원시 독자/측정 자료를 포함하지 않는다. |
 | 주요 입력·검증 | UTC month 유효·미래 금지. 선택 일자는 응답 일별 자료의 로컬 선택이며 별도 저장 없음. |
 | 성공 결과 | ownerId·UTC [start,end)·asOf·일별 views/reads 둘다 null 또는0이상 안전정수·정수 합계·집계 완료 범위. |
-| 논리 데이터·상태·함께 확정할 효과 | StoryDayAggregate/AggregationCoverage/AuthorStatsView 읽기, 조회로 측정 이벤트 생성 없음. |
+| 논리 데이터·상태·함께 확정할 효과 | StoryDayAggregate/AggregationCoverage/AuthorStatsView 읽기. 같은 대상 글 집합·기간·집계 세대의 인정 사실과 완료 근거가 필요하며 글별→작가 합산은 [통계 경계](#stats-contract)의 중복 범위 조건을 따른다. 조회로 측정 이벤트 생성 없음. |
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-R. 합계=집계된 날짜 합. 전부null이어도 DTO 정수합계0 유지, 화면 합계 표시는 미집계. 일부 글 행 부재를 그날 완료0으로 처리 금지. |
 | 검색·정렬·페이지 | 월 일별 자료, 페이지 불필요. 다른 월 선택·Refresh는 독립 query key. |
-| 외부 의존·관련 영향·상세 설계 | T05: 실제 View/Read 인정·중복/guest·집계지연·재집계; Updated daily는 운영 SLA 근거 아님. |
+| 외부 의존·관련 영향·상세 설계 | T05: 공개 View 5초 이상·Read 30초 이상 및 사용자/일 중복 제거 정의는 채택. 식별/시간 누적/중복 키/일 경계/지연·재집계·완료 근거는 조건부. UTC·Updated daily 표시는 유지하며 운영 SLA로 해석하지 않는다. |
 
 <a id="api-sta-002"></a>
 
@@ -242,13 +255,13 @@ FE 사용 지점: [story-stats/types.ts](../../../FE/src/features/story-stats/ty
 
 | 항목 | API 후보 계약 |
 | --- | --- |
-| 진입·인증·권한·소유권 | 로그인 작성자 본인. |
+| 진입·인증·권한·소유권 | 로그인 작성자 본인. STA-001과 같은 Public/Unlisted·publishedAt≤asOf 범위이며 초안·타인/미래 발행은 제외. |
 | 주요 입력·검증 | sort=latest/views/reads·cursor·limit. |
-| 성공 결과 | 본인 글 ID·publishedAt·views/reads 정수·asOf·nextCursor. 중복 ID 불가. |
-| 논리 데이터·상태·함께 확정할 효과 | AuthorStatsView 읽기. Lifetime 수치 nullable로 확대하지 않음. |
+| 성공 결과 | 본인 소유 범위·sort·asOf·전체 대상의 firstPublishedAt(해당 snapshot의 대상 발행 글이 없을 때만 null)·글별 ID/제목/publishedAt/Unlisted 표시·views/reads 안전정수·nextCursor. 중복 ID 불가. 제목 길이는 기존 발행 문서 제한을 따르며 별도 통계 전용 제한을 추가하지 않는다. |
+| 논리 데이터·상태·함께 확정할 효과 | AuthorStatsView 읽기. 대상 글 집합/순서·표시 정보·기간·수치를 같은 조회 snapshot으로 묶고 각 페이지의 현재 소유권/접근을 재검사한다. Lifetime 수치 nullable로 확대하지 않으며 미완료 집계는 완성된 0으로 꾸미지 않고 조회 불가/재시도 경계로 남긴다. |
 | 실패·취소·복귀·재시도·중복·동시 변경 | G-R/G-L. Monthly/Lifetime 중 한쪽 실패는 성공한 다른 쪽 보존; Refresh시 각각 기존결과 제외/loading·실패한쪽만 Retry. |
-| 검색·정렬·페이지 | Latest publishedAt DESC→ID ASC; views/reads 해당 수 DESC→publishedAt DESC→ID ASC. 동일 집계 snapshot cursor 필요. |
-| 외부 의존·관련 영향·상세 설계 | 원문 방문/개인 이력과 별도. 미집계 대응을 일별 null 정책과 혼용 금지. |
+| 검색·정렬·페이지 | Latest publishedAt DESC→ID ASC; views/reads 해당 수 DESC→publishedAt DESC→ID ASC. cursor는 작성자·sort·같은 대상/집계 snapshot에 결속. firstPublishedAt은 현재 페이지 최솟값이 아니다. 현재 FE는 전체 stories 배열의 최솟값·유일성·정렬을 검사하므로 페이지를 도입하면 source adapter가 같은 snapshot의 전체를 합성한 뒤 검증해야 한다. 후속 점진 로딩 계약 변경 시에도 기존 기간/순서/빈 결과 의미를 보존하고 재검토한다. |
+| 외부 의존·관련 영향·상세 설계 | 원문 방문/개인 이력과 별도. 미집계 대응을 일별 null 정책과 혼용 금지. 인정을 거친 글별 누계/완료 조건 및 삭제·철회 중 snapshot 무효화/재시작 계약은 T05/T08 조건부로 남긴다. |
 
 <a id="api-sta-003"></a>
 
@@ -265,10 +278,10 @@ FE 사용 지점: [story-stats/createMockStoryStatsSource.ts](../../../FE/src/fe
 | 항목 | API 후보 계약 |
 | --- | --- |
 | 진입·인증·권한·소유권 | 실제 측정 방식을 정한 뒤 필요한 조건부 endpoint. 로그인/guest 식별·허용 수집 범위는 T05. |
-| 주요 입력·검증 | eventId·storyId·관찰 시각/행동 근거·본문 version 등 최소 입력. 클라이언트 read=true/총수 자체를 인정 사실로 신뢰하지 않음. |
-| 성공 결과 | 수신/중복 확인 상태. 통계 반영 완료와 구분. |
-| 논리 데이터·상태·함께 확정할 효과 | MeasurementInput 검증→내부 인정/집계. ReadingHistory 저장과 분리. 원시 이벤트 전량 영구 보존 미확정. |
-| 실패·취소·복귀·재시도·중복·동시 변경 | G-C/G-X. 재전송 dedup·조작/속도 제한·늦은 이벤트 처리 필요. 화면 Refresh로 측정 이벤트 발행 금지. |
+| 주요 입력·검증 | eventId·storyId·관찰 시각/시간 근거·본문 version 등 최소 측정 주장. 작성자 ID를 독자 신원으로 사용하지 않고 검증된 수집 문맥과 연결한다. 클라이언트 read=true/체류 초/총수 자체를 인정 사실로 신뢰하지 않음. 공개 5초/30초 정의를 검증할 시간 누적·관측 계약은 T05. |
+| 성공 결과 | 접수/같은 전송의 중복 확인 상태. 접수는 View/Read 인정도 집계 완료도 아니다. 확정된 인정/집계 상태를 표현할 때에는 그 별도 근거가 필요하다. |
+| 논리 데이터·상태·함께 확정할 효과 | MeasurementInput의 주장·MeasurementReceipt의 접수·RecognizedMeasurement의 검증된 인정 사실·StoryDayAggregate·AggregationCoverage의 완료 근거를 분리한다. 같은 전송 중복과 독자/일 기준 중복은 별도 검사. ReadingHistory 저장과 분리하며 원시 이벤트 전량 영구 보존이나 새 독자 공개 조회 API를 추가하지 않는다. |
+| 실패·취소·복귀·재시도·중복·동시 변경 | G-C/G-X. 같은 전송 재시도는 새 인정/증가를 만들지 않는다. 다른 전송이어도 독자/일 중복 검사가 필요하다. 조작/속도 제한·계정 전환의 늦은 입력·삭제/철회·늦은 측정/재집계·보존 뒤 재전송은 검증 문맥/세대와 함께 처리한다. 정확한 키/일 경계/허용 지연/폐기 규칙은 T05/T08. Refresh·본문 GET·알림 읽음·읽기 기록 변경을 측정 인정으로 쓰지 않는다. |
 | 검색·정렬·페이지 | 이벤트 묶음 전송 필요/상한 T05/T08. |
 | 외부 의존·관련 영향·상세 설계 | T05에서 서버 관측만으로 충분하면 이 endpoint 제거 가능. 현재 mock은 주입 수치만 집계하며 실제 이벤트 수집 미구현. 현재 실제 FE 호출 지점은 없고 명세의 실측 집계를 충족할 때의 추가 adapter 후보다. |
 
