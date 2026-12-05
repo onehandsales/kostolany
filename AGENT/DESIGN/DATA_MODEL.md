@@ -1,5 +1,7 @@
 # 데이터 관계 초안 — 현재 FE·Medium 전체 재현
 
+**3단계 전체 재검토 — 2026-12-05:** 입력 HEAD `3b9b304`. 작성·대조 수행 80/80, 관계 적합 78/80·통계 조건부 2개. FE·보관 medium을 우선하고 로컬 공백만 공식 문서로 보완한다. [1단계 결과](../../TODO/REQUIREMENTS_01_RESULT.md#handoff-20261205)와 [2단계 결과](../../TODO/FUNCTIONAL_SPEC_CHECKLIST.md#review-20261205)를 반영한 최신 판정은 [이번 관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261205)를 따른다. View 5초·Read 30초 및 공개 사용자/일 중복 제거 의미를 반영하되, 실제 식별·인정·집계 완료·보존 계약은 미해결 범위를 구분한다. 다음 작업은 **4단계 API 윤곽 재검토**다. 아래 영역별 진척·현재/다음 표현은 당시 이력이며 이번 검토로 4~5단계 또는 실제 실행을 완료 처리하지 않는다.
+
 **영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.
 
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
@@ -12,7 +14,7 @@
 
 **콘텐츠 물리 상세 연결 — 2026-12-04:** [콘텐츠·카탈로그·사진/파일](DB_API_DETAIL/CONTENT_ASSETS.md)에서 이 관계의 컬럼·JSON·트랜잭션을 구체화했다. Draft 종결 payload 해제, 별도 저장/편집 version, 필수 예약 Asset과 준비 보호, 보관 표지/미상 날짜, topic self 칩의 query 투영을 명시했다. 사용자 기능 범위 변경이나 실제 DB 적용은 아니다.
 
-기준일: 2026-12-03 · 입력 HEAD: `83432a8` · 상태: 논리 초안 작성·문서 검토 완료 · 추가 재검토 3~5차 및 API 대조 보완 반영(API 기준 HEAD `49751cb`)
+최초 기준일: 2026-12-03 · 당시 입력 HEAD: `83432a8` · 당시 상태: 논리 초안 작성·문서 검토 완료 · 추가 재검토 3~5차 및 API 대조 보완 반영(API 기준 HEAD `49751cb`)
 
 [요구사항](REQUIREMENTS.md) → [전체 기능 명세](FUNCTIONAL_SPEC.md) → **데이터 관계 초안** → [API 윤곽](API_OUTLINE.md) → DB·API 상세 설계·전체 검토
 
@@ -28,6 +30,7 @@
 - `1`, `0..1`, `0..N`으로 개수와 선택 여부를 표시한다. `A 1 → 0..N B`는 B 하나마다 A가 반드시 하나 있고 A에는 B가 없을 수도 있음을 뜻한다. 종류가 다른 대상은 종류+ID로 식별하고 물리 설계에서 참조 무결성을 보장한다.
 - 소유자는 변경 권한의 기준, 공개 대상은 조회 범위, 모듈은 원본 데이터를 쓰는 책임이다. 작성자·목록 소유자·팔로우한 사람·신고자·알림 수신자를 같은 `userId` 의미로 뭉치지 않는다.
 - 입력은 [기능 명세의 63개 원본 흐름·27개 FE 영역 대조](FUNCTIONAL_SPEC/TRACEABILITY.md), 실제 FE 타입/처리와 보관 ANALYSIS다. 원본 그림의 숫자·표시 문자열·fixture ID를 실제 거래·집계·운영 계정으로 옮기지 않는다.
+- FE·보관 medium에 없는 내용은 필요한 Medium 공식 문서로 보완하며 최신 공식 동작과 로컬 동작의 차이를 남긴다. 공식 도움말은 사용자 행동의 근거이지 Medium 내부 스키마의 증거가 아니다. 멤버십·구독·결제·혜택 유지와 Facebook/P01 제외를 적용한다.
 
 적용 규칙: [모듈 소유권](../SOFTWARE_AGENT/BACKEND_AGENT/README.md), [트랜잭션](../SOFTWARE_AGENT/BACKEND_AGENT/TRANSACTION.md), [DB 모델](../SOFTWARE_AGENT/DB_AGENT/README.md), [Supabase 경계](../SOFTWARE_AGENT/DB_AGENT/SUPABASE_SETUP.md), [API 계약](../SOFTWARE_AGENT/COMMON/API_CONTRACT.md). Kotlin/Spring Boot의 단일 배포 구성을 유지하며 아래 책임 구분을 독립 서비스 배포로 해석하지 않는다.
 
@@ -52,7 +55,7 @@
 
 | 책임 | 원본 쓰기 소유 | 다른 책임이 읽는 정보 |
 | --- | --- | --- |
-| account | AppUser·프로필·온보딩 진행·표시/읽기 기본 설정·외부 연결 상태 | 안정된 사용자 ID·표시 프로필·계정 상태 |
+| account | AppUser↔검증된 Auth 신원 매핑·프로필·온보딩 진행·표시/읽기 기본 설정 | 안정된 사용자 ID·표시 프로필·계정 상태; Facebook 전용 연결 제외 |
 | catalog/discovery | Publication·작성권 조회 근거·Topic·관련 토픽·큐레이션/추천 편성 | 검색 가능한 대상·발행 선택 가능한 Publication/토픽 |
 | content | Draft·PublishReceipt·Story·PublishedRevision·LevelContent·본문 참조 | 현재 공개 본문·소유자·공개 범위·버전·토픽 |
 | assets | Asset·임시 참조 수명, 확정 사용 관계의 조회/정리 책임 | 접근 가능한 이미지/미디어 식별·준비 상태; 사용 관계의 원본은 Profile/DocumentReference |
@@ -62,7 +65,7 @@
 | sharing | FriendLinkGrant | 검증한 링크의 글·발급자·권한 근거 |
 | notification | NotificationPreference·DeviceRegistration·Notification·DeliveryAttempt·DigestIssue/Entry | 수신자별 알림/발행분·읽음 |
 | media | 음원 준비 결과, 설치별 DownloadManifest/Entry 경계 | 해당 본문 버전의 재생/오프라인 가능 여부 |
-| analytics | 측정 사실의 인터페이스·StoryDayAggregate·집계 기준 시각/완료 범위 | 본인 글 월간·누적 통계 |
+| analytics | 측정 입력/접수·검증된 인정의 경계·StoryDayAggregate·집계 기준/완료 근거 | 본인 글 월간·누적 통계; 독자 식별과 작성자 조회 권한 분리 |
 
 논리 책임을 모두 별도 Gradle 모듈·Repository 추상 계층으로 만들 필요는 없다. 실제 패키지는 API 윤곽과 함께 정한다. 타 책임의 원본을 직접 수정하지 않고 공개 application 기능을 호출한다. 읽기 투영에 필요한 교차 조회는 소유자·허용 열·권한·변경 영향을 명시한다. 발행/신고 같은 복합 명령의 원자성은 [8절](#consistency)에서 정한 효과를 기준으로 설계한다.
 
@@ -371,21 +374,31 @@ Digest는 최신 **10개 발행분** 조회이며 10일 보존/전체 10개만 �
 
 ## 13. 작가 통계·검색 투영
 
-근거: [STATS](FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001), [통계 타입](../../FE/src/features/story-stats/types.ts), [DISCOVERY](FUNCTIONAL_SPEC/DISCOVERY.md).
+근거: [최신 STATS 기준](FUNCTIONAL_SPEC/SETTINGS_STATS.md#stats-definition-boundary), [통계 타입](../../FE/src/features/story-stats/types.ts), [mock 집계](../../FE/src/features/story-stats/createMockStoryStatsSource.ts), [소유/합계 검증 테스트](../../FE/src/features/story-stats/storyStats.test.ts), [보관 F63](<../../medium/flows/Profile/Story stats/ANALYSIS.md>), [DISCOVERY](FUNCTIONAL_SPEC/DISCOVERY.md).
+
+**공개 정의:** View는 글에 5초 이상 체류, Read는 30초 이상 읽기이며, 공식 설명의 사용자/일 단위 중복 제거 의미를 반영한다. [공식 Stats](https://help.medium.com/hc/en-us/articles/215108608-Stats)(2026-11-13 갱신, Web/App)를 2026-12-05 직접 확인했다. 이는 로컬 자료의 측정 정의 공백을 보완한 최신 요구이며 과거 캡처의 내부 구현을 입증하지 않는다. 현재 공식 Monthly 시간별·Lifetime 발행 경과에 따른 시간별/일별 갱신과 달라도 기존 **UTC·Updated daily** 표시와 두 지표/정렬을 유지한다. 추가 지표·통계 화면·운영 SLA는 도입하지 않는다.
 
 | 논리 객체/투영 | 관계·핵심 내용 | 소유·공개 범위·수명 |
 | --- | --- | --- |
-| MeasurementInput | Story에 대한 View/Read 인정 사실과 중복 판정 근거의 입력 계약 | 실제 판정/중복 식별·guest 처리·원시 이벤트 저장 여부는 T05. ReadingHistory나 박수를 대체 원본으로 사용하지 않음 |
-| StoryDayAggregate | `(story, UTC date)`별 Views/Reads 및 계산 완료 여부·집계 기준 | analytics 소유, Story 작성자만 조회. 소유자가 바뀐 것처럼 클라이언트 입력을 신뢰하지 않음 |
-| AggregationCoverage | 조회 기간의 계산된 날짜/미집계 날짜 및 asOf 일관성 | 별도 테이블 여부는 미정. 미집계를 행 부재=0으로 단순화하지 않으며 복구/재집계 근거를 관리 |
+| MeasurementInput | 대상 Story 1개에 관한 **측정 주장**. 독자/시간/재전송 문맥을 검증해야 하는 입력 계약이며 접수만으로 인정하지 않음 | 작성자는 Story 관계에서 확인. 독자 식별·guest·누적 시간 검증은 T05. 원시 입력 전량 영구 저장을 요구하지 않으며 History/박수/본문 GET을 인정 근거로 대체하지 않음 |
+| MeasurementReceipt | 같은 전송의 접수 식별·payload 비교 근거·처리 결과를 재확인하는 논리 기록 | 기존 영역5 객체명을 재사용. 전송 중복 범위는 검증된 주체/문맥에 결속하고 계정 전환·같은 ID의 다른 내용 충돌을 구분. 구체 키/수명은 미정이며 클라이언트 ID 하나를 전역 신뢰하지 않음 |
+| RecognizedMeasurement | Receipt 1 → 0..N 지표별 인정 결과. 각 결과는 Story 1개·검증된 독자 문맥·지표·인정 기준/시간 범위를 설명 | 주장과 구분한 analytics 원본 후보. 같은 지표 범위의 독자/일 중복은 새 기여로 거듭 계수하지 않음. 중복 입력 receipt를 새 기여에 1:1로 강제하지 않으며 기존 인정과의 중복 판정 근거를 보존할 방식은 후속 설계 |
+| StoryDayAggregate | `(story, UTC date)`별 Views/Reads 및 집계 기준·세대의 조회용 투영 후보 | analytics 소유, Story 작성자만 조회. 독자 단위 원본/중복 키가 아님. Monthly로의 합산 가능 조건은 아래와 같이 별도 검증 |
+| AggregationCoverage / AggregationStory | 조회 범위·지표 기준·대상 글 manifest·입력 처리 범위·집계 세대의 완료 근거. Coverage 1 → 0..N 대상 글, 각 대상은 Story 1개 | 같은 세대의 수치와 완결성을 대조. 빈 글 집합도 범위 확정 근거가 필요. 별도 테이블/물리 키는 이번에 확정하지 않으며 행 부재나 asOf 하나로 완료를 판정하지 않음 |
 | AuthorStatsView | 본인 Public/Unlisted Story의 월간/누적 조회와 명세 정렬 | 월간은 일별 집계 완료 범위와 수치 합계를 함께 전달하고 UI가 미집계를 구분. Lifetime의 글별 Views/Reads는 현재 계약상 0 이상 정수이며 nullable로 확대하지 않음. 날짜 선택은 화면 상태 |
 | Search/FeedView | Story·Profile·Publication·Topic·StoryList와 Follow/Mute/Block/HiddenStory의 투영 | 별도 원본 저장소가 아님. 초안/Unlisted 노출 제외, 공개 철회/개인 필터 적용. 구체 색인·페이지 방식은 API 윤곽에서 검토 |
 
 통계 기간은 UTC `[start, end)`이며 모든 완료 수치는 0 이상이다. 일별 미집계는 Views/Reads 모두 null이라는 응답 의미를 보존하되, DB 내부에서는 완료 상태와 수치 컬럼을 어떻게 결합할지 상세 설계한다. 행이 없다는 이유만으로 실제 0인지 미수집인지 판단하지 않는다. `asOf`는 검증/집계 기준이며 FE에 별도 원문 시각 표시를 새로 추가하지 않는다. 현재 `Updated daily` 문구로 운영 실행 주기를 확정하지 않는다.
 
-[현재 검증 코드](../../FE/src/features/story-stats/statsValidation.ts)는 MonthlyStats 합계를 정수로 받고, 일별 null을 제외한 합과 대조한다. [화면](../../FE/src/features/story-stats/StoryStatsScreen.tsx)은 모든 날짜가 null일 때 **월간 합계 표시만 미집계**로 만든다. 합계가 0인 DTO·저장 값 자체를 모두 null로 바꾸거나 이를 Lifetime 글별 값으로 확대하지 않는다. StoryDayAggregate를 합쳐 작가의 하루 집계를 만들 때도 그 날짜의 대상 글들이 계산 완료됐는지 확인해야 하며, 일부 글의 행 부재를 실제 0으로 채워 완료된 날짜로 표시하지 않는다. 이 완료 범위는 AggregationCoverage가 담당하고 구체 저장/집계 방법은 T05에서 정한다.
+[현재 검증 코드](../../FE/src/features/story-stats/statsValidation.ts)는 MonthlyStats 합계를 정수로 받고, 일별 null을 제외한 합과 대조한다. [화면](../../FE/src/features/story-stats/StoryStatsScreen.tsx)은 모든 날짜가 null일 때 **월간 합계 표시만 미집계**로 만든다. 합계가 0인 DTO·저장 값 자체를 모두 null로 바꾸거나 이를 Lifetime 글별 값으로 확대하지 않는다. StoryDayAggregate를 합쳐 작가의 하루 집계를 만들려면 **글별/Monthly/Lifetime 중복 제거 범위가 합산 가능한지**부터 검증해야 한다. 현재 FE는 주입된 글별 수치를 더하지만 `StatsMeasurement.userId`는 작성자 소유 범위이며 독자 ID가 아니다. 이 fixture의 `(userId, storyId, date)` 유일성은 실제 독자/일 중복 키의 증거가 아니다. 공개 사용자/일 설명만으로 글 간 중복 범위나 Lifetime 재사용 방식을 확정하지 않는다. 같은 날짜의 대상 글 완료 여부도 함께 확인하며 일부 행 부재를 실제 0으로 채우지 않는다. API 응답의 일별 합계 일관성은 유지하고, 실제 원본에서 그 수치를 만드는 방식은 T05에 남긴다.
 
-원문 방문/개인 이력, 측정 이벤트, 월간 집계는 각각 다른 수명이다. 이력 삭제로 통계를 감소시키거나 통계 화면 새로고침으로 Reads를 발생시키지 않는다. 측정 근거의 영구 전량 보존·체류 초·스크롤 기준도 현재 근거 없이 고정하지 않는다.
+같은 측정의 재전송 중복과 서로 다른 측정의 독자/일 중복은 별개다. 독자와 작성자는 별도 역할이며 검증 후 같은 사람일 수는 있지만, 작성자 ID를 독자 식별자로 대용하지 않는다. MeasurementInput/Receipt/RecognizedMeasurement는 analytics가 검증/변경하는 내부 자료이고, 작성자 통계 조회 권한으로 독자 식별이나 원시 payload를 공개하지 않는다. guest·자기 글·봇·기기 간 동일인, 비활성/재진입 시간 누적·오디오 포함, 정확한 중복 키와 일 경계는 확인한 공개 자료만으로 정해지지 않는다. UTC 조회 구간도 공식 중복 제거의 일 경계를 입증하지 않는다. 5초/30초 경계값을 만족한다는 주장을 서버의 검증된 인정으로 자동 승격하지 않는다.
+
+늦은 입력·재집계는 기존 기여에 무조건 더하지 않고 동일 인정의 재적용 여부와 집계 기준/세대를 대조해야 한다. 수치·대상 글 manifest·완료 근거를 같은 범위로 확정하고 새로 발행된 글이나 접근 변경을 옛 완료 범위에 끼워 넣지 않는다. 구체 입력 마감·재집계 방식과 완료 판정은 미정이다. [Stats FAQ](https://help.medium.com/hc/en-us/articles/360024113314-Frequently-asked-questions-about-Medium-Stats)(2026-11-13 갱신, 통계 공통; 2026-12-05 확인)는 단기 수치와 중복/오류 정리 후 수치의 차이를 설명할 뿐 우리 서비스의 완료 시각·수치 단조 증가를 보장하지 않는다.
+
+원문 방문/개인 이력, 측정 주장·접수/인정 근거, 집계 cache는 서로 다른 수명이다. 이력 삭제로 통계를 감소시키거나 통계 조회/Refresh로 Reads를 발생시키지 않는다. 원문 삭제·접근 철회에 따른 현재 노출 제한과 측정/집계 자료 폐기는 별도이며, 임의 cascade로 판정 근거를 지우거나 snapshot으로 철회를 우회하지 않는다. 이는 새 글 삭제 기능을 추가한다는 뜻이 아니다. 최소 재전송/중복 판정 근거를 유지할 필요와 제품 자료 보존 기간을 구분하며, 원본을 정리한 뒤에도 가능한 재집계 범위는 T05/T08에서 설명해야 한다. 근거 없는 스크롤 비율·보존 일수·전량 영구 보존은 확정하지 않는다.
+
+**기술 선택의 이유·대안·영향:** 기존 객체명으로 주장→접수→검증된 인정→집계/완료를 구분하면 응답 유실·중복·늦은 입력을 설명할 수 있다. 입력을 곧바로 카운터에 더하거나 작성자 fixture 키를 독자 키로 쓰는 대안은 이 경계를 잃는다. 검증/재집계 근거 관리 비용은 늘지만 기존 화면·정렬·0/null 의미는 보존한다. 논리 계약의 보완이며 저장 방식·물리 제약·수집 API 확정이나 실제 측정 검증은 아니다.
 
 <a id="web"></a>
 
@@ -416,17 +429,17 @@ Copy·OS Share·앱 평가/정책 안내로 이동·OS 설정 열기·댓글 펼
 
 | 후속 항목 | 이번에 잡은 관계 | 다음 작업에서 결정/확인할 것 |
 | --- | --- | --- |
-| T01 | Auth↔AppUser·진행·설정·연결 | 제공자 실제 계약, challenge/세션 검증, 초기화/연결 오류와 ID/FK |
+| T01 | Auth↔AppUser·진행·설정 | 지원 인증 제공자의 실제 계약, challenge/세션 검증, 부분 초기화와 신원 매핑; Facebook/P01 제외 |
 | T02 | Draft·revision·receipt·Asset·Publication 작성권 | 문서/참조 저장 형식, 버전 충돌, 발행 조회/원자성, 업로드·임시 참조 정리, 작성권 검증 데이터의 공급 |
 | T03 | 상품·구매·검증 거래·구독·이벤트·자격 | 실제 판매 상품/가격/계정 설정, 플랫폼 검증, 변경 효력·역순/복원/복수 구독 결과 |
 | T04 | 목록·저장·관계·토론·반응·신고 | 종류별 FK와 XOR, 순서/동시 변경, 취소·Undo 검증, 삭제 데이터의 보존과 집계 |
-| T05 | 탐색 투영·선호·등록·알림·Digest·집계 | 페이지/정렬/검색 색인, 측정 정의, 외부 발송·발행 편성·중복·재처리 |
+| T05 | 탐색 투영·선호·등록·알림·Digest·측정 주장/인정·집계 | 페이지/정렬/검색, 채택된 5초/30초·사용자/일 의미를 실제 식별/시간/중복/완료 계약으로 구현, 외부 발송·편성·재처리 |
 | T06 | 기기 manifest·본문/파일 버전·음원 자료 | 음성 엔진/ID, 영속 파일, 오프라인 자격 검증·정리·플랫폼 제약 |
 | T07 | 일반 주소·FriendLinkGrant·구절 | 실제 도메인/딥링크·권한 검증 방식·발급 결과, 공개 범위 재검증 |
 | T08 | 소유 책임·확정 단위·명령/이벤트 기록 | PK/FK/unique/check/index, 시간/단위/null, migration, 로그 보호·보존·성능/복구 |
 | T09 | Web/외부 목적지의 설정값 경계 | 운영자/문의·정책·스토어 주소와 현재 서비스 상태 일치 |
 
-T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/COMMON.md#design-handoff)다. 실제 상품·연락처 같은 운영 값은 자료에 없으므로 여전히 미확정이지만 논리 관계 작성을 막는 새로운 제품 질문은 발견하지 않았다. 사용자 권리를 바꾸는 결정이 실제로 필요해질 때 근거와 영향을 제시한다. 관계 초안 작성 당시에는 공급자 공식 계약·실제 설정을 조회하지 않았다. 후속 API 윤곽의 일부 공식 경계 확인은 [별도 E01~E05](API_OUTLINE.md#providers)를 따르며 실제 설정/실거래 검증은 여전히 미완료다.
+T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/COMMON.md#design-handoff)다. 실제 상품·연락처 같은 운영 값은 자료에 없으므로 여전히 미확정이지만 논리 관계 작성을 막는 새로운 제품 질문은 발견하지 않았다. 사용자 권리를 바꾸는 결정이 실제로 필요해질 때 근거와 영향을 제시한다. 최초 관계 초안 당시에는 공급자 공식 계약·실제 설정을 조회하지 않았다. 이번 공개 통계 자료 확인은 [2026-12-05 기록](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261205)을 따르며 실제 설정/실거래 검증은 여전히 미완료다. 기존 API의 [E01~E05](API_OUTLINE.md#providers)는 당시 확인 이력이고 4단계 재검토에서 적용 범위를 다시 대조한다.
 
 <a id="review"></a>
 
@@ -437,9 +450,9 @@ T01~T09는 [요구사항에서 이어진 기존 기술 인계](FUNCTIONAL_SPEC/C
 3. 둘 이상의 사용자·Publication 소유 목록·같은 글의 여러 목록·부모 응답 삭제·public→private→public·중복 발행/구매·계정 전환·만료·오프라인 등 교차 사례를 검토한다.
 4. 새 제품 정책·fixture 사실의 운영 데이터화·단순 UI 상태의 영속 테이블화를 찾고 제거한다. API/물리 설계 미결은 명시적으로 남긴다.
 
-실제 수행 결과와 발견/보완 기록은 [최초 검토](../../TODO/DATA_MODEL_CHECKLIST.md#review-evidence) 및 [추가 재검토 3~5차](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261203)를 따른다. 이 문서만으로 FK/동시성/결제·OS·외부 효과가 검증됐다고 보지 않는다.
+최신 수행 결과와 4단계 인계는 [2026-12-05 전체 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261205)를 따른다. [최초 검토](../../TODO/DATA_MODEL_CHECKLIST.md#review-evidence) 및 [추가 재검토 3~5차](../../TODO/DATA_MODEL_CHECKLIST.md#recheck-20261203)는 당시 이력이다. 이 문서만으로 FK/동시성/결제·OS·외부 효과가 검증됐다고 보지 않는다.
 
-**전체 API 윤곽을 [별도 문서](API_OUTLINE.md)로 작성·대조했고 이력 삭제 경계·댓글의 직접 부모/조상·조회자별 차단, 개인 강조의 저장 정보/원문 접근·재저장 경계도 보완했다.** [최신 API 추가 대조](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)와 [관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다. 후속 [공통 설계 기준·전체 테이블 구성](DB_API_FOUNDATION.md) 및 [대조 기록](../../TODO/DB_API_FOUNDATION_CHECKLIST.md)을 작성했다. 논리 객체의 물리 후보/조회/비서버 배치는 그 문서를 따르며 다음은 영역별 물리 스키마와 API 상세 계약을 맞춰 작성·전체 검토한 뒤 구현하는 단계다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.
+**이전 단계 작성 이력:** 전체 API 윤곽을 [별도 문서](API_OUTLINE.md)로 작성·대조했고 이력 삭제 경계·댓글의 직접 부모/조상·조회자별 차단, 개인 강조의 저장 정보/원문 접근·재저장 경계도 보완했다. [당시 API 추가 대조](../../TODO/API_OUTLINE_CHECKLIST.md#fifth-review)와 [관계 재검토](../../TODO/DATA_MODEL_CHECKLIST.md#api-outline-fifth-review)를 따른다. 후속 [공통 설계 기준·전체 테이블 구성](DB_API_FOUNDATION.md) 및 [대조 기록](../../TODO/DB_API_FOUNDATION_CHECKLIST.md)을 작성했다. 논리 객체의 물리 후보/조회/비서버 배치는 당시 후보를 보존하되 이번 수정의 영향은 4단계 API 윤곽부터 재검토한다. 영역별 상세와 전체 통합의 이전 작성 상태를 이번 논리 검토만으로 다시 승인하지 않는다. DB 상세 설계를 완전히 고정한 다음 API가 그 테이블을 그대로 노출하도록 맞추는 순서는 사용하지 않는다.
 
 <a id="library-community-detail"></a>
 
@@ -455,6 +468,6 @@ DiscoveryPlacement는 story context와 list target, global catalog·홈/Explore/
 
 [상세](DB_API_DETAIL/NOTIFICATIONS_STATS.md)가 위 논리 객체를 다음과 같이 구체화한다. NotificationPreference singleton은 저장 시 user/key 행으로 분리한다. Notification→수신자+event unique, NotificationAccountState는 읽음/삽입 버전만 보유한다. DeviceRegistration은 설치 proof·세대·Auth session에 결속하며 새 token의 DeviceBindingChallenge와1:N 이력 관계다. 알림함/발송 결과는 독립이며 DeliveryAttempt는 한 논리 발송의 재시도 횟수를 보유한다.
 
-Outbox 작업은 producer/event/consumer/scope 단위로 unique이고 동일 사건의 서로 다른 소비를 허용한다. DigestIssue1:N DigestEntry는 한 발행 transaction이며 최신10호 제한으로 원본을 삭제하지 않는다. MeasurementReceipt→RecognizedMeasurement는0:N(지표별) 조건부 인정 관계다. AggregationCoverage1:N AggregationStory 및 StoryDayAggregate는 동일 집계 세대이고 글 manifest를 통해 날짜 셀 누락을 검증한다. 작성자 통계는 이 파생 자료만 읽으며 본문 GET/알림 읽음/History를 인정 원본으로 대신하지 않는다.
+Outbox 작업은 producer/event/consumer/scope 단위로 unique이고 동일 사건의 서로 다른 소비를 허용한다. DigestIssue 1 → 0..N DigestEntry는 한 발행 transaction이며 최신10호 제한으로 원본을 삭제하지 않는다. MeasurementReceipt→RecognizedMeasurement는0:N(지표별) 조건부 인정 관계다. AggregationCoverage의 대상 글 manifest와 StoryDayAggregate는 동일 집계 세대이고 글 manifest를 통해 날짜 셀 누락을 검증한다. 작성자 통계는 이 파생 자료만 읽으며 본문 GET/알림 읽음/History를 인정 원본으로 대신하지 않는다.
 
-source snapshot·집계 cache·최소 명령 기록·기기 상태의 수명은 [수명표](DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#retention)를 따른다. 인정·운영 보존 정책 미정은 기술 원본 작성 완료와 구분한다.
+source snapshot·집계 cache·최소 명령 기록·기기 상태의 기존 분리는 [수명표](DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#retention)와 연결된다. **2026-12-05 재검토:** 공개 인정 정의는 채택됐으며 위 관계의 현재 의미·빈 대상 글 집합·중복/완료 한계는 [13절](#analytics)을 따른다. 실제 인정/집계 완료·운영 보존 계약은 별도다. 상세 문서의 과거 미채택 표현과 물리 계약은 후속 재검토 대상으로 남기며 이번에 수정/완료 처리하지 않았다.

@@ -1,14 +1,16 @@
 # 데이터 관계 초안 작성·검토
 
+**3단계 전체 재검토 — 2026-12-05:** 입력 HEAD `3b9b304`, 시작 작업 트리 깨끗함. 작성 80/80·대조 수행 80/80·관계 적합 78/80·조건부 2개(STATS-001/002). 기존 체크를 다시 열어 보완 후 판정했으며 통계의 미확인 집계 관계는 완료 처리하지 않았다. 최신 근거·판정·4단계 인계는 [이번 재검토](#recheck-20261205)에 기록한다. 아래 영역별 진척과 과거 완료 수치는 당시 이력이며 이번 실행 검증 결과가 아니다.
+
 **영역5 영향 재대조 — 2026-12-04:** NOTI001~004·STATS001/002와 AUTH004/SET002/READ001 연결을 [영역5 상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 확장했다. NOT010 추가로 HTTP115개, NOT07/08·ANA04/05 추가 및 SYS02 채택으로 저장70개(기본68/조건부2)·조회7개다. 새 자료의 작성/재검토 판정은 [영역5 기록](DB_API_DETAIL_CHECKLIST.md#ns-review)을 따른다. 과거 완료 판정으로 새 계약/실제 실행을 자동 완료 처리하지 않는다.
 
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../AGENT/PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
 
-기준일: 2026-12-03 · 시작 HEAD: `83432a8` · 상태: 논리 초안 작성 80/80 · 검토 80/80 완료(API 5차 추가 대조 포함)
+최초 기준일: 2026-12-03 · 당시 시작 HEAD: `83432a8` · 상태: 논리 초안 작성 80/80 · 검토 80/80 완료(API 5차 추가 대조 포함)
 
 [데이터 관계 초안](../AGENT/DESIGN/DATA_MODEL.md) · [현재 진행](MEDIUM_PARITY/EXECUTION_PLAN.md#current-progress) · [기능 명세 검토](FUNCTIONAL_SPEC_CHECKLIST.md)
 
-최신 검토는 [API 5차 대조에 따른 관계 재검토](#api-outline-fifth-review)를 따른다. [앞선 댓글 관계 재검토](#api-outline-recheck)도 보존한다. 앞선 [이력 삭제 경계 재검토](#api-outline-review)도 보존한다. 이전 [사용자 요청 추가 재검토](#recheck-20261203)는 이력으로 보존한다. 아래 최초 작성의 1·2차 검토 및 검사 수치는 당시 이력으로 보존한다.
+2026-12-05 이전 검토는 [API 5차 대조에 따른 관계 재검토](#api-outline-fifth-review)를 따른다. [앞선 댓글 관계 재검토](#api-outline-recheck)도 보존한다. 앞선 [이력 삭제 경계 재검토](#api-outline-review)도 보존한다. 이전 [사용자 요청 추가 재검토](#recheck-20261203)는 이력으로 보존한다. 아래 최초 작성의 1·2차 검토 및 검사 수치는 당시 이력으로 보존한다.
 
 이번 작업은 전체 기능 명세를 논리 데이터·관계·소유권·수명으로 연결하는 단계다. 테이블 수, DDL, endpoint, 실제 외부 연동 완료를 확정하지 않는다.
 
@@ -25,7 +27,7 @@
 
 ## 요구사항별 관계 추적
 
-작성은 관계/저장 불필요 사유가 존재할 때, 검토는 기능 계약·FE 근거·교차 관계를 대조한 뒤 표시한다. 아래 후속 항목은 논리 초안의 누락과 DB/API 상세 설계의 남은 작업을 구분한다. 요구 ID의 링크가 원래 기능 계약이다.
+작성은 관계/저장 불필요 사유와 한계가 문서화됐을 때 표시한다. 검토 [x]는 기능 계약·FE 근거·교차 관계를 대조한 범위에서 논리 관계가 적합하다는 뜻이며 물리/실행 완료가 아니다. 통계 2개는 대조를 수행했지만 집계 관계의 합산/완료 조건이 남아 [ ] 조건부로 유지한다. 아래 후속 항목은 논리 초안의 누락과 DB/API 상세 설계의 남은 작업을 구분한다. 요구 ID의 링크가 원래 기능 계약이다.
 
 | 요구사항 ID·기능명 | 관계 초안·데이터/저장 경계 | 작성 | 검토 | 남은 상세 작업·범위 경계 |
 | --- | --- | --- | --- | --- |
@@ -92,11 +94,11 @@
 | [REQ-MEDIA-003 — 영속 오프라인 읽기](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-003) | [영속 기기 사본·검증된 자격 근거·접근 재조정](../AGENT/DESIGN/DATA_MODEL.md#media) | [x] | [x] | T06 오프라인 검증 방식; [재검토 DM-R10, DM-R16](#recheck-20261203) |
 | [REQ-MEDIA-004 — Friend 커스텀 앱 아이콘](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-004) | [InstalledAppState 실제 아이콘·Friend 자격](../AGENT/DESIGN/DATA_MODEL.md#media) | [x] | [x] | T06 플랫폼 적용 확인 |
 | [REQ-SET-001 — 앱·본문 표시 설정](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-001) | [DisplayPreference 전체 snapshot·guest 로컬 값](../AGENT/DESIGN/DATA_MODEL.md#account) | [x] | [x] | T08 version/저장 병합; [재검토 DM-R15](#recheck-20261203) |
-| [REQ-SET-002 — 계정 정보·Facebook·관계 설정](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) | [Profile/Auth 정보·ExternalConnection·수신/차단 관계](../AGENT/DESIGN/DATA_MODEL.md#account) | [x] | [x] | T01 실제 Facebook 연결; [재검토 DM-R12](#recheck-20261203) |
+| [REQ-SET-002 — 계정 정보·관계 설정](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) | [Profile/Auth 신원·수신/차단 관계; Facebook 제외](../AGENT/DESIGN/DATA_MODEL.md#account) | [x] | [x] | T01 인증 신원/프로필 경계; Facebook/P01 N/A. [DM-R19](#recheck-20261205) |
 | [REQ-SET-003 — Help·Terms·Privacy·앱 평가](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-003) | [허용 목적지 설정과 내부 안내; 별도 개인 데이터 쓰기 없음](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | T09 실제 서비스 URL |
 | [REQ-SET-004 — More app controls](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-004) | [OS 설정/앱 알림/아이콘 목적지; 계정 초기화 명령 없음](../AGENT/DESIGN/DATA_MODEL.md#media) | [x] | [x] | T06 플랫폼 어댑터 |
-| [REQ-STATS-001 — 본인 글 Monthly·Lifetime 통계](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001) | [본인 Story→StoryDayAggregate→AuthorStatsView](../AGENT/DESIGN/DATA_MODEL.md#analytics) | [x] | [x] | T05 측정/소유/정렬; [재검토 DM-R09](#recheck-20261203) |
-| [REQ-STATS-002 — 집계 기간·0·미집계·새로고침](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-002) | [AggregationCoverage·asOf·미집계 null/0 구분](../AGENT/DESIGN/DATA_MODEL.md#analytics) | [x] | [x] | T05 측정/중복/갱신; [재검토 DM-R09](#recheck-20261203) |
+| [REQ-STATS-001 — 본인 글 Monthly·Lifetime 통계](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001) | [작성자 소유·측정 주장/인정·집계/조회 투영 분리](../AGENT/DESIGN/DATA_MODEL.md#analytics) | [x] | [ ] 조건부·대조 완료 | T05 5초/30초 인정 구현·독자 식별·합산 범위. [DM-R17/18](#recheck-20261205) |
+| [REQ-STATS-002 — 집계 기간·0·미집계·새로고침](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-002) | [전송/독자 중복·Coverage/manifest·세대·미집계 null/0](../AGENT/DESIGN/DATA_MODEL.md#analytics) | [x] | [ ] 조건부·대조 완료 | T05/T08 시간 누적·일 경계·완료·늦은 입력/재집계·보존. [DM-R17/18](#recheck-20261205) |
 | [REQ-WEB-001 — 홈·Contents·Launch·정책·Support](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-001) | [기존 정적 경로/안내/더미 콘텐츠; 서버 Story 쓰기 없음](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | T09 정책/출시 설정 |
 | [REQ-WEB-002 — 푸터 언어·테마](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-002) | [브라우저 ko/en·테마; AppUser 설정과 별개](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | 제품 기능 변경 없음 |
 | [REQ-WEB-003 — 문의 작성·메일 전달·삭제 안내](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-003) | [브라우저 폼→메일/복사; 문의/삭제 신청 테이블 없음](../AGENT/DESIGN/DATA_MODEL.md#web) | [x] | [x] | T09 운영 연락처 |
@@ -109,6 +111,89 @@
 | [NFR-007 — 결과 추적·민감 정보 보호](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-007) | [명령/이벤트의 결과·상관 식별; 민감 payload 로그 제외](../AGENT/DESIGN/DATA_MODEL.md#consistency) | [x] | [x] | T08 로그 접근/보존 |
 | [NFR-008 — 성능·호환·복구 조건](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-008) | [query/index·문서 호환·복구는 물리/API 설계에서 구체화](../AGENT/DESIGN/DATA_MODEL.md#decisions) | [x] | [x] | T08 부하/마이그레이션; [API-R05 영향 재검토 완료](#api-outline-review) |
 | [NFR-009 — 명세·mock·제품·외부 증거 구분](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-009) | [요구→명세→관계와 변경 영향/검토 재개 연결](../AGENT/DESIGN/DATA_MODEL.md#review) | [x] | [x] | API·DDL·실행 근거 후속 |
+
+<a id="recheck-20261205"></a>
+
+## 전체 데이터 관계 재검토 — 2026-12-05
+
+입력 HEAD `3b9b304`, 시작 작업 트리 깨끗함. 추적 파일 1,344개의 SHA-256을 수정 전에 확보했다. [최신 요구사항](../AGENT/DESIGN/REQUIREMENTS.md), [1단계 결과](REQUIREMENTS_01_RESULT.md#review-20261205), [기능 명세와 하위 문서](../AGENT/DESIGN/FUNCTIONAL_SPEC.md), [2단계 결과·인계](FUNCTIONAL_SPEC_CHECKLIST.md#handoff-20261205), [범위](../AGENT/PROJECT_SCOPE.md)와 관계 문서의 Common/Backend/DB 규칙을 적용했다. 기능 71개·품질 9개 전부를 대상으로 기존 검토 80개를 다시 열고, SET-002·STATS-001/002의 작성도 재개했다. 상세 설계는 기존 연결과 영향 확인에만 사용했다.
+
+### 직접 근거와 전체 요구 대조
+
+각 행의 요구 ID 범위는 빠짐없는 포함 범위다. 개별 판정·관계 링크는 [80개 추적표](#requirements)에 유지한다. 대상 종류/식별·필수/선택·중복·소유/권한·확정 시점·삭제/철회·재전송/경쟁·외부 효과를 관계 본문과 양방향 대조했다. 화면 동작은 FE 처리와 보관 관찰을 근거로 삼고, 실제 Auth 신원 매핑·영수증·집계 원본 등 FE mock에 없는 서버 구조는 동작을 보존하기 위한 기술 제안으로 판정했다.
+
+| 요구 ID 범위·개수 | 직접 FE 근거와 확인한 관계/저장 경계 | 판정·후속 |
+| --- | --- | --- |
+| AUTH-001~006 · 6 | [인증](../FE/src/features/auth/createAuthStore.ts), [인증 타입](../FE/src/features/auth/types.ts), [온보딩](../FE/src/features/onboarding/OnboardingScreen.tsx): 인증/프로필 구분, 복귀 문맥은 세션, topic Follow 개별 확정 후 진행 저장, 계정/OS 알림 구분 | 기존 관계 유지. 실제 subject·challenge·세션 계약 T01 |
+| MEM-001~012 · 12 | [상품/혜택 타입](../FE/src/features/membership/types.ts), [구매 처리](../FE/src/features/membership/createMockMembershipSource.ts), [세션 테스트](../FE/src/features/membership/createMembershipSession.test.ts): 임시 플랜/요청/확정 기록/현재 혜택 구분, 응답 소유 대조·중복·역순·복원 | 기존 기술 관계 유지. 실제 거래·구독 계열·공급자 효력은 T03 |
+| DISC-001~005 · 5 | [토픽](../FE/src/features/topics/types.ts), [검색](../FE/src/features/search/data/mockSearchSource.ts), [추천](../FE/src/features/recommendations/createRecommendationStore.ts): typed 대상·관련 토픽·큐레이션·순서, 검색/피드는 투영, Follow/Mute/Block/HiddenStory 분리 | 기존 관계 유지. 추천/검색 입력·정렬/페이지 기술 계약 T04/T05 |
+| READ-001~005 · 5 | [본문](../FE/src/features/article/types.ts), [강조](../FE/src/features/highlights/createHighlightStore.ts), [이력](../FE/src/features/reading-history/createReadingHistoryStore.ts): 표현 version·UTF-16·개인 snapshot, 선택/기본 수준 구분, History 삭제 경계와 측정 독립 | 기존 관계 유지. 파일/표현·삭제 재시도 T02/T04/T06 |
+| WRITE-001~007 · 7 | [문서](../FE/src/features/editor/editorModel.ts), [발행/저장](../FE/src/features/editor/draftSource.ts), [파일 수명 테스트](../FE/src/features/editor/createDeviceEditorImageSource.test.tsx): 같은 초안 receipt·봉인, 늦은 save 차단, 불변 공개 snapshot·이미지/멘션 참조, Publication 권한 | 기존 관계 유지. 발행 글 재편집/삭제 기능 추가 없음. 실제 원자성/파일 정리 T02 |
+| LIST-001~006 · 6 | [소유 목록](../FE/src/features/bookmarks/createUserListStore.ts), [목록 source](../FE/src/features/bookmarks/data/createMockUserListSource.ts), [타인 저장 source](../FE/src/features/public-lists/data/createMockPublicListSource.ts), [공개 alias](../FE/src/features/public-lists/ownedPublicList.ts): per-list Save to, note/순서, Remove/Undo, private→public 저장 부활 금지 | 기존 관계 유지. 삭제/Undo 수명·동시성은 T04/T08, 기기 파일은 별도 |
+| SOC-001~009 · 9 | [관계 타입](../FE/src/features/community/types.ts), [박수 source](../FE/src/features/reactions/data/createMockClapSource.ts), [댓글 source](../FE/src/features/responses/data/createMockResponseSource.ts), [가시성](../FE/src/features/responses/responseVisibility.ts), [신고](../FE/src/features/moderation/createModerationStore.ts): typed Follow·50회 기여/응답 반응, 삭제 자리·직접 부모·개인 Block/토론 상태·신고 결과 | 기존 관계 유지. 보관 집계 숫자로 사용자를 생성하지 않음. 실제 제약·보존 T04/T08 |
+| SHARE-001~004 · 4 | [공유 타입](../FE/src/features/sharing/types.ts): 대상+권한으로 주소 해석, Friend 자격/작성자 예외, 인용 임시값·실제 댓글 인용·OS 저장 파일 구분 | 기존 관계 유지. 단순 Copy/OS Share마다 업무 행 불필요. 실제 링크/파일 T06/T07 |
+| NOTI-001~004 · 4 | [알림 타입](../FE/src/features/notifications/types.ts), [알림 store](../FE/src/features/notifications/createNotificationStore.ts), [Digest store](../FE/src/features/digest/createDigestStore.ts): recipient/actor/target/eventId·읽음, 17개 필드별 선호·OS/기기 등록·발송 독립, 최신 10호 조회 | 기존 관계 유지·후속 요약의 Digest 선택성 표기 일치. 발송/편성/기기/보존 T05/T08 |
+| MEDIA-001~004 · 4 | [다운로드 타입](../FE/src/features/downloads/types.ts), [사본 store](../FE/src/features/downloads/createDownloadStore.ts), [듣기](../FE/src/features/listening/createListeningStore.ts), [아이콘](../FE/src/features/app-icon/createAppIconStore.ts): 계정/설치/본문 version·manifest, 수동 다시 받기, 자격 상실과 사본 제거, OS 적용 | 기존 관계 유지. 실제 음원/영속 파일/OS·오프라인 권한 T06 |
+| SET-001~004 · 4 | [읽기 설정](../FE/src/features/settings/createReadingSettingsStore.ts), [최신 SET-002](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002)와 사용자 범위 결정: 전체 표시 snapshot, 인증 이메일/표시 이름/수신·차단, 외부 안내·OS 이동 | SET-002 보완, 나머지 유지. Facebook/P01 제외. 메뉴 이동만으로 새 쓰기 원본 없음 |
+| STATS-001~002 · 2 | [통계 source](../FE/src/features/story-stats/createMockStoryStatsSource.ts), [검증](../FE/src/features/story-stats/statsValidation.ts), [테스트](../FE/src/features/story-stats/storyStats.test.ts), [화면](../FE/src/features/story-stats/StoryStatsScreen.tsx): 작성자별 Public/Unlisted, UTC·합계·0/null·정렬·조회, fixture는 실제 측정 아님 | 두 항목 보완·조건부 유지. 공개 정의와 내부 식별/중복/완료·수명 미결 분리 |
+| WEB-001~003 · 3 | [Web 앱](../Web/src/app/App.tsx)와 기존 정적 페이지/문의 처리: 안내·더미 콘텐츠·ko/en/테마·mailto/복사 | 기존 무저장 경계 유지. SupportTicket/탈퇴/새 Web 결제 추가 없음; T09 |
+| NFR-001~009 · 9 | 위 FE 소유/세션·명령·버전·파일 근거와 [공통 수용 기준](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md): 서버 원본/화면 임시/설치 상태, 권한·민감정보·재시도·복구 경계 | 공통 9개 재대조. 논리 관계/인계 적합성과 물리·성능·접근성·기기 검증 구분 |
+
+보관 medium **63개 ANALYSIS의 관찰된 상태/값·근거 한계와 미수록 분기**를 전체 대조했다. [추적 색인](../AGENT/DESIGN/FUNCTIONAL_SPEC/TRACEABILITY.md)의 흐름/FE 영역 연결도 확인했다. 발행·목록 비공개/삭제·댓글·Digest와 같은 화면 관찰은 서버 성공/실제 영속성의 증거로 사용하지 않았다. 이번에 직접 연 원본 이미지는 F63 [Monthly](<../medium/flows/Profile/Story stats/screens/02_sc_eece99396c944a4fac5e50820715f00a.png>)와 [Lifetime](<../medium/flows/Profile/Story stats/screens/04_sc_c6580d2d071a4f079981013ccc658af4.png>) **2장**이다. UTC·Updated daily와 두 지표를 확인했으며, 모든 원본 이미지를 다시 검토했다고 주장하지 않는다. 보관 월간 11/2와 글별 0/0 차이의 원인은 여전히 미확인이다.
+
+### 발견 사항·수정 전후·선택 이유
+
+| ID·분류 | 수정 전 → 보완 | 영향·대안·판정 |
+| --- | --- | --- |
+| DM-R17 · 기존 근거 누락/잘못된 해석 | MeasurementInput을 이미 인정된 사실로 설명하고 체류 기준을 전부 미정으로 남김 → 5초/30초 공개 정의 반영, 주장·receipt·검증된 인정·집계 투영 구분 | STATS-001/002·READ-001/005·NOTI-001·NFR-002/003/007/009 재대조. 기존 이름 재사용. 입력 직접 가산 대안은 검증/중복 경계를 잃으므로 채택하지 않음 |
+| DM-R18 · 기술 설계의 근거/조건 누락 | 글별 수치 합산과 완료 범위만 설명 → 작성자/독자, 전송 중복/독자·일 중복, 정확한 합산 범위 미확인, 같은 집계 세대·빈 글 manifest·늦은 입력/재집계·삭제/보존 근거를 분리 | FE fixture의 작성자 키를 운영 독자 키로 쓰지 않음. 스칼라 카운터만 보존하는 대안은 재판정/재집계 근거를 잃음. 검증 비용은 남기되 화면 합계·0/null 의미는 유지. 실제 구현은 T05/T08 |
+| DM-R19 · 범위 결정 미전파 | SET-002 추적표에 Facebook·ExternalConnection·실제 연결 잔여가 남음 → 계정 정보·수신/차단 관계로 정정, account/T01의 모호한 외부 연결 표현 정리 | 최신 사용자 결정 전파. Auth 신원 매핑·프로필은 유지, 과거 Facebook 이력은 보관. 새 결정 요청/제품 코드 제거 작업은 하지 않음 |
+| DM-R20 · 검토/진척 기록 혼동 | 오래된 ‘최신 검토’와 ‘다음 상세/통합’ 표현 → 이번 80개 재검토와 다음 4단계 API 재검토를 명시 | 과거 상세 작성/집계 기록은 삭제하지 않음. 다른 단계의 완료/조건부 판정에 영향 없음 |
+| DM-R21 · 본문/후속 요약 선택성 | Digest의 본문/ERD는 항목 0..N이나 후속 요약은 1:N 약기 → 1 → 0..N으로 일치 | FE Digest 배열 검증은 빈 배열을 배제하지 않음. 빈 issue를 반드시 생성한다는 정책을 추가하지 않으며 발행 편성은 미확인 유지 |
+
+추가 기능/불필요한 데이터 여부도 역대조했다. 수동 초안 삭제·발행 글 수정/삭제·새 paywall·문의/탈퇴 접수·공유 이력·모든 토글용 범용 명령 테이블은 추가하지 않는다. Auth/AppUser 분리·PublishReceipt·종결 표식·불변 본문 참조·구독/거래/자격 분리·외부 효과 기록은 기존 동작을 지키기 위한 **내부 기술 설계**이며 Medium 내부 테이블을 확인했다는 뜻이 아니다. 기존 기본 Reading list/목록 note·순서/댓글 삭제 자리 등 근거가 있는 기능을 새 정책 대기로 되돌리지 않았다.
+
+### 공식 자료·공개 한계
+
+| 직접 확인 자료·확인일 | 플랫폼·적용 범위 | 로컬 차이·확인할 수 없는 것 |
+| --- | --- | --- |
+| [Stats](https://help.medium.com/hc/en-us/articles/215108608-Stats) · 2026-12-05, 문서 갱신 2026-11-13 | Web/App. 5초/30초와 사용자/일 중복 제거 의미로 로컬 공백 보완 | 현재 공식 갱신 간격/추가 지표는 로컬에 도입하지 않음. 독자 식별·정확한 글별/총괄 중복 범위·일 경계·내부 스키마 미확인 |
+| [Stats FAQ](https://help.medium.com/hc/en-us/articles/360024113314-Frequently-asked-questions-about-Medium-Stats) · 2026-12-05, 문서 갱신 2026-11-13 | 통계 공통. 단기 값과 중복/오류 정리 후 값의 차이 | 특정 마감/완료 SLA·재집계 가능 기간·자료 보존 기간을 제공하지 않음. 원본/집계 분리는 우리 논리 제안 |
+
+위 자료 밖의 이전 공식 조사 기록은 해당 단계의 날짜·범위 그대로 참조했다. 이번에 모든 공급자 계약을 재검증한 것으로 계산하지 않는다. 확인 가능한 공개 정의를 새 사용자 제품 선택으로 돌리지 않았다.
+
+<a id="handoff-20261205"></a>
+
+### 남은 미확인 범위와 4단계 인계
+
+| 구분 | 남은 내용·영향 | 다음 대조 범위 |
+| --- | --- | --- |
+| 내부 기술 계약 | 검증된 독자/guest 식별·시간 누적·비활성/재진입·전송 범위·정확한 중복 키/일 경계·월간/누적 합산·입력 완료·늦은 입력/재집계 | STA001~003의 조회/접수/인정·완료 설명. 정의 반영과 실제 수집기/영속 키/계수 성공은 별개 |
+| 공개 자료 한계 | tailored·수신자 선정·Digest 편성/실제 발송 일정, 알림·발송·측정 자료의 보존/폐기, 자기 글/봇/오디오 인정의 정확한 범위 | T05/T08 및 NS-U01/02/03. 최근 10호·fixture 500개·예시 날짜로 TTL을 만들지 않음. 기술 재시도/만료 수명과 제품 보존 분리 |
+| 기존 기능 연결 | 발행/자동 저장 종결·자료 참조, Save to 부분 확정·목록 private/republic·Undo, 댓글 부모/조상/토론/차단, 구매/검증 거래/자격, 선호/기기 binding/발송 | API 윤곽의 command/result/조회 권한·취소/결과 불명·버전/세션·참조 관계를 기존 FE 근거와 다시 대조. 상세 설계의 설명을 정답으로 대용하지 않음 |
+| 공급자·실행 | 인증/콜백/메일, 상품·지역 가격·거래·갱신/복원, 실제 음성/파일·토큰/권한·기기·링크·성능/복구 | T01~T09·CA-P03/MM-P01/MM-U01 등 기존 잔여 유지. 실제 외부 연동 또는 물리 제약 성공 증거 없음 |
+| 다른 단계 영향 | 1~2단계의 새 기능/요구 변경 필요는 발견하지 못함. 4~5단계에는 최신 통계 정의 및 주장/인정·집계 조건 전파 필요 | NS-F20/21·ANA03/04·STA003의 과거 ‘공식 정의 미채택’ 등 후속 재검토. NS-F12/17/22와 다른 영역 조건부를 완료로 바꾸지 않음 |
+
+**다음에 진행 가능한 범위:** 전체 80개를 입력으로 **4단계 API 윤곽 재검토**를 시작할 수 있다. 통계도 공개 정의·기존 조회/표시·필요한 논리 역할을 기준으로 대조할 수 있으나, 미확인 키/인정/완료/수명 조건은 조건부로 유지해야 한다. 전체 DDL·최종 OpenAPI 통합 착수/완료를 승인하는 판정은 아니다. 이번 문서 검토를 막는 새 사용자 결정 충돌은 발견하지 않았다.
+
+### 수정 후 별도 검토
+
+1회차의 원본/명세→관계 대조 뒤, 2회차는 관계→FE/보관 medium/최신 명세로 역대조했다. 요구 80개, 논리 책임 표와 5개 ERD, 후속 상세 연결 설명을 다시 확인했다. 구조가 유지된 항목도 이전 완료 표시에 의존하지 않고 아래 교차 조건을 대조했다.
+
+| 조건 | 재검토 결과·한계 |
+| --- | --- |
+| 식별/개수/소유 | Auth subject 1→0..1 AppUser와 Profile 1:1, List 소유자 XOR·Discussion 대상 XOR·같은 토론 부모, receipt의 소유 초안/확정 Story, 문서 참조의 소유/대상 XOR 유지. Digest/빈 통계 manifest의 선택성 요약을 보완 |
+| 중복/응답 유실/늦은 결과 | 발행 receipt/종결·구매 요청/검증 거래·신고 당시 결과·목록 tombstone/Undo 범위 유지. 측정 receipt 재전송과 독자/일 중복을 분리. FE 로컬 카운터를 영속 전역 키로 채택하지 않음 |
+| 계정 전환 | 개인 상태/임시 화면/기기 사본 격리, 현재 기기 수신 계정 0..1, 늦은 이전 계정 결과 차단. OS 권한과 계정 선호를 동일한 사실로 저장하지 않음 |
+| 삭제/철회 | private→public 이후 SavedList 자동 복구 없음. 목록/항목/원문/오프라인 파일의 서로 다른 삭제, 직접 삭제 부모 답글 금지와 정상 자식 보존, 개인 Block과 전역 토론 hidden 분리. 실제 FK/cascade는 미검증 |
+| 늦은 측정/재집계/완료 | 주장 접수는 인정/완료가 아님. 같은 인정 재가산·서로 다른 집계 세대/대상 혼합 금지. 빈 글 집합/행 부재와 확정 0·미집계를 구분. 5초/30초 경계·일 경계의 실제 실행은 미검증 |
+| 수명/외부 효과 | 이력 삭제와 통계 자료 삭제 독립, 사본 Undo가 삭제 파일을 복구하지 않음, 최근 10호 조회와 자료 보존 독립. DB 확정과 외부 전달/구매/OS 성공은 원자적이라고 가정하지 않음 |
+
+**최종 판정:** 작성 80/80, 대조 수행 80/80(기능 71·품질 9), 관계 적합 78/80(기능 69·품질 9), 조건부 2개(STATS-001/002). 80개 추적 행 중 관계/후속 설명을 수정한 것은 SET-002·STATS-001/002의 3개이며 나머지 77개 추적 설명은 보존했다. 조건부는 제품 정책 선택 요청이 아니라 실제 독자 중복 범위에 따른 합산 관계·완료 근거가 아직 확정되지 않았다는 판정이다. 공급자/물리/실행 잔여가 있는 다른 행의 [x]도 그 잔여 완료를 뜻하지 않는다.
+
+정적 검사: 수정 문서 2개의 로컬 링크/앵커 430개, 표 27개, 기존 명시 앵커 25개 보존, 요구 ID 80개 일치·중복 없음, ERD 5개/관계선 50개 구조·본문 대조, `git diff --check` 통과. ERD 렌더링이나 물리 제약 실행 검사가 아니다. 추적 파일 1,344개 중 대상 2개만 변경했고 나머지 1,342개 및 FE·medium·Web 1,151개는 시작 해시와 일치한다. 별도 검토에서 Digest 요약 선택성·측정 내부 자료 조회 경계를 보완하고 잘못 기재한 Web 근거 경로를 수정한 뒤 영향 범위를 다시 확인했다. **명시한 조건부/미확인 범위 외에 추가 오류·누락은 이번 확인 범위에서 발견하지 못했다.**
+
+제품 테스트는 코드를 읽었으며 이번에 실행하지 않았다. 문서 검사와 실제 DB·공급자·OS·발송·측정 검증은 별개다. 1~2·4~5단계 문서/독립 잔여, 제품 코드·환경·실제 DB·공급자 설정은 변경하지 않았고, 물리 설계·DDL·최종 OpenAPI·외부 문의/발송·Git 커밋/push도 수행하지 않았다.
 
 <a id="review-evidence"></a>
 
