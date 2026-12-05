@@ -2,9 +2,11 @@
 
 **최신 범위 변경 — 2026-12-04:** [사용자 결정으로 Facebook 전체 제외](../AGENT/PROJECT_SCOPE.md#facebook-excluded-20261204). 가입·로그인·설정 연결/해제와 전용 공급자 연동을 제외하며 계정 P01은 범위 제외로 종결(N/A)한다. API-ACC-011~013·DB-ACC-06/07·ExternalConnection은 보관 전용이고 구현 대상이 아니다. 아래 Facebook/P01 잔여 설명·종전 집계는 변경 전 기록으로만 읽는다. 계정 정보·이메일 수신·차단·로그아웃과 CA-P03 잔여는 유지한다. 제품 코드의 Facebook 제거는 후속 구현이다.
 
-기준일: 2026-12-03 · 코드 HEAD: `3c905ea` · 상태: 작성 80/80 · 문서 검토 80/80 · 추가 반복 검토 4회차 완료
+기준일: 2026-12-05 · 대조 HEAD: `24cd7c2` · 상태: 작성 80/80 · 문서 검토 80/80 — 기존 계약 유지 78개·통계 보완 2개, 실제 연동 별도
 
 [요구사항](../AGENT/DESIGN/REQUIREMENTS.md)의 기능 71개·공통 품질 9개를 대상으로 [기능 명세 색인](../AGENT/DESIGN/FUNCTIONAL_SPEC.md)을 작성한다. 시작 시 존재하던 AGENT·TODO 6개 미커밋 문서 변경은 보존한다. 작성·검토 체크는 문서에 한정하며 제품 구현·실제 외부 연동 성공을 뜻하지 않는다.
+
+2026-12-05 재검토에서 기존 80개 검토 체크를 모두 다시 열었고, 최신 통계 정의가 미반영된 STATS-001/002는 작성 체크도 다시 열었다. 아래 양방향 대조·보완·별도 검토 후 문서 범위의 80개 체크를 다시 완료했다. 이전 기록은 당시 판정으로 보존하며 기술 계약·공급자/실행 잔여는 완료로 옮기지 않았다.
 
 ## 체크 기준과 재개 방법
 
@@ -20,86 +22,195 @@
 
 | 요구 ID | 기능 | 명세 | 작성 | 검토 | 누락·모순·남은 작업 |
 | --- | --- | --- | --- | --- | --- |
-| REQ-AUTH-001 | 현재 가입·로그인 수단과 선택 흐름을 유지해 실제 인증으로 연결한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-001) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) |
-| REQ-AUTH-002 | 이메일 입력·6자리 코드 확인·재전송·만료·재시도를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-002) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) |
-| REQ-AUTH-003 | 로그인 유도 후 원래 행동의 맥락으로 복귀한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-003) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) |
-| REQ-AUTH-004 | 로그아웃·계정 전환·세션 복원에서 개인 상태를 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-004) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) |
-| REQ-AUTH-005 | 관심사·추천 대상 선택과 온보딩 진행을 저장·재개한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-005) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-AUTH-006 | 온보딩 알림 선택과 실제 OS 권한을 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-006) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-001 | 온보딩·설정·혜택 제한 지점에서 같은 멤버십 선택으로 연결한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-001) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-002 | Member/Friend와 월간/연간 선택, 가격·혜택 안내를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-002) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-003 | 실제 구매에서는 조회한 상품·주기·통화·가격과 구매 대상을 일치시킨다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-003) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-004 | 선택→처리 중→성공 확인→환영→읽기/원래 화면 복귀를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-004) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-005 | 구매 오류·닫기·취소·계정 전환을 처리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-005) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-006 | 구매 응답과 확정된 계정별 구독 기록이 일치한 뒤 성공을 표시한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-006) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-007 | 같은 구매의 중복 처리와 오래된 결과의 덮어쓰기를 막는다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-007) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-008 | 현재 플랜 표시와 변경 제한을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-008) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-009 | 구독 혜택을 로그인·현재 세션·확정 등급으로 검증한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-009) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-010 | 재로그인·앱 재실행·구매 복원에서 확정 구독을 다시 조회한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-010) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-011 | 갱신·해지·만료·취소/환불 등 실제 구독 결과와 혜택 상태를 동기화한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-011) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEM-012 | 혜택 설명과 실제 구현 범위를 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-012) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) |
-| REQ-DISC-001 | Home의 For you·Following·Featured와 글 이동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-001) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-DISC-002 | Stories·People·Publications·Topics·Lists 검색을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-002) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-DISC-003 | Explore 추천·토픽·Publication 상세, 관련 글·큐레이션 목록과 관계 조작을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-003) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-DISC-004 | 추천 조정·대상 필터·관심/관계 변경을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-004) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [반복 검토](#repeat-review-20261203) |
-| REQ-DISC-005 | Show less like this의 글 숨김과 Undo를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [반복 검토](#repeat-review-20261203) |
-| REQ-READ-001 | 현재 읽기 화면의 제목·작성자·발행 정보·본문·사진·회원 전용 표시와 관련 행동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-001) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-READ-002 | 현재 예시 콘텐츠의 사실/해석·설명 수준 선택과 기본 읽기 수준을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-002) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-READ-003 | 구절 선택·개인 하이라이트 저장/해제·목록 재진입을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-003) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-READ-004 | 구절 복사·인용 댓글·공유를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-004) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-READ-005 | 읽기 기록·개별 삭제·전체 삭제·삭제 전 확인/취소를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-005) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-001 | 제목·본문·블록과 인라인 서식을 편집·저장한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-001) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-002 | Undo/Redo와 작성기의 사진 경계 선택을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-002) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-003 | 카메라·기기 사진·Unsplash 검색 경로의 사진 삽입과 사용자 멘션을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-003) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-004 | 초안을 자동 저장·목록 조회·재개하고 이탈 시 저장 결과를 확인한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-004) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-005 | 발행 전 입력·0~5개 토픽·Publication·Public/Unlisted 선택을 검증한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-005) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-006 | 작성자의 발행 결과를 내 글·프로필·읽기·통계에 연결한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-006) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) |
-| REQ-WRITE-007 | 발행 후 초안 종결과 공개 탐색을 일관되게 처리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-007) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) |
-| REQ-LIST-001 | 글을 하나 이상의 목록에 저장·해제한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-001) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-LIST-002 | 목록 생성·이름/설명 편집·삭제를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-002) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-LIST-003 | 목록 항목의 메모·순서 변경과 저장/취소를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-003) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-LIST-004 | 항목 제거와 해당 제거의 Undo를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-004) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-LIST-005 | 일반 목록의 공개/비공개와 타인 공개 목록 읽기·저장을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-005) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-LIST-006 | 소유자 관리와 방문자 반응·댓글·공유 권한을 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-006) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-001 | 내 프로필 편집과 작가 상세·글·관계 목록을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-001) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-002 | 작가·Publication·토픽의 팔로우/해제와 작가 이메일 구독을 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-002) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-003 | 작가/Publication 음소거·해제와 작가 차단·해제·차단 목록을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-003) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-004 | 글·목록 박수와 총수/내 기여 조회·기여 취소를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-004) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-005 | 글·목록 댓글·답글 작성, 정렬, 본인 편집·삭제를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-005) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-006 | 토론 소유자의 개별 숨김/해제·숨긴 응답 조회·토론 종료/재개·전체 숨김과 이용 원칙 안내를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-006) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-007 | 글·작가·목록·응답의 신고 사유 선택·제출·취소와 선택적 차단을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-007) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-008 | 댓글·답글 자체의 박수 반응과 취소를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-008) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-SOC-009 | 긴 댓글 펼치기/접기와 답글 표시/접기·추가 표시를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-009) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) |
-| REQ-SHARE-001 | 글·발행 글·작가·Publication·토픽·공개 목록·구절을 공유한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-001) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-SHARE-002 | Friend Link 생성·실행 시 대상과 자격을 재검사한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-002) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-SHARE-003 | 링크를 열 때 공개·삭제·권한 상태를 검사한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-003) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-SHARE-004 | 공유 대상/구절 카드의 이미지 미리보기·색상 선택·이미지 저장을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-004) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [반복 검토](#repeat-review-20261203) |
-| REQ-NOTI-001 | 계정별 알림 목록·읽음 처리·대상 이동을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-001) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [반복 검토](#repeat-review-20261203) |
-| REQ-NOTI-002 | 알림·이메일·Digest 설정을 공통 상태로 관리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-002) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-NOTI-003 | 설치 기기 권한과 계정 수신 선호를 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-003) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-NOTI-004 | Digest 최근 발행분 조회·날짜 선택·설정 이동을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-004) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-MEDIA-001 | 글 듣기의 시작·일시정지·재개·탐색·종료·속도·음성 선택을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-001) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-MEDIA-002 | 목록 다운로드·진행·완료·취소·삭제·갱신을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-002) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEDIA-003 | 실제 다운로드 자료를 영속 보관해 오프라인에서 읽는다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-003) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) |
-| REQ-MEDIA-004 | Friend의 커스텀 앱 아이콘 선택과 실제 적용 결과를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-004) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) |
-| REQ-SET-001 | 앱 테마와 본문 표시 설정을 구분해 보존한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-001) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-SET-002 | 계정 정보·이메일 수신·차단 목록·로그아웃 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-SET-003 | Help·Terms·Privacy·앱 평가 및 OS 설정 이동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-003) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-SET-004 | More app controls의 기기 앱 설정·앱 알림 설정·앱 아이콘 설정 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-004) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-STATS-001 | 자신의 글에 대한 Monthly/Lifetime·Views/Reads·정렬을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-STATS-002 | 기간·집계 시각·0·미집계·빈 결과와 새로고침을 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-002) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-WEB-001 | 홈·Contents·Launch·Privacy·Terms·Support의 현재 경로와 구성을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-001) | [x] | [x] | [대조 근거](#review-web) · 상세 계약 T09 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| REQ-WEB-002 | 푸터의 Kor/Eng와 아이콘 테마 선택을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-002) | [x] | [x] | [대조 근거](#review-web) · 상세 계약 T09 · [반복 검토](#repeat-review-20261203) |
-| REQ-WEB-003 | 현재 문의 작성·검증·메일 앱 전달/복사와 계정 삭제 안내를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-003) | [x] | [x] | [대조 근거](#review-web) · 상세 계약 T09 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
-| NFR-001 | 인증·소유권·공개 범위·멤버십 자격을 서버에서도 강제한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-001) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-002 | 확정한 개인/공개 데이터를 영속 저장한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-002) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-003 | 중복·충돌·응답 유실·역순 결과에 정합성을 보장한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-003) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-004 | 로딩·빈 상태·오류·취소·뒤로가기·재진입을 명세한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-004) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-005 | 파일·본문·선택 범위의 소유권과 수명을 관리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-005) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-006 | 현재 iOS·Android 동작과 접근성을 보존한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-006) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-007 | 거래·요청·발행·발송의 결과를 추적할 수 있게 한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-007) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-008 | 성능·호환·복구를 실제 환경에서 검증한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-008) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) |
-| NFR-009 | 문서·mock·제품 동작·외부 효과의 증거를 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-009) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) |
+| REQ-AUTH-001 | 현재 가입·로그인 수단과 선택 흐름을 유지해 실제 인증으로 연결한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-001) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-AUTH-002 | 이메일 입력·6자리 코드 확인·재전송·만료·재시도를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-002) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-AUTH-003 | 로그인 유도 후 원래 행동의 맥락으로 복귀한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-003) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-AUTH-004 | 로그아웃·계정 전환·세션 복원에서 개인 상태를 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-004) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-AUTH-005 | 관심사·추천 대상 선택과 온보딩 진행을 저장·재개한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-005) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-AUTH-006 | 온보딩 알림 선택과 실제 OS 권한을 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/AUTH_ONBOARDING.md#req-auth-006) | [x] | [x] | [대조 근거](#review-auth) · 상세 계약 T01 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-001 | 온보딩·설정·혜택 제한 지점에서 같은 멤버십 선택으로 연결한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-001) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-002 | Member/Friend와 월간/연간 선택, 가격·혜택 안내를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-002) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-003 | 실제 구매에서는 조회한 상품·주기·통화·가격과 구매 대상을 일치시킨다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-003) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-004 | 선택→처리 중→성공 확인→환영→읽기/원래 화면 복귀를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-004) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-005 | 구매 오류·닫기·취소·계정 전환을 처리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-005) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-006 | 구매 응답과 확정된 계정별 구독 기록이 일치한 뒤 성공을 표시한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-006) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-007 | 같은 구매의 중복 처리와 오래된 결과의 덮어쓰기를 막는다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-007) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-008 | 현재 플랜 표시와 변경 제한을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-008) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-009 | 구독 혜택을 로그인·현재 세션·확정 등급으로 검증한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-009) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-010 | 재로그인·앱 재실행·구매 복원에서 확정 구독을 다시 조회한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-010) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-011 | 갱신·해지·만료·취소/환불 등 실제 구독 결과와 혜택 상태를 동기화한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-011) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEM-012 | 혜택 설명과 실제 구현 범위를 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEMBERSHIP.md#req-mem-012) | [x] | [x] | [대조 근거](#review-membership) · 상세 계약 T03·T06·T07 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-DISC-001 | Home의 For you·Following·Featured와 글 이동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-001) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-DISC-002 | Stories·People·Publications·Topics·Lists 검색을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-002) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-DISC-003 | Explore 추천·토픽·Publication 상세, 관련 글·큐레이션 목록과 관계 조작을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-003) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-DISC-004 | 추천 조정·대상 필터·관심/관계 변경을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-004) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-DISC-005 | Show less like this의 글 숨김과 Undo를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/DISCOVERY.md#req-disc-005) | [x] | [x] | [대조 근거](#review-discovery) · 상세 계약 T05 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-READ-001 | 현재 읽기 화면의 제목·작성자·발행 정보·본문·사진·회원 전용 표시와 관련 행동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-001) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-READ-002 | 현재 예시 콘텐츠의 사실/해석·설명 수준 선택과 기본 읽기 수준을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-002) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-READ-003 | 구절 선택·개인 하이라이트 저장/해제·목록 재진입을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-003) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-READ-004 | 구절 복사·인용 댓글·공유를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-004) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-READ-005 | 읽기 기록·개별 삭제·전체 삭제·삭제 전 확인/취소를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/READING.md#req-read-005) | [x] | [x] | [대조 근거](#review-reading) · 상세 계약 T02·T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-001 | 제목·본문·블록과 인라인 서식을 편집·저장한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-001) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-002 | Undo/Redo와 작성기의 사진 경계 선택을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-002) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-003 | 카메라·기기 사진·Unsplash 검색 경로의 사진 삽입과 사용자 멘션을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-003) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-004 | 초안을 자동 저장·목록 조회·재개하고 이탈 시 저장 결과를 확인한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-004) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-005 | 발행 전 입력·0~5개 토픽·Publication·Public/Unlisted 선택을 검증한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-005) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-006 | 작성자의 발행 결과를 내 글·프로필·읽기·통계에 연결한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-006) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WRITE-007 | 발행 후 초안 종결과 공개 탐색을 일관되게 처리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WRITING.md#req-write-007) | [x] | [x] | [대조 근거](#review-writing) · 상세 계약 T02 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-LIST-001 | 글을 하나 이상의 목록에 저장·해제한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-001) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-LIST-002 | 목록 생성·이름/설명 편집·삭제를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-002) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-LIST-003 | 목록 항목의 메모·순서 변경과 저장/취소를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-003) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-LIST-004 | 항목 제거와 해당 제거의 Undo를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-004) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-LIST-005 | 일반 목록의 공개/비공개와 타인 공개 목록 읽기·저장을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-005) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-LIST-006 | 소유자 관리와 방문자 반응·댓글·공유 권한을 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/LIBRARY.md#req-list-006) | [x] | [x] | [대조 근거](#review-library) · 상세 계약 T04·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-001 | 내 프로필 편집과 작가 상세·글·관계 목록을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-001) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-002 | 작가·Publication·토픽의 팔로우/해제와 작가 이메일 구독을 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-002) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-003 | 작가/Publication 음소거·해제와 작가 차단·해제·차단 목록을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-003) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-004 | 글·목록 박수와 총수/내 기여 조회·기여 취소를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-004) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-005 | 글·목록 댓글·답글 작성, 정렬, 본인 편집·삭제를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-005) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-006 | 토론 소유자의 개별 숨김/해제·숨긴 응답 조회·토론 종료/재개·전체 숨김과 이용 원칙 안내를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-006) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-007 | 글·작가·목록·응답의 신고 사유 선택·제출·취소와 선택적 차단을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-007) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-008 | 댓글·답글 자체의 박수 반응과 취소를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-008) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SOC-009 | 긴 댓글 펼치기/접기와 답글 표시/접기·추가 표시를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SOCIAL.md#req-soc-009) | [x] | [x] | [대조 근거](#review-social) · 상세 계약 T04 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SHARE-001 | 글·발행 글·작가·Publication·토픽·공개 목록·구절을 공유한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-001) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SHARE-002 | Friend Link 생성·실행 시 대상과 자격을 재검사한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-002) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SHARE-003 | 링크를 열 때 공개·삭제·권한 상태를 검사한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-003) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SHARE-004 | 공유 대상/구절 카드의 이미지 미리보기·색상 선택·이미지 저장을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SHARING.md#req-share-004) | [x] | [x] | [대조 근거](#review-sharing) · 상세 계약 T07·T06 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-NOTI-001 | 계정별 알림 목록·읽음 처리·대상 이동을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-001) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-NOTI-002 | 알림·이메일·Digest 설정을 공통 상태로 관리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-002) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-NOTI-003 | 설치 기기 권한과 계정 수신 선호를 분리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-003) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-NOTI-004 | Digest 최근 발행분 조회·날짜 선택·설정 이동을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/NOTIFICATIONS.md#req-noti-004) | [x] | [x] | [대조 근거](#review-notifications) · 상세 계약 T05 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEDIA-001 | 글 듣기의 시작·일시정지·재개·탐색·종료·속도·음성 선택을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-001) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEDIA-002 | 목록 다운로드·진행·완료·취소·삭제·갱신을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-002) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEDIA-003 | 실제 다운로드 자료를 영속 보관해 오프라인에서 읽는다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-003) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-MEDIA-004 | Friend의 커스텀 앱 아이콘 선택과 실제 적용 결과를 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/MEDIA.md#req-media-004) | [x] | [x] | [대조 근거](#review-media) · 상세 계약 T06·T03 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SET-001 | 앱 테마와 본문 표시 설정을 구분해 보존한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-001) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SET-002 | 계정 정보·이메일 수신·차단 목록·로그아웃 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-002) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SET-003 | Help·Terms·Privacy·앱 평가 및 OS 설정 이동을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-003) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-SET-004 | More app controls의 기기 앱 설정·앱 알림 설정·앱 아이콘 설정 진입을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-set-004) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-STATS-001 | 자신의 글에 대한 Monthly/Lifetime·Views/Reads·정렬을 제공한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-001) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) · [12/05 보완·재검토](#review-20261205) |
+| REQ-STATS-002 | 기간·집계 시각·0·미집계·빈 결과와 새로고침을 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#req-stats-002) | [x] | [x] | [대조 근거](#review-settings-stats) · 상세 계약 T01·T05·T09 · [반복 검토](#repeat-review-20261203) · [12/05 보완·재검토](#review-20261205) |
+| REQ-WEB-001 | 홈·Contents·Launch·Privacy·Terms·Support의 현재 경로와 구성을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-001) | [x] | [x] | [대조 근거](#review-web) · 상세 계약 T09 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WEB-002 | 푸터의 Kor/Eng와 아이콘 테마 선택을 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-002) | [x] | [x] | [대조 근거](#review-web) · 상세 계약 T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| REQ-WEB-003 | 현재 문의 작성·검증·메일 앱 전달/복사와 계정 삭제 안내를 유지한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/WEB.md#req-web-003) | [x] | [x] | [대조 근거](#review-web) · 상세 계약 T09 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-001 | 인증·소유권·공개 범위·멤버십 자격을 서버에서도 강제한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-001) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-002 | 확정한 개인/공개 데이터를 영속 저장한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-002) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-003 | 중복·충돌·응답 유실·역순 결과에 정합성을 보장한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-003) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-004 | 로딩·빈 상태·오류·취소·뒤로가기·재진입을 명세한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-004) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-005 | 파일·본문·선택 범위의 소유권과 수명을 관리한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-005) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-006 | 현재 iOS·Android 동작과 접근성을 보존한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-006) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-007 | 거래·요청·발행·발송의 결과를 추적할 수 있게 한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-007) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-008 | 성능·호환·복구를 실제 환경에서 검증한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-008) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+| NFR-009 | 문서·mock·제품 동작·외부 효과의 증거를 구분한다. | [명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md#nfr-009) | [x] | [x] | [대조 근거](#review-common) · 상세 계약 T01~T09 · [추가 재검토](#recheck-20261203) · [반복 검토](#repeat-review-20261203) · [12/05 일치·재검토](#review-20261205) |
+
+<a id="review-20261205"></a>
+
+## 전체 기능 명세 재검토 — 2026-12-05
+
+입력: [최신 요구사항](../AGENT/DESIGN/REQUIREMENTS.md), [1단계 12월 5일 재검토·인계](REQUIREMENTS_01_RESULT.md#handoff-20261205), [프로젝트 범위](../AGENT/PROJECT_SCOPE.md), [공통 규칙](../AGENT/SOFTWARE_AGENT/COMMON/ENGINEERING_RULES.md), [변경 보존·별도 검토 규칙](../AGENT/SOFTWARE_AGENT/COMMON/QUALITY_AND_WORKFLOW.md). 재현 기준은 현재 FE·보관 medium 우선, 로컬 공백은 공식 Medium 보완, 최신 사용자 결정 적용이다. 멤버십·구독·결제·혜택 유지와 Facebook/P01 제외를 유지한다. 3~5단계는 영향 확인에만 사용했으며 그 설명을 원본 행동의 정답으로 사용하지 않았다.
+
+검토 대상은 색인 1개·하위 14개·이 체크리스트의 총 16개 문서, 기능 요구 71개·품질 요구 9개다. 현재 FE의 화면/handler·검증·상태 저장소/source와 관련 테스트의 기대값, 보관 63개 ANALYSIS의 관찰·규칙·미수록 경계를 읽고 F01~F63·C01~C72·FE 27개 영역 연결을 대조했다. 기존 Web 3개 요구도 현재 Web 코드로 확인했다. F63의 프로필 진입·Monthly·Lifetime 원본 이미지 3개를 직접 확인했으며, 보관 이미지 200개 전체의 새 시각 검사를 뜻하지 않는다.
+
+### 요구 ID별 판정과 직접 대조 범위
+
+위 80행의 최신 판정 링크가 개별 ID의 판정이다. 아래는 동일 검토를 영역별로 묶은 근거다. 기존 근거 절의 파일 경로를 재사용하되 과거 완료 문구를 이번 대조의 증거로 대체하지 않았다. ‘일치’는 확인한 재현 동작과 명세의 일치이며 해당 행의 T 항목까지 구현·연동이 끝났다는 뜻이 아니다.
+
+| 요구 ID 범위 | 수 | 이번 직접 대조·판정 |
+| --- | --- | --- |
+| REQ-AUTH-001~006 | 6 | [인증 근거](#review-auth)의 EmailLogin/createEmailAttempt/createAuthStore·onboardingSource와 [온보딩 테스트](../FE/src/features/onboarding/onboarding.test.ts): 40 UTF-16·6자리·늦은 challenge 취소, 로그인 후 행동 자동 실행 없음, 신규/중단 단계 재개·같은 명령 유실 재시도 확인. 동작 일치, Facebook 제외가 현재 mock에 구현됐다고 판정하지 않음 |
+| REQ-MEM-001~012 | 12 | [멤버십 근거](#review-membership)의 session/source·혜택 및 [테스트](../FE/src/features/membership/createMembershipSession.test.ts): 선택/제출/확정 기록, 닫기/주기 변경과 이미 확정된 권한, 거래 중복/응답 일치, 복원/갱신의 실제 연동 경계 확인. 동작 일치, 현재 Friend 하향 제한·혜택 유지 |
+| REQ-DISC-001~005 | 5 | [탐색 근거](#review-discovery)의 HomeFeedScreen/SearchScreen·mockSearchSource·추천 상태: Featured 빈 화면, 5종 검색·NFC/공백 정규화·clear와 Cancel 차이, follow/mute/Show less·Undo 확인. 동작 일치, fixture 순위를 운영 추천 알고리즘으로 확정하지 않음 |
+| REQ-READ-001~005 | 5 | [읽기 근거](#review-reading)와 [강조 테스트](../FE/src/features/highlights/createHighlightStore.test.ts): 수준 임시 선택/Save, 버전·UTF-16 범위, 접근 철회 후 새 저장 거부와 기존 강조 제거, 이력 삭제/새 방문·Unavailable 확인. 동작 일치, 이력/Viewed와 통계 인정 분리 |
+| REQ-WRITE-001~007 | 7 | [작성 근거](#review-writing)의 editorHistory/createDraftSession/draftSource/PublishTopics: schemaVersion 3·750ms/100 Undo·600ms 자동 저장은 현재 FE 동작으로 확인, 저장 version과 편집 이력 분리. 토픽 0~5/Save·발행 uncertain 재시도·종결 초안 부활 금지·Public/Unlisted 확인. 동작 일치, 운영 재시도/보존 시간으로 전용하지 않음 |
+| REQ-LIST-001~006 | 6 | [목록 근거](#review-library)의 SaveToListSheet/createUserListStore·공개 목록 source: 이름60/설명280·메모 제한과 분리, Done/Cancel·Undo 인접 순서/메모, 공개 철회 후 타인 저장 정리·재공개 비복원 확인. 동작 일치 |
+| REQ-SOC-001~009 | 9 | [소통 근거](#review-social)의 ProfileEditorSheet/FollowControl·응답 source/rows/visibility: 부모 Save·저장 중 후속 입력, 작가 이메일/Following 메뉴, 차단 프로필과 본문 접근 차이, 삭제 자리/자식 답글·응답 정렬·토론 닫기·박수/신고 확인. 동작 일치, 삭제/정책 글 원본 색인 설명은 FS-R41로 정정 |
+| REQ-SHARE-001~004 | 4 | [공유 근거](#review-sharing)의 types/ShareSheet/native·Web 어댑터: 대상 공개 범위·Friend와 자기 글 예외, 미리보기 URL, returned/cancelled·이미지 capture/release·실제 수신/저장 경계 확인. 동작 일치, 현재 공식 플랜의 확대된 Friend Link 자격으로 덮어쓰지 않음 |
+| REQ-NOTI-001~004 | 4 | [알림 근거](#review-notifications)와 [테스트](../FE/src/features/notifications/notifications.test.ts): 17개 기본값·필드별 독립 저장, 목적지별 접근 뒤 읽음/읽음만 Retry·계정 전환, OS 권한 조회와 요청 분리, 최근 10개 발행분·날짜 Done/Cancel 확인. 동작 일치, 편성/발송 시각·보존 기한 미확인 유지 |
+| REQ-MEDIA-001~004 | 4 | [미디어 근거](#review-media)와 [음성 검색](../FE/src/features/listening/useListeningVoices.ts), [아이콘 테스트](../FE/src/features/app-icon/createAppIconStore.test.ts): 실제 비동기 검색 실패/Retry·Done, 재생 상태, 동일 내용/버전 사본 재사용·철회 정리, OS 아이콘 확정과 계정 자격 분리 확인. 동작 일치, 영속 오프라인/실제 음성 미검증 |
+| REQ-SET-001~004 | 4 | [설정 근거](#review-settings-stats): 표시 설정 전체값 순차 저장과 알림 필드 저장 차이, 내부 안내→명시적 외부 열기, More controls 세 목적지·계정 메뉴 확인. 동작 일치, T01의 제외 기능 잔존 표현은 FS-R40으로 정정 |
+| REQ-STATS-001~002 | 2 | StoryStatsScreen/useStoryStats·source/validator와 [집계 테스트](../FE/src/features/story-stats/storyStats.test.ts), [늦은 응답 테스트](../FE/src/features/story-stats/useStoryStats.test.tsx), F63 이미지/공식 자료 직접 대조. FS-R39로 공개 인정 기준 보완. UTC·Updated daily·소유 글·동률 정렬·null/0·독립 Retry 유지, 실제 측정 수집 없음 확인 |
+| REQ-WEB-001~003 | 3 | [Web 근거](#review-web)의 App/언어/테마·문의 처리: 여섯 경로·/#app 이동·본문 dialog, 254/1000 입력 제한·mailto/복사·삭제 주제의 실제 의미 확인. 동작 일치, 운영 주소·공개 무료 문구 정합성은 T09 유지 |
+| NFR-001~009 | 9 | [공통 명세](../AGENT/DESIGN/FUNCTIONAL_SPEC/COMMON.md)의 권한·영속성·중복/유실·화면 수명·파일·플랫폼·추적·복구·증거 구분을 위 source/adapter 및 X01~X13과 연결. 기능 명세 일치, 실제 서버 강제/성능/기기/복구 실행은 미검증 |
+
+### 발견·수정 전후
+
+| ID | 분류·수정 전 | 수정·이유·대안·영향 |
+| --- | --- | --- |
+| FS-R38 | 기존 근거 반영 누락: 색인의 기준이 로컬 자료만 기술하고 최신 1단계/공식 보완을 연결하지 않음. 현재 상태가 12월 3일 검토·과거 다음 단계로 표시됨 | 최신 입력·우선순위·공식 차이 처리와 이번 판정 위치 추가, 다음은 3단계 데이터 관계 재검토로 명시. 과거 기록을 지우는 대신 당시 이력으로 보존. 기존 ID/기능 확대 없음 |
+| FS-R39 | 기존 근거 반영 누락: STATS-001/002·T05가 인정 정의 전체를 후속으로 남겨 5초/30초·사용자/일 의미와 최신 요구를 연결하지 못함 | 통계 본문·수용 기준·X10/T05·F63/C54 보완. fixture userId는 작성자이며 독자 dedup 증거가 아님을 명시. 정의 전체 미정 유지/현재 공식 화면 전체 도입 대안은 각각 최신 요구/로컬 범위와 충돌하므로 채택하지 않음. 실제 식별/누적/집계 완료/수명 잔여 유지 |
+| FS-R40 | 최신 제외 결정의 연결 표현 누락: AUTH/SET 본문과 달리 T01에 포괄적 ‘연결/해제 유지·계정 연결 계약’이 잔존. F58/C46/C67도 원본 Facebook을 현 대상으로 읽을 여지 | T01은 허용 인증 수단의 계정 식별 대응으로 한정하고 Facebook/P01 N/A 명시. 색인은 보관 메뉴/종류 수와 현 대상 구분. 상단 제외 공지만 의존하는 대안보다 인계 행 자체의 오독 방지. 새 계정 연결 기능 없음 |
+| FS-R41 | 원본 추적 설명 오배치: F32 삭제 흐름에 ‘원칙 글 재사용’ 설명, F50 항목 제거에 ‘비공개 전환·타인 저장 철회’ 설명 | F32/F34는 삭제와 정책 글, F49/F50은 비공개 전환과 항목 Remove/Undo로 설명 정정. 삭제 자리/자식 답글·Undo 순서 등 FE 보완을 원본 캡처 사실과 구분. 원본 경로·요구 ID·기능 계약은 보존 |
+
+### 발견 사항의 판정 경계
+
+| 분류 | 이번 판정 |
+| --- | --- |
+| 재현 기준과 일치 | 78개 요구의 기존 기능/품질 계약 유지. 통계 2개도 화면 동작은 유지하고 최신 요구의 공개 인정 의미만 보완 |
+| 기존 근거 누락·잘못 해석 | FS-R38~R41. 본문·인계·색인·검토 기록에 반영 후 별도 재대조 완료 |
+| 임의 추가 기능·정책 | 이번에 새 제품 정책을 확정하지 않음. 현 공식 추가 지표/플랜/이메일 메뉴, 조회 수를 보존 기간으로 바꾸는 확장은 채택하지 않음. T01 잔존 문구는 제외 결정에 맞게 좁힘 |
+| 서버 내부 기술 설계 | 실제 권한/세션 검증·중복 명령·동시 저장·발행 종결·접근 철회, 측정 접수/인정/집계 분리·늦은 입력/재집계·완료 증거는 기존 T01~T08의 필요 조건. 새 사용자 화면/권리 정책과 구분 |
+| 확인한 공개 자료로 미확인 | 독자/guest 식별·정확한 시간 누적·중복 범위/일 경계, tailored/수신자 선정·Digest 편성 시각, 보존/폐기 상세. 모든 공개 자료에 없다고 단정하지 않음 |
+| 실제 구현·연동 후 검증 | 인증·결제·발송·실측·음성·영속 파일·OS 동작·성능/복구. 현재 코드/테스트 기대값과 공식 문서 확인으로 통과 처리하지 않음 |
+
+### 공식 자료 직접 확인
+
+아래 6개는 **2026-12-05 직접 열람**했다. 로컬 근거와 우선순위를 바꾸지 않으며, 기존 [1단계 공식 자료 기록](REQUIREMENTS_01_RESULT.md)과 함께 적용한다.
+
+| 자료·문서 갱신일 | 플랫폼·적용 범위 | 로컬 차이·한계·처리 |
+| --- | --- | --- |
+| [Stats](https://help.medium.com/hc/en-us/articles/215108608-Stats), 2026-11-13 | Web/App, 총괄 통계의 인정 정의 | [통계 경계](../AGENT/DESIGN/FUNCTIONAL_SPEC/SETTINGS_STATS.md#stats-definition-boundary)에 반영. 새 지표·탭·현재 공식 갱신 간격은 도입하지 않음 |
+| [Stats FAQ](https://help.medium.com/hc/en-us/articles/360024113314-Frequently-asked-questions-about-Medium-Stats), 2026-11-13 | 통계 공통, 단기/안정 수치의 차이 | 중복/오류 정리 설명은 참고. 정확한 수집 완료·늦은 자료 마감·보존 계약을 입증하지 않음 |
+| [Story’s detailed stats page](https://help.medium.com/hc/en-us/articles/34831991136151-Story-s-detailed-stats-page), 2026-11-13 | 개별 글 상세 통계 | Read 정의 확인. 별도 화면의 갱신 간격/추가 분석을 로컬 총괄 화면에 혼합하지 않음 |
+| [Medium plans](https://help.medium.com/hc/en-us/articles/115004545567-Medium-plans), 2026-11-26 | Web 가격·App 스토어 차이와 플랜/혜택 | 현재 공식 Pro Writer Tools/TK Pro·Member의 Friend Link 확대는 로컬 기능에 추가하지 않음. 로컬 Member/Friend·기존 Friend Link 자격/자기 글 예외 유지. 공식 Web 가격으로 앱 상품/연간 가격을 확정하지 않음 |
+| [Adjust email preferences](https://help.medium.com/hc/en-us/articles/115004745947-Adjust-email-preferences), 2026-11-13 | Web/App 이메일 선호·Digest 의미 | 관심사/편집 추천·작가 이메일/사회 활동을 참고하되 현 공식 이메일 변경·추가 종류를 메뉴에 도입하지 않음. FE 17개 값·Push/Email 독립성과 채널 차이 유지 |
+| [What happens when you publish](https://help.medium.com/hc/en-us/articles/360018677974-What-happens-to-your-story-when-you-publish-on-Medium), 2026-11-13 | Web/App 배포·이메일 Digest | 관심/팔로우/이력 기반 개인화 설명과 모든 팔로워의 Digest 수록을 보장하지 않는 경계 확인. 정확한 순위·편성량·발송 시각/Push 대응은 미확인, mailing list·새 발송 UI 추가 없음 |
+
+<a id="handoff-20261205"></a>
+
+### 남은 미확인 사항과 3단계 인계
+
+다음은 **3단계 데이터 관계 초안의 처음부터 재검토**다. 아래는 영향과 후속 확인만 기록한 것이며 1단계 또는 3~5단계 문서/체크리스트는 수정하지 않았다.
+
+| 연결 | 다음 검토에서 확인할 내용·완료로 넘기지 않은 범위 |
+| --- | --- |
+| 1단계 | 새 요구 ID·범위 변경 없음. 이번 통계 보완은 이미 채택된 요구의 전파. 추가 요구사항 수정 필요를 발견하지 못함 |
+| 3단계 전체 관계 | 80개 요구 기준으로 계정/세션·소유권/공개 범위, 임시 선택/확정 저장/OS 효과, 삭제 자리/자식 답글·목록 철회/사본·Undo·발행 종결·파일 수명을 재대조. 목록 삭제와 원문 삭제, 이력 삭제와 측정 자료 삭제를 혼용하지 않음 |
+| 3단계 통계 | 작성자 소유와 독자 식별, 측정 주장/검증된 인정/집계 결과/완료 근거를 구분. 5초/30초 의미를 보존하되 식별/시간 누적·중복 키 범위/일 경계·늦은 입력/재집계·보존을 이미 정해진 것으로 읽지 않음. 이번에는 컬럼·키·관계를 재설계하지 않음 |
+| 4단계 API 윤곽 | STA001~003의 조회/접수/인정·0/null/지연·중복 설명에 최신 정의의 영향 확인. 조회/Refresh가 측정 발생 명령이 되지 않도록 대조 |
+| 5단계 영역5 | NS-U02·NS-F20/21 및 ANA03/04·STA003의 과거 ‘공식 정의 미채택’ 설명은 후속 재검토 필요. 정의가 채택돼도 실제 판정·집계 완료 계약은 미해결. NS-U01/03·NS-F12/17/22와 다른 영역의 독립 잔여도 완료로 처리하지 않음 |
+| T05·T08 공개 한계 | 정확한 tailored/수신자 선정·편성/발송 일정·자료 보존/폐기, 독자/guest/시간 누적/일 경계는 확인 범위를 기록하고 기술적으로 구현할 부분과 추가 근거가 필요한 부분을 나눌 것. 최근 10개/500개/fixture 시각을 TTL로 전용하지 않음 |
+| 공급자·실행 | 상품/지역 가격·거래/갱신·인증 콜백/메일·실제 음성/파일/토큰/공개 링크, OS·성능·복구는 T01~T09 및 기존 CA-P03/MM-P01/MM-U01 등 인계 유지. DB/API 전체 통합 착수/완료 승인으로 읽지 않음 |
+
+지금 추가 사용자 답변이 있어야만 검토를 진행할 수 있는 기준 충돌은 발견되지 않았다. 공개 자료로 확인할 수 있는 내용을 새 제품 정책 선택으로 돌리지 않았다.
+
+### 수정 후 별도 검토와 검사
+
+1회차에서 전체 80개와 원본/FE를 대조해 FS-R38~R41을 보완했다. 이후 2회차는 수정된 문서에서 FE/원본으로 거꾸로 따라가며 통계 2개와 아래 연결 조건을 다시 대조했다. 나머지 78개 기능/품질 계약의 6개 본문 필드가 시작 상태와 같고 새 공통 인계/기준과 충돌하지 않는지 확인했다. 기존 완료 체크를 근거로 삼지 않았다.
+
+| 재검토 조건 | 대조·결과 |
+| --- | --- |
+| 임시 선택/저장/복귀 | Save to·프로필 하위 Done/부모 Save·토픽 Save·음성 Done·Digest 날짜, 즉시 제출인 스위치·Stats 월/정렬과 비교. 기존 확정 시점 유지 |
+| 중복/응답 유실/동시 변경 | 초안 발행 receipt와 종결·박수 Undo·구매 확정 기록·알림 필드별 실패 복구의 source/테스트 기대값과 NFR-003/X02/X06/X09를 대조. 제출 후 닫기를 거래 롤백으로 읽지 않음 |
+| 계정 전환/늦은 응답 | auth/온보딩·프로필·알림·Stats의 owner/session/request 경계와 재진입을 대조. OS 권한/아이콘은 설치 단위, 개인 선호는 계정 단위 유지 |
+| 공개 철회/접근 | 공개 목록→타인 저장→비공개→재공개의 저장 비복원, 사본 조정·반응 거부·알림 이동을 LIST/MEDIA/SHARE/NOTI와 대조. 차단 작가 프로필 자체 진입과 글/목록 제한을 구분 |
+| 삭제/Undo | 댓글 본문·인용 제거와 삭제 자리/자식 답글, 항목 Remove의 메모·인접 순서 Undo, 목록 삭제·History 삭제·원문을 구분. 색인 F32/F34/F49/F50도 해당 원본과 재대조 |
+| 측정/늦은 입력/재집계 | 공개 5초/30초·사용자/일 의미와 FE의 작성자별 집계 fixture를 분리. 재전송 중복과 독자/일 중복을 구분하며 source에 실제 체류 수집이 없음을 확인. 집계 완료/재집계 프로토콜은 남은 기술 검증 |
+| 자료 수명 | Digest 최근 10개·이력 500개 창·UI debounce/Undo 묶음·예시 날짜를 서버 보존 기한으로 바꾸지 않음. 삭제/권한 철회와 발송/측정 근거의 보존·폐기를 분리한 T05/T08 인계 유지 |
+| 원본/공식 차이·지원 경계 | F63 원본의 UTC/Updated daily를 유지하고 최신 공식 화면/플랜/메뉴 확장을 제외. 멤버십/혜택 유지, Facebook/P01 제외, 읽기 History Undo·발행 글 수정/삭제 등 기존 미지원 보존 |
+
+예비 문서 검사에서 새 통계→요구사항 링크의 존재하지 않는 `req-stats` 앵커 1개를 발견해 실제 `req-settings`로 수정했다. 수정문과 해당 연결을 재검사했으며, 이번 확인 범위에서 추가로 보완할 기능 명세 모순은 발견하지 못했다. 자동 구조 검사는 의미 검토를 대신하지 않는다.
+
+최종 집계: 작성 80/80·문서 검토 80/80(기능 71·품질 9). 기능/품질 계약 본문은 78개 유지·STATS-001/002 두 개 보완. FS-R38~R41은 이 문서 범위에서 보완·재검토 완료이며 **DB/API 상세 계약 및 실제 연동의 완결성 판정은 아니다**. 그 조건부 수를 이번 체크리스트의 완료 수에 합산하지 않는다.
+
+문서 구조·보존 검사 결과는 최종 파일 기준으로 아래에 기록한다.
+
+- 요구 ID/명세 절/체크리스트 80개 일치, 각 명세의 6개 필수 필드·개별 최신 판정 80개 확인. F01~F63·C01~C72·FE 27개 디렉터리 연결 유지.
+- 상대 링크 1,314개(앵커 참조 879개 포함)·표 100개·기존 명시 앵커 108개 보존 검사 통과. 새 링크 오류 1개 수정 후 오류 0개, `git diff --check` 통과.
+- 시작 대비 변경은 기능 명세/검토 기록 5개 문서에 한정. 추적 파일 1,344개 중 나머지 1,339개 동일, FE·medium·Web 1,151개 SHA-256 동일. 1단계와 3~5단계·다른 영역의 잔여 체크를 보존.
+- 수행한 실행은 문서 구조/보존 검사다. 제품 테스트 실행·앱/기기 실행·실제 DB/인증/결제/발송/측정·배포는 수행하지 않았다. 테스트 소스를 읽은 것은 기대 동작 근거이며 이번 실행 통과 증거가 아니다.
+- 제품 코드·환경·공급자 설정·DDL/OpenAPI·커밋/push·외부 문의/발송 변경 없음. HEAD `24cd7c2` 유지. 원본 이미지 검사는 F63의 3개 표본에 한정하며 200개 전수 시각·접근성 검사는 하지 않았다.
+
+---
 
 <a id="review-evidence"></a>
 
