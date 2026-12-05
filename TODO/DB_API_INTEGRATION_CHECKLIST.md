@@ -1,5 +1,9 @@
 # 서비스 5단계 내부 순서6 — 통합 작성·대조
 
+**2026-12-06 추가 재검토:** [실행 검증 도구 보완](../AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md#rereview-20261206). 목표 제약 분리·실제 변경 결과·SQL NULL 판정·실패 결과 기록을 보강하고 재실행했다. 일반PG1,764 assertions/실제5경합/DB 부정 대조6건과 도구 실패 시험9건은 별도 집계한다. 조건부9행/6사안 및 Supabase/서버/공급자 미검증은 유지한다.
+
+**최신 검증:** [fd77045 일반 PostgreSQL 실행 검증](#database-execution-fd77045). 73테이블·831컬럼·HTTP115, 실제5경합과 파일별 복구 범위 통과. Supabase 플랫폼·Spring·기기·공급자 연동과 조건부9행/6사안은 별도 잔여다. 아래 최초70테이블 집계와 이전 미실행 기록은 당시 이력이며 최신 판정은 이 절을 따른다.
+
 2026-12-05. [통합 목차](../AGENT/DESIGN/DB_API_INTEGRATION.md) · [개별 요구·테이블·API 판정](../AGENT/DESIGN/DB_API_INTEGRATION/TRACEABILITY.md) · [기존 상세 체크리스트](DB_API_DETAIL_CHECKLIST.md)
 
 최신 검토는 **b22653b 기준 [서비스5 전체 재검토](DB_API_STAGE5_REVIEW.md)**다. 이전 [통합본 추가 검토](#recheck-20261205)와 최초 작성 수치/보존 결과는 당시 이력이며, 현재 집계는 [서비스5 전체 판정](DB_API_DETAIL_CHECKLIST.md#stage5-full-review-20261205)을 따른다. DELETE6개 전송·개인 권한 문구21곳·기존 DTO 상태 제약·공통 집계·독립 원문 검사를 보완했다. 조건부9행/6사안은 유지한다.
@@ -40,11 +44,12 @@
 - [x] PostgreSQL/OpenAPI/필요 공급자 공식 자료와 적용 한계 기록
 - [x] 작성 후 별도 정적·문서 대조, 발견 보완, 영향 재검토
 - [x] 적용·실패 복구·기존 데이터 제한·격리 검증 재현 절차 작성
-- [ ] PostgreSQL 17 파싱·적용·제약·주석·경합·EXPLAIN 실행
+- [x] 일반 PostgreSQL 17 적용·제약·주석·실제5경합·합성 SELECT EXPLAIN·파일 복구 실행 — 아래 fd77045 검증 범위로 한정
+- [ ] 실제 Supabase 관리 객체/설정 호환성과 Spring transaction/API 연동 검증
 - [ ] 실제 공급자·기기·긴 본문·큰 package·부하·장애/복구 실행
 - [ ] 남은 조건부의 해소와 전체 계약 동결
 
-위 10개 수행 항목과 3개 미완료 항목을 구분한다. 미완료 3개를 “문서가 있다”는 이유로 체크하지 않는다.
+최초 정적 수행 항목에 일반 PostgreSQL 실행 근거가 추가되었다. Supabase/서버 연동, 공급자·기기·운영 부하/복구, 전체 조건부 해소는 문서/합성 SQL 통과만으로 체크하지 않는다.
 
 ## 발견과 수정
 
@@ -145,3 +150,31 @@ PostgreSQL 실행 도구(psql/postgres/initdb/pg_ctl)가 이번 확인에서도 
 기존 검토를 그대로 승계하지 않고 AUD02/03, ANA02/03/04/06/07, SYS02 및 연결 MED/STA/NOT/MEM/AST 계약과 추적·DDL·OpenAPI 검사를 다시 열어 대조했다. 현재 통합은 저장73개·831컬럼·HTTP115개·요구80개다. 6사안의 기술 보완은 작성했으나 9개 조건부 행을 실제 검증 완료로 바꾸지 않았다. 상세 작성135/135·기존 계약 검토126/135·조건부9행/6사안이며 CA-F17과 MM-F15는 중복 집계하지 않는다. 다른 영역의 독립 잔여는 유지한다.
 
 통계의 접수 완료 구조, 긴 본문 분할, 알림 분배·일정 키, 최소 원본 정리 순서는 문서로 보완했다. 실제 공급자 카탈로그·상품·자산 조건, 공개 자료로 확인되지 않는 제품 세부 동작, 실제 수집/발송/DB/기기 실행은 구분하여 남긴다. 이번 표는 전체80개 FE 동작의 재실사나 실제 실행 통과 기록이 아니다.
+
+<a id="database-execution-fd77045"></a>
+
+## fd77045 기준 통합 DDL 실제 실행 검증
+
+[환경·공식 자료·수정 전후·별도 재검토](../AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md) · [실행 결과](../AGENT/DESIGN/DB_API_INTEGRATION/validation/database-execution-result.json) · [재현 도구](../AGENT/DESIGN/DB_API_INTEGRATION/validation/run_postgres_validation.py).
+
+| 항목 | 현재 판정 |
+| --- | --- |
+| 작성/추적 | 요구80·테이블73·컬럼831·HTTP115 유지 |
+| PostgreSQL 적용/카탈로그 | 17.12 UTF8, 000→010→020→030 성공. 73/831 전체 타입/NULL/default/주석·173FK·616테이블 제약·154별도 인덱스 대조 |
+| 데이터 실행 범위 | 23개 테이블 중심 정상/부정 입력 및 SQL 절차. 모든 상태 조합이나 전체80 사용자 흐름의 실행은 아님 |
+| 동시성 | 독립 backend 실제 대기 확인5건: 예약 중복·순번 rollback·버전 충돌·발행/재조회·처리 중 삭제 |
+| 복구 | 파일별 오류 주입과 rollback/선행 파일 보존, 기존 app 가드, 새 DB 재적용/검증 SQL 반복 |
+| 발견/보완 | DBE-01 mention 끝 위치 NULL, DBE-02 준비 완료 외부 이미지 치수 NULL. 기존 요구를 강화하는 상태별 CHECK 보완, 정상 형태 유지. 새 검사 도구의 타입/collation 비교와 fixture ID 충돌도 별도 수정 |
+| 정적 대조 | DDL·OAS/279예시·추적/링크·서비스5 회귀·6사안 검사를 다시 실행. OAS의 필수 Positive 계약은 이미 맞아 JSON 구조 변경 없음 |
+| 일반PG / Supabase | 일반PG 검증 범위 통과 / Auth PK fixture만 대체. 실제 Supabase Auth/Storage/roles/RLS/Data API/풀러/TLS는 미검증 |
+| 상세/조건부 | 작성135/135·계약 검토126/135·조건부9행/6사안 유지. CA-F17/MM-F15 중복 집계 없음 |
+
+- [x] 시작 Git/변경 보존·규칙/아키텍처·실행 전제조건 확인
+- [x] 사전 안내한 전용 환경에서 비슈퍼유저 migration, 실제 제약/주석/독립 연결/복구 검증
+- [x] 두 DDL 누락의 직접 FE/기존 관계/OAS 대조와 최소 보완, 새 DB 재실행
+- [x] 결과·한계·명령·공식 출처·추적/검토 기록 보완
+- [ ] 실제 Supabase 플랫폼 호환성·Spring/JPA/JDBC transaction/API 권한 검증
+- [ ] 공급자/기기/실제 수집·발송·결제/보존 근거 및 운영 성능·백업 복구
+- [ ] 조건부 전체 해소·서비스5 전체 완료/계약 동결
+
+서비스6 전체 상세 설계 검토는 이번 실행 근거와 남은 조건의 분리를 입력으로 사용할 수 있다. 검토 순서는 공통 DB/application 경계와 이번 CHECK 수정 → 영역별 연결/6사안 → Supabase 실제 환경과 구현 후 실행 계획이다. 제품 구현·운영/공유 DB 접속·실제 공급자 변경·외부 문의/발송·배포·커밋/push는 수행하지 않는다.

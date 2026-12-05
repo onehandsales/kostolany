@@ -1,5 +1,7 @@
 # DB·API 공통 설계 기준·전체 테이블 구성 체크리스트
 
+**실행 후속:** [fd77045 통합 DDL 격리 검증](../AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md)에서 PG17/UTF8·migration 비슈퍼유저·app/관리 fixture 분리·전체 주석·제약을 실행 대조했다. 실제 Supabase 프로젝트/역할/Data API/Storage 검증은 별도이며 공통 계약 판정과 다른 영역 잔여는 변경하지 않는다.
+
 **b22653b 기준 서비스5 전체 재검토 — 2026-12-05:** [최신 결과](DB_API_STAGE5_REVIEW.md). 공통 원본/파생·소유권·수명·영역 간 참조와80개 요구의 연결을 재대조했다. 본문에 남은 이전114HTTP/64+2 저장 집계를115/68+2로 통일하고, 원문728컬럼 타입/NULL 독립 검사와 DDL+manifest 동시 오류 반례를 추가했다. 전체70표/789컬럼의 구조·한글 주석·168FK 정적 검사는 통과했다. 기존 T/P/E 및 조건부9행/6사안과 실제 실행 미완료 판정은 유지한다.
 
 **내부 순서6 통합 대조 — 2026-12-05:** [통합 DDL·OpenAPI](../AGENT/DESIGN/DB_API_INTEGRATION.md)에 현재70개 저장 구조·789컬럼·115개 HTTP를 연결했다. TABLE_CATALOG 분류 합계66→70, SET-002의 NOT01/NOT004·005 추적을 보완했다. 한글 주석·FK·공통 타입·원본 대응은 정적 검사했으며 실제 PG 적용/제약/주석/경합·역할·성능은 미실행이다. [별도 검토와 잔여](DB_API_INTEGRATION_CHECKLIST.md)를 따르고 기존 T/P/E 항목의 독립 미완료를 완료하지 않는다.

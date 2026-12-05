@@ -1,0 +1,55 @@
+{
+  "baselineCommit": "fd77045215c0f1ca98d1431872b7692c2de8c83b",
+  "beforeDDL": {
+    "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
+    "010_confirmed_structure.sql": "b23f85a9b61655578eccf2dd700540a85debc600d070b726a36eebe0576d1b7a",
+    "020_conditional_measurement.sql": "6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0",
+    "030_internal_support.sql": "66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda"
+  },
+  "afterDDL": {
+    "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
+    "010_confirmed_structure.sql": "988a09294668a086a903e392ce98910515641f4e6148fbb3d3ac83681bd5bcc1",
+    "020_conditional_measurement.sql": "6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0",
+    "030_internal_support.sql": "66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda"
+  },
+  "environment": "isolated PostgreSQL 17.12; auth PK fixture only",
+  "cases": [
+    {
+      "id": "DBE-01",
+      "table": "document_reference",
+      "before": "actual INSERT accepted; RETURNING null-condition = t",
+      "after": {
+        "name": "mention missing end offset",
+        "passed": true,
+        "detail": {
+          "expectedSQLState": "23514",
+          "actualExit": 3
+        }
+      },
+      "positiveShapePreserved": true
+    },
+    {
+      "id": "DBE-02",
+      "table": "asset",
+      "before": "actual INSERT accepted; RETURNING null-condition = t",
+      "after": {
+        "name": "ready Unsplash missing dimensions",
+        "passed": true,
+        "detail": {
+          "expectedSQLState": "23514",
+          "actualExit": 3
+        }
+      },
+      "positiveShapePreserved": true
+    }
+  ],
+  "evidenceSha256": {
+    "FE/src/features/editor/editorModel.ts": "8ebe6859919e18f74ee1acd1e78bac00a53822e26aaf854817594b37288f94a6",
+    "FE/src/features/editor/useImageInsertion.ts": "00426ded31968ab8b1f234ae9955e255d3a19da55e7392947db653d122a1eb39",
+    "FE/src/features/editor/createDeviceEditorImageSource.ts": "22b40f4e6029b65aef34c424954c53e2f25baff1b222de2fe7bdf1913658fd92",
+    "medium/flows/Home/Publishing a story/Mentioning a user/ANALYSIS.md": "2c6ac9144158b11239109b4dc1a17a133cd4f6edc6345eee9be4b1f036e97ac9",
+    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md": "aa4b3ab85ef2d1ccc95148bd63b7ee1da63fd5714f4c8d0f092d11ba5c784ddd",
+    "AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json": "92ecd04252b166354eb4ab4403e5964efbcbb9fc4066808c14dee90c872a2ff8"
+  },
+  "scope": "actual DB constraints only; no real file/provider success"
+}

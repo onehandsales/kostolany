@@ -93,7 +93,16 @@
     "httpOperations": 115,
     "artifact": "written",
     "staticReview": "performed",
-    "postgresExecution": "not-run"
+    "postgresExecution": "passed-isolated-general-postgresql-scope",
+    "supabaseCompatibility": "not-run",
+    "springIntegration": "not-run",
+    "executionRecord": "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md",
+    "executionReReview": {
+      "date": "2026-12-06",
+      "record": "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md#rereview-20261206",
+      "ddlChanges": "none beyond the prior two CHECK fixes",
+      "validationTool": "strengthened; 9 failure-path tests and 6 actual DB mutation controls"
+    }
   },
   "stage5Complete": false,
   "scope": "recount existing review rows and residuals; not a new full FE/Medium review of all five areas",
@@ -114,6 +123,7 @@
       "DB-ANA-07"
     ],
     "remainingRows": 9,
-    "runtime": "not_run"
+    "runtime": "not_run",
+    "databaseSubset": "passed; provider/device/real-collection runtime remains not_run"
   }
 }

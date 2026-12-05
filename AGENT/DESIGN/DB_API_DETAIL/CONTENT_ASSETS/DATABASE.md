@@ -288,7 +288,7 @@ PK(id), unique(draft_id), unique(actor_id,operation_id), unique(story_id). FK(dr
 | start_offset | integer | N | — | written은 UTF-16 위치, reference 이미지는 block index다. 별도 hero 참조는 occurrence_key=hero와 start_offset=0을 사용한다. |
 | end_offset | integer | Y | null | 멘션의 exclusive 끝이며 image 는 null 이다. |
 
-PK(id), 문서 소유 XOR·대상 XOR·offset>=0·mention end>start CHECK. partial unique(draft_id,occurrence_key)/(revision_id,occurrence_key). image key는 `image:<v3 occurrence id>` 또는 `block:<index>`, mention은 `mention:<array index>`다. 문서 JSON과 순서·위치·ID·metadata를 같은 transaction에서 대조하고 독립 원본처럼 수정하지 않는다. 사진 metadata 원본은 asset이고 본문은 당시 snapshot을 유지한다. draft FK는 관리 purge용 CASCADE, revision/asset/user FK는 RESTRICT다. asset_id/mentioned_user_id의 non-null partial index로 사용처·이웃 조회를 지원한다. 같은 asset의 여러 occurrence를 허용한다.
+PK(id), 문서 소유 XOR·대상 XOR·offset>=0·mention end IS NOT NULL AND end>start CHECK. SQL NULL이 CHECK를 우회하지 않도록 mention의 끝 위치를 명시적으로 검사한다. partial unique(draft_id,occurrence_key)/(revision_id,occurrence_key). image key는 `image:<v3 occurrence id>` 또는 `block:<index>`, mention은 `mention:<array index>`다. 문서 JSON과 순서·위치·ID·metadata를 같은 transaction에서 대조하고 독립 원본처럼 수정하지 않는다. 사진 metadata 원본은 asset이고 본문은 당시 snapshot을 유지한다. draft FK는 관리 purge용 CASCADE, revision/asset/user FK는 RESTRICT다. asset_id/mentioned_user_id의 non-null partial index로 사용처·이웃 조회를 지원한다. 같은 asset의 여러 occurrence를 허용한다.
 
 <a id="asset-tables"></a>
 
@@ -326,7 +326,7 @@ asset/preparation/hold 의 변경은 모두 [파일프로토콜](../CONTENT_ASSE
 | delete_error_code | varchar(64) | Y | null | 민감 원문 없는 마지막 정리 오류다. |
 | deleted_at | timestamptz(3) | Y | null | 외부 삭제 확인 시각이다. |
 
-PK(id), uploader FK, unique(id,uploader_id,purpose)로 준비/hold의 소유 일치를 강제한다. non-null storage 위치는 unique다. Unsplash는 purpose=editor, provider_asset_id 필수, Storage 위치 null이며 local은 provider 필드가 null이다. ready와 그 이후 deleting/deleted의 local은 검증한 MIME/size/치수/hash/Storage 위치를 유지하고 external은 provider metadata/치수를 유지한다. provider_metadata는 imageUrl/photographerName/photographerUrl/providerName/providerUrl만 허용하는16KiB 객체다. 문자열 한도는 API와 같고 HTTPS 허용 host만 사용한다. CHECK: state enum, size/hash 범위, ready_at은 ready/deleting/deleted에서 필수, deleted_at은 deleted에서만 필수, deleting이면 delete_token/delete_lease_until 필수다. failed 파일의 부분 객체 정리는 preparation의 예약 위치로 수행한다.
+PK(id), uploader FK, unique(id,uploader_id,purpose)로 준비/hold의 소유 일치를 강제한다. non-null storage 위치는 unique다. Unsplash는 purpose=editor, provider_asset_id 필수, Storage 위치 null이며 local은 provider 필드가 null이다. ready와 그 이후 deleting/deleted의 local은 검증한 MIME/size/치수/hash/Storage 위치를 유지하고 external은 provider metadata/치수를 유지한다. ready/deleting/deleted의 Unsplash 치수는 width/height IS NOT NULL AND 각각 >0 CHECK로 강제하며 SQL NULL 통과를 허용하지 않는다. provider_metadata는 imageUrl/photographerName/photographerUrl/providerName/providerUrl만 허용하는16KiB 객체다. 문자열 한도는 API와 같고 HTTPS 허용 host만 사용한다. CHECK: state enum, size/hash 범위, ready_at은 ready/deleting/deleted에서 필수, deleted_at은 deleted에서만 필수, deleting이면 delete_token/delete_lease_until 필수다. failed 파일의 부분 객체 정리는 preparation의 예약 위치로 수행한다.
 
 인덱스는 `(uploader_id,created_at,id)`, `(delete_next_attempt_at,id) WHERE state='deleting'`, `id WHERE state='ready'`와 사용처 anti-join이다. reference_count 원본 컬럼은 없다. title/문서 원문도 저장하지 않는다. 바이트 삭제 이후 ID/상태/owner/hash/예약 위치의 최소 증거는 [보존 계약](../CONTENT_ASSETS.md#retention)을 따른다. Unsplash ready metadata는 hold 만료로 삭제하지 않으며 실제 외부 bytes 삭제 API를 호출하지 않는다. 재사용 가능 metadata와 삭제된 local 파일의 표식을 구분한다.
 

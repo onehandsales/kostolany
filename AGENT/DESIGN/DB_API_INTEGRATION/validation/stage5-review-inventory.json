@@ -4711,5 +4711,11 @@
       "DB-AUD-03"
     ],
     "note": "기존 b22653b 회귀 검사는 유지하고 추가 구조는 별도 조건부 검증으로 대조"
+  },
+  "databaseExecutionFollowup": {
+    "baseline": "fd77045",
+    "record": "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md",
+    "scope": "general PostgreSQL catalog all 73; data scenarios 23; HTTP/provider execution still not_run",
+    "priorExecutionFields": "historical whole-service review; the separate database result does not close API/provider execution"
   }
 }

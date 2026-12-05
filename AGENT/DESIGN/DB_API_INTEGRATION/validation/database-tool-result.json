@@ -1,0 +1,10 @@
+{
+  "reviewDate": "2026-12-06",
+  "result": "passed",
+  "tests": 9,
+  "failures": 0,
+  "errors": 0,
+  "scope": "injected validation-tool failure paths only; no PostgreSQL or provider execution",
+  "toolSha256": "e1726b9a8570683e183fe1b1c1d8a3e6cff6a5fd56174a2e733d437029a0fcad",
+  "testSha256": "346d225645954cea7c141e8627ca3278fb39eeecaf6967f3788a2e4375dc8222"
+}

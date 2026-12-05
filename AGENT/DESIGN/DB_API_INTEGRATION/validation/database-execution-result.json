@@ -1,0 +1,1494 @@
+{
+  "baseline": "fd77045",
+  "status": "passed",
+  "scope": "isolated-general-postgresql",
+  "executedAtUTC": "2026-12-05T15:07:24.057491+00:00",
+  "assertions": 1764,
+  "supabasePlatform": "not_run",
+  "springIntegration": "not_run",
+  "providerIntegration": "not_run",
+  "checks": [
+    {
+      "name": "PostgreSQL major 17",
+      "passed": true,
+      "detail": "postgres (PostgreSQL) 17.12"
+    },
+    {
+      "name": "000 -> 010 -> 020 -> 030",
+      "passed": true,
+      "detail": [
+        "000_prerequisites.sql",
+        "010_confirmed_structure.sql",
+        "020_conditional_measurement.sql",
+        "030_internal_support.sql"
+      ]
+    },
+    {
+      "name": "all catalog column identities",
+      "passed": true,
+      "detail": 831
+    },
+    {
+      "name": "all foreign keys and delete actions",
+      "passed": true,
+      "detail": 173
+    },
+    {
+      "name": "all PK UNIQUE CHECK and explicit index counts",
+      "passed": true,
+      "detail": 73
+    },
+    {
+      "name": "all deferred foreign keys initially deferred",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "existing validate_database.sql",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "valid relational fixture committed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "profile not null",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23502",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "profile NFC",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_acc_02_5"
+      }
+    },
+    {
+      "name": "profile pronoun NULL element",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_acc_02_7"
+      }
+    },
+    {
+      "name": "profile unknown metadata",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_acc_02_8"
+      }
+    },
+    {
+      "name": "story wrong current revision",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_cnt_03_fk_3"
+      }
+    },
+    {
+      "name": "publish wrong owner",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_cnt_07_fk_3"
+      }
+    },
+    {
+      "name": "publish wrong body revision",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_cnt_07_fk_5"
+      }
+    },
+    {
+      "name": "response cross discussion parent",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_com_07_fk_3"
+      }
+    },
+    {
+      "name": "response deleted body retained",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_com_07_5"
+      }
+    },
+    {
+      "name": "response parent physical deletion",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_com_07_fk_3"
+      }
+    },
+    {
+      "name": "asset referenced physical deletion",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_cnt_08_fk_4"
+      }
+    },
+    {
+      "name": "list duplicate final position",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23505",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_lib_02_6"
+      }
+    },
+    {
+      "name": "cut owner mismatch",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_ana_07_fk_1"
+      }
+    },
+    {
+      "name": "cut unknown gaps cannot seal",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_ana_07_seal"
+      }
+    },
+    {
+      "name": "cut unresolved inputs cannot seal",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_ana_07_seal"
+      }
+    },
+    {
+      "name": "fact prevents receipt purge",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_ana_04_fk_3"
+      }
+    },
+    {
+      "name": "measurement wrong body revision",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_ana_03_fk_2"
+      }
+    },
+    {
+      "name": "measurement pending cannot drop evidence",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_ana_03_7"
+      }
+    },
+    {
+      "name": "audio partial ready",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_aud_03_ready"
+      }
+    },
+    {
+      "name": "audio sending without lease",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_aud_03_lease"
+      }
+    },
+    {
+      "name": "audio duplicate segment",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23505",
+        "actualExit": 3,
+        "expectedConstraint": "db_aud_03_pk",
+        "actualConstraint": "db_aud_03_pk"
+      }
+    },
+    {
+      "name": "audio child prevents parent purge",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_aud_03_fk_1"
+      }
+    },
+    {
+      "name": "device active without permission",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_not_02_13"
+      }
+    },
+    {
+      "name": "device active without user",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_not_02_13"
+      }
+    },
+    {
+      "name": "digest schedule missing key",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_sys_02_13"
+      }
+    },
+    {
+      "name": "mention missing end offset",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": "db_cnt_08_4",
+        "actualConstraint": "db_cnt_08_4"
+      }
+    },
+    {
+      "name": "ready Unsplash missing dimensions",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": "db_ast_01_17",
+        "actualConstraint": "db_ast_01_17"
+      }
+    },
+    {
+      "name": "ready Unsplash missing width only",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": "db_ast_01_17",
+        "actualConstraint": "db_ast_01_17"
+      }
+    },
+    {
+      "name": "ready Unsplash missing height only",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23514",
+        "actualExit": 3,
+        "expectedConstraint": "db_ast_01_17",
+        "actualConstraint": "db_ast_01_17"
+      }
+    },
+    {
+      "name": "deferred list swap accepted",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "response tombstone preserves child",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "draft purge cascades only draft references",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "draft rollback restores reference",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "NULL fixes preserve positive reference/dimension shapes",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "concurrent same-slot dedup",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "one committed schedule after collision",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "first allocation 4",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "rollback releases uncommitted sequence",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "rolled back receipt absent",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "committed sequence has matching receipt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "purge cannot reuse committed sequence with state protocol",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "first version writer",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "stale expectedVersion changes zero rows",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "first publish editable",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "second publish sees terminal draft",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "lost response recovers same story",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "one committed publish receipt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "reference transferred with publish",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "in-progress audio purge waits and rejects",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "fact watermark plus intake cut excludes late receipt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "fact watermark alone leaks late receipt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "unresolved receipt counted inside cut",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "complete synthetic collection proof accepted",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "terminal evidence purge preserves idempotency marker",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "A-B-A late detach fence changes zero rows",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "old audio generation cannot finalize current resource",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "pending pieces cannot complete audio",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "contiguous complete synthetic audio plan",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "audio gap rejected by complete-plan query",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "unrelated app access denied",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "42501",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "PUBLIC function access denied",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "42501",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "function EXECUTE revoked independently of schema USAGE",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "migration cannot write managed fixture",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "42501",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "runtime application read",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "runtime DDL denied",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "42501",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "runtime managed fixture access denied",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "42501",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "old audio test masked missing PK",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23505",
+        "actualExit": 3,
+        "expectedConstraint": "db_aud_03_loc",
+        "actualConstraint": "db_aud_03_loc"
+      }
+    },
+    {
+      "name": "new duplicate test exposes missing audio PK",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "missing mention NULL guard exposes original defect",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "missing dimension NULL guards expose original defect",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "old SQL assertion misses unexpected NULL",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "SQL vectors reject unexpected NULL",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "P0001",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "mutation rollback restores UTF16 function",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "SELECT plan executed list ordering",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "SELECT plan executed unresolved intake",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "SELECT plan executed pending outbox",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "atomic-publish-failure",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "23503",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": "db_cnt_07_fk_3"
+      }
+    },
+    {
+      "name": "failed publish rolled back story and revision",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "existing-app-guard",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "P0001",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "existing app guard preserves data",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "missing-auth-prerequisite",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "P0001",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "missing auth leaves no app schema",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "injected-failure-010_confirmed_structure",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "22012",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "file rollback preserves prior files 010_confirmed_structure.sql",
+      "passed": true,
+      "detail": "0"
+    },
+    {
+      "name": "injected-failure-020_conditional_measurement",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "22012",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "file rollback preserves prior files 020_conditional_measurement.sql",
+      "passed": true,
+      "detail": "68"
+    },
+    {
+      "name": "injected-failure-030_internal_support",
+      "passed": true,
+      "detail": {
+        "expectedSQLState": "22012",
+        "actualExit": 3,
+        "expectedConstraint": null,
+        "actualConstraint": null
+      }
+    },
+    {
+      "name": "file rollback preserves prior files 030_internal_support.sql",
+      "passed": true,
+      "detail": "70"
+    },
+    {
+      "name": "all catalog column identities",
+      "passed": true,
+      "detail": 831
+    },
+    {
+      "name": "all foreign keys and delete actions",
+      "passed": true,
+      "detail": 173
+    },
+    {
+      "name": "all PK UNIQUE CHECK and explicit index counts",
+      "passed": true,
+      "detail": 73
+    },
+    {
+      "name": "all deferred foreign keys initially deferred",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "clean database rebuild matches constraints",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "clean database SQL validation repeated",
+      "passed": true,
+      "detail": null
+    }
+  ],
+  "concurrency": [
+    {
+      "name": "same digest slot different event IDs",
+      "waiterPid": 65016,
+      "blockerPid": 65014,
+      "observedBlocking": true
+    },
+    {
+      "name": "sequence allocation and rollback",
+      "waiterPid": 65024,
+      "blockerPid": 65022,
+      "observedBlocking": true
+    },
+    {
+      "name": "optimistic version collision",
+      "waiterPid": 65038,
+      "blockerPid": 65036,
+      "observedBlocking": true
+    },
+    {
+      "name": "publish lock and response recovery",
+      "waiterPid": 65044,
+      "blockerPid": 65042,
+      "observedBlocking": true
+    },
+    {
+      "name": "worker parent lock versus purge",
+      "waiterPid": 65065,
+      "blockerPid": 65063,
+      "observedBlocking": true
+    }
+  ],
+  "ddlSha256": {
+    "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
+    "010_confirmed_structure.sql": "988a09294668a086a903e392ce98910515641f4e6148fbb3d3ac83681bd5bcc1",
+    "020_conditional_measurement.sql": "6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0",
+    "030_internal_support.sql": "66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda"
+  },
+  "validationSha256": {
+    "run_postgres_validation.py": "e1726b9a8570683e183fe1b1c1d8a3e6cff6a5fd56174a2e733d437029a0fcad",
+    "validate_database.sql": "12d89749c52c855a15686b9584464e599e61738631841d667647f4c520b87723",
+    "traceability.json": "cbc3faa7731aa565a115f438b9b22fcd698ae2e32ceead30eb772ab1290b3491"
+  },
+  "environment": {
+    "serverVersion": "PostgreSQL 17.12 on aarch64-apple-darwin25.6.0, compiled by Apple clang version 21.0.0 (clang-2100.4.1.1), 64-bit",
+    "encoding": "UTF8",
+    "timezone": "UTC",
+    "address": null,
+    "database": "kostolany_integration_review",
+    "role": "ddl_owner",
+    "superuser": false,
+    "listenAddresses": "",
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "buildConfiguration": "'--prefix=/var/folders/jg/zn9h2_f91nxfpwz9hzpkqcv80000gn/T/kostolany-ddl-rereview-jso2_v9g/pg17' '--without-icu' '--without-readline' '--without-zlib'",
+    "databaseLocale": "C/C",
+    "extensions": [
+      {
+        "name": "plpgsql",
+        "version": "1.0"
+      }
+    ],
+    "authFixture": "auth.users(id uuid primary key) only; owned by fixture_admin",
+    "migrationRole": "ddl_owner (non-superuser); auth USAGE/REFERENCES only",
+    "socketPortNumber": 55432,
+    "tcpListening": false
+  },
+  "catalog": {
+    "tables": 73,
+    "columns": 831,
+    "foreignKeys": 173,
+    "tableConstraints": 616,
+    "explicitIndexes": 154,
+    "tableDetails": [
+      {
+        "name": "aggregation_coverage",
+        "constraints": 12,
+        "indexes": 2
+      },
+      {
+        "name": "aggregation_story",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "app_user",
+        "constraints": 3,
+        "indexes": 0
+      },
+      {
+        "name": "asset",
+        "constraints": 20,
+        "indexes": 3
+      },
+      {
+        "name": "asset_hold",
+        "constraints": 8,
+        "indexes": 1
+      },
+      {
+        "name": "asset_hold_item",
+        "constraints": 1,
+        "indexes": 1
+      },
+      {
+        "name": "asset_preparation",
+        "constraints": 41,
+        "indexes": 12
+      },
+      {
+        "name": "audio_preparation",
+        "constraints": 15,
+        "indexes": 2
+      },
+      {
+        "name": "audio_resource",
+        "constraints": 22,
+        "indexes": 1
+      },
+      {
+        "name": "audio_segment",
+        "constraints": 8,
+        "indexes": 1
+      },
+      {
+        "name": "block",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "clap_contribution",
+        "constraints": 4,
+        "indexes": 4
+      },
+      {
+        "name": "command_receipt",
+        "constraints": 8,
+        "indexes": 0
+      },
+      {
+        "name": "curation",
+        "constraints": 6,
+        "indexes": 0
+      },
+      {
+        "name": "delivery_attempt",
+        "constraints": 12,
+        "indexes": 3
+      },
+      {
+        "name": "device_binding_challenge",
+        "constraints": 9,
+        "indexes": 2
+      },
+      {
+        "name": "device_registration",
+        "constraints": 16,
+        "indexes": 3
+      },
+      {
+        "name": "digest_entry",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "digest_issue",
+        "constraints": 4,
+        "indexes": 1
+      },
+      {
+        "name": "discovery_placement",
+        "constraints": 7,
+        "indexes": 42
+      },
+      {
+        "name": "discussion",
+        "constraints": 7,
+        "indexes": 2
+      },
+      {
+        "name": "display_preference",
+        "constraints": 7,
+        "indexes": 0
+      },
+      {
+        "name": "document_reference",
+        "constraints": 5,
+        "indexes": 4
+      },
+      {
+        "name": "draft",
+        "constraints": 8,
+        "indexes": 1
+      },
+      {
+        "name": "draft_topic",
+        "constraints": 4,
+        "indexes": 0
+      },
+      {
+        "name": "follow",
+        "constraints": 6,
+        "indexes": 6
+      },
+      {
+        "name": "friend_link_grant",
+        "constraints": 11,
+        "indexes": 2
+      },
+      {
+        "name": "hidden_story",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "highlight",
+        "constraints": 5,
+        "indexes": 2
+      },
+      {
+        "name": "history_story_boundary",
+        "constraints": 2,
+        "indexes": 1
+      },
+      {
+        "name": "level_content",
+        "constraints": 6,
+        "indexes": 0
+      },
+      {
+        "name": "library_undo_scope",
+        "constraints": 5,
+        "indexes": 1
+      },
+      {
+        "name": "library_user_state",
+        "constraints": 4,
+        "indexes": 0
+      },
+      {
+        "name": "list_item",
+        "constraints": 7,
+        "indexes": 1
+      },
+      {
+        "name": "list_item_removal",
+        "constraints": 8,
+        "indexes": 2
+      },
+      {
+        "name": "measurement_author_state",
+        "constraints": 4,
+        "indexes": 0
+      },
+      {
+        "name": "measurement_intake_cut",
+        "constraints": 7,
+        "indexes": 1
+      },
+      {
+        "name": "measurement_receipt",
+        "constraints": 12,
+        "indexes": 3
+      },
+      {
+        "name": "membership_account",
+        "constraints": 14,
+        "indexes": 1
+      },
+      {
+        "name": "membership_reconciliation",
+        "constraints": 8,
+        "indexes": 1
+      },
+      {
+        "name": "membership_reconciliation_item",
+        "constraints": 11,
+        "indexes": 1
+      },
+      {
+        "name": "mute",
+        "constraints": 3,
+        "indexes": 4
+      },
+      {
+        "name": "notification",
+        "constraints": 6,
+        "indexes": 2
+      },
+      {
+        "name": "notification_account_state",
+        "constraints": 2,
+        "indexes": 0
+      },
+      {
+        "name": "notification_preference",
+        "constraints": 3,
+        "indexes": 0
+      },
+      {
+        "name": "onboarding_progress",
+        "constraints": 8,
+        "indexes": 0
+      },
+      {
+        "name": "outbox_event",
+        "constraints": 15,
+        "indexes": 2
+      },
+      {
+        "name": "product_offer",
+        "constraints": 19,
+        "indexes": 4
+      },
+      {
+        "name": "profile",
+        "constraints": 9,
+        "indexes": 1
+      },
+      {
+        "name": "provider_event",
+        "constraints": 19,
+        "indexes": 1
+      },
+      {
+        "name": "publication",
+        "constraints": 14,
+        "indexes": 0
+      },
+      {
+        "name": "publication_write_access",
+        "constraints": 2,
+        "indexes": 1
+      },
+      {
+        "name": "publish_receipt",
+        "constraints": 9,
+        "indexes": 0
+      },
+      {
+        "name": "published_revision",
+        "constraints": 11,
+        "indexes": 1
+      },
+      {
+        "name": "purchase_operation",
+        "constraints": 21,
+        "indexes": 2
+      },
+      {
+        "name": "reading_history",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "reading_preference",
+        "constraints": 4,
+        "indexes": 0
+      },
+      {
+        "name": "recognized_measurement",
+        "constraints": 6,
+        "indexes": 1
+      },
+      {
+        "name": "related_topic",
+        "constraints": 4,
+        "indexes": 1
+      },
+      {
+        "name": "report",
+        "constraints": 9,
+        "indexes": 0
+      },
+      {
+        "name": "response",
+        "constraints": 8,
+        "indexes": 2
+      },
+      {
+        "name": "response_quote",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "response_reaction",
+        "constraints": 2,
+        "indexes": 1
+      },
+      {
+        "name": "saved_list",
+        "constraints": 4,
+        "indexes": 2
+      },
+      {
+        "name": "story",
+        "constraints": 5,
+        "indexes": 2
+      },
+      {
+        "name": "story_day_aggregate",
+        "constraints": 4,
+        "indexes": 1
+      },
+      {
+        "name": "story_list",
+        "constraints": 18,
+        "indexes": 5
+      },
+      {
+        "name": "story_topic",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "subscription",
+        "constraints": 20,
+        "indexes": 2
+      },
+      {
+        "name": "subscription_item",
+        "constraints": 5,
+        "indexes": 1
+      },
+      {
+        "name": "topic",
+        "constraints": 11,
+        "indexes": 1
+      },
+      {
+        "name": "topic_curation",
+        "constraints": 3,
+        "indexes": 1
+      },
+      {
+        "name": "verified_transaction",
+        "constraints": 14,
+        "indexes": 2
+      }
+    ]
+  },
+  "applicationResponsibilities": [
+    "SQL lock/CAS/cut queries must be implemented in Spring application transactions",
+    "reader identity/day keys/real collection proof",
+    "audio decoding, synthesis and final bytes",
+    "Auth/JWT/device verification/current entitlement",
+    "retention approval and before-boundary admission rejection",
+    "document JSON/reference correspondence and real file bytes are not established by relational fixtures"
+  ],
+  "databaseMutationControls": {
+    "count": 6,
+    "scope": "isolated transactions rolled back; app DDL files unchanged",
+    "cases": [
+      "old audio test rejected by unrelated locator unique",
+      "new duplicate accepted only after PK removal",
+      "missing mention NULL guard",
+      "missing external dimension NULL guards",
+      "old SQL assertion ignores unexpected NULL",
+      "revised SQL assertion rejects unexpected NULL"
+    ]
+  },
+  "syntheticQueryPlans": {
+    "list ordering": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 11.31,
+          "Total Cost": 11.31,
+          "Plan Rows": 3,
+          "Plan Width": 20,
+          "Actual Startup Time": 0.028,
+          "Actual Total Time": 0.029,
+          "Actual Rows": 2,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 5,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Sort",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Startup Cost": 11.31,
+              "Total Cost": 11.31,
+              "Plan Rows": 3,
+              "Plan Width": 20,
+              "Actual Startup Time": 0.028,
+              "Actual Total Time": 0.028,
+              "Actual Rows": 2,
+              "Actual Loops": 1,
+              "Sort Key": [
+                "\"position\""
+              ],
+              "Sort Method": "quicksort",
+              "Sort Space Used": 25,
+              "Sort Space Type": "Memory",
+              "Shared Hit Blocks": 5,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0,
+              "Plans": [
+                {
+                  "Node Type": "Bitmap Heap Scan",
+                  "Parent Relationship": "Outer",
+                  "Parallel Aware": false,
+                  "Async Capable": false,
+                  "Relation Name": "list_item",
+                  "Alias": "list_item",
+                  "Startup Cost": 4.17,
+                  "Total Cost": 11.28,
+                  "Plan Rows": 3,
+                  "Plan Width": 20,
+                  "Actual Startup Time": 0.012,
+                  "Actual Total Time": 0.013,
+                  "Actual Rows": 2,
+                  "Actual Loops": 1,
+                  "Recheck Cond": "(list_id = '00000000-0000-4000-8000-000000000028'::uuid)",
+                  "Rows Removed by Index Recheck": 0,
+                  "Exact Heap Blocks": 1,
+                  "Lossy Heap Blocks": 0,
+                  "Shared Hit Blocks": 2,
+                  "Shared Read Blocks": 0,
+                  "Shared Dirtied Blocks": 0,
+                  "Shared Written Blocks": 0,
+                  "Local Hit Blocks": 0,
+                  "Local Read Blocks": 0,
+                  "Local Dirtied Blocks": 0,
+                  "Local Written Blocks": 0,
+                  "Temp Read Blocks": 0,
+                  "Temp Written Blocks": 0,
+                  "Plans": [
+                    {
+                      "Node Type": "Bitmap Index Scan",
+                      "Parent Relationship": "Outer",
+                      "Parallel Aware": false,
+                      "Async Capable": false,
+                      "Index Name": "db_lib_02_6",
+                      "Startup Cost": 0.0,
+                      "Total Cost": 4.17,
+                      "Plan Rows": 3,
+                      "Plan Width": 0,
+                      "Actual Startup Time": 0.003,
+                      "Actual Total Time": 0.003,
+                      "Actual Rows": 4,
+                      "Actual Loops": 1,
+                      "Index Cond": "(list_id = '00000000-0000-4000-8000-000000000028'::uuid)",
+                      "Shared Hit Blocks": 1,
+                      "Shared Read Blocks": 0,
+                      "Shared Dirtied Blocks": 0,
+                      "Shared Written Blocks": 0,
+                      "Local Hit Blocks": 0,
+                      "Local Read Blocks": 0,
+                      "Local Dirtied Blocks": 0,
+                      "Local Written Blocks": 0,
+                      "Temp Read Blocks": 0,
+                      "Temp Written Blocks": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "Planning": {
+          "Shared Hit Blocks": 146,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.495,
+        "Triggers": [],
+        "Execution Time": 0.051
+      }
+    ],
+    "unresolved intake": [
+      {
+        "Plan": {
+          "Node Type": "Index Scan",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Scan Direction": "Forward",
+          "Index Name": "ix_ana_03_unresolved",
+          "Relation Name": "measurement_receipt",
+          "Alias": "measurement_receipt",
+          "Startup Cost": 0.14,
+          "Total Cost": 8.16,
+          "Plan Rows": 1,
+          "Plan Width": 24,
+          "Actual Startup Time": 0.007,
+          "Actual Total Time": 0.007,
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Index Cond": "((author_id = '00000000-0000-4000-8000-000000000001'::uuid) AND (intake_sequence <= 2))",
+          "Rows Removed by Index Recheck": 0,
+          "Shared Hit Blocks": 2,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning": {
+          "Shared Hit Blocks": 256,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.686,
+        "Triggers": [],
+        "Execution Time": 0.021
+      }
+    ],
+    "pending outbox": [
+      {
+        "Plan": {
+          "Node Type": "Limit",
+          "Parallel Aware": false,
+          "Async Capable": false,
+          "Startup Cost": 0.15,
+          "Total Cost": 8.17,
+          "Plan Rows": 1,
+          "Plan Width": 24,
+          "Actual Startup Time": 0.008,
+          "Actual Total Time": 0.009,
+          "Actual Rows": 1,
+          "Actual Loops": 1,
+          "Shared Hit Blocks": 2,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0,
+          "Plans": [
+            {
+              "Node Type": "Index Scan",
+              "Parent Relationship": "Outer",
+              "Parallel Aware": false,
+              "Async Capable": false,
+              "Scan Direction": "Forward",
+              "Index Name": "db_sys_02_ix_1",
+              "Relation Name": "outbox_event",
+              "Alias": "outbox_event",
+              "Startup Cost": 0.15,
+              "Total Cost": 8.17,
+              "Plan Rows": 1,
+              "Plan Width": 24,
+              "Actual Startup Time": 0.008,
+              "Actual Total Time": 0.008,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Index Cond": "(next_attempt_at <= CURRENT_TIMESTAMP)",
+              "Rows Removed by Index Recheck": 0,
+              "Filter": "((state)::text = 'pending'::text)",
+              "Rows Removed by Filter": 0,
+              "Shared Hit Blocks": 2,
+              "Shared Read Blocks": 0,
+              "Shared Dirtied Blocks": 0,
+              "Shared Written Blocks": 0,
+              "Local Hit Blocks": 0,
+              "Local Read Blocks": 0,
+              "Local Dirtied Blocks": 0,
+              "Local Written Blocks": 0,
+              "Temp Read Blocks": 0,
+              "Temp Written Blocks": 0
+            }
+          ]
+        },
+        "Planning": {
+          "Shared Hit Blocks": 280,
+          "Shared Read Blocks": 0,
+          "Shared Dirtied Blocks": 0,
+          "Shared Written Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "Planning Time": 0.697,
+        "Triggers": [],
+        "Execution Time": 0.027
+      }
+    ]
+  },
+  "cleanup": {
+    "stopAttempted": true,
+    "clusterStopped": true,
+    "dataRemoved": true,
+    "errors": [],
+    "logsDirectory": "/tmp/kostolany-pg-c6fgnh89",
+    "externalTCPPort": null
+  },
+  "dataScenarioTables": [
+    "aggregation_coverage",
+    "aggregation_story",
+    "app_user",
+    "asset",
+    "audio_resource",
+    "audio_segment",
+    "device_registration",
+    "discussion",
+    "document_reference",
+    "draft",
+    "list_item",
+    "measurement_author_state",
+    "measurement_intake_cut",
+    "measurement_receipt",
+    "notification_preference",
+    "outbox_event",
+    "profile",
+    "publish_receipt",
+    "published_revision",
+    "recognized_measurement",
+    "related_topic",
+    "response",
+    "story",
+    "story_day_aggregate",
+    "story_list",
+    "topic"
+  ]
+}

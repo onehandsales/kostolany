@@ -1,0 +1,49 @@
+{
+  "baselineCommit": "fd77045215c0f1ca98d1431872b7692c2de8c83b",
+  "trackedAtStart": 1379,
+  "changedTracked": [
+    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION/TRACEABILITY.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION/VALIDATION.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION/ddl/010_confirmed_structure.sql",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/conditional-register.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/ddl-static-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/stage5-review-inventory.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/stage5-status.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/trace-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/traceability.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_database.sql",
+    "TODO/DB_API_DETAIL_CHECKLIST.md",
+    "TODO/DB_API_FOUNDATION_CHECKLIST.md",
+    "TODO/DB_API_INTEGRATION_CHECKLIST.md",
+    "TODO/DB_API_STAGE5_REVIEW.md"
+  ],
+  "newFiles": [
+    "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/database-execution-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/database-preservation-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/database-regression-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/run_postgres_validation.py"
+  ],
+  "deletedTracked": [],
+  "protectedFilesChecked": 1151,
+  "protectedChanges": [],
+  "unexpectedChanges": [],
+  "commitOrPush": "not_performed",
+  "productCode": "unchanged",
+  "sharedOrProductionDatabase": "not_accessed",
+  "result": "passed",
+  "environmentCleanup": {
+    "temporarySourceAndBinariesRemoved": [
+      "postgresql-17.12",
+      "pg17",
+      "postgresql-17.12.tar.bz2",
+      "postgresql-17.12.tar.bz2.sha256"
+    ],
+    "databaseClustersStoppedAndDataRemoved": true,
+    "dockerBackendRunning": false,
+    "hostPackageOrServiceInstalled": false,
+    "logsRetainedInTemporaryDirectories": true
+  }
+}

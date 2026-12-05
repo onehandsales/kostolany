@@ -2035,7 +2035,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ACC-02",
@@ -2166,7 +2172,13 @@
         }
       ],
       "constraintCount": 9,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ACC-03",
@@ -2257,7 +2269,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ACC-04",
@@ -2339,7 +2357,13 @@
         }
       ],
       "constraintCount": 7,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ACC-05",
@@ -2400,7 +2424,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-01",
@@ -2481,7 +2511,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-02",
@@ -2602,7 +2638,13 @@
         }
       ],
       "constraintCount": 12,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-03",
@@ -2736,7 +2778,13 @@
         }
       ],
       "constraintCount": 12,
-      "indexCount": 3
+      "indexCount": 3,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-04",
@@ -2840,7 +2888,13 @@
         }
       ],
       "constraintCount": 6,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-05",
@@ -2919,7 +2973,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AST-01",
@@ -3131,7 +3191,13 @@
         }
       ],
       "constraintCount": 20,
-      "indexCount": 3
+      "indexCount": 3,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AST-02",
@@ -3449,7 +3515,13 @@
         }
       ],
       "constraintCount": 41,
-      "indexCount": 12
+      "indexCount": 12,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AST-03",
@@ -3547,7 +3619,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AST-04",
@@ -3617,7 +3695,13 @@
         }
       ],
       "constraintCount": 1,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AUD-01",
@@ -3781,7 +3865,13 @@
         }
       ],
       "constraintCount": 15,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AUD-02",
@@ -3979,7 +4069,13 @@
         }
       ],
       "constraintCount": 22,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-01",
@@ -4114,7 +4210,13 @@
       "conditional": false,
       "foreignKeys": [],
       "constraintCount": 14,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-02",
@@ -4195,7 +4297,13 @@
         }
       ],
       "constraintCount": 2,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-03",
@@ -4311,7 +4419,13 @@
       "conditional": false,
       "foreignKeys": [],
       "constraintCount": 11,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-04",
@@ -4365,7 +4479,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-05",
@@ -4585,7 +4705,13 @@
         }
       ],
       "constraintCount": 7,
-      "indexCount": 42
+      "indexCount": 42,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-06",
@@ -4677,7 +4803,13 @@
         }
       ],
       "constraintCount": 6,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CAT-07",
@@ -4732,7 +4864,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-01",
@@ -4843,7 +4981,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-02",
@@ -4903,7 +5047,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-03",
@@ -5070,7 +5220,13 @@
         }
       ],
       "constraintCount": 5,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-04",
@@ -5201,7 +5357,13 @@
         }
       ],
       "constraintCount": 11,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-05",
@@ -5292,7 +5454,13 @@
         }
       ],
       "constraintCount": 6,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-06",
@@ -5365,7 +5533,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-07",
@@ -5497,7 +5671,13 @@
         }
       ],
       "constraintCount": 9,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-CNT-08",
@@ -5621,7 +5801,13 @@
         }
       ],
       "constraintCount": 5,
-      "indexCount": 4
+      "indexCount": 4,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-01",
@@ -5754,7 +5940,13 @@
         }
       ],
       "constraintCount": 6,
-      "indexCount": 6
+      "indexCount": 6,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-02",
@@ -5858,7 +6050,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 4
+      "indexCount": 4,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-03",
@@ -5995,7 +6193,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-04",
@@ -6087,7 +6291,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-05",
@@ -6191,7 +6401,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 4
+      "indexCount": 4,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-06",
@@ -6296,7 +6512,13 @@
         }
       ],
       "constraintCount": 7,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-07",
@@ -6432,7 +6654,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-08",
@@ -6526,7 +6754,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-09",
@@ -6593,7 +6827,13 @@
         }
       ],
       "constraintCount": 2,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-COM-10",
@@ -6747,7 +6987,13 @@
         }
       ],
       "constraintCount": 9,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-01",
@@ -6932,7 +7178,13 @@
         }
       ],
       "constraintCount": 18,
-      "indexCount": 5
+      "indexCount": 5,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-02",
@@ -7039,7 +7291,13 @@
         }
       ],
       "constraintCount": 7,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-03",
@@ -7123,7 +7381,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-04",
@@ -7291,7 +7555,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-05",
@@ -7416,7 +7686,13 @@
         }
       ],
       "constraintCount": 5,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-06",
@@ -7498,7 +7774,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-07",
@@ -7560,7 +7842,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-08",
@@ -7623,7 +7911,13 @@
         }
       ],
       "constraintCount": 2,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-LIB-09",
@@ -7698,7 +7992,13 @@
         }
       ],
       "constraintCount": 5,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-01",
@@ -7818,7 +8118,13 @@
       "conditional": false,
       "foreignKeys": [],
       "constraintCount": 19,
-      "indexCount": 4
+      "indexCount": 4,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-02",
@@ -8018,7 +8324,13 @@
         }
       ],
       "constraintCount": 21,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-03",
@@ -8220,7 +8532,13 @@
         }
       ],
       "constraintCount": 14,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-04",
@@ -8406,7 +8724,13 @@
         }
       ],
       "constraintCount": 20,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-05",
@@ -8575,7 +8899,13 @@
         }
       ],
       "constraintCount": 19,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-06",
@@ -8659,7 +8989,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-07",
@@ -8797,7 +9133,13 @@
         }
       ],
       "constraintCount": 14,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-08",
@@ -8928,7 +9270,13 @@
         }
       ],
       "constraintCount": 5,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-MEM-09",
@@ -9074,7 +9422,13 @@
         }
       ],
       "constraintCount": 11,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-01",
@@ -9141,7 +9495,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-02",
@@ -9274,7 +9634,13 @@
         }
       ],
       "constraintCount": 16,
-      "indexCount": 3
+      "indexCount": 3,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-03",
@@ -9450,7 +9816,13 @@
         }
       ],
       "constraintCount": 6,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-04",
@@ -9642,7 +10014,13 @@
         }
       ],
       "constraintCount": 12,
-      "indexCount": 3
+      "indexCount": 3,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-05",
@@ -9719,7 +10097,13 @@
         }
       ],
       "constraintCount": 4,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-06",
@@ -9771,7 +10155,13 @@
         }
       ],
       "constraintCount": 3,
-      "indexCount": 1
+      "indexCount": 1,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-07",
@@ -9818,7 +10208,13 @@
         }
       ],
       "constraintCount": 2,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-NOT-08",
@@ -9928,7 +10324,13 @@
         }
       ],
       "constraintCount": 9,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-SHR-01",
@@ -10032,7 +10434,13 @@
         }
       ],
       "constraintCount": 11,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-SYS-01",
@@ -10194,7 +10602,13 @@
         }
       ],
       "constraintCount": 8,
-      "indexCount": 0
+      "indexCount": 0,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "not-covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-SYS-02",
@@ -10367,7 +10781,13 @@
       "conditional": false,
       "foreignKeys": [],
       "constraintCount": 15,
-      "indexCount": 2
+      "indexCount": 2,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-06",
@@ -10447,7 +10867,13 @@
           "deferred": false
         }
       ],
-      "sourceLine": 357
+      "sourceLine": 357,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-ANA-07",
@@ -10558,7 +10984,13 @@
           "deferred": false
         }
       ],
-      "sourceLine": 379
+      "sourceLine": 379,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     },
     {
       "id": "DB-AUD-03",
@@ -10685,7 +11117,13 @@
           "deferred": false
         }
       ],
-      "sourceLine": 341
+      "sourceLine": 341,
+      "databaseExecution": {
+        "catalog": "passed",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; not all state combinations",
+        "result": "validation/database-execution-result.json"
+      }
     }
   ],
   "apis": [
@@ -13040,7 +13478,7 @@
     "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md": "17b3280b5b84baa238613dea2ea8ef91f9592fbb5b8b0bb3c2c4cd4c4a86c857",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "75ea46b9e26a2bc6064405da5fb2a46ae105ceb8bf39eb8bfdb55e41ba61551e",
-    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md": "0771a5ea849c56352c8ecea9afe43122f97f9afc6c063321858639aff3d806bb",
+    "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md": "aa4b3ab85ef2d1ccc95148bd63b7ee1da63fd5714f4c8d0f092d11ba5c784ddd",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY.md": "3bb0b8cab7426399362230c5032370656e0b6ebc4d348c6dd2b93a59532dcea3",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md": "ba781eb1f0533f43ce3b010a7b1d6ef4973b8e358ed413e8fc131cbdc18d3c6b",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_DISCOVERY_SHARING.md": "2c8bda99dd62c2d3fabea88122ea99c488c95ba9afe4f41d4b935c9b10a686ea",
@@ -13082,11 +13520,12 @@
     "AGENT/PROJECT_SCOPE.md": "22379a7268d55027fd50d196ddf0d42dd672f746290c4e580c09f2be15dbbe48",
     "TODO/API_OUTLINE_CHECKLIST.md": "6a030eda16ac310457c22c926c14fbeabadd3b5e49499feddb38d5a56835571b",
     "TODO/DATA_MODEL_CHECKLIST.md": "992e8bff28d8adbc858509c584b0ba441c7e3f6a291c9c2fa1346fd0155cd012",
-    "TODO/DB_API_DETAIL_CHECKLIST.md": "5578a53af59f89b895309b1b8cc8554babf033d77ec0dda65dbc376e7ce8879e",
-    "TODO/DB_API_FOUNDATION_CHECKLIST.md": "2e930c40870106518bc7afae2be971ca357d4c3d097195d77a3481395aea92f8",
+    "TODO/DB_API_DETAIL_CHECKLIST.md": "2a620a4f6bfb0e9579e3580cd66a36249513bda063eb92c25373a15d6add5876",
+    "TODO/DB_API_FOUNDATION_CHECKLIST.md": "490f635547bdfba8d7c5dcc9108029632aee4c93d992b717ececb52f5e0f6b49",
     "TODO/FUNCTIONAL_SPEC_CHECKLIST.md": "57731545ac9b8b32a7510d3eaad733344f879c333613c9e7cdece8e749f7a224",
     "TODO/REQUIREMENTS_01_RESULT.md": "ac7da653ae81d2e0c8aca155723c72c48c712a4182033e4300120cc66123b22d",
-    "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md": "3672bb6f2d8c17156d1f3a2d04f296ac7cd18d5b399cdcdd39264ae14ddcbe63"
+    "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md": "3672bb6f2d8c17156d1f3a2d04f296ac7cd18d5b399cdcdd39264ae14ddcbe63",
+    "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md": "9c5cffd4fbb47b61241a0d10e89558626243ab5ab5690fd4595b19a5147e4485"
   },
   "reviewEvidenceHashes": {
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",

@@ -14,7 +14,7 @@
   "scope": "lexical/coverage/key-reference/type/comment checks only; PostgreSQL grammar parser, apply, constraints and EXPLAIN NOT RUN",
   "sha256": {
     "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
-    "010_confirmed_structure.sql": "b23f85a9b61655578eccf2dd700540a85debc600d070b726a36eebe0576d1b7a",
+    "010_confirmed_structure.sql": "988a09294668a086a903e392ce98910515641f4e6148fbb3d3ac83681bd5bcc1",
     "020_conditional_measurement.sql": "6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0",
     "030_internal_support.sql": "66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda"
   },

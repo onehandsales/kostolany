@@ -264,7 +264,7 @@ CREATE TABLE app.asset (
   CONSTRAINT db_ast_01_14 CHECK (state NOT IN ('ready','deleting','deleted') OR ready_at IS NOT NULL),
   CONSTRAINT db_ast_01_15 CHECK (state<>'deleting' OR (delete_token IS NOT NULL AND delete_lease_until IS NOT NULL)),
   CONSTRAINT db_ast_01_16 CHECK (origin='unsplash' OR (byte_size BETWEEN 1 AND 6291456 AND width BETWEEN 1 AND 8192 AND height BETWEEN 1 AND 8192 AND width::bigint*height<=16000000)),
-  CONSTRAINT db_ast_01_17 CHECK (state NOT IN ('ready','deleting','deleted') OR ((origin='unsplash' AND provider_metadata IS NOT NULL AND width>0 AND height>0) OR (origin<>'unsplash' AND num_nonnulls(storage_bucket,storage_key,mime_type,byte_size,width,height,sha256)=7))),
+  CONSTRAINT db_ast_01_17 CHECK (state NOT IN ('ready','deleting','deleted') OR ((origin='unsplash' AND provider_metadata IS NOT NULL AND width IS NOT NULL AND height IS NOT NULL AND width>0 AND height>0) OR (origin<>'unsplash' AND num_nonnulls(storage_bucket,storage_key,mime_type,byte_size,width,height,sha256)=7))),
   CONSTRAINT db_ast_01_18 CHECK (char_length(description) BETWEEN 0 AND 4096),
   CONSTRAINT db_ast_01_19 CHECK (char_length(credit) BETWEEN 0 AND 512),
   CONSTRAINT db_ast_01_20 CHECK (app.json_object_keys_valid(provider_metadata, ARRAY['imageUrl','photographerName','photographerUrl','providerName','providerUrl']::text[], ARRAY[]::text[], 16384))
@@ -1027,7 +1027,7 @@ CREATE TABLE app.document_reference (
   CONSTRAINT db_cnt_08_1 PRIMARY KEY (id),
   CONSTRAINT db_cnt_08_2 CHECK (num_nonnulls(draft_id,revision_id)=1),
   CONSTRAINT db_cnt_08_3 CHECK ((kind='image' AND asset_id IS NOT NULL AND mentioned_user_id IS NULL) OR (kind='mention' AND asset_id IS NULL AND mentioned_user_id IS NOT NULL)),
-  CONSTRAINT db_cnt_08_4 CHECK (start_offset>=0 AND ((kind='image' AND end_offset IS NULL) OR (kind='mention' AND end_offset>start_offset))),
+  CONSTRAINT db_cnt_08_4 CHECK (start_offset>=0 AND ((kind='image' AND end_offset IS NULL) OR (kind='mention' AND end_offset IS NOT NULL AND end_offset>start_offset))),
   CONSTRAINT db_cnt_08_5 CHECK (char_length(occurrence_key) BETWEEN 1 AND 128)
 );
 COMMENT ON TABLE app.document_reference IS 'DB-CNT-08 문서 안 사진/멘션의 검증된 occurrence 와 FK 를 보관한다. REQ-WRITE-001~004/006·READ-001/003·NFR-005; CNT-001/004~006·AST-004~006.';

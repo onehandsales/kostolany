@@ -1,4 +1,4 @@
--- 미실행 검증 자료. 명시적으로 준비한 로컬 격리 DB에서만 실행한다.
+-- 명시적으로 준비한 로컬 격리 DB에서만 실행한다. 실행 범위/결과는 DATABASE_EXECUTION.md를 따른다.
 -- 운영/공유 DB 금지. 관리 auth.users는 생성·수정하지 않는다.
 -- 000/010/020/030 적용 뒤 실행. 검증 데이터/COMMENT 변경은 마지막 ROLLBACK으로 폐기한다.
 \set ON_ERROR_STOP on
@@ -25,11 +25,11 @@ END $$;
 
 -- Unicode/JSON 함수의 긍정·부정 벡터. 보조 평면·조합 문자·NULL 원소·숫자 타입을 구별한다.
 DO $$ BEGIN
- IF app.utf16_length('')<>0 OR app.utf16_length('가A')<>2 OR app.utf16_length('😀')<>2 OR app.utf16_length(U&'e\0301')<>2 THEN RAISE EXCEPTION 'UTF16 vector mismatch'; END IF;
- IF NOT app.text_array_valid(ARRAY[]::text[],4,8,true) OR app.text_array_valid(ARRAY['he','he'],4,8,true) OR app.text_array_valid(ARRAY['he',NULL],4,8,true) THEN RAISE EXCEPTION 'Array validation mismatch'; END IF;
- IF NOT app.profile_metadata_valid('{}') OR app.profile_metadata_valid('{"verified":"true"}') OR app.profile_metadata_valid('{"reference":{"friend":true}}') OR app.profile_metadata_valid('{"unknown":1}') THEN RAISE EXCEPTION 'Profile metadata validation mismatch'; END IF;
- IF NOT app.editor_document_valid('{"schemaVersion":3,"version":0,"title":"","body":"","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}') THEN RAISE EXCEPTION 'Empty editable document rejected'; END IF;
- IF app.editor_document_valid('{"schemaVersion":3,"version":0,"title":"","body":"본문","blocks":[],"marks":[],"images":[],"mentions":[]}') THEN RAISE EXCEPTION 'Invalid line count accepted'; END IF;
+ IF app.utf16_length('') IS DISTINCT FROM 0 OR app.utf16_length('가A') IS DISTINCT FROM 2 OR app.utf16_length('😀') IS DISTINCT FROM 2 OR app.utf16_length(U&'e\0301') IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'UTF16 vector mismatch'; END IF;
+ IF app.text_array_valid(ARRAY[]::text[],4,8,true) IS DISTINCT FROM true OR app.text_array_valid(ARRAY['he','he'],4,8,true) IS DISTINCT FROM false OR app.text_array_valid(ARRAY['he',NULL],4,8,true) IS DISTINCT FROM false THEN RAISE EXCEPTION 'Array validation mismatch'; END IF;
+ IF app.profile_metadata_valid('{}') IS DISTINCT FROM true OR app.profile_metadata_valid('{"verified":"true"}') IS DISTINCT FROM false OR app.profile_metadata_valid('{"reference":{"friend":true}}') IS DISTINCT FROM false OR app.profile_metadata_valid('{"unknown":1}') IS DISTINCT FROM false THEN RAISE EXCEPTION 'Profile metadata validation mismatch'; END IF;
+ IF app.editor_document_valid('{"schemaVersion":3,"version":0,"title":"","body":"","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}') IS DISTINCT FROM true THEN RAISE EXCEPTION 'Empty editable document rejected'; END IF;
+ IF app.editor_document_valid('{"schemaVersion":3,"version":0,"title":"","body":"본문","blocks":[],"marks":[],"images":[],"mentions":[]}') IS DISTINCT FROM false THEN RAISE EXCEPTION 'Invalid line count accepted'; END IF;
 END $$;
 
 -- 실제 CHECK가 SQL NULL을 통과시키는 회귀를 잡는다. FK 실패가 발생하면 테스트 실패다.
@@ -132,6 +132,22 @@ DO $$ BEGIN
  BEGIN
   UPDATE six_schedule SET payload=NULL;
   RAISE EXCEPTION 'Schedule interval evidence removed';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+
+-- 멘션 끝 위치/외부 이미지 치수의 SQL NULL 우회 회귀. LIKE는 FK 검증을 대신하지 않는다.
+CREATE TEMP TABLE execution_reference (LIKE app.document_reference INCLUDING ALL) ON COMMIT DROP;
+CREATE TEMP TABLE execution_asset (LIKE app.asset INCLUDING ALL) ON COMMIT DROP;
+DO $$ BEGIN
+ BEGIN
+  INSERT INTO execution_reference(id,draft_id,occurrence_key,kind,mentioned_user_id,start_offset)
+  VALUES('ffffffff-ffff-4fff-8fff-ffffffffffe1','ffffffff-ffff-4fff-8fff-ffffffffffe2','mention','mention','ffffffff-ffff-4fff-8fff-ffffffffffe3',0);
+  RAISE EXCEPTION 'Mention without exclusive end accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO execution_asset(id,uploader_id,purpose,origin,state,provider_asset_id,provider_metadata,ready_at)
+  VALUES('ffffffff-ffff-4fff-8fff-ffffffffffe1','ffffffff-ffff-4fff-8fff-ffffffffffe2','editor','unsplash','ready','synthetic-only','{}',CURRENT_TIMESTAMP);
+  RAISE EXCEPTION 'Ready external image without dimensions accepted';
  EXCEPTION WHEN check_violation THEN NULL; END;
 END $$;
 
