@@ -1,0 +1,100 @@
+{
+  "date": "2026-12-05",
+  "foundation": {
+    "rows": 80,
+    "written": 80,
+    "recordedReview": 80
+  },
+  "areas": [
+    {
+      "area": 1,
+      "name": "계정·프로필·온보딩·설정",
+      "rows": 12,
+      "written": 12,
+      "reviewed": 12,
+      "remaining": []
+    },
+    {
+      "area": 2,
+      "name": "콘텐츠·카탈로그·파일",
+      "rows": 17,
+      "written": 17,
+      "reviewed": 16,
+      "remaining": [
+        "CA-F17"
+      ]
+    },
+    {
+      "area": 3,
+      "name": "목록·소통·탐색·공유",
+      "rows": 62,
+      "written": 62,
+      "reviewed": 62,
+      "remaining": []
+    },
+    {
+      "area": 4,
+      "name": "결제·구독·혜택·미디어",
+      "rows": 20,
+      "written": 20,
+      "reviewed": 17,
+      "remaining": [
+        "MM-F08",
+        "MM-F13",
+        "MM-F15"
+      ]
+    },
+    {
+      "area": 5,
+      "name": "알림·발송·통계",
+      "rows": 24,
+      "written": 24,
+      "reviewed": 19,
+      "remaining": [
+        "NS-F12",
+        "NS-F17",
+        "NS-F20",
+        "NS-F21",
+        "NS-F22"
+      ]
+    }
+  ],
+  "totalAreaRows": 135,
+  "writtenAreaRows": 135,
+  "reviewedAreaRows": 126,
+  "conditionalRows": 9,
+  "issues": {
+    "CA-P03": [
+      "CA-F17",
+      "MM-F15"
+    ],
+    "MM-P01": [
+      "MM-F13"
+    ],
+    "MM-U01": [
+      "MM-F08"
+    ],
+    "NS-U01": [
+      "NS-F12",
+      "NS-F17"
+    ],
+    "NS-U02": [
+      "NS-F20",
+      "NS-F21"
+    ],
+    "NS-U03": [
+      "NS-F22"
+    ]
+  },
+  "integration": {
+    "requirements": 80,
+    "tables": 70,
+    "columns": 789,
+    "httpOperations": 115,
+    "artifact": "written",
+    "staticReview": "performed",
+    "postgresExecution": "not-run"
+  },
+  "stage5Complete": false,
+  "scope": "recount existing review rows and residuals; not a new full FE/Medium review of all five areas"
+}

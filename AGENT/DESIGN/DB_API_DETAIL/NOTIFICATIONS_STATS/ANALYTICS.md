@@ -4,6 +4,8 @@
 
 ## 책임과 정책 경계
 
+**2026-12-05 내부 순서6 통합 기준:** 최신 요구·기능·관계·API 재검토에 따라 View는 5초 이상, Read는 30초 이상이며 공개 사용자/일 단위 중복 제거 의미를 채택한다. FE의 UTC·Updated daily 표시는 유지한다. 공식 최신 시간별 갱신·추가 통계 화면은 도입하지 않는다. 실제 독자 식별, 시간 누적, 글 포함 중복 키의 범위, 일 경계, 수집 완료 근거와 보존은 NS-U02/03 잔여다. 작성자 fixture userId는 독자 식별 근거가 아니다. [통합 계약과 한계](../../DB_API_INTEGRATION.md)를 함께 적용한다.
+
 REQ-STATS-001/002·READ-001. 실제 FE는 `createMockStoryStatsSource`에 주입한 수치를 읽으며 조회/체류/스크롤 수집 adapter가 없다. 보관 Medium의11/2·0/0·Updated daily는 계산식/운영 SLA가 아니다. 이번에 수집·인정·집계·조회 프로토콜을 구체화하되 **NS-U02/03 전에는 실사용 측정 수집·인정을 활성화하지 않는다**. 알 수 없는 지표를0으로 만들거나 새로운 분석 SDK를 설치하지 않는다.
 
 현재 FE 통계 대상은 DraftSource에서 본인이 발행한 written의 Public/Unlisted 글이다. 보관 reference/leveled의 표시용 날짜·카운트를 본인의 실제 발행/측정으로 합성하지 않는다. 해당 source에서 날짜 미상의 written이 발견되면 데이터 오류이며 임의 UTC 날짜를 채우지 않는다.
@@ -49,7 +51,7 @@ REQ-STATS-001/002·READ-001. 실제 FE는 `createMockStoryStatsSource`에 주입
 
 **접수 응답 유실과 재처리:** 동일 eventId/정규 payload가 이미 접수된 경우 현재 인증된 동일 독자 범위와 서명 문맥의 무결성을 검증한 뒤 duplicate를 반환한다. 이 확인만으로는 만료된 문맥을 새 입력에 허용하거나 옛 Auth session을 재활성화하지 않는다. 같은 계정 새 세션은 기존 접수 확인만 가능하며 최초 미접수 입력은 옛 세션 문맥으로 새로 접수하지 않는다. 다른 계정/검증할 수 없는 guest 범위는 결과를 노출하지 않는다. context가 만료되었거나 원문 접근이 철회된 후의 응답 유실 복구에서도 입력/인정을 재생성하지 않는다. 같은 eventId/다른 payload는409, 새 eventId는 신규 접수 검사를 모두 거친다. 필요한 검증 키/최소 receipt 수명은 NS-U03과 연결하며 비밀 토큰 원문은 저장하지 않는다.
 
-visitId/sequence는 ANA03의 방문2열과 evidence로 재처리할 수 있어야 한다. hash는 동일성 확인용이므로 근거 복원용으로 사용하지 않는다. visibleMillis가 구간 값인지 방문 누적인지, 날짜를 넘긴 방문/늦게 도착한 순번을 어떻게 인정하는지는 현재 FE/medium에서 확인되지 않았다. 이를 임의 합산하거나 특정 초·중복 기간을 채택하지 않는다. 근거를 지운 뒤에는 당시 인정 사실의 재합산만 가능하며 새로운 인정 판정을 보장하지 않는다.
+visitId/sequence는 ANA03의 방문2열과 evidence로 재처리할 수 있어야 한다. hash는 동일성 확인용이므로 근거 복원용으로 사용하지 않는다. visibleMillis가 구간 값인지 방문 누적인지, 날짜를 넘긴 방문/늦게 도착한 순번을 어떻게 인정하는지는 현재 FE/medium에서 확인되지 않았다. 공개 5초/30초·사용자/일 의미는 채택했지만, 이 관찰값의 누적 방식·시간 허용오차·일 경계를 임의로 확정하지 않는다. 근거를 지운 뒤에는 당시 인정 사실의 재합산만 가능하며 새로운 인정 판정을 보장하지 않는다.
 
 수용: 기존 GET/Refresh로수집0회, 동일event동시수신한receipt, 다른event같은인정범위는한fact, 시간/본문/권한/context불일치, 자기글·guest·늦은event는확정정책버전대로분기, A→B→A에서관찰을Bbearer로전송금지. rate 기술초기값: 확인된 reader scope당60후보/분, 요청64KiB; anonymous 네트워크 남용 제한은 키를 일반 로그에 남기지 않는 edge구성으로 실제 부하검증. 인정정책과 rate를혼동하지않는다.
 
@@ -58,14 +60,14 @@ visitId/sequence는 ANA03의 방문2열과 evidence로 재처리할 수 있어�
 ## 인정·중복·집계 공개·재집계
 
 1. 요청 형식·현재 인증/검증된 reader 범위를 확인한 뒤 기존 eventId와 정규 입력 hash를 대조한다. 기존 접수의 동일 범위/동일 hash는 중복 확인만 반환하고, 신규 입력만 현재 원문 권한/context 기한/정책을 검사하여 ANA03에 접수한다. unique(eventId) 경합은 전체 transaction 재시도 후 같은 순서로 확인한다. 상태조회/재전송은 count를 늘리지 않는다.
-2. 인정 worker는 고정 policyVersion을 읽고 원문소유·발행시각/불변본문을 재검사한다. `recognitionKey=HMAC(policyVersion,metric,storyId,검증reader범위,정책중복구간)`으로 같은인정 중복을 제거한다. 이때 read와view는 별도키이며 근거없이Reads<=Views를가정하지않는다. 자기글/봇/재방문/guest판정은 policy version의 규칙이 없으면 quarantine이다.
+2. 인정 worker는 고정 policyVersion을 읽고 원문소유·발행시각/불변본문을 재검사한다. `recognitionKey=HMAC(policyVersion,metric,확정된 지표 대상 범위,검증reader범위,확정된 일 경계)`으로 같은인정 중복을 제거한다. 이때 read와view는 별도키이며 근거없이Reads<=Views를가정하지않는다. 자기글/봇/재방문/guest판정은 policy version의 규칙이 없으면 quarantine이다.
 3. writer AppUser 잠금 아래 ANA04의 author_sequence를 발급하고 fact insert·receipt 판정·SYS02 analytics.build 예약을 같은TX에확정한다. 기존 factunique충돌은 기존인정 재사용이며 두번증가없음. 다른날짜로늦게들어온fact는관찰일정책대로그날짜집계대상이다. observedAt를receivedAt로조용히바꾸지않는다.
 4. build는 짧은 REPEATABLE READ로 **원본사실 watermark·현재 작성자 written Public/Unlisted 글집합·발행시각·policy·기준시각**을 고정한다. ANA02 building과 ANA05의 전체 글 manifest를 같은 transaction에 저장한다. 이후 별도 batch transaction은 ANA05와 불변 fact의 고정 watermark까지 읽는다. 원본삭제/수정과경합하지않도록해당build의 watermark까지근거를보존한다. worker generation은 SYS02 claim이소유한다. 각batch1000셀·단일DBtransaction5초, 전체build60초를초기경보한도로두고초과는중단/재시작·분할복구한다. 큰작가보고서를허위완료로줄이지않는다.
 5. ANA01에 글×발행일~기준일의 필요한 셀을 채운다. **검증된 수집 원본이 해당 구간까지 완전하며 대상 글이 포함됨을 확인한 경우에만0**이다. 입력커버리지미확인/부분batch면둘다NULL·complete=false다. 현재날짜 complete는하루종료가아니라그세대asOf/watermark까지완료라는뜻이다. 원본수집단절은row부재와다르며 ingest감시/정책상watermark확인없이는완료로승격하지않는다.
 6. 모든 셀·storySetHash/count·expected/complete수를 대조한 뒤 사용자 잠금 아래 ready 공개한다. 이전 ready가 더높은generation이면늦은build는폐기한다. 데이터+coverage전환은같은TX, building/failed를조회에노출하지않는다. 최신원본집합과불일치한새조회는월간null 또는 Lifetime503로새집계를기다린다. cursor로고정한기존세대는그asOf의보고서로만읽는다.
 7. 다음세대가ready가되어도이전세대는15분페이지유예동안유지한다. 새cursor는발급시부터최대15분이며 **세대교체시각+15분을넘기지않는다**. 최신세대에는만료를설정하지않는다. 만료cursor409 STATS_SNAPSHOT_EXPIRED→첫page부터다시조회한다. 현재작성자소유권은매page확인한다.
 
-월간author/day의0은대상모든글/day완료의결과다. 하나라도누락/미집계면그날은두수NULL; 합계에는완료된날짜만포함한다. 발행전날짜도작성자글집합과수집커버리지의완료근거로0을표시하며자료부재를근거로채우지않는다. 글없는작성자는명시적인소유글0건확인으로빈집합/완료0을만들수있다.
+글별→작가 합산은 공개 사용자/일 중복 제거에서 글 식별자가 지표 대상 범위에 포함됨을 확인한 경우에만 가능하다. 작성자 전체에서 같은 독자를 하루 한 번 세는 정의라면 단순 글별 SUM은 중복을 만들므로 별도 작성자 인정/집계 구조가 필요하며 NS-U02가 해결되기 전 확정하지 않는다. 월간 author/day의 0도 확정된 중복 범위와 대상 모든 글/day의 완료 근거가 있어야 한다. 하나라도누락/미집계면그날은두수NULL; 합계에는완료된날짜만포함한다. 발행전날짜도작성자글집합과수집커버리지의완료근거로0을표시하며자료부재를근거로채우지않는다. 글없는작성자는명시적인소유글0건확인으로빈집합/완료0을만들수있다.
 
 현재 DB의ready snapshot만으로 소스 수집 완전성을 증명하지 않는다. **집계 계산의 완료와 실제 관찰 누락 없음은 다르다**. 정책/수집기가정한확정구간이없으면coverage는partial로남는다. 실제수집완료의watermark규칙은NS-U02이며모든기기에서모든독서를관찰했다는보장은아니다.
 
@@ -110,6 +112,8 @@ REQ-STATS-001/002. ANA01/02/05+QRY05·Storyowner. FE StoryStatsSource.readMonthl
 REQ-STATS-001/002. ANA01/02/05+QRY05, FE readLifetime/validateLifetimeStats. JWT본인. query sort=latest/views/reads 기본latest, limit1..100 기본20, cursor선택. cursor에는owner/sort/limit/snapshot/마지막정렬값/만료를결속한다. 다른정렬에같은cursor400.
 
 응답 `{userId,sort,asOf,firstPublishedAt,stories,nextCursor,snapshotId}` 필수. `firstPublishedAt`는**페이지가아닌전체보고서**의최초발행UTC시각(글0이면NULL), `asOf`는고정집계기준이다. stories는 `{storyId:UUID,title:string·nonblank·10,000 UTF-16 이하(콘텐츠 원문 한도),publishedAt:UTC,unlisted:boolean,views:nonnegative safe integer,reads:nonnegative safe integer}` 배열. Lifetime값을nullable로확대하지않는다. 보고서안모든대상글의필요구간이완료되기전503 STATS_NOT_READY이며비어있는페이지/가짜0으로성공시키지않는다. 단,검증된글0건은200 stories=[]·firstPublishedAt=null·nextCursor=null이다.
+
+모든 manifest 행은 publishedAt<=고정 asOf이고, 제목·Unlisted·발행일·본문 revision·전체 최초 발행일을 같은 세대로 고정한다. 현재 작성자 소유/접근 철회는 페이지마다 재확인한다.
 
 정렬 Latest=publishedAt DESC→storyId ASC, Views/Reads=해당값 DESC→publishedAt DESC→storyId ASC. SQL SUM과응답합계의overflow검증은각각수행한다. 다른정책세대fact를합산하지않는다. cursor의보고서가오래됐어도asOf를새요청시각으로바꾸지않는다.
 

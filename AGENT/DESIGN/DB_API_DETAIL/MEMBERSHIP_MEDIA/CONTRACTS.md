@@ -56,7 +56,7 @@ Membership free는 currentPlan=null·capabilities 모두 false·validUntil=null�
 | DownloadManifest | schemaVersion:1, userId:UUID, list:DownloadList, snapshotId:H, issuedAt:Time, items:ManifestItem[], totalItems:V, nextCursor:string?, offlineGrant:string≤16384. items는 position→storyId 순, 전체 페이지 같은 snapshotId |
 | FileDelivery | asset:DownloadAsset, url:HTTPS≤4096?, expiresAt:Time?. bundle이면 둘 다null, 나머지는 둘 다필수. eligible 자산만 제공하며 권한·URL 만료는 별개 |
 | DownloadPackage | schemaVersion:1, userId:UUID, listId:UUID, snapshotId:H, incarnationId:UUID, storyId:UUID, contentVersion:ContentVersion, body:ContentPackage, bodyHash:H, files:FileDelivery[], offlineGrant:string≤16384. 모든 필요한 사진을 포함하며 일부만 successful package로 반환하지 않음 |
-| ContentPackage | story:Story. [기존 콘텐츠 DTO](../CONTENT_ASSETS/API.md#dto)의 모든 필드/NULL/타입을 그대로 재사용하며 written/reference/leveled 모두 포함. [본문/파일 hash](API_MEDIA.md#package-body)로 전체 사본을 결속 |
+| ContentPackage | story:Story. [기존 콘텐츠 DTO](../CONTENT_ASSETS/API.md#dto)의 모든 필드/NULL/타입을 그대로 재사용하며 written/reference/leveled 모두 포함. CNT-001 전송 전용 StoryRead.readerContext는 제외하여 서명된 수집 문맥을 사본/hash에 보관하지 않음. [본문/파일 hash](API_MEDIA.md#package-body)로 전체 사본을 결속 |
 
 <a id="errors"></a>
 

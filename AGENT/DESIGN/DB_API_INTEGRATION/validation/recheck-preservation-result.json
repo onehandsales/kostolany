@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-05",
+  "baselineHead": "c3424724c971ff4142915966fb445b50612ba395",
+  "baselineFilesIncludingUntracked": 1363,
+  "changedExistingFiles": [
+    "AGENT/DESIGN/DB_API_INTEGRATION.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION/VALIDATION.md",
+    "AGENT/DESIGN/DB_API_INTEGRATION/ddl/010_confirmed_structure.sql",
+    "AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/ddl-static-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/openapi-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/trace-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/traceability.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_ddl.py",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_openapi.cjs",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_traceability.py",
+    "TODO/DB_API_DETAIL_CHECKLIST.md",
+    "TODO/DB_API_INTEGRATION_CHECKLIST.md"
+  ],
+  "newFiles": [
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/recheck-preservation-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/review-cases.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/review-regression-result.json",
+    "AGENT/DESIGN/DB_API_INTEGRATION/validation/stage5-status.json"
+  ],
+  "unchangedExistingFiles": 1350,
+  "productAndArchivePreserved": 1151,
+  "deletedFiles": 0,
+  "stagedFiles": 0,
+  "markdownTablesChecked": 38,
+  "errors": [],
+  "scope": "preserve prior uncommitted integration and unrelated files; no commit/push/runtime changes"
+}

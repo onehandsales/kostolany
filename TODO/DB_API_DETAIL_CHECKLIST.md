@@ -1,5 +1,25 @@
 # DB·API 영역별 상세 설계 작성·검토 체크리스트
 
+<a id="stage5-status-20261205"></a>
+
+## 통합 추가 검토 후 서비스 5단계 진척 집계 — 2026-12-05
+
+이번 집계는 아래 기능표의 작성/검토 체크와 조건부 연결을 다시 읽은 결과다. 영역1~5의 모든 기능을 새로 전수 재검토했다는 판정이 아니다. [통합본 추가 검토](DB_API_INTEGRATION_CHECKLIST.md#recheck-20261205)에서 발견된 제약/응답/검사기 결함은 수정했고, 기존 영역별 완료 체크와 독립 실행 잔여는 유지한다.
+
+| 내부 순서 | 작성 | 기존 계약 대조 판정 | 남은 범위 |
+| --- | --- | --- | --- |
+| 선행 공통 기준·전체 구성 | 요구80개 연결 | 공통 기준의 작성/대조 기록80/80 | 전체 계약 확정·실제 환경 판정과 다름. T/P/E 잔여 유지 |
+| 영역1 계정·프로필·온보딩·설정 | 12/12 | 12/12 | 실제 Auth/SDK·기기·관계/파일 연동. Facebook/P01은 N/A |
+| 영역2 콘텐츠·카탈로그·파일 | 17/17 | 16/17·조건부1행 | CA-F17→CA-P03, 공급자·파일/외부 효과·실행 검증 |
+| 영역3 목록·소통·탐색·공유 | 62/62 | 62/62 | 실제 권한·동시성·기기·성능/실패 복구 검증 |
+| 영역4 결제·구독·혜택·미디어 | 20/20 | 17/20·조건부3행 | MM-F08/13/15→MM-U01/MM-P01/CA-P03, 실제 스토어·음성·파일 검증 |
+| 영역5 알림·발송·통계 | 24/24 | 19/24·조건부5행 | NS-F12/17/20/21/22→NS-U01/02/03, 실제 수집·집계·발송·기기 검증 |
+| 내부 순서6 통합 작성·대조 | 요구80·테이블70·HTTP115 | 작성·정적 대조 및 추가 검토 수행 | 조건부 해소·PG 파싱/적용/제약·경합·실행 미완료 |
+
+영역 기능표의 합계는 작성135/135·기존 계약 대조126/135·조건부9행이다. 이것은 영역별 검토 행의 합이며 고유 요구80개와 다른 단위다. CA-F17/MM-F15는 같은 CA-P03이므로 조건부는 실제6사안으로 관리한다. [집계 자료](../AGENT/DESIGN/DB_API_INTEGRATION/validation/stage5-status.json)와 [남은 사안](DB_API_INTEGRATION_CHECKLIST.md#remaining)을 따른다. 다음의 전체 검토는 공통 기준 → 영역 간 연결과 조건부 → 격리 실행 준비/검증을 대상으로 하며 문서 체크만으로 계약을 동결하지 않는다.
+
+**내부 순서6 통합 — 2026-12-05:** [통합 검토 기록](DB_API_INTEGRATION_CHECKLIST.md)에 요구80·테이블70·컬럼789·HTTP115개의 작성·정적 대조 결과를 기록했다. 영역2의 CA-F17, 영역4의 MM-F08/13/15, 영역5의 NS-F12/17/20/21/22는 9행/6사안으로 유지한다. NS-F20/21의 과거 “공식 정의 미채택”은 최신 5초/30초·사용자/일 기준으로 좁혔으며 실제 식별·누적·집계 완료는 미확정이다. 통합본 작성이 기존 영역의 독립 잔여나 실제 실행을 완료시키지 않는다. 아래 영역별 최초 입력/다음 통합 준비 표현은 당시 이력이다.
+
 <a id="notifications-stats-progress"></a>
 
 ## 영역5 알림·발송·통계 — FE/보관 medium 재검증·보완 / 조건부5행 유지(2026-12-05)
@@ -37,7 +57,7 @@
 | NS-F17 REQ-NOTI-002/004 Digest 편성·일정 | NOT05/06/SYS02; INT03 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#digest) | [x] | [ ] | 빈도 UI와 실제 발행/메일 스케줄은 별개; NS-U01 편성·일정 정책 미확정; NS-R2~R4 대조; NS-R5~R6: fixture08:00Z/기사 수를 정책으로 채택하지 않음; 일정 중복/변경 경합은 기술 잔여 |
 | NS-F18 REQ-STATS-001/002 Monthly | ANA01/02/05; STA001 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#api-sta-001) | [x] | [x] | statsValidation·storyStats.test/F63; UTC/null/0·부분합·갱신 실패 분리; NS-R2~R4 대조 |
 | NS-F19 REQ-STATS-001/002 Lifetime | ANA01/02/05; STA002 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#api-sta-002) | [x] | [x] | readLifetime/validator/F63; 정수·전체 firstPublishedAt·snapshot cursor·부분 성공 금지; NS-R2~R4 대조 |
-| NS-F20 REQ-STATS-001/002·READ-001 측정 인정 | ANA03/04; STA003 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#measurement) | [x] | [ ] | 현재 FE는 주입 수치·수집 hook 없음; context/중복 틀 작성, 실제 인정 정책 NS-U02; NS-R2~R4 대조; NS-R5~R6: 방문2열 저장·접수 중복 확인 순서 보완; 인정 기준은 원본 미확인 |
+| NS-F20 REQ-STATS-001/002·READ-001 측정 인정 | ANA03/04; STA003 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#measurement) | [x] | [ ] | 최신 공개5초/30초·사용자/일 의미는 채택. 현재 FE는 주입 수치·수집 hook 없음; context/전송 중복 틀은 작성했으나 실제 독자 식별·시간 누적·중복 키/일 경계·인정 구현은 NS-U02. NS-R5~R6의 원본 미확인은 당시 이력이며 최신 정의 미채택으로 읽지 않음 |
 | NS-F21 REQ-STATS-002 집계·재집계 | ANA01~05/SYS02; INT05 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md#aggregation) | [x] | [ ] | manifest·불변 사실·원자 공개·세대 검토; 실제 수집 완료 watermark 규칙 NS-U02; NS-R2~R4 대조; NS-R5~R6: fact watermark와 미판정 입력/수집 단절 완료 근거의 차이 확인; 후자는 기술 상세 잔여 |
 | NS-F22 REQ-NOTI-003·STATS-002 보존·정리 | NOT/ANA/SYS; 공통 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#retention) | [x] | [ ] | CA-T01/T08와 최소 표식 유지; 사진 lease 복사 없음; 수신/측정 보존·폐기 NS-U03; NS-R2~R4 대조; NS-R5~R6: unknown의 재POST 원문/조회 최소표식 정리 분리; 보존 기간은 미확인 유지 |
 | NS-F23 REQ-NOTI-001/003·STATS-001 영역 인계 | SYS02; INT01/03/05 | [상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/DELIVERY.md#events) | [x] | [x] | LC-H02·MEMBERSHIP_MEDIA·ACCOUNT session port; Facebook/P01·MM 잔여 유지; NS-R2~R4 대조; NS-R5~R6: INT01/03/05 연결 재대조·BOUNDARIES 보완; 다른 영역 독립 잔여 불변 |

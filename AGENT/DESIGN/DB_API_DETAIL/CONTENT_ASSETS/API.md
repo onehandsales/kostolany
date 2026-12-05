@@ -53,6 +53,8 @@
 | Hold | holdId:UUID,editingSessionId:UUID,purpose:editor/profile,state:active/released/expired,version:Version,assetIds:UUID[],expiresAt:UTC,updatedAt:UTC. active 승인 PUT+30일이며 terminal에서도 마지막 기한을 반환한다. terminal의 assetIds는[]이다. 기기 복구 자료와 함께 적용하는 기술 임대다 |
 | Page<T> | items:T[],nextCursor:string\|null. 끝/빈값모두 nextCursor=null |
 
+**통합 전송 경계 — 2026-12-05:** CNT-001은 위 Story에 조건부 `readerContext?:string1..4096 ASCII`를 더한 StoryRead로 직렬화할 수 있다. [측정 계약](../NOTIFICATIONS_STATS/ANALYTICS.md#measurement)의 NS-U02/03 활성 조건을 만족할 때만 제공하며, 토큰 발급은 읽기 인정이 아니다. 이 일시 capability는 Story 원본·ContentPackage·본문 hash·오프라인 사본에 포함하지 않는다. Story를 재사용하는 다른 DTO에 추적 토큰을 확산하지 않는다.
+
 Reference text 는 각 50,000 UTF-16·본문 총 2MiB 다. presentation은 DB-CNT-04의 허용 key/64KiB 및 Hero/ReferenceDisplay의 한도를 따른다. text 의 고정 highlight 는 해당 text 의 부분문자열이어야 한다. level 은 DB-CNT-05 한도, AuthorSummary/TopicSummary 는 원본 필드 한도를 따른다. signed capability/token 은 secret 로 취급하고 응답 전문을 로그에 남기지 않는다. Preparation 의 가용성 규칙은 awaiting_upload/verifying→pending, failed→unavailable, ready+asset.ready→available, ready+asset.deleting/deleted→unavailable 이다. personalPassage=false 면 Story.selection=null 이며 본문 자체는 그대로 읽을 수 있다.
 
 <a id="errors"></a>

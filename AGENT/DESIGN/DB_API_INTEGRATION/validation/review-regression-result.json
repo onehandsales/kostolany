@@ -1,0 +1,395 @@
+{
+  "date": "2026-12-05",
+  "cases": 64,
+  "positivePreserved": 24,
+  "negativeAcceptedBefore": 40,
+  "negativeRejectedAfter": 40,
+  "result": "passed",
+  "scope": "static schema acceptance comparison with turn-start artifact; no actual HTTP execution",
+  "casesDetail": [
+    {
+      "name": "ACC004Request distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "ACC004Request repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "ACC006Request distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "ACC006Request repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "PublishOptions distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "PublishOptions repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "LIB012Request distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "LIB012Request repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "AST005Request distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "AST005Request repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "Membership distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "Membership repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "Digest distinct set",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "Digest repeated member",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "eligible local asset",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "invalid eligible asset byteLength 0",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "invalid eligible asset byteLength None",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "invalid eligible asset sha256 None",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "invalid eligible asset mimeType None",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "invalid eligible asset mimeType ",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "invalid eligible asset origin bundle",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "eligible bundle asset",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "unverified rights metadata",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "eligible manifest",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "eligible with unverified asset",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "eligible missing body hash",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "masked unavailable manifest",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "unavailable leaks note",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unavailable leaks contentVersion",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unavailable leaks bodyHash",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unavailable leaks assets",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "rights unverified manifest",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "remote delivery",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "bundle without remote URL",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "remote missing URL",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "bundle with remote URL",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unverified asset delivered",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "verified paid membership",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "paid missing currentPlan",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "paid missing verifiedAt",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "paid missing validUntil",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "free membership",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "free paid capability",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "pending installation",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "pending claims dispatch",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "foreign installation leaks challenge",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unbound claims ownership",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "active installation",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "denied permission claims dispatch",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unconfigured voice",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "unconfigured voice mapping",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "ready voice without mapping",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "partial monthly stats",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "unavailable monthly stats",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "unavailable totals",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unavailable marks day complete",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "complete without snapshot",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "snapshot missing calculation time",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "unavailable with completed dates",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "valid content version",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "malformed content revision",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "nil content revision",
+      "expected": false,
+      "before": true,
+      "after": false
+    },
+    {
+      "name": "lifetime title",
+      "expected": true,
+      "before": true,
+      "after": true
+    },
+    {
+      "name": "blank lifetime title",
+      "expected": false,
+      "before": true,
+      "after": false
+    }
+  ]
+}

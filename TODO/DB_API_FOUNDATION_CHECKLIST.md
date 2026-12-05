@@ -1,5 +1,7 @@
 # DB·API 공통 설계 기준·전체 테이블 구성 체크리스트
 
+**내부 순서6 통합 대조 — 2026-12-05:** [통합 DDL·OpenAPI](../AGENT/DESIGN/DB_API_INTEGRATION.md)에 현재70개 저장 구조·789컬럼·115개 HTTP를 연결했다. TABLE_CATALOG 분류 합계66→70, SET-002의 NOT01/NOT004·005 추적을 보완했다. 한글 주석·FK·공통 타입·원본 대응은 정적 검사했으며 실제 PG 적용/제약/주석/경합·역할·성능은 미실행이다. [별도 검토와 잔여](DB_API_INTEGRATION_CHECKLIST.md)를 따르고 기존 T/P/E 항목의 독립 미완료를 완료하지 않는다.
+
 **영역5 영향 재대조 — 2026-12-04:** NOTI001~004·STATS001/002와 AUTH004/SET002/READ001 연결을 [영역5 상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 확장했다. NOT010 추가로 HTTP115개, NOT07/08·ANA04/05 추가 및 SYS02 채택으로 저장70개(기본68/조건부2)·조회7개다. 새 자료의 작성/재검토 판정은 [영역5 기록](DB_API_DETAIL_CHECKLIST.md#ns-review)을 따른다. 과거 완료 판정으로 새 계약/실제 실행을 자동 완료 처리하지 않는다.
 
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](../AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.

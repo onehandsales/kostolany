@@ -76,6 +76,17 @@ GET body 없음. Path와query의타입도각API표에기록한다. query생략�
 
 `Page<T>` = `{items:T[],nextCursor:Text?,snapshot:Hash,total:V?,showTotal:boolean}`. total은같은조건의page분할전수,계산하지않는조회는null/showTotal=false. count만으로부재항목을생성하지않는다. 추가메타(version/clearGeneration등)는API별로명시한다. limit/정렬 변경은기존cursor와혼용금지.
 
+**통합 과정의 결과 값 객체 명시 — 2026-12-05:** 기존 API별 정상 예시·버전 설명·LIB 원본 관계에 흩어져 있던 필드를 아래처럼 명시한다. 새 사용자 행동이나 추가 저장 원본은 없다.
+
+| 값 객체 | 필수 필드 |
+| --- | --- |
+| ItemChange | version:V>=1, listId:UUID, compositionVersion:V>=1, item:ListItem?, removalId:UUID? |
+| OrderChange | version:V>=1, compositionVersion:V>=1, storyIds:UUID[] |
+| SavedState | listId:UUID, saved:boolean, version:V>=1, publicEpoch:V>=1? |
+| CollectionChange&lt;T&gt; | version:V, item:T?; 제거 후 item=null이며 집합 버전은 유지 |
+| ViewedState | storyId:UUID, viewed:boolean, boundaryVersion:V |
+| HistoryChange | version:V>=1, clearGeneration:V, storyId:UUID?, boundaryVersion:V?, entry:HistoryEntry?; 전체 삭제는 마지막 세 필드 null |
+
 이영역의 `Mutation<T>` = `{operationId:UUID,appliedVersion:V,replayed:boolean,current:Current<T>}`. `Current<T>`는 `{status:"available",value:T}` 또는 `{status:"deleted"|"unavailable",id:UUID}`의판별union이다. deleted는본인자원삭제확인,unavailable은현재본문공개금지다. 당시승인버전은항상1이상,현재available의version은같은버전단위일때만appliedVersion과비교한다. API별로결과T/버전단위를명시한다. 당시원문echo를저장하지않으므로current가후속상태일수있다. **ACCOUNT의non-null snapshot Current를이영역의삭제자원에그대로강제하지않는확장**이며계정응답형은변경하지않는다. 정상반환상태는변경200(새생성201을섞지않음),조회200이다.
 
 추가결과형: `ItemChange={version:V,listId:UUID,compositionVersion:V,item:ListItem?,removalId:UUID?}`(version=list전체), `CollectionChange<T>={version:V,item:T?}`(강조집합), `HistoryChange={version:V,clearGeneration:V,storyId:UUID?,boundaryVersion:V?,entry:HistoryEntry?}`(이력집합), `OrderChange={version:V,compositionVersion:V,storyIds:UUID[]}`(목록전체). nullitem은제거상태이며원문unavailable은별도availability다. 삭제/전송후권한철회시Current판별로content를은닉한다.

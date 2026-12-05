@@ -1,5 +1,7 @@
 # API 윤곽 작성·검토 체크리스트
 
+**통합 중 추적 보완 — 2026-12-05:** [내부 순서6 기록 IN-R02](DB_API_INTEGRATION_CHECKLIST.md)에서 FE SettingsExtrasScreen의 email 진입과 NotificationSettingsScreen의 선호 변경을 재확인하고, REQ-SET-002→API-NOT-004/005 두 연결을 보완했다. 기존 HTTP115개·윤곽 적합112/조건부STA3과 요구78/2 판정은 변하지 않는다. 통합 산출물 작성·정적 대조를 API 전체 계약 확정/실행 성공으로 올리지 않는다. 현재 후속은 [통합본의 조건부·실행 잔여 검토](DB_API_INTEGRATION_CHECKLIST.md#remaining)다.
+
 **4단계 전체 재검토 — 2026-12-05:** 입력 HEAD `bd349bc`·시작 작업 트리 깨끗함. 작성 80/80·대조 수행 80/80·윤곽 적합 78/80·조건부 STATS-001/002. 유효 HTTP 115개 중 적합 112·통계 조건부 3, 비HTTP 6개·내부 5개 경계를 대조했다. 기존 검토 80개를 다시 열고 보완 후 판정했다. [최신 근거·API별 판정·5단계 인계](#recheck-20261205)를 따르며 아래 과거 완료 수치는 당시 이력이다. 다른 단계의 잔여/실행 검증은 완료하지 않았다.
 
 **영역5 영향 재대조 — 2026-12-04:** NOTI001~004·STATS001/002와 AUTH004/SET002/READ001 연결을 [영역5 상세](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md)에서 확장했다. NOT010 추가로 HTTP115개, NOT07/08·ANA04/05 추가 및 SYS02 채택으로 저장70개(기본68/조건부2)·조회7개다. 새 자료의 작성/재검토 판정은 [영역5 기록](DB_API_DETAIL_CHECKLIST.md#ns-review)을 따른다. 과거 완료 판정으로 새 계약/실제 실행을 자동 완료 처리하지 않는다.

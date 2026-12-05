@@ -1,5 +1,7 @@
 # DB·API 영역별 상세 설계
 
+**내부 순서6 통합 — 2026-12-05:** [통합 DDL·OpenAPI](DB_API_INTEGRATION.md)에 요구80개·저장70개(컬럼789)·HTTP115개를 연결하고 문서·정적 검사를 수행했다. 기존 조건부9행/6사안과 실제 PostgreSQL·공급자 실행은 미완료다. [통합 검토 기록](../../TODO/DB_API_INTEGRATION_CHECKLIST.md)을 현재 인계로 읽는다. 다음은 통합본의 조건부·실행 잔여 검토이며, 아래 영역별 “다음/미착수” 표현은 해당 작성 시점의 이력이다.
+
 **영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.
 
 **영역4 상세 작성·문서 검토 — 2026-12-04:** [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md)에 11개 테이블·14개 기존 API와 기기 저장/혜택 경계를 작성·대조했다. 작성20/20·계약 검토17/20이며 공급자/판매 설정의 조건부3행을 구분한다. 현재 판정·조건부 계약·검토 근거는 [영역4 체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음 영역은 알림·발송·통계다. Facebook/P01 제외 유지. 실제 Supabase/스토어/기기 연동·전체 DDL/OpenAPI·커밋은 수행하지 않았다. 아래 이전 시점의 현재/다음 표현은 당시 기록이다.
@@ -24,9 +26,9 @@
 | 3 | [목록·소통·탐색·공유](DB_API_DETAIL/LIBRARY_COMMUNITY.md) | 20테이블·61 API + 기기 공유 경계 작성·문서 대조62/62 완료 | [DB](DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md) · [DTO](DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md) · [검토](../../TODO/DB_API_DETAIL_CHECKLIST.md#library-community-progress); 영역4 연결 반영 |
 | 4 | [결제·구독·혜택·미디어](DB_API_DETAIL/MEMBERSHIP_MEDIA.md) | 11테이블·14 API 작성·대조; 작성20/20·계약 검토17/20·조건부3 | [DB/DTO/API/공급자](DB_API_DETAIL/MEMBERSHIP_MEDIA.md) · [체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#membership-media-progress); MM-P01·CA-P03·MM-U01 조건부 |
 | 5 | [알림·발송·통계](DB_API_DETAIL/NOTIFICATIONS_STATS.md) | 14테이블·13 API 작성·검토; 작성24/24·계약 대조19/24·조건부5행 | NS-U01~03 정책·NS-P01 공급자 설정·실제 환경은 분리; [체크리스트](../../TODO/DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress) |
-| 6 | 전체 DDL·OpenAPI 통합 작성/대조 | 미착수 | 영역 간 FK·JSON·권한·transaction·migration 및 격리 PostgreSQL 검사 |
+| 6 | 전체 DDL·OpenAPI 통합 작성/대조 | 산출물 작성·정적 대조 수행, 조건부·실행 미완료 | [통합본](DB_API_INTEGRATION.md)·[잔여/검증](../../TODO/DB_API_INTEGRATION_CHECKLIST.md). 격리 PostgreSQL 적용·제약·권한·경합 검사는 미실행 |
 
-각 영역에서 DB와 API를 함께 작성하고 즉시 대조한다. 영향이 생기면 이미 검토한 영역을 다시 연다. 위 표의 순서는 서비스 단계 번호가 아니라 **서비스 5단계 내부의 작업 순서**다. 전체 작성·통합 검증 이후 서비스 6단계의 전체 상세 설계 검토로 넘어간다.
+각 영역에서 DB와 API를 함께 작성하고 즉시 대조한다. 영향이 생기면 이미 검토한 영역을 다시 연다. 위 표의 순서는 서비스 단계 번호가 아니라 **서비스 5단계 내부의 작업 순서**다. 통합 산출물과 미확인 범위를 입력으로 서비스 6단계의 전체 상세 설계 검토에 착수할 수 있다. 착수가 5단계 계약 확정·실행 검증 완료를 뜻하지는 않는다.
 
 <a id="status"></a>
 

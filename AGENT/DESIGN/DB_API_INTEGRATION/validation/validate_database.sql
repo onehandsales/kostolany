@@ -1,0 +1,83 @@
+-- 미실행 검증 자료. 명시적으로 준비한 로컬 격리 DB에서만 실행한다.
+-- 운영/공유 DB 금지. 관리 auth.users는 생성·수정하지 않는다.
+-- 000/010/020 적용 뒤 실행. 검증 데이터/COMMENT 변경은 마지막 ROLLBACK으로 폐기한다.
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$ BEGIN
+ IF current_database() NOT LIKE 'kostolany_integration_%' THEN RAISE EXCEPTION 'Dedicated integration database required'; END IF;
+ IF inet_server_addr() IS NOT NULL AND inet_server_addr() NOT IN ('127.0.0.1'::inet,'::1'::inet) THEN RAISE EXCEPTION 'Local isolated server required'; END IF;
+ IF current_setting('server_version_num')::int/10000<>17 THEN RAISE EXCEPTION 'Pinned PostgreSQL 17 execution required'; END IF;
+END $$;
+
+-- 빈 스키마를 주석 검사 성공으로 처리하지 않는다. 관리 스키마는 검사/수정 대상에서 제외한다.
+DO $$
+DECLARE table_count integer; column_count integer; missing_count integer;
+BEGIN
+ SELECT count(*) INTO table_count FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relkind='r';
+ IF table_count<>70 THEN RAISE EXCEPTION 'Expected 70 integration tables, got %',table_count; END IF;
+ SELECT count(*) INTO column_count FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped;
+ IF column_count<>789 THEN RAISE EXCEPTION 'Expected 789 columns, got %',column_count; END IF;
+ SELECT count(*) INTO missing_count FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relkind='r' AND (coalesce(obj_description(c.oid,'pg_class'),'') !~ '[가-힣]' OR position(chr(10) IN obj_description(c.oid,'pg_class'))>0 OR position(chr(13) IN obj_description(c.oid,'pg_class'))>0);
+ IF missing_count<>0 THEN RAISE EXCEPTION 'Missing Korean table comments'; END IF;
+ SELECT count(*) INTO missing_count FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped AND (coalesce(col_description(c.oid,a.attnum),'') !~ '[가-힣]' OR position(chr(10) IN col_description(c.oid,a.attnum))>0 OR position(chr(13) IN col_description(c.oid,a.attnum))>0);
+ IF missing_count<>0 THEN RAISE EXCEPTION 'Missing Korean column comments'; END IF;
+END $$;
+
+-- Unicode/JSON 함수의 긍정·부정 벡터. 보조 평면·조합 문자·NULL 원소·숫자 타입을 구별한다.
+DO $$ BEGIN
+ IF app.utf16_length('')<>0 OR app.utf16_length('가A')<>2 OR app.utf16_length('😀')<>2 OR app.utf16_length(U&'e\0301')<>2 THEN RAISE EXCEPTION 'UTF16 vector mismatch'; END IF;
+ IF NOT app.text_array_valid(ARRAY[]::text[],4,8,true) OR app.text_array_valid(ARRAY['he','he'],4,8,true) OR app.text_array_valid(ARRAY['he',NULL],4,8,true) THEN RAISE EXCEPTION 'Array validation mismatch'; END IF;
+ IF NOT app.profile_metadata_valid('{}') OR app.profile_metadata_valid('{"verified":"true"}') OR app.profile_metadata_valid('{"reference":{"friend":true}}') OR app.profile_metadata_valid('{"unknown":1}') THEN RAISE EXCEPTION 'Profile metadata validation mismatch'; END IF;
+ IF NOT app.editor_document_valid('{"schemaVersion":3,"version":0,"title":"","body":"","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}') THEN RAISE EXCEPTION 'Empty editable document rejected'; END IF;
+ IF app.editor_document_valid('{"schemaVersion":3,"version":0,"title":"","body":"본문","blocks":[],"marks":[],"images":[],"mentions":[]}') THEN RAISE EXCEPTION 'Invalid line count accepted'; END IF;
+END $$;
+
+-- 실제 CHECK가 SQL NULL을 통과시키는 회귀를 잡는다. FK 실패가 발생하면 테스트 실패다.
+DO $$ BEGIN
+ BEGIN
+  INSERT INTO app.notification_preference(user_id,preference_key,boolean_value,choice_value) VALUES('ffffffff-ffff-4fff-8fff-fffffffffff1','writers',NULL,NULL);
+  RAISE EXCEPTION 'Missing preference value accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO app.notification_preference(user_id,preference_key,boolean_value,choice_value) VALUES('ffffffff-ffff-4fff-8fff-fffffffffff1','digestPush',true,'all');
+  RAISE EXCEPTION 'Mixed preference types accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO app.story_day_aggregate(coverage_id,story_id,utc_date,views,reads,complete) VALUES('ffffffff-ffff-4fff-8fff-fffffffffff1','ffffffff-ffff-4fff-8fff-fffffffffff2',DATE '2026-12-01',0,NULL,true);
+  RAISE EXCEPTION 'Half-null completed aggregate accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+
+-- 독립 카탈로그 자연키의 실제 충돌. 예시 순번은 운영 배치가 아니다.
+INSERT INTO app.topic(id,name,publishing_search_key,catalog_position) VALUES('ffffffff-ffff-4fff-8fff-fffffffffff1','격리 검증','격리검증',2147483646);
+DO $$ BEGIN
+ BEGIN
+  INSERT INTO app.topic(id,name,publishing_search_key,catalog_position) VALUES('ffffffff-ffff-4fff-8fff-fffffffffff2','중복 검증','중복검증',2147483646);
+  RAISE EXCEPTION 'Duplicate catalog position accepted';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ BEGIN
+  INSERT INTO app.related_topic(source_topic_id,target_topic_id,position) VALUES('ffffffff-ffff-4fff-8fff-fffffffffff1','ffffffff-ffff-4fff-8fff-fffffffffff3',0);
+  RAISE EXCEPTION 'Missing target FK accepted';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+END $$;
+
+-- 검사 자체가 누락/빈/영문/여러 줄 주석을 감지하는지 부정 대조. ROLLBACK으로 원래 주석이 복원된다.
+DO $$
+DECLARE sample text; stored text;
+BEGIN
+ FOREACH sample IN ARRAY ARRAY[NULL::text,'','English only',E'한글\n여러 줄'] LOOP
+  EXECUTE format('COMMENT ON COLUMN app.topic.name IS %L',sample);
+  SELECT col_description(attrelid,attnum) INTO stored FROM pg_attribute WHERE attrelid='app.topic'::regclass AND attname='name';
+  IF NOT (coalesce(stored,'') !~ '[가-힣]' OR position(chr(10) IN stored)>0 OR position(chr(13) IN stored)>0) THEN RAISE EXCEPTION 'Comment-negative control failed'; END IF;
+ END LOOP;
+ COMMENT ON COLUMN app.topic.name IS '격리 검증용 정상 한글 주석이다.';
+ SELECT col_description(attrelid,attnum) INTO stored FROM pg_attribute WHERE attrelid='app.topic'::regclass AND attname='name';
+ IF stored IS NULL OR stored !~ '[가-힣]' OR position(chr(10) IN stored)>0 OR position(chr(13) IN stored)>0 THEN RAISE EXCEPTION 'Comment-positive control failed'; END IF;
+END $$;
+
+-- 순환 FK와 순서 unique는 카탈로그 속성도 확인한다. 실제 두 세션 경합·원자 발행은 후속 시나리오다.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.story'::regclass AND confrelid='app.published_revision'::regclass AND condeferrable AND condeferred) THEN RAISE EXCEPTION 'Deferred story/revision FK missing'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.list_item'::regclass AND contype='u' AND condeferrable AND condeferred) THEN RAISE EXCEPTION 'Deferred ordering unique missing'; END IF;
+END $$;
+ROLLBACK;

@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-05",
+  "requirements": 80,
+  "tables": 70,
+  "apis": 115,
+  "requirementApiEdges": 305,
+  "sourceHashes": 61,
+  "markdownFiles": 65,
+  "localLinksAndAnchors": 9996,
+  "errors": [],
+  "result": "passed",
+  "scope": "source/trace/document structure only; no runtime or provider validation",
+  "reviewEvidenceHashes": 15,
+  "stage5Progress": {
+    "writtenAreaRows": 135,
+    "reviewedAreaRows": 126,
+    "conditionalRows": 9,
+    "issues": 6
+  }
+}

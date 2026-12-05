@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-05",
+  "result": "passed",
+  "tables": 70,
+  "columns": 789,
+  "tableComments": 70,
+  "columnComments": 789,
+  "foreignKeys": 168,
+  "indexes": 151,
+  "constraints": 589,
+  "lexicalStatements": 1280,
+  "assertions": 8403,
+  "negativeControls": 8,
+  "scope": "lexical/coverage/key-reference/type/comment checks only; PostgreSQL grammar parser, apply, constraints and EXPLAIN NOT RUN",
+  "sha256": {
+    "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
+    "010_confirmed_structure.sql": "c7cfcde2f2dd40835f7a937e9c80996e965ce10c5cc1f88c0c4cb8d42f014019",
+    "020_conditional_measurement.sql": "df7472dc76d351fb35ff0a97bbf51072e99df92fbb08cf9d300b6316a6dd8027"
+  }
+}

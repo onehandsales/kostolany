@@ -1,0 +1,1218 @@
+[
+  {
+    "name": "ACC004Request distinct set",
+    "schema": "#/components/schemas/ACC004Request/properties/pronouns",
+    "value": [
+      "he",
+      "him"
+    ],
+    "valid": true,
+    "evidence": "FE/src/features/profile/pronouns.ts"
+  },
+  {
+    "name": "ACC004Request repeated member",
+    "schema": "#/components/schemas/ACC004Request/properties/pronouns",
+    "value": [
+      "he",
+      "he"
+    ],
+    "valid": false,
+    "evidence": "FE/src/features/profile/pronouns.ts"
+  },
+  {
+    "name": "ACC006Request distinct set",
+    "schema": "#/components/schemas/ACC006Request/properties/selectedTopicIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000002",
+      "10000000-0000-4000-8000-000000000003"
+    ],
+    "valid": true,
+    "evidence": "FE/src/features/onboarding/OnboardingScreen.tsx"
+  },
+  {
+    "name": "ACC006Request repeated member",
+    "schema": "#/components/schemas/ACC006Request/properties/selectedTopicIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "valid": false,
+    "evidence": "FE/src/features/onboarding/OnboardingScreen.tsx"
+  },
+  {
+    "name": "PublishOptions distinct set",
+    "schema": "#/components/schemas/PublishOptions/properties/topicIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md"
+  },
+  {
+    "name": "PublishOptions repeated member",
+    "schema": "#/components/schemas/PublishOptions/properties/topicIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md"
+  },
+  {
+    "name": "LIB012Request distinct set",
+    "schema": "#/components/schemas/LIB012Request/properties/storyIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "name": "LIB012Request repeated member",
+    "schema": "#/components/schemas/LIB012Request/properties/storyIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md"
+  },
+  {
+    "name": "AST005Request distinct set",
+    "schema": "#/components/schemas/AST005Request/properties/assetIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md"
+  },
+  {
+    "name": "AST005Request repeated member",
+    "schema": "#/components/schemas/AST005Request/properties/assetIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md"
+  },
+  {
+    "name": "Membership distinct set",
+    "schema": "#/components/schemas/Membership/properties/activeProviders",
+    "value": [
+      "apple",
+      "google"
+    ],
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "Membership repeated member",
+    "schema": "#/components/schemas/Membership/properties/activeProviders",
+    "value": [
+      "apple",
+      "apple"
+    ],
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "Digest distinct set",
+    "schema": "#/components/schemas/Digest/properties/articleIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000002"
+    ],
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "Digest repeated member",
+    "schema": "#/components/schemas/Digest/properties/articleIds",
+    "value": [
+      "10000000-0000-4000-8000-000000000001",
+      "10000000-0000-4000-8000-000000000001"
+    ],
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "eligible local asset",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "local",
+      "byteLength": 1,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": "image/png",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "invalid eligible asset byteLength 0",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "local",
+      "byteLength": 0,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": "image/png",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "invalid eligible asset byteLength None",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "local",
+      "byteLength": null,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": "image/png",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "invalid eligible asset sha256 None",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "local",
+      "byteLength": 1,
+      "sha256": null,
+      "mimeType": "image/png",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "invalid eligible asset mimeType None",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "local",
+      "byteLength": 1,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": null,
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "invalid eligible asset mimeType ",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "local",
+      "byteLength": 1,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": "",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "invalid eligible asset origin bundle",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "bundle",
+      "byteLength": 1,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": "image/png",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "eligible bundle asset",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": null,
+      "bundleKey": "fixture.image",
+      "version": 1,
+      "origin": "bundle",
+      "byteLength": 1,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "mimeType": "image/png",
+      "attribution": null,
+      "offlineDisposition": "eligible",
+      "evidenceRef": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unverified rights metadata",
+    "schema": "#/components/schemas/DownloadAsset",
+    "value": {
+      "assetId": "10000000-0000-4000-8000-000000000001",
+      "bundleKey": null,
+      "version": 1,
+      "origin": "unsplash",
+      "byteLength": null,
+      "sha256": null,
+      "mimeType": null,
+      "attribution": null,
+      "offlineDisposition": "providerConfirmationRequired",
+      "evidenceRef": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "eligible manifest",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": "cv1:10000000-0000-4000-8000-000000000003:body",
+      "status": "eligible",
+      "bodyHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "assets": [
+        {
+          "assetId": "10000000-0000-4000-8000-000000000001",
+          "bundleKey": null,
+          "version": 1,
+          "origin": "local",
+          "byteLength": 1,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "mimeType": "image/png",
+          "attribution": null,
+          "offlineDisposition": "eligible",
+          "evidenceRef": null
+        }
+      ]
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "eligible with unverified asset",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": "cv1:10000000-0000-4000-8000-000000000003:body",
+      "status": "eligible",
+      "bodyHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "assets": [
+        {
+          "assetId": "10000000-0000-4000-8000-000000000001",
+          "bundleKey": null,
+          "version": 1,
+          "origin": "unsplash",
+          "byteLength": null,
+          "sha256": null,
+          "mimeType": null,
+          "attribution": null,
+          "offlineDisposition": "providerConfirmationRequired",
+          "evidenceRef": null
+        }
+      ]
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "eligible missing body hash",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": "cv1:10000000-0000-4000-8000-000000000003:body",
+      "status": "eligible",
+      "bodyHash": null,
+      "assets": [
+        {
+          "assetId": "10000000-0000-4000-8000-000000000001",
+          "bundleKey": null,
+          "version": 1,
+          "origin": "local",
+          "byteLength": 1,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "mimeType": "image/png",
+          "attribution": null,
+          "offlineDisposition": "eligible",
+          "evidenceRef": null
+        }
+      ]
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "masked unavailable manifest",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": null,
+      "status": "unavailable",
+      "bodyHash": null,
+      "assets": []
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unavailable leaks note",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": "private note",
+      "contentVersion": null,
+      "status": "unavailable",
+      "bodyHash": null,
+      "assets": []
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unavailable leaks contentVersion",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": "cv1:10000000-0000-4000-8000-000000000003:body",
+      "status": "unavailable",
+      "bodyHash": null,
+      "assets": []
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unavailable leaks bodyHash",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": null,
+      "status": "unavailable",
+      "bodyHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "assets": []
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unavailable leaks assets",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": null,
+      "status": "unavailable",
+      "bodyHash": null,
+      "assets": [
+        {
+          "assetId": "10000000-0000-4000-8000-000000000001",
+          "bundleKey": null,
+          "version": 1,
+          "origin": "local",
+          "byteLength": 1,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "mimeType": "image/png",
+          "attribution": null,
+          "offlineDisposition": "eligible",
+          "evidenceRef": null
+        }
+      ]
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "rights unverified manifest",
+    "schema": "#/components/schemas/ManifestItem",
+    "value": {
+      "storyId": "10000000-0000-4000-8000-000000000001",
+      "incarnationId": "10000000-0000-4000-8000-000000000002",
+      "position": 0,
+      "note": null,
+      "contentVersion": "cv1:10000000-0000-4000-8000-000000000003:body",
+      "status": "rightsUnverified",
+      "bodyHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "assets": [
+        {
+          "assetId": "10000000-0000-4000-8000-000000000001",
+          "bundleKey": null,
+          "version": 1,
+          "origin": "unsplash",
+          "byteLength": null,
+          "sha256": null,
+          "mimeType": null,
+          "attribution": null,
+          "offlineDisposition": "providerConfirmationRequired",
+          "evidenceRef": null
+        }
+      ]
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "remote delivery",
+    "schema": "#/components/schemas/FileDelivery",
+    "value": {
+      "asset": {
+        "assetId": "10000000-0000-4000-8000-000000000001",
+        "bundleKey": null,
+        "version": 1,
+        "origin": "local",
+        "byteLength": 1,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "mimeType": "image/png",
+        "attribution": null,
+        "offlineDisposition": "eligible",
+        "evidenceRef": null
+      },
+      "url": "https://example.invalid/fixture",
+      "expiresAt": "2026-12-04T00:00:00.000Z"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "bundle without remote URL",
+    "schema": "#/components/schemas/FileDelivery",
+    "value": {
+      "asset": {
+        "assetId": null,
+        "bundleKey": "fixture.image",
+        "version": 1,
+        "origin": "bundle",
+        "byteLength": 1,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "mimeType": "image/png",
+        "attribution": null,
+        "offlineDisposition": "eligible",
+        "evidenceRef": null
+      },
+      "url": null,
+      "expiresAt": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "remote missing URL",
+    "schema": "#/components/schemas/FileDelivery",
+    "value": {
+      "asset": {
+        "assetId": "10000000-0000-4000-8000-000000000001",
+        "bundleKey": null,
+        "version": 1,
+        "origin": "local",
+        "byteLength": 1,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "mimeType": "image/png",
+        "attribution": null,
+        "offlineDisposition": "eligible",
+        "evidenceRef": null
+      },
+      "url": null,
+      "expiresAt": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "bundle with remote URL",
+    "schema": "#/components/schemas/FileDelivery",
+    "value": {
+      "asset": {
+        "assetId": null,
+        "bundleKey": "fixture.image",
+        "version": 1,
+        "origin": "bundle",
+        "byteLength": 1,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "mimeType": "image/png",
+        "attribution": null,
+        "offlineDisposition": "eligible",
+        "evidenceRef": null
+      },
+      "url": "https://example.invalid/fixture",
+      "expiresAt": "2026-12-04T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unverified asset delivered",
+    "schema": "#/components/schemas/FileDelivery",
+    "value": {
+      "asset": {
+        "assetId": "10000000-0000-4000-8000-000000000001",
+        "bundleKey": null,
+        "version": 1,
+        "origin": "unsplash",
+        "byteLength": null,
+        "sha256": null,
+        "mimeType": null,
+        "attribution": null,
+        "offlineDisposition": "providerConfirmationRequired",
+        "evidenceRef": null
+      },
+      "url": "https://example.invalid/fixture",
+      "expiresAt": "2026-12-04T00:00:00.000Z"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "verified paid membership",
+    "schema": "#/components/schemas/Membership",
+    "value": {
+      "userId": "40000000-0000-4000-8000-000000000010",
+      "entitlementVersion": 2,
+      "asOf": "2026-12-04T00:00:05.000Z",
+      "verifiedAt": "2026-12-04T00:00:04.000Z",
+      "validUntil": "2027-01-04T00:00:03.000Z",
+      "tier": "member",
+      "currentPlan": {
+        "tier": "member",
+        "period": "monthly",
+        "subscriptionId": "40000000-0000-4000-8000-000000000050",
+        "confirmationId": "40000000-0000-4000-8000-000000000040",
+        "requestId": "40000000-0000-4000-8000-000000000020",
+        "confirmedAt": "2026-12-04T00:00:05.000Z"
+      },
+      "capabilities": {
+        "audio": true,
+        "offline": true,
+        "customIcon": false,
+        "friendLinkForOthers": false
+      },
+      "activeProviders": [
+        "apple"
+      ],
+      "hasMultipleActiveSubscriptions": false,
+      "scheduledChange": null,
+      "refreshStatus": "idle"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "paid missing currentPlan",
+    "schema": "#/components/schemas/Membership",
+    "value": {
+      "userId": "40000000-0000-4000-8000-000000000010",
+      "entitlementVersion": 2,
+      "asOf": "2026-12-04T00:00:05.000Z",
+      "verifiedAt": "2026-12-04T00:00:04.000Z",
+      "validUntil": "2027-01-04T00:00:03.000Z",
+      "tier": "member",
+      "currentPlan": null,
+      "capabilities": {
+        "audio": true,
+        "offline": true,
+        "customIcon": false,
+        "friendLinkForOthers": false
+      },
+      "activeProviders": [
+        "apple"
+      ],
+      "hasMultipleActiveSubscriptions": false,
+      "scheduledChange": null,
+      "refreshStatus": "idle"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "paid missing verifiedAt",
+    "schema": "#/components/schemas/Membership",
+    "value": {
+      "userId": "40000000-0000-4000-8000-000000000010",
+      "entitlementVersion": 2,
+      "asOf": "2026-12-04T00:00:05.000Z",
+      "verifiedAt": null,
+      "validUntil": "2027-01-04T00:00:03.000Z",
+      "tier": "member",
+      "currentPlan": {
+        "tier": "member",
+        "period": "monthly",
+        "subscriptionId": "40000000-0000-4000-8000-000000000050",
+        "confirmationId": "40000000-0000-4000-8000-000000000040",
+        "requestId": "40000000-0000-4000-8000-000000000020",
+        "confirmedAt": "2026-12-04T00:00:05.000Z"
+      },
+      "capabilities": {
+        "audio": true,
+        "offline": true,
+        "customIcon": false,
+        "friendLinkForOthers": false
+      },
+      "activeProviders": [
+        "apple"
+      ],
+      "hasMultipleActiveSubscriptions": false,
+      "scheduledChange": null,
+      "refreshStatus": "idle"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "paid missing validUntil",
+    "schema": "#/components/schemas/Membership",
+    "value": {
+      "userId": "40000000-0000-4000-8000-000000000010",
+      "entitlementVersion": 2,
+      "asOf": "2026-12-04T00:00:05.000Z",
+      "verifiedAt": "2026-12-04T00:00:04.000Z",
+      "validUntil": null,
+      "tier": "member",
+      "currentPlan": {
+        "tier": "member",
+        "period": "monthly",
+        "subscriptionId": "40000000-0000-4000-8000-000000000050",
+        "confirmationId": "40000000-0000-4000-8000-000000000040",
+        "requestId": "40000000-0000-4000-8000-000000000020",
+        "confirmedAt": "2026-12-04T00:00:05.000Z"
+      },
+      "capabilities": {
+        "audio": true,
+        "offline": true,
+        "customIcon": false,
+        "friendLinkForOthers": false
+      },
+      "activeProviders": [
+        "apple"
+      ],
+      "hasMultipleActiveSubscriptions": false,
+      "scheduledChange": null,
+      "refreshStatus": "idle"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "free membership",
+    "schema": "#/components/schemas/Membership",
+    "value": {
+      "userId": "40000000-0000-4000-8000-000000000010",
+      "entitlementVersion": 0,
+      "asOf": "2026-12-04T00:00:00.000Z",
+      "verifiedAt": null,
+      "validUntil": null,
+      "tier": "free",
+      "currentPlan": null,
+      "capabilities": {
+        "audio": false,
+        "offline": false,
+        "customIcon": false,
+        "friendLinkForOthers": false
+      },
+      "activeProviders": [],
+      "hasMultipleActiveSubscriptions": false,
+      "scheduledChange": null,
+      "refreshStatus": "idle"
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "free paid capability",
+    "schema": "#/components/schemas/Membership",
+    "value": {
+      "userId": "40000000-0000-4000-8000-000000000010",
+      "entitlementVersion": 0,
+      "asOf": "2026-12-04T00:00:00.000Z",
+      "verifiedAt": null,
+      "validUntil": null,
+      "tier": "free",
+      "currentPlan": null,
+      "capabilities": {
+        "audio": true,
+        "offline": false,
+        "customIcon": false,
+        "friendLinkForOthers": false
+      },
+      "activeProviders": [],
+      "hasMultipleActiveSubscriptions": false,
+      "scheduledChange": null,
+      "refreshStatus": "idle"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "pending installation",
+    "schema": "#/components/schemas/Registration",
+    "value": {
+      "installationId": "40000000-0000-4000-8000-000000000001",
+      "registrationGeneration": 4,
+      "version": 4,
+      "state": "pending",
+      "belongsToCurrentUser": true,
+      "permission": "granted",
+      "challenge": {
+        "id": "41000000-0000-4000-8000-000000000001",
+        "expiresAt": "2026-12-04T01:10:00.000Z"
+      },
+      "canDispatch": false
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "pending claims dispatch",
+    "schema": "#/components/schemas/Registration",
+    "value": {
+      "installationId": "40000000-0000-4000-8000-000000000001",
+      "registrationGeneration": 4,
+      "version": 4,
+      "state": "pending",
+      "belongsToCurrentUser": true,
+      "permission": "granted",
+      "challenge": {
+        "id": "41000000-0000-4000-8000-000000000001",
+        "expiresAt": "2026-12-04T01:10:00.000Z"
+      },
+      "canDispatch": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "foreign installation leaks challenge",
+    "schema": "#/components/schemas/Registration",
+    "value": {
+      "installationId": "40000000-0000-4000-8000-000000000001",
+      "registrationGeneration": 4,
+      "version": 4,
+      "state": "pending",
+      "belongsToCurrentUser": false,
+      "permission": "granted",
+      "challenge": {
+        "id": "41000000-0000-4000-8000-000000000001",
+        "expiresAt": "2026-12-04T01:10:00.000Z"
+      },
+      "canDispatch": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "unbound claims ownership",
+    "schema": "#/components/schemas/Registration",
+    "value": {
+      "installationId": "40000000-0000-4000-8000-000000000001",
+      "registrationGeneration": 4,
+      "version": 4,
+      "state": "unbound",
+      "belongsToCurrentUser": true,
+      "permission": "granted",
+      "challenge": null,
+      "canDispatch": false
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "active installation",
+    "schema": "#/components/schemas/Registration",
+    "value": {
+      "installationId": "40000000-0000-4000-8000-000000000001",
+      "registrationGeneration": 4,
+      "version": 5,
+      "state": "active",
+      "belongsToCurrentUser": true,
+      "permission": "granted",
+      "challenge": null,
+      "canDispatch": true
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "denied permission claims dispatch",
+    "schema": "#/components/schemas/Registration",
+    "value": {
+      "installationId": "40000000-0000-4000-8000-000000000001",
+      "registrationGeneration": 4,
+      "version": 5,
+      "state": "active",
+      "belongsToCurrentUser": true,
+      "permission": "denied",
+      "challenge": null,
+      "canDispatch": true
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md"
+  },
+  {
+    "name": "unconfigured voice",
+    "schema": "#/components/schemas/Voice",
+    "value": {
+      "id": "emma",
+      "name": "Emma",
+      "gender": "Female",
+      "section": "FEATURED",
+      "country": "United States",
+      "countryCode": "US",
+      "availability": "unconfigured",
+      "supportedLanguages": [],
+      "bindingVersion": null
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "unconfigured voice mapping",
+    "schema": "#/components/schemas/Voice",
+    "value": {
+      "id": "emma",
+      "name": "Emma",
+      "gender": "Female",
+      "section": "FEATURED",
+      "country": "United States",
+      "countryCode": "US",
+      "availability": "unconfigured",
+      "supportedLanguages": [],
+      "bindingVersion": "fixture"
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "ready voice without mapping",
+    "schema": "#/components/schemas/Voice",
+    "value": {
+      "id": "emma",
+      "name": "Emma",
+      "gender": "Female",
+      "section": "FEATURED",
+      "country": "United States",
+      "countryCode": "US",
+      "availability": "ready",
+      "supportedLanguages": [],
+      "bindingVersion": null
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "partial monthly stats",
+    "schema": "#/components/schemas/MonthlyStats",
+    "value": {
+      "userId": "10000000-0000-4000-8000-000000000001",
+      "month": "2026-12",
+      "period": {
+        "start": "2026-12-01T00:00:00.000Z",
+        "endExclusive": "2026-12-05T00:00:00.000Z",
+        "asOf": "2026-12-04T02:00:00.000Z"
+      },
+      "days": [
+        {
+          "date": "2026-12-01",
+          "views": 0,
+          "reads": 0
+        },
+        {
+          "date": "2026-12-02",
+          "views": 3,
+          "reads": 1
+        },
+        {
+          "date": "2026-12-03",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-04",
+          "views": null,
+          "reads": null
+        }
+      ],
+      "views": 3,
+      "reads": 1,
+      "aggregation": {
+        "snapshotId": "70000000-0000-4000-8000-000000000001",
+        "calculatedAsOf": "2026-12-04T01:30:00.000Z",
+        "status": "partial",
+        "completeDates": [
+          "2026-12-01",
+          "2026-12-02"
+        ]
+      }
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "unavailable monthly stats",
+    "schema": "#/components/schemas/MonthlyStats",
+    "value": {
+      "userId": "10000000-0000-4000-8000-000000000001",
+      "month": "2026-12",
+      "period": {
+        "start": "2026-12-01T00:00:00.000Z",
+        "endExclusive": "2026-12-05T00:00:00.000Z",
+        "asOf": "2026-12-04T02:00:00.000Z"
+      },
+      "days": [
+        {
+          "date": "2026-12-01",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-02",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-03",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-04",
+          "views": null,
+          "reads": null
+        }
+      ],
+      "views": 0,
+      "reads": 0,
+      "aggregation": {
+        "snapshotId": null,
+        "calculatedAsOf": null,
+        "status": "unavailable",
+        "completeDates": []
+      }
+    },
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "unavailable totals",
+    "schema": "#/components/schemas/MonthlyStats",
+    "value": {
+      "userId": "10000000-0000-4000-8000-000000000001",
+      "month": "2026-12",
+      "period": {
+        "start": "2026-12-01T00:00:00.000Z",
+        "endExclusive": "2026-12-05T00:00:00.000Z",
+        "asOf": "2026-12-04T02:00:00.000Z"
+      },
+      "days": [
+        {
+          "date": "2026-12-01",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-02",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-03",
+          "views": null,
+          "reads": null
+        },
+        {
+          "date": "2026-12-04",
+          "views": null,
+          "reads": null
+        }
+      ],
+      "views": 1,
+      "reads": 0,
+      "aggregation": {
+        "snapshotId": null,
+        "calculatedAsOf": null,
+        "status": "unavailable",
+        "completeDates": []
+      }
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "unavailable marks day complete",
+    "schema": "#/components/schemas/MonthlyStats",
+    "value": {
+      "userId": "10000000-0000-4000-8000-000000000001",
+      "month": "2026-12",
+      "period": {
+        "start": "2026-12-01T00:00:00.000Z",
+        "endExclusive": "2026-12-05T00:00:00.000Z",
+        "asOf": "2026-12-04T02:00:00.000Z"
+      },
+      "days": [
+        {
+          "date": "2026-12-01",
+          "views": 0,
+          "reads": 0
+        }
+      ],
+      "views": 0,
+      "reads": 0,
+      "aggregation": {
+        "snapshotId": null,
+        "calculatedAsOf": null,
+        "status": "unavailable",
+        "completeDates": []
+      }
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "complete without snapshot",
+    "schema": "#/components/schemas/MonthlyAggregation",
+    "value": {
+      "snapshotId": null,
+      "calculatedAsOf": null,
+      "status": "complete",
+      "completeDates": []
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "snapshot missing calculation time",
+    "schema": "#/components/schemas/MonthlyAggregation",
+    "value": {
+      "snapshotId": "70000000-0000-4000-8000-000000000001",
+      "calculatedAsOf": null,
+      "status": "partial",
+      "completeDates": [
+        "2026-12-01",
+        "2026-12-02"
+      ]
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "unavailable with completed dates",
+    "schema": "#/components/schemas/MonthlyAggregation",
+    "value": {
+      "snapshotId": null,
+      "calculatedAsOf": null,
+      "status": "unavailable",
+      "completeDates": [
+        "2026-12-01"
+      ]
+    },
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md"
+  },
+  {
+    "name": "valid content version",
+    "schema": "#/components/schemas/ContentVersion",
+    "value": "cv1:10000000-0000-4000-8000-000000000001:body",
+    "valid": true,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "malformed content revision",
+    "schema": "#/components/schemas/ContentVersion",
+    "value": "cv1:------------------------------------:body",
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "nil content revision",
+    "schema": "#/components/schemas/ContentVersion",
+    "value": "cv1:00000000-0000-0000-0000-000000000000:body",
+    "valid": false,
+    "evidence": "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md"
+  },
+  {
+    "name": "lifetime title",
+    "schema": "#/components/schemas/LifetimeStory",
+    "value": {
+      "storyId": "61000000-0000-4000-8000-000000000001",
+      "title": "첫 번째 기록",
+      "publishedAt": "2026-12-01T00:00:00.000Z",
+      "unlisted": true,
+      "views": 3,
+      "reads": 1
+    },
+    "valid": true,
+    "evidence": "FE/src/features/story-stats/statsValidation.ts"
+  },
+  {
+    "name": "blank lifetime title",
+    "schema": "#/components/schemas/LifetimeStory",
+    "value": {
+      "storyId": "61000000-0000-4000-8000-000000000001",
+      "title": " \t",
+      "publishedAt": "2026-12-01T00:00:00.000Z",
+      "unlisted": true,
+      "views": 3,
+      "reads": 1
+    },
+    "valid": false,
+    "evidence": "FE/src/features/story-stats/statsValidation.ts"
+  }
+]

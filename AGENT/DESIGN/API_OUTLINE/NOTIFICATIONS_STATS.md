@@ -76,6 +76,9 @@ FE 사용 지점: [notifications/types.ts](../../../FE/src/features/notification
 
 <a id="api-not-004"></a>
 
+2026-12-05 통합 추적 보완: REQ-SET-002의 계정 설정 → 이메일 수신 설정 진입도 이 API의 소비 경로다. FE SettingsExtrasScreen의 email 진입과 NotificationSettingsScreen을 대조했으며 endpoint/동작 변경은 없다.
+
+
 ## API-NOT-004 — 수신 선호 조회
 
 `GET /v1/me/notification-preferences`
@@ -97,6 +100,9 @@ FE 사용 지점: [notifications/types.ts](../../../FE/src/features/notification
 | 외부 의존·관련 영향·상세 설계 | 필드명 enum은 types.ts와 최종 DTO 매핑; 전역 이메일off가 Follow/개별 수신/기존 Digest 삭제 아님. |
 
 <a id="api-not-005"></a>
+
+2026-12-05 통합 추적 보완: REQ-SET-002의 계정 설정 → 이메일 수신 설정 진입도 이 API의 소비 경로다. FE SettingsExtrasScreen의 email 진입과 NotificationSettingsScreen을 대조했으며 endpoint/동작 변경은 없다.
+
 
 ## API-NOT-005 — 수신 선호 한 필드 저장
 

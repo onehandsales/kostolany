@@ -6,7 +6,7 @@
 
 모든 표는 실제 생성 전 명세다. schema `app`, UUID v4, 사건 시각 `timestamptz(3)`, 날짜 `date`, 버전/집계 bigint의 CHECK는0..9007199254740991(저장 version은1 이상), API는 JSON 안전 정수다. `N`=NOT NULL, `Y`=NULL 허용, `—`=자동 기본값 없음. enum은 varchar+CHECK로 두고 알 수 없는 값은 거절한다. 문자열 길이는 codepoint, 비밀/ciphertext의 상한은 byte다. 생성 ID는 application이 발급한다. `now`는 CURRENT_TIMESTAMP 기본값이지만 실제 업무 변경은 ACCOUNT의 잠금 후 단일 처리 시각 규칙을 적용한다.
 
-표의 한글 의미는 후속 COMMENT ON TABLE/COLUMN의 원문이다. SQL COMMENT·DDL·EXPLAIN은 아직 작성/실행하지 않았다. 별도 언급 없는 FK는 UPDATE NO ACTION / DELETE RESTRICT, 식별자 변경/삭제 연쇄 없음이다. 토큰·주소·설치 비밀은 오류/일반 로그/receipt 원문에 복사하지 않는다. 암호문은 key version을 포함한 envelope이며 복호화 권한을 발송 adapter로 제한한다. HMAC 검색 키 회전은 과거 키를 삭제하기 전에 재색인/중복 충돌을 검증한다.
+표의 한글 의미는 후속 COMMENT ON TABLE/COLUMN의 원문이다. SQL COMMENT·DDL은 [내부 순서6 통합본](../../DB_API_INTEGRATION.md)에 작성했다. PostgreSQL 적용·제약·EXPLAIN은 미실행이다. 별도 언급 없는 FK는 UPDATE NO ACTION / DELETE RESTRICT, 식별자 변경/삭제 연쇄 없음이다. 토큰·주소·설치 비밀은 오류/일반 로그/receipt 원문에 복사하지 않는다. 암호문은 key version을 포함한 envelope이며 복호화 권한을 발송 adapter로 제한한다. HMAC 검색 키 회전은 과거 키를 삭제하기 전에 재색인/중복 충돌을 검증한다.
 
 <a id="db-not-01"></a>
 
@@ -317,7 +317,7 @@ analytics 최소 인정 원본. STATS001/002, STA003·INT05. 모든 클릭/원�
 | policy_version | varchar(64) | N | — | 인정 기준 버전이다. |
 | accepted_at | timestamptz(3) | N | now | 인정 사실이 확정된 서버 시각이다. |
 
-UNIQUE(author_id,author_sequence), UNIQUE(policy_version,metric,recognition_key). 한 행은1회 인정이며 클라이언트 증가량을 받지 않는다. recognition_key는 story/reader범위/정책의 중복 구간을 포함하며 **날짜별인지 방문별인지는 NS-U02**다. 같은 행의 날짜/metric을 제자리 수정하지 않고 정책별 재평가는 새 generation으로 분리한다. 다른 정책 세대 사실을 합산하지 않는다.
+UNIQUE(author_id,author_sequence), UNIQUE(policy_version,metric,recognition_key). 한 행은1회 인정이며 클라이언트 증가량을 받지 않는다. recognition_key는 공개 사용자/일 중복 제거 의미를 따른다. 실제 독자 범위·일 경계와 글 식별자 포함 범위는 NS-U02에서 확정해야 하며 방문별 키로 대체하지 않는다. 현재 story별 사실만으로 작성자 전체 합산이 항상 가능하다고 판단하지 않는다. 같은 행의 날짜/metric을 제자리 수정하지 않고 정책별 재평가는 새 generation으로 분리한다. 다른 정책 세대 사실을 합산하지 않는다.
 
 `(author_id,author_sequence)`는 watermark, `(author_id,policy_version,utc_date,story_id,metric)`는 재집계다. author lock 아래 max(sequence)+1로 발급하며 PK/unique로 방어한다. 이 초안에서는 ANA04 원본 자동 삭제를 허용하지 않아 순번이 재사용되지 않는다. 추후 purge를 허용하려면 별도 영속 high-water checkpoint와 인정 중복 fence를 먼저 설계하고 기존 snapshot보다 작은 순번이 재발급되지 않게 해야 한다. receipt 확정+사실 insert+SYS02 build 예약을 한 TX로 처리한다. source receipt 정리 시 FK가 가리키는 최소표식은 보존하고 근거 원문만 분리한다. 인정 원본 영구 삭제/익명화/정정은 NS-U03에 의한 별도 운영 계약 없이는 실행하지 않는다.
 
