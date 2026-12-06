@@ -1,6 +1,7 @@
 package com.kostolany.foundation
 
 import com.kostolany.server.shared.infrastructure.DatabaseConfiguration
+import com.kostolany.server.shared.infrastructure.RuntimeDatabaseProperties
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EntityManager
@@ -110,8 +111,10 @@ class DatabaseIntegrationTest {
                     assertEquals(2, connections.distinct().size)
                     database.runtime.connection.use { assertEquals(1, scalar(it, "SELECT count(*) FROM foundation_fixture.probe WHERE label='race'")) }
                     val versionBarrier = CyclicBarrier(2)
-                    val updates = (1..2).map { workers.submit<Int> { service.racingVersion(versionBarrier) } }
+                    connections.clear()
+                    val updates = (1..2).map { workers.submit<Int> { service.racingVersion(versionBarrier, connections) } }
                     assertEquals(listOf(0, 1), updates.map { it.get(15, TimeUnit.SECONDS) }.sorted())
+                    assertEquals(2, connections.distinct().size)
                     database.runtime.connection.use { assertEquals(2, scalar(it, "SELECT version FROM foundation_fixture.probe WHERE label='race'")) }
                 } finally {
                     workers.shutdownNow()
@@ -174,21 +177,8 @@ class DatabaseIntegrationTest {
         }
     }
 
-    /** 실제 제품 연결 팩토리와 JPA transaction manager를 테스트 전용 service에 주입한다. */
-    private fun context(database: IsolatedDatabase): AnnotationConfigApplicationContext {
-        val context = AnnotationConfigApplicationContext()
-        val environment = MockEnvironment().withProperty("spring.profiles.active", "test")
-        environment.setActiveProfiles("test")
-        context.registerBean("dataSource", DataSource::class.java, java.util.function.Supplier { DatabaseConfiguration().dataSource(database.runtimeProperties(), environment) })
-        context.register(TransactionFixtureConfiguration::class.java, TransactionFixtureService::class.java)
-        try {
-            context.refresh()
-            return context
-        } catch (failure: Throwable) {
-            context.close()
-            throw failure
-        }
-    }
+    /** 두 격리 환경에서 같은 제품 연결 팩토리와 시험 transaction 구성을 사용한다. */
+    private fun context(database: IsolatedDatabase): AnnotationConfigApplicationContext = transactionFixtureContext(database.runtimeProperties())
 }
 
 /** 시험 전용 테이블만 매핑하며 제품 Entity나 업무 모델을 미리 생성하지 않는다. */
@@ -254,9 +244,26 @@ class TransactionFixtureService(private val entityManager: EntityManager, privat
 
     /** 같은 예상 버전의 두 변경 중 하나만 저장되는지 독립 transaction에서 확인한다. */
     @Transactional
-    fun racingVersion(barrier: CyclicBarrier): Int {
+    fun racingVersion(barrier: CyclicBarrier, connections: ConcurrentLinkedQueue<Int>): Int {
+        connections.add(requireNotNull(jdbc.queryForObject("SELECT pg_backend_pid()", Int::class.java)))
         jdbc.queryForObject("SELECT txid_current()", Long::class.java)
         barrier.await(5, TimeUnit.SECONDS)
         return jdbc.update("UPDATE foundation_fixture.probe SET version=version+1 WHERE label='race' AND version=1")
+    }
+}
+
+/** 일반 PostgreSQL과 로컬 Supabase에서 동일한 제품 연결·Spring 프록시 구성을 사용한다. */
+fun transactionFixtureContext(properties: RuntimeDatabaseProperties): AnnotationConfigApplicationContext {
+    val context = AnnotationConfigApplicationContext()
+    val environment = MockEnvironment().withProperty("spring.profiles.active", "test")
+    environment.setActiveProfiles("test")
+    context.registerBean("dataSource", DataSource::class.java, java.util.function.Supplier { DatabaseConfiguration().dataSource(properties, environment) })
+    context.register(TransactionFixtureConfiguration::class.java, TransactionFixtureService::class.java)
+    try {
+        context.refresh()
+        return context
+    } catch (failure: Throwable) {
+        context.close()
+        throw failure
     }
 }

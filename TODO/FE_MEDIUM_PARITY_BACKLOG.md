@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 C/D 후속 `S7-C01~05` — 2026-12-06: [DB 실행·재검토](BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)에 fixture JDBC URL·migration 거절 원인·독립version경합·loopback 바인딩·실제 로컬Supabase 관리객체 대조를 기록했다. 담당은 백엔드 공통 기반이며 이번71시험/전체check 성공으로 승인된 C/D 실행 범위를 마쳤다. 기존 S7-R07 실제 권한 거절도 확인했다. 원격프로젝트/Auth발급·Storage/Data API·TLS/pooler·업무 권한은 기능/배포별 후속이며 조건부9행/6사안은 유지한다. 아래 환경 대기는 이전 기록이다.
+
 서비스7 공통 기반 후속 `S7-R01~R10` — 2026-12-06: UTF8·입력/반환 오류·JWKS redirect·시각/설정·격리 환경·runtime 권한·아키텍처 검사·firewall/응답 협상의 발견과 수정은 [공통 기반 추가 재검토](BACKEND_FOUNDATION_RESULT.md#service7-foundation-recheck-20261206)에서 관리한다. 담당은 백엔드 공통 기반이며 일반/HTTP56·주석2·아키텍처3시험 통과와 DB9시험 승인 사전조건 실패를 구분한다. 특히 R07 권한 SQL과 실제 Spring/DB·Docker/Supabase 실행은 미검증이다. 승인한 격리 환경의 전체check·실제 허용/거절·commit/rollback·복구 재현이 완료 조건이며 조건부9행·6사안과 FE 기존 판정은 유지한다.
 
 영역5 기존 항목 `NS-F12/17/20/21/22` 후속 — 2026-12-05, 서비스5단계: FE/보관 medium 기준 재검증에서 발견한 기술 누락·모순과 수정/영향 재개·검증은 [상세 체크리스트](DB_API_DETAIL_CHECKLIST.md#ns-verification-20261205), 원본 미확인/기술 잔여·통합 범위는 [영역5 판정](../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md#verification-20261205)에서 관리한다. 담당은 후속 notification/analytics 설계·구현이며 조건부5행 및 실제 연동 미완료를 유지한다. 별도 제품 정책 선택이나 다른 영역 잔여 완료로 확장하지 않는다.

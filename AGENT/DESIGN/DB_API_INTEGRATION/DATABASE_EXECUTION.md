@@ -1,5 +1,7 @@
 # 통합 DDL 격리 실행 검증
 
+**서비스7 추가 실행 — 2026-12-06:** [공통 기반 C/D 결과](../../../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)는 실제Spring+일반PG9시험과 로컬Supabase1시험의 별도 근거다. 이 문서의 기존1,764검사/5경합/26테이블 실행과 집계를 섞지 않는다. 원본DDL/검증SQL/과거JSON은 그대로 보존했고 원격Supabase/업무/기기/공급자 검증은 남아 있다.
+
 **2026-12-06 추가 검토:** [검증 도구 보완·재실행](#rereview-20261206). 기존 DDL 두 수정은 유지하며, 검증의 잘못된 성공 가능성을 보완했다. 최신 결과는 일반 PG 17.12의 1,764 assertions·실제5경합·DB 부정 대조6건과 별도 도구 실패 시험9건이다. Supabase/서버/공급자 실행과 구분한다.
 
 기준 커밋 `fd77045`, 요청 기준일 2026-12-05. [실제 결과](validation/database-execution-result.json) · [실행 도구](validation/run_postgres_validation.py) · [검증 SQL](validation/validate_database.sql) · [현재 체크리스트](../../../TODO/DB_API_INTEGRATION_CHECKLIST.md#database-execution-fd77045).

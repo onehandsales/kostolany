@@ -1,6 +1,6 @@
 # 백엔드 공통 기반
 
-서비스7 첫 묶음이다. 업무 API·FE 연결·실제 Supabase 인증/DB 적용은 아직 구현/검증 완료가 아니다. [실행·검토 기록](../TODO/BACKEND_FOUNDATION_RESULT.md)과 [현재 단계](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261204)를 함께 읽는다.
+서비스7 첫 묶음의 공통 코드·일반PostgreSQL·실제Spring 및 전용 로컬Supabase DB 실행 검증을 마쳤다. 업무 API·FE 연결·실제 Supabase 프로젝트 인증/DB 적용은 아직 구현/검증 완료가 아니다. [실행·검토 기록](../TODO/BACKEND_FOUNDATION_RESULT.md)과 [현재 단계](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261204)를 함께 읽는다.
 
 ## 구조와 실행 경계
 
@@ -33,6 +33,8 @@ JDK21, Gradle Wrapper8.14.3, Kotlin2.2.21, Spring Boot3.5.16을 사용한다. �
 | migrationTest | 네 SQL·기존 검증 SQL·신규 설치·재실행·중간 파일 실패·checksum 불일치·기존 app 거절 |
 | schemaCommentTest | 실제 catalog 전체 테이블/컬럼 주석과 null/빈/영문/여러 줄 반례 |
 | check | 위 필수 검사 전부. DB 미준비를 silent skip하지 않음 |
+| supabaseTest | 별도 명시 실행. 고정 로컬Supabase 신규 프로젝트의 실제 관리객체/FK·역할·migration·Spring 검증 |
+| localEnvironmentGuardTest | Supabase CLI의 명시적 loopback 포트 변환·거절 반례와 Python 선언 주석. koreanDocCheck에 연결 |
 
 환경 승인 후에만, 정상 Docker가 준비된 전용 Mac에서:
 
@@ -44,7 +46,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 위 socket 경로는 승인 후 실제 확인한 로컬 Unix socket으로 바꾼다. 미지정/TCP/원격 주소는 Docker 탐색 전에, 선택된 transport 불일치와 원격 host는 이미지 pull/컨테이너 생성 전에 거절한다. DB Test JVM의 `user.home`과 Docker 설정 경로는 `build/tmp/<task>/testcontainers-home`으로 격리하여 Testcontainers가 실제 사용자 홈 설정을 자동 저장하지 않게 한다. 시스템 HOME이나 Docker 설정은 바꾸지 않는다. DB task는 이전 결과의 UP-TO-DATE로 실행을 대신하지 않는다.
 
-합성 `auth.users(id)`는 시험 bootstrap이 별도 관리자로 생성한다. 이는 Supabase Auth의 trigger·권한·삭제·발급 동작 대체물이 아니다. **일반 PostgreSQL 성공을 Supabase 호환성으로 올리지 않는다.** 환경 승인 계획과 실제 Supabase 검증 잔여는 구현 기록을 따른다.
+합성 `auth.users(id)`는 시험 bootstrap이 별도 관리자로 생성한다. 이는 Supabase Auth의 trigger·권한·삭제·발급 동작 대체물이 아니다. **일반 PostgreSQL 성공을 Supabase 호환성으로 올리지 않는다.** 이번에는 별도 로컬Supabase에서도 관리객체·역할·Auth FK·migration·Spring 범위를 시험했다. 원격 프로젝트·로그인·Storage 정책·TLS/pooler는 여전히 미검증이며 아래 전용 실행 절차와 구현 기록을 따른다.
 
 결과는 `build/test-results/<task>/`, `build/reports/tests/<task>/`, `build/reports/contracts/`에 둔다. 각 Test task가 실행 직전 입력 SHA-256과 UTC 시각을 `build/reports/verification/`에 기록한다. 원본 DDL/OpenAPI/검증 SQL이 바뀌면 입력 의존성으로 재실행한다. 실패한 검사나 미실행 DB를 다른 task의 성공으로 합치지 않는다. 생성물과 `.gradle`은 Git 대상이 아니다.
 
@@ -99,14 +101,52 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 필수 환경 이름은 `MIGRATION_JDBC_URL`, `MIGRATION_USERNAME`, `MIGRATION_PASSWORD`다. 로컬 전용일 때만 `MIGRATION_LOCAL=true`를 명시한다. 비밀값을 인자로 쓰거나 결과에 출력하지 않는다. 이 명령은 운영/공유 DB 적용 승인이 아니다.
 
-`MIGRATION_LOCAL`은 미지정/`false`와 `true`만 허용하며 오타는 거절한다. CA 경로를 지정했다면 읽을 수 있는 일반 파일이어야 한다. runtime 시작 검사는 app·auth·storage·migration history의 CREATE/스키마 소유권·테이블/함수 소유권과 고권한 역할을 확인한다. 이번 추가 권한 SQL과 거절 반례의 실제 DB 실행은 아직 대기다.
+`MIGRATION_LOCAL`은 미지정/`false`와 `true`만 허용하며 오타는 거절한다. CA 경로를 지정했다면 읽을 수 있는 일반 파일이어야 한다. runtime 시작 검사는 app·auth·storage·migration history의 CREATE/스키마 소유권·테이블/함수 소유권과 고권한 역할을 확인한다. S7-R07의 추가 권한 SQL과 두 거절 반례는 이번 일반PG에서 실제 실행했고 원인 메시지를 각각 확인했다.
 
 - migration owner: `app`과 `app_migrations`를 생성·소유할 권한, 선행 관리 `auth.users`의 USAGE/REFERENCES. Auth·Storage 관리 객체를 생성·변경하는 권한은 요구하지 않는다.
-- runtime: 필요한 app schema USAGE·DML·함수 EXECUTE. 앱/관리 객체 소유·CREATE·고권한 역할을 거절한다. 역할 생성/grant는 실제 환경에 적용하지 않았고 이번 fixture에서만 시험한다.
+- runtime: 필요한 app schema USAGE·DML·함수 EXECUTE. 앱/관리 객체 소유·CREATE·고권한 역할을 거절한다. 역할 생성/grant는 일반PG와 전용 로컬Supabase에만 적용했으며 원격 프로젝트에는 적용하지 않았다.
 - DDL은 신규 설치용이다. 기존 `app`이면 실패하며 자동 baseline/repair/clean은 없다. 성공 파일은 남고 실패 파일 transaction은 rollback된다. 미적용 파일의 원인을 고친 뒤 재실행하며 이미 적용한 파일의 checksum은 변경하지 않는다.
 - 최초 실제 환경에 적용한 뒤 원본 SQL을 계속 고쳐 migration 이력을 덮어쓰지 않는다. 이후는 검토한 별도 forward migration이 필요하다. 기존 사용자 데이터 업그레이드는 이번 지원 범위가 아니다.
 - 조건부 측정/내부 지원 구조 생성은 기능 활성화가 아니다. 기존 조건부9행·6사안은 유지한다.
 
 ## 다음 기능 묶음
 
-계정/bootstrap·프로필·설정은 이번에 시작하지 않았다. 실제 계정의 signing key 종류·issuer/audience/JWKS, 격리 DB 역할·Auth FK·TLS/접속 방식 증거와 이 기반의 DB 실행 결과를 먼저 확인한다. 이후 ACC-001~010 및 직접 연결 계약을 기능별로 구현·검증하며, bootstrap 경쟁/같은 결과 재조회·현재 AppUser 상태/소유권·설정 저장/오류·삭제/철회 경계를 각각 시험한다. FE 연결과 실제 로그인·기기 검사는 별도 승인 범위를 명시한다.
+계정/bootstrap·프로필·설정은 이번에 시작하지 않았다. 이 기반의 일반PG/로컬Supabase DB 실행 결과를 입력으로 사용한다. 실제 로그인/원격 연결 전에 해당 프로젝트의 signing key 종류·issuer/audience/JWKS, 역할·Auth FK·TLS/접속 방식을 확인한다. 이후 ACC-001~010 및 직접 연결 계약을 기능별로 구현·검증하며, bootstrap 경쟁/같은 결과 재조회·현재 AppUser 상태/소유권·설정 저장/오류·삭제/철회 경계를 각각 시험한다. FE 연결과 실제 로그인·기기 검사는 별도 승인 범위를 명시한다.
+
+
+<a id="local-supabase-stage7"></a>
+
+## 전용 로컬 Supabase 검증과 자원 수명
+
+[2026-12-06 C/D 실행 결과](../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)가 최신 판정이다. 전체 명령 `check supabaseTest bootJar --continue`에서 JUnit71/71·실패/skip0이었다. 제품 소스/DDL 불변으로 bootJar는 UP-TO-DATE였으며 jar hash와 test fixture 미포함을 확인했다. 일반PG9시험·Supabase1시험의 검증 범위를 합쳐 전체 업무 연동으로 표현하지 않는다.
+
+이 시험은 **전용 신규 Supabase 프로젝트에서 한 번 적용하는 시험**이다. 이미 app/app_migrations/foundation_fixture 또는 시험 역할이 있으면 거절하며 재실행하려고 자동삭제/clean/reset하지 않는다. 첫 시험 내 migration replay=0 검사는 기존 설치에 중복 적용하지 않는다는 뜻이다. 현재 보존 볼륨에는 이미 적용 결과가 있으므로 다시 supabaseTest를 실행하면 신규 조건에서 실패하는 것이 정상이다. 보존 데이터가 필요 없는지 확인하고 전용 볼륨의 명시적 정리 승인을 받은 뒤에만 새 상태 재현을 준비한다. 일반PG의9시험은 매번 새 일회성 컨테이너에서 자동 재현된다.
+
+이번 고정 구성:
+
+- CLI3.5.0: `build/tools/supabase-3.5.0/supabase`, 공식 darwin_arm64 archive/checksum 확인. 전역 설치하지 않음.
+- 프로젝트/위치: kostolany-stage7 / `build/supabase-stage7/supabase/config.jsonc`(CLI init 생성 후 해당 build 경로에서만 설정).
+- 설정: project_id=kostolany-stage7, db.major_version=17, api.port=55431, db.port=55432, db.shadow_port=55439, db.seed.enabled=false, db.pooler.enabled=false. api.schemas는public/graphql_public, auto_expose_new_tables=false. 실제 업무Data API 비노출 검증의 대체 근거는 아님.
+- 미사용 서비스: studio/smtp/realtime/edge_runtime/analytics 비활성, storage는유지, auth는로컬 기본설정. site_url과 redirect는로컬만 사용. 외부 공급자 키/계정 없음.
+- 네트워크: 전용 bridge kostolany-stage7-local, label kostolany.validation=stage7, host_binding_ipv4=127.0.0.1. **이 옵션만으로 충분하지 않았으므로 아래 명시적 포트 변환도 필수다.**
+- CLI에만 `PATH="$PWD/validation:$PATH"`를 명령별 지정해 `validation/docker`가 공개 포트를127.0.0.1:55431~55439로 제한한다. 실제 Docker 바이너리/홈 설정은 바꾸지 않는다. 이 PATH를 Gradle/JVM 실행에 전역 적용하지 않는다.
+
+작업 위치 BE에서, 승인한 새 프로젝트 설정과 네트워크를 준비한 뒤 사용하는 시작 명령의 형태다. 실제 socket과 충돌/환경을 먼저 확인하며 이 예시 자체는 새 환경 변경 승인이 아니다.
+
+```sh
+DOCKER_HOST=unix:///Users/jaegeunsong/.docker/run/docker.sock KOSTOLANY_DB_TEST_APPROVED=true DOCKER_CONFIG="$PWD/build/tmp/docker-cli" XDG_CONFIG_HOME="$PWD/build/tmp/supabase-config" XDG_CACHE_HOME="$PWD/build/tmp/supabase-cache" PATH="$PWD/validation:$PATH" build/tools/supabase-3.5.0/supabase start --workdir "$PWD/build/supabase-stage7" --network-id kostolany-stage7-local --exclude realtime,studio,postgres-meta,edge-runtime,logflare,vector,supavisor,mailpit
+```
+
+CLI의 원문 출력은 로컬 키/접속 비밀을 포함할 수 있으므로 로그/보고서에 그대로 저장하지 않는다. 이번 실행은 메모리에서 진행/오류 행만 선별하고 secret/token/password/JWT/접속URL 행을 제외했다. `status` 원문도 공유하지 않는다. start 완료 후 inspect에서 DB/Kong의 **실제** 바인딩127.0.0.1:55432/55431을 확인해야 한다. 고정 이미지 `public.ecr.aws/supabase/postgres:17.12.0.006`·project/workdir label·전용 network·관리 객체를 시험 코드에서도 다시 검사한다.
+
+```sh
+DOCKER_HOST=unix:///Users/jaegeunsong/.docker/run/docker.sock KOSTOLANY_DB_TEST_APPROVED=true TESTCONTAINERS_RYUK_DISABLED=true ./gradlew --no-daemon check supabaseTest bootJar --continue
+```
+
+runtime/migration 비밀은 시험 중 메모리에 만들고 외부 인자로 받지 않는다. Supabase bootstrap은 전용 컨테이너 내부 psql stdin만 사용한다. 합성 auth.users 행은 관리 API 대신 준비한 fixture이며 시험 뒤 해당UUID만 제거한다. 실제 로그인·메일·Storage 업로드를 실행하지 않는다.
+
+종료는 같은 명령별 도구 환경에서 `supabase stop --workdir "$PWD/build/supabase-stage7" --project-id kostolany-stage7`를 사용한다. `--all`이나 `--no-backup`은 사용하지 않는다. 이번에는13:21:44 UTC에 정지 성공했고 전용 DB/Storage 볼륨2개와 네트워크를 보존했다. Docker Desktop은 계속 켜 둔다.
+
+- Docker VM 내부 볼륨 위치: `/var/lib/docker/volumes/supabase_db_kostolany-stage7/_data`, `/var/lib/docker/volumes/supabase_storage_kostolany-stage7/_data`. Mac 프로젝트 폴더의 데이터 디렉터리가 아니다.
+- 보존 자원 제거가 별도로 승인되면 이름/label·사용 중 컨테이너 없음·백업 필요 여부를 확인하고 이2개 볼륨과 전용 네트워크만 지정한다. Docker 전체 prune/reset 또는 기존 프로젝트 자원을 정리하지 않는다.
+- 이미지 cache·도구·build 검증 결과는 재현 자료로 남겼다. 실제 사용자 홈 Docker 설정 및 전역 CLI/JDK를 수정하지 않았다.

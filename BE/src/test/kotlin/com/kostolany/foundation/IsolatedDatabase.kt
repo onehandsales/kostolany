@@ -17,6 +17,7 @@ class IsolatedDatabase : AutoCloseable {
     private val container = PostgreSQLContainer("postgres:17.12-bookworm")
     private val migrationPassword = UUID.randomUUID().toString()
     private val runtimePassword = UUID.randomUUID().toString()
+    private lateinit var jdbcUrl: String
     lateinit var migration: Flyway
         private set
     lateinit var runtime: DriverManagerDataSource
@@ -40,6 +41,8 @@ class IsolatedDatabase : AutoCloseable {
         try {
             container.start()
             check(container.host in setOf("localhost", "127.0.0.1")) { "Remote Docker database host is not allowed" }
+            // Testcontainers의 loggerLevel 옵션을 제품 연결 설정에 전달하지 않는다.
+            jdbcUrl = "jdbc:postgresql://127.0.0.1:${container.getMappedPort(5432)}/${container.databaseName}"
             admin().use { connection ->
                 connection.createStatement().use { sql ->
                     sql.executeQuery("SELECT current_database(),current_user,current_setting('server_version'),current_setting('server_encoding')").use { rows ->
@@ -53,8 +56,8 @@ class IsolatedDatabase : AutoCloseable {
                     sql.execute("GRANT USAGE ON SCHEMA auth TO foundation_migration; GRANT REFERENCES ON auth.users TO foundation_migration")
                 }
             }
-            migration = DatabaseMigration.configured(container.jdbcUrl, "foundation_migration", migrationPassword, true)
-            runtime = DriverManagerDataSource(container.jdbcUrl, "foundation_runtime", runtimePassword)
+            migration = DatabaseMigration.configured(jdbcUrl, "foundation_migration", migrationPassword, true)
+            runtime = DriverManagerDataSource(jdbcUrl, "foundation_runtime", runtimePassword)
         } catch (failure: Throwable) {
             container.stop()
             throw failure
@@ -62,10 +65,10 @@ class IsolatedDatabase : AutoCloseable {
     }
 
     /** 컨테이너가 발급한 전용 주소만 사용하며 외부 URL 입력 경로는 제공하지 않는다. */
-    fun admin(): Connection = DriverManagerDataSource(container.jdbcUrl, container.username, container.password).connection
+    fun admin(): Connection = DriverManagerDataSource(jdbcUrl, container.username, container.password).connection
 
     /** 제품 연결 팩토리에도 전용 runtime 자격만 전달하며 비밀 문자열을 결과에 출력하지 않는다. */
-    fun runtimeProperties(): RuntimeDatabaseProperties = RuntimeDatabaseProperties(url = container.jdbcUrl, username = "foundation_runtime", password = runtimePassword)
+    fun runtimeProperties(): RuntimeDatabaseProperties = RuntimeDatabaseProperties(url = jdbcUrl, username = "foundation_runtime", password = runtimePassword)
 
     /** 기존 검증 SQL을 변경하지 않고 전용 컨테이너의 Unix socket으로 실행한다. */
     fun validateExistingSql() {

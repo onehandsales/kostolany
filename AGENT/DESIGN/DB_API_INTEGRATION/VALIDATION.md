@@ -1,5 +1,7 @@
 # 적용·검증·복구 범위
 
+**서비스7 후속 실행 — 2026-12-06:** [a7fb1f0 기준 C/D 실행](../../../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)에서 원본DDL을 사용하는 실제Spring/일반PG·전용 로컬Supabase 시험을 수행했다. 기존 JSON은 수정하지 않았으며 이번 결과는BE/build에 분리했다. 원격프로젝트·공급자·실제 업무 연동 및 조건부9행/6사안은 미완료다. 아래 환경 승인 전 기록은 이력이다.
+
 **최신 실행 판정:** [fd77045 기준 PostgreSQL 실제 검증](DATABASE_EXECUTION.md)과 [결과 JSON](validation/database-execution-result.json)을 따른다. 일반 PG 17.12에서 적용/카탈로그/제약/5개 독립 연결 경합/복구를 실행했다. Supabase 관리 객체는 FK 전용 fixture로 대체했으므로 플랫폼 호환성은 미검증이다. 이하 최초 통합·b22653b·6사안 보완 당시의 “미실행/환경 미변경” 기록은 과거 이력이다. 이번에는 사전 범위 안내 후 임시 prefix 빌드와 전용 cluster 검증을 수행했다.
 
 [통합 기준](../DB_API_INTEGRATION.md) · [검토 체크리스트](../../../TODO/DB_API_INTEGRATION_CHECKLIST.md)

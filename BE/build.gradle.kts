@@ -84,6 +84,7 @@ tasks.withType<Test>().configureEach {
         "build.gradle.kts",
         "settings.gradle.kts",
         "gradle.properties",
+        "validation/docker",
         "../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
         "../AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json",
         fileTree("../AGENT/DESIGN/DB_API_INTEGRATION/ddl") { include("*.sql") },
@@ -107,7 +108,7 @@ tasks.withType<Test>().configureEach {
     testLogging { events("failed", "skipped") }
 }
 
-tasks.test { useJUnitPlatform { excludeTags("architecture", "documentation", "integration", "migration", "schema") } }
+tasks.test { useJUnitPlatform { excludeTags("architecture", "documentation", "integration", "migration", "schema", "supabase") } }
 
 mapOf(
     "koreanDocCheck" to "documentation",
@@ -115,6 +116,7 @@ mapOf(
     "integrationTest" to "integration",
     "migrationTest" to "migration",
     "schemaCommentTest" to "schema",
+    "supabaseTest" to "supabase",
 ).forEach { (taskName, tag) ->
     tasks.register<Test>(taskName) {
         group = "verification"
@@ -123,7 +125,7 @@ mapOf(
         classpath = sourceSets.test.get().runtimeClasspath
         useJUnitPlatform { includeTags(tag) }
         shouldRunAfter(tasks.test)
-        if (tag in setOf("integration", "migration", "schema")) {
+        if (tag in setOf("integration", "migration", "schema", "supabase")) {
             // Testcontainers의 사용자 설정 자동 저장을 실제 홈 대신 시험 산출물에 한정한다.
             val isolatedHome = layout.buildDirectory.dir("tmp/$taskName/testcontainers-home")
             systemProperty("user.home", isolatedHome.get().asFile.absolutePath)
@@ -149,6 +151,14 @@ tasks.register<JavaExec>("formatApply") {
     mainClass.set("com.pinterest.ktlint.Main")
     args("--format", "src/**/*.kt", "*.gradle.kts")
 }
+
+tasks.register<Exec>("localEnvironmentGuardTest") {
+    group = "verification"
+    description = "로컬 Supabase 포트 제한과 보조 코드 한글 선언 주석을 실제 반례로 확인한다."
+    commandLine("python3", "validation/docker", "--self-test")
+}
+
+tasks.named("koreanDocCheck") { dependsOn("localEnvironmentGuardTest") }
 
 tasks.register<JavaExec>("migrateDatabase") {
     group = "database"

@@ -1,5 +1,6 @@
 package com.kostolany.foundation
 
+import org.flywaydb.core.api.FlywayException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -27,7 +28,8 @@ class MigrationTest {
                 assertEquals(4, scalar(connection, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'"))
                 assertEquals(0, scalar(connection, "SELECT count(*) FROM pg_roles WHERE rolname='foundation_runtime' AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls)"))
             }
-            assertThrows(Exception::class.java) { database.migration.clean() }
+            val cleanFailure = assertThrows(FlywayException::class.java) { database.migration.clean() }
+            assertTrue(cleanFailure.message.orEmpty().contains("cleanDisabled"))
         }
     }
 
@@ -36,7 +38,9 @@ class MigrationTest {
     fun existingAppSchemaIsNotAnUpgradeTarget() {
         IsolatedDatabase().use { database ->
             database.admin().use { it.createStatement().use { sql -> sql.execute("CREATE SCHEMA app; CREATE TABLE app.keep(value integer); INSERT INTO app.keep VALUES (7)") } }
-            assertThrows(Exception::class.java) { database.migration.migrate() }
+            val failure = assertThrows(FlywayException::class.java) { database.migration.migrate() }
+            assertEquals("P0001", sqlFailureState(failure))
+            assertTrue(failure.message.orEmpty().contains("Existing app schema requires a separate upgrade migration"))
             database.admin().use { assertEquals(7, scalar(it, "SELECT value FROM app.keep")) }
         }
     }
@@ -50,7 +54,8 @@ class MigrationTest {
             database.admin().use { connection ->
                 connection.createStatement().use { it.execute("CREATE TABLE app.profile(blocker integer)") }
             }
-            assertThrows(Exception::class.java) { database.migration.migrate() }
+            val failure = assertThrows(FlywayException::class.java) { database.migration.migrate() }
+            assertEquals("42P07", sqlFailureState(failure))
             database.admin().use { connection ->
                 assertEquals(1, scalar(connection, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'"))
                 assertEquals(0, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app' AND tablename='app_user'"))
@@ -75,11 +80,15 @@ class MigrationTest {
             val migration = org.flywaydb.core.Flyway.configure().configuration(database.migration.configuration).locations("filesystem:$isolated").load()
             assertEquals(4, migration.migrate().migrationsExecuted)
             java.nio.file.Files.writeString(isolated.resolve(names.last()), "\n-- 의도적인 checksum 변경 반례다.\n", java.nio.file.StandardOpenOption.APPEND)
-            assertThrows(Exception::class.java) { migration.migrate() }
+            val failure = assertThrows(FlywayException::class.java) { migration.migrate() }
+            assertTrue(failure.message.orEmpty().contains("checksum mismatch"))
             database.admin().use { assertEquals(4, scalar(it, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'")) }
         }
     }
 }
+
+/** 다른 SQL 오류를 예상한 거절로 오인하지 않도록 원인 사슬의 SQLSTATE를 확인한다. */
+fun sqlFailureState(failure: Throwable): String? = generateSequence(failure) { it.cause }.filterIsInstance<SQLException>().firstOrNull()?.sqlState
 
 /** 생성 자원이 원본의 외곽 BEGIN/COMMIT 외에는 변경되지 않았는지 DB 없이 확인한다. */
 class MigrationSourceTest {

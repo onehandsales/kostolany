@@ -94,6 +94,7 @@ class ConfigurationTest {
             assertFalse(validJdbcAddress(it, false))
         }
         assertTrue(validJdbcAddress("jdbc:postgresql://127.0.0.1:55432/test", true))
+        assertFalse(validJdbcAddress("jdbc:postgresql://127.0.0.1:55432/test?loggerLevel=OFF", true))
         assertFalse(validJdbcAddress("jdbc:postgresql://remote.test/test", true))
     }
 

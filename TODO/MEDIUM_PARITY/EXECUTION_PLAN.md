@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 C/D 최신 실행 — 2026-12-06:** `a7fb1f0` 기준 [공통 기반 DB 실행·인계](../BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 일반PG9·로컬Supabase1·실제Spring 및 전체check/bootJar 확인, JUnit71/71. 승인된 첫 묶음A~D 완료다. 실제 프로젝트/기기/공급자·업무 API/FE 연결은 미완료이며 조건부9행/6사안은 유지한다. 다음 후보는 계정/bootstrap·프로필·설정 구현이고 이번에는 시작하지 않았다. 아래 환경 대기/미실행은 이전 기록이다.
+
 **서비스7 최신 진행 — 2026-12-06:** `b307c4a` 기준 [백엔드 공통 기반 첫 묶음](../BACKEND_FOUNDATION_RESULT.md)을 착수했다. BE 빌드·JWT/HTTP·오류/설정 및 자동 검사를 구현했고, JDBC/Flyway·실제 Spring transaction 시험 코드를 작성했다. DB 환경 승인 대기로 이번 실제 DB/Supabase 실행은0이며 전체check는 DB 사전조건에서 실패한다. 첫 묶음/서비스7 전체 완료가 아니다. 조건부9행/6사안·기존 서비스6 인계를 유지하고 다음 계정/bootstrap·프로필·설정은 아직 시작하지 않는다. 아래 과거 “7 미착수”와 진행표는 당시 이력이다.
 
 **영역5 현재 진척 — 2026-12-04:** [알림·발송·통계](../../AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md)의 상세 문서6개·테이블14개(조건부2 포함)·HTTP13개를 작성하고 별도 검토했다. 작성24/24·계약 대조19/24·조건부5행, 품질9/9·규칙23/23(비대상2)이며 실제 실행 검증은 별도다. 현재 유효 저장 후보70개(기본68·조건부2)·조회7개, HTTP115개(조건부 STA003 포함). 작성/검토 판정·잔여는 [영역5 체크리스트](../DB_API_DETAIL_CHECKLIST.md#notifications-stats-progress)가 원본이다. 서비스10단계의5 진행 중이며 다음은 미확정 영향 정리와 전체 DDL/OpenAPI 통합 준비다. Facebook/P01 제외 및 MM-P01·CA-P03·MM-U01은 유지한다. 실제 연결·발송·제품 변경·전체 설계 완료가 아니다. 아래 영역1~4의 현재/다음/집계는 당시 이력이다.

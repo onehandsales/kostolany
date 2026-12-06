@@ -1,5 +1,7 @@
 # 서비스 5단계 내부 순서6 — 통합 작성·대조
 
+**서비스7 C/D 실행 연결 — 2026-12-06:** [공통 기반 최신 실행](BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 원본DDL 불변, Flyway 신규/복구·권한·실제Spring·일반PG9시험 및 로컬Supabase1시험 통과. 전체check 성공이며 실제 원격프로젝트/공급자·서비스5 계약 확정과 구분한다. 조건부9행/6사안은 그대로다. 아래 Supabase/서버 미검증은 각 당시 범위의 기록이다.
+
 **2026-12-06 추가 재검토:** [실행 검증 도구 보완](../AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md#rereview-20261206). 목표 제약 분리·실제 변경 결과·SQL NULL 판정·실패 결과 기록을 보강하고 재실행했다. 일반PG1,764 assertions/실제5경합/DB 부정 대조6건과 도구 실패 시험9건은 별도 집계한다. 조건부9행/6사안 및 Supabase/서버/공급자 미검증은 유지한다.
 
 **최신 검증:** [fd77045 일반 PostgreSQL 실행 검증](#database-execution-fd77045). 73테이블·831컬럼·HTTP115, 실제5경합과 파일별 복구 범위 통과. Supabase 플랫폼·Spring·기기·공급자 연동과 조건부9행/6사안은 별도 잔여다. 아래 최초70테이블 집계와 이전 미실행 기록은 당시 이력이며 최신 판정은 이 절을 따른다.

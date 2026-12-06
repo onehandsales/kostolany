@@ -1,5 +1,7 @@
 # 서비스7 첫 묶음 — 백엔드 공통 기반
 
+**최신 C/D 판정 — 2026-12-06:** [a7fb1f0 기준 실제 실행·인계](#service7-database-execution-20261206). 일반PG·실제Spring·고정 로컬Supabase와 전체check를 확인해 승인된 첫 묶음A~D를 마쳤다. JUnit71/71이며 실제 프로젝트·업무 API/FE·기기/공급자 및 조건부9행/6사안은 남는다. 아래 b307c4a 환경 승인 대기는 당시 이력이다.
+
 2026-12-06 · 착수 HEAD `b307c4ae61d6c4668eed42f615e54359e1a5b991` · 시작 작업 트리 깨끗함.
 
 **상태: A/B 구현·검사 수행, C 실행 기반/시험 작성·실제 DB 실행 대기, D 자동 검사 연결·검토/인계. 첫 묶음 전체 완료는 아니다.** A 빌드/구조 → B 설정/인증/전송 → C DB/트랜잭션 → D 검사/인계 순서다. [서비스6 인계](DB_API_STAGE6_REVIEW.md#stage6-followup-20261206)를 입력으로 사용한다. 업무 API·FE·공급자 기능·커밋/push는 범위 밖이다. 조건부9행/6사안은 유지한다.
@@ -239,3 +241,141 @@ R01~05 수정 뒤 정상/부정 시험 통과 → 인접 firewall 검토 중 R09
 이번에 확인 가능한 코드·HTTP·설정·검사기 범위의 최종 재검토에서는 추가 결함을 찾지 못했다. 다만 **R07의 실제 권한 거절, Spring commit/rollback·경합·migration 복구, R06의 실제 Docker 생성/종료, Supabase 호환성은 여전히 미검증**이다. 과거 일반PG17.12 근거나 이번 컴파일을 해당 수정의 실행 성공으로 재사용하지 않는다.
 
 서비스7 첫 묶음은 부분 완료·환경 승인 대기를 유지한다. 조건부9행·6사안은 변경0이며 계정/bootstrap·프로필·설정의 다음 묶음을 시작하지 않았다. 먼저 승인한 로컬 socket·전용 DB 환경에서9개 DB 시험과 전체check를 실행하고, 발견 사항/깨끗한 재현/격리 Supabase 차이를 확인해야 한다. 환경 준비 승인은 앞선 요청의8절에 따라 대기하며 이번 재검토 요청을 환경 변경 승인으로 해석하지 않는다.
+
+
+<a id="service7-database-execution-20261206"></a>
+
+## 서비스7 C/D 실제 DB 실행·재검토 — 2026-12-06
+
+### 기준·범위·실제 환경
+
+인계/실제 착수 HEAD는 `a7fb1f079f699c26f652d20be56a838a2ee98824`, 시작 작업 트리는 깨끗했다. 착수1436개 tracked 파일의 SHA-256을 보관하고 편집 직전 대상과 비교했다. 이번 범위는 기존 공통 기반의 C DB 실행과 D 검사/인계다. 제품 업무 Controller/Entity·FE/Web/medium·원본 DDL/OpenAPI·관리 정책을 새로 구현하거나 바꾸지 않는다. 아래 결과는 앞선 b307c4a 기준 미실행 기록을 대체하는 **새 실행 근거**이며 과거 기록 자체는 보존한다.
+
+기존 범위/서비스10단계, COMMON ENGINEERING_RULES·API_CONTRACT·QUALITY_AND_WORKFLOW·IMPLEMENTATION_STATUS, BACKEND README·KOTLIN_SPRING·TRANSACTION·CONTENT_PIPELINE의 외부 효과 경계, DB README·SUPABASE_SETUP, ACCOUNT 공통 계약, 통합000~030/validate_database.sql·OpenAPI·서비스5/6 및 본 구현 기록을 직접 소비했다. 상위80개 요구와 FE 화면 전체의 재검토는 이번 범위가 아니다. 충돌은 제품 동작이 아니라 시험 연결 URL·환경 바인딩·검증 강도에서 발견됐다.
+
+| 구분 | 실제 환경과 확인 범위 |
+| --- | --- |
+| 빌드 | macOS arm64, 기존 Corretto21.0.5, Wrapper8.14.3, Kotlin2.2.21, Boot3.5.16, Hibernate6.6.53.Final, Flyway11.7.2, JDBC42.7.11, Testcontainers1.21.4. 전역 설치/교체 없음 |
+| Docker | Desktop4.49.0 / Engine28.5.1 Linux arm64, `unix:///Users/jaegeunsong/.docker/run/docker.sock`. 초기 helper 오류 뒤 사용자가 Desktop을 열어 엔진 응답 복구. helper/보안/시스템 서비스를 수정하지 않음 |
+| 일반 PostgreSQL | `postgres:17.12-bookworm`, digest `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7`, PG17.12/UTF8. 매 시험 신규 컨테이너·`kostolany_integration_stage7`, 127.0.0.1 임시 포트. 실제 ID/포트는 XML stdout에 기록 |
+| 격리 Supabase | 공식 CLI3.5.0, `BE/build/tools/supabase-3.5.0/supabase`; 프로젝트 `kostolany-stage7`, `BE/build/supabase-stage7/supabase/config.jsonc`. DB 이미지 `public.ecr.aws/supabase/postgres:17.12.0.006`, digest `sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7` |
+| Supabase 관리 객체 | DB `postgres`, PG17.12/UTF8. auth/storage schema owner는 supabase_admin, auth.users owner는 supabase_auth_admin, storage.objects owner는 supabase_storage_admin. 실제 관리 객체를 앱 migration이 재생성하지 않음 |
+| 연결·역할 | 일반PG bootstrap fixture_admin, 로컬Supabase bootstrap supabase_admin(컨테이너 내부 psql), migration foundation_migration, runtime foundation_runtime. migration history는 app_migrations. 임시 역할 비밀은 메모리/SQL stdin으로만 전달 |
+| 포트·서비스 | 최종 DB127.0.0.1:55432, Kong127.0.0.1:55431. Auth/PostgREST/Storage는 내부 네트워크. Studio·메일·Realtime·Edge·analytics·pooler는 시험에 불필요해 시작 제외. Auth/Storage 관리 서비스·정책을 제거하지 않음 |
+
+CLI archive SHA-256은 `cb2a3640d496c20ad376b4a7bae709c228ef22d95bd6860c9c250f0dd35ba282`이며 release checksum과 대조했다. CLI 설정/캐시는 build/tmp로 격리했다. Test JVM의 설정 저장도 기존 build/tmp/<task>/testcontainers-home 안으로 제한했다. 실제 사용자 홈의 Docker/Testcontainers 설정을 변경하지 않았다.
+
+작업 도중 기존 Docker 이미지/볼륨이 사라져 해당 실행만 중단했다. 사용자가 “전부 삭제했어 내가”라고 확인한 뒤 승인된 시험 자원만 다시 준비했다. 착수 당시 다른 프로젝트의 볼륨3개가 있었으나 **사용자가 삭제한 이후 보존되어 있다고 주장하지 않는다**. 이 작업이 전체 삭제·초기화·복원 명령을 실행한 것은 아니다.
+
+### 발견·수정과 선택 근거
+
+| ID / 분류 | 발견과 직접 근거 | 수정·대안·영향 |
+| --- | --- | --- |
+| S7-C01 / fixture 오류 | Testcontainers1.21.4의 getJdbcUrl이 붙이는 loggerLevel=OFF를 제품의 엄격한 JDBC query 검증이 거절. 최초 DB9시험 모두 migration 전에 실패 | 검증한 컨테이너의 loopback/매핑 포트/전용 DB로 시험 JDBC URL을 구성. 제품 URL 허용 목록을 넓히는 대안은 불필요하므로 채택하지 않음. ConfigurationTest에 loggerLevel 거절 유지, 일반PG 실제 실행으로 재확인 |
+| S7-C02 / 검사 강도 | migration 거절을 포괄적인 예외만으로 검사하면 다른 원인도 통과 가능 | FlywayException·P0001/42P07·checksum mismatch·cleanDisabled를 각각 확인. 기존 app 데이터7 보존, 실패 파일 rollback/V1 history 보존도 함께 관측. 계약/기대값 완화 없음 |
+| S7-C03 / 동시성 근거 | UNIQUE 경합과 달리 version 경합의 독립 backend PID 근거가 없었음 | version 시험도 barrier 내부에서 PID를 수집하고 서로 다른2개 연결·영향 행0/1·최종version2를 확인. 순차 시험으로 대체하지 않음 |
+| S7-C04 / 로컬 환경 노출 | 전용 bridge의 default host binding 옵션을 줬어도 CLI3.5.0의 `-p host:container`가 실제 Desktop에서0.0.0.0/[::] 바인딩됨 | 해당 전용DB를 즉시 정지해 첫 bootstrap 실패로 기록. 이후 `BE/validation/docker`를 **해당 CLI 명령의 PATH에만** 넣어55431~55439를 명시적127.0.0.1로 변환. 실제 inspect로 DB/Kong 바인딩 확인. 시스템/홈 설정 변경 대안은 사용하지 않음. 최초 짧은 wildcard 바인딩을 처음부터 loopback이었다고 숨기지 않음 |
+| S7-C05 / 검증 범위 | 합성 auth.users만으로 실제 Supabase 관리 소유권/FK/권한 차이는 확인 불가 | 별도 supabaseTest에서 고정 프로젝트·이미지·workdir label·네트워크·포트·새 앱 스키마 여부를 검사한 뒤 실제 관리 객체와 Spring 시험 구성 재사용. 제품 경로/임의 원격URL 우회 추가 없음 |
+
+C05 작성 중 Docker inspect labels의 Kotlin nullable map 접근 컴파일 실패1회가 있었다. checkNotNull로 누락도 실행 전 거절하게 보완했다. 실패 시 DB 시험이 실행됐다고 기록하지 않는다. S7-B01~07·S7-R01~10·S6-R01~06과 원본 계약은 유지한다.
+
+### 공식 기술 근거
+
+확인일2026-12-06. 사용자 재현 기준을 바꾸는 Medium 최신 기능 조사는 필요하지 않았다.
+
+- [Testcontainers1.21.4 PostgreSQLContainer](https://raw.githubusercontent.com/testcontainers/testcontainers-java/1.21.4/modules/postgresql/src/main/java/org/testcontainers/containers/PostgreSQLContainer.java): loggerLevel URL 추가를 확인했다. 애플리케이션 허용 정책과 fixture 변환의 근거다.
+- [Supabase CLI3.5.0 릴리스](https://github.com/supabase/cli/releases/tag/v3.5.0), [로컬 실행](https://supabase.com/docs/guides/local-development/cli/getting-started), [CLI 설정](https://supabase.com/docs/guides/local-development/cli/config): 고정 바이너리/설정과 전용 로컬 환경만 사용했다. 원격 프로젝트 상태의 근거가 아니다.
+- [CLI3.5.0 포트 생성 소스](https://raw.githubusercontent.com/supabase/cli/v3.5.0/apps/cli/src/command-internal/db-bootstrap/docker-create-args.ts), [Docker bridge 기본 바인딩](https://docs.docker.com/engine/network/drivers/bridge/): 실제 CLI 포트 인자와 확인된 엔진 바인딩을 대조했다. bridge 옵션만으로 이 Desktop 환경에서 loopback을 보장할 수 없었으므로 명시적 IP와 inspect를 사용했다.
+
+### 실행 결과·실패 이력·검사 한계
+
+최종 명령은 `BE/`에서 기존 JDK21을 명령별 JAVA_HOME으로 선택하고 아래처럼 실행했다. 실제 socket을 확인한 뒤 승인 플래그를 지정했다.
+
+```sh
+DOCKER_HOST=unix:///Users/jaegeunsong/.docker/run/docker.sock KOSTOLANY_DB_TEST_APPROVED=true TESTCONTAINERS_RYUK_DISABLED=true ./gradlew --no-daemon check supabaseTest bootJar --continue
+```
+
+| 검사 | 이번 최종 결과 / 직접 근거 |
+| --- | --- |
+| formatCheck / 컴파일 | 성공. 새 Kotlin 시험 코드 포함 |
+| localEnvironmentGuardTest | 포트 변환 정상3·거절12, Python AST 선언 주석과 누락/공백/영문 반례 성공. 알려진 CLI3.5.0 호출의 포트 제한이며 임의 Docker 명령 전체를 샌드박스하는 도구가 아님 |
+| test |56/56. 설정·HTTP/JWT·MDC·원본 migration 동등성·OpenAPI 회귀 |
+| koreanDocCheck / architectureTest |2/2·3/3. 실제 PSI/bytecode 및 위반 fixture 검사 |
+| integrationTest |4/4. 일반PG 실제 권한·S7-R07 거절 원인·Spring proxy/JPA+JDBC 원자성·독립 연결 UNIQUE/version 경합 |
+| migrationTest |4/4. 신규000→030/재실행0·원본 validate_database.sql·기존app 거절/데이터 보존·중간V2 실패와V1 history 보존/보완 재실행3·checksum 변경 거절/cleanDisabled |
+| schemaCommentTest |1/1.73테이블·831컬럼의 실제 catalog 주석과 null/빈/영문/여러 줄 반례·rollback 복원 |
+| supabaseTest |1/1. 관리 스키마/테이블 소유권·실제Auth FK·73/831·migration4/재실행0·runtime DML/함수/권한 거절·실제 Spring commit/5종류 rollback·합성Auth행 제거 |
+| check / bootJar |exit0, BUILD SUCCESSFUL 1m20s. 모든 필수 gate 실행. bootJar는 제품 소스/자원 불변으로 UP-TO-DATE이며 산출물 해시·내용을 별도 대조 |
+| 총계 |JUnit71/71, 실패0·오류0·skip0. Gradle Kotlin plugin 설정 검사 SKIPPED/Java NO-SOURCE는 JUnit skip이나 필수DB 생략과 다름 |
+| OpenAPI |13:19:16.632 UTC 실제 재실행,115연산·12,263 assertions·279예시·256부정 사례 성공. 실제115업무 HTTP 구현 검증이 아님 |
+| 입력/패키지 |7개 Test 실행군 각각52파일 SHA-256 manifest와 최종 소스 일치, 불일치0. manifest SHA `c5cd9b62a7cbcbb36604b73c7acb5b6678f14c52fbf9934e604cc3a8183d0415`. jar `4fff1952c0d82f18cd42fc750744d1aa04a8344f3f63f377cb5763293ad0283b`, 제품class39·test fixture 유출0 |
+
+최종 JUnit 시작 범위는2026-12-06 13:19:14~13:20:09 UTC(22:19~22:20 KST)다. 일반PG9시험은 매번 새 전용 컨테이너에서 실행됐고 최종 임시 포트는55018~55026이었다. 로컬Supabase는13:20:09 UTC에 별도로 실행했다. 각 test-case·시각·ID·포트·최종 상태는 `BE/build/test-results/<task>/TEST-*.xml`, 실행 입력은 `build/reports/verification/`, 이번 보존 결과는 `build/reports/db-execution-20261206/final-result.json`과 `final-test-results/`, `final-verification/`에 있다. 이 산출물은 Git 제외다.
+
+실패/재실행은 합치지 않는다.
+
+1. 최초 승인 후 DB9시험은 C01 URL 오류로 모두 실패(exit1), 실제 migration0. 실패 XML은 first-db-failure에 보존했다.
+2. 사용자의 Docker 전체 삭제를 감지해 두 번째 DB 실행과 CLI 준비를 중단(exit130). 중단을 검증 성공으로 세지 않는다. 사용자 확인 뒤 다시 준비했다.
+3. 첫 Supabase bootstrap은 wildcard 바인딩 발견으로 해당 컨테이너를 정지했고 DbSetupError/exit1이었다. 승인 범위의 loopback 변환 후 start가 성공했다. 최초 외부 바인딩 시간에는 제품 데이터/시험을 투입하지 않았다.
+4. 수정 후 일반PG9시험은 third-db-run에서 성공했다. 독립 설정/소스 검사도 성공했으나 최종 변경의 근거는 위 전체 실행이다.
+5. 새 Supabase 시험 labels nullable 접근으로 첫 전체 명령 compileTestKotlin 실패(exit1). 보완 후 최종 전체 명령 exit0이다. 변경/실패 원인이 없는데 같은 전체 검사를 반복하지 않았다.
+
+일반PG에서는 원본 validate_database.sql을 **변경 없이** Unix socket으로 실행했다. 이 SQL의 DB 이름 guard는 kostolany_integration_* 전용이므로 DB명이 postgres인 Supabase에 guard를 완화해 실행하지 않았다. Supabase는 위 별도 assertion 범위만 확인했다. 일반PG의 과거1,764 assertions/5경합/26테이블 기록을 이번 Spring9시험이나 Supabase1시험의 검증 수로 합치지 않는다.
+
+Supabase 합성 Auth 행1개는 전용 로컬DB bootstrap SQL로만 준비했다. Auth API 발급/로그인 성공이 아니며 시험 뒤 해당UUID만 삭제했다. 최종 auth.users/storage.objects/app.app_user는 각각0행, 시험전용 foundation_fixture.probe는 성공commit2행이다. 앱 테이블·인덱스 등 catalog 객체 및 함수7개 소유자는 foundation_migration, 두 역할의 고권한 flag/role membership은 모두0이었다. 관리 auth/storage 소유자는 전후 그대로다. runtime으로 JDBC를 연결하는 것이 사용자JWT 신원을 DB에 자동 전달하지 않는다.
+
+### 규칙 적용·재검토·인계 판정
+
+| 규칙 | 구현/실제 검증 근거 | 한계·다음 소비 |
+| --- | --- | --- |
+| BE-DOC-001·BE-KT·BE-ARCH | 새 시험/공유 fixture의 KDoc, PSI2·아키텍처3·포맷 및 Python AST 보조 검사 | 업무 모듈은 미구현. 다음 기능의 계층/소유권도 다시 검사 |
+| BE-TX-001/003/004 | transactionFixtureContext→실제 Spring proxy→같은 JPA/JDBC 연결·독립 관측. RuntimeException/Error/checked·flush23505·commit23503 rollback | 시험전용 service의 근거다. 계정/발행/결제 transaction이나 실제 사용자별 권한 완료가 아님 |
+| DB-MIG-001·DB-DOC-001·DB-SCHEMA-001 | 원본000~030/생성물 동등성·Flyway history/checksum/실패복구·catalog/주석 | 기존 데이터 업그레이드는 비지원. 적용한 migration을 덮어쓰지 않음 |
+| SB-DB-001·SB-CONFIG-001 | 실제 로컬 관리객체 소유권·Auth FK·role 분리·고정loopback 검사 | 원격 프로젝트 Data API/RLS/Storage·Auth 설정·TLS/pooler/연결 예산은 미검증 |
+| QLT-TEST-001/002·QLT-GATE-001 | 필수8task+별도supabaseTest·반례·52파일 manifest·71시험·실제 겹친 연결과worker종료 | supabaseTest는 새 전용 프로젝트 사전조건을 요구하며 check에 자동 포함하지 않음. 이번 완료 명령에는 명시 포함 |
+| QLT-LOOP-001·QLT-DONE-001 | C01~05 원인→수정→실제 재실행→별도 코드/결과/소유권 대조와 후속 색인 연결 | FE/기기/공급자·실제 업무 흐름은 다음 기능별 수용 조건 |
+
+최종 별도 검토는 변경된 fixture/검사기 → 제품 URL/역할/transaction 계약, 제품 계약 → 실제 실패 원인/저장 관측, 새Supabase 환경 → 관리객체/권한/입력 hash 방향으로 대조했다. 다른 원인의 예외를 기대한 거절로 세지 않았고, version 경합도 독립backend PID를 확인했다. 현재 확인 범위에서 추가 수정할 결함은 발견하지 못했다. 제품 main 코드·DDL·OpenAPI·FE/Web/medium의 변경은0이며 사용자 화면·운영 정책을 바꾸지 않았다. 이전 FE timeout2건 및 변경 없는 재실행 이력은 해결했다고 판정하지 않는다.
+
+| 완료 구분 | 최신 판정 |
+| --- | --- |
+| 공통 코드·정적/단위/실제HTTP | 작성·이번 회귀 통과 |
+| 일반PostgreSQL·실제Spring↔PG | 이번 신규 적용·제약·권한·경합·commit/rollback·migration 복구 실행 완료 |
+| 격리Supabase | 위 고정 로컬17.12의 실제 관리객체/역할·Auth FK·신규migration·runtime Spring 범위 완료 |
+| 실제Supabase 프로젝트·배포/기기/공급자 | 미검증. 로컬호환성 결과를 프로젝트 전체 성공으로 확대하지 않음 |
+| 서비스7 첫 묶음A~D | 승인된 공통 기반과 로컬 실행 검증 범위 완료. 서비스7 전체/업무 기능 완료는 아님 |
+| 서비스5/6·조건부 | 작성135/135·계약126/135·조건부9행/6사안 유지, 해결0. CA-F17/MM-F15는 같은CA-P03 |
+
+CA-P03·MM-P01·MM-U01·NS-U01·NS-U02·NS-U03의 실제 외부사진 조건·음성/긴본문·상품·알림편성·실측·보존/복구는 이번 DB기반 시험으로 해소하지 않는다.
+
+다음 후보는 **계정/bootstrap·프로필·설정 구현**이며 이번에는 시작하지 않았다. 확정 계약의 로컬 구현은 진행할 수 있다. ACC-001~010과 프로필/설정의 실제 승인 범위를 기능별로 정하고, bootstrap 원자성/동시 동일Auth 신원·결과 재조회, Auth 신원과 AppUser/현재계정 상태 구분, 본인/타인 권한, 설정의 확정 단위·version충돌·응답 유실, 삭제/철회 수명을 시험한다. 실제 로그인·FE mock 교체·기기 복귀는 별도 범위다.
+
+사용자가 준비할 것은 실제 연동 직전에 사용할 **개발용 Supabase 프로젝트의 공개 URL·signing key 종류/issuer/audience/JWKS·PG버전/접속 방식·migration/runtime 역할 계획**이다. 비밀값은 대화/문서에 보내지 않고 승인한 환경으로 주입한다. Storage 정책·업로드는 파일 기능 전, 스토어/음성/발송 자료는 각 조건부 기능 전, 배포 TLS/pooler/연결 예산과 실제 Data API 노출 확인은 원격 연결/배포 전에 필요하다. 지금 일반 계정 기능 코드를 작성하기 위해 운영 계정/실제 구매 자료까지 먼저 요구하지 않는다.
+
+
+### 자원 종료·최종 보존 확인
+
+13:21:44 UTC에 `supabase stop --workdir BE/build/supabase-stage7 --project-id kostolany-stage7`가 exit0/backup=true로 완료됐다.13:25:11 UTC 최종 확인에서 실행/잔존 컨테이너0,55431/55432 listener0이며 Docker Engine28.5.1은 계속 응답했다. 일반PG 시험은 각자 생성한 컨테이너만 종료했다.
+
+전용 named volume `supabase_db_kostolany-stage7`·`supabase_storage_kostolany-stage7`과 연결 컨테이너0인 `kostolany-stage7-local` network를 보존했다. Docker VM 내부 데이터 위치는 각각 `/var/lib/docker/volumes/<volume-name>/_data`다. 도구/설정/이미지 cache/검증 결과도 재현을 위해 보존하며 Git에는 포함하지 않는다. 전용 자원의 재사용·별도 승인 후 이름별 정리 절차는 [BE 안내](../BE/README.md#local-supabase-stage7)에 있다. 전체 prune/reset·Docker 종료는 하지 않았다.
+
+실제 홈 Docker config SHA-256은 착수/종료 모두 `7b2ec346b548b5bdf0bcd95923e800fe50ac50f0b2678e874fc18124ac5b22b6`, 홈 `.testcontainers.properties`는 양쪽 모두 없었다. 기존 다른 프로젝트 network를 건드리지 않았다. 사용자가 직접 삭제한 기존 볼륨은 복원하거나 이 작업의 보존 성과로 표시하지 않는다.
+
+최종 보존 대조는 tracked14파일과 새 검증 소스2개만 이번 변경임을 확인했다. FE/Web/medium·제품 main·DDL/OpenAPI·기존 validation 결과는 착수 해시와 같고 커밋/push는 수행하지 않았다. 문서 링크 검사 첫 시도에서 공백을 포함한 `<...>` 경로7개를 잘못 자른 임시 검사식 오류가 있었으며 원문 링크를 변경하지 않고 파서를 보완했다. 최종1,457개 로컬 링크/앵커·diff 공백 검사와52입력×7실행군의 해시 대조가 통과했다. 문서 링크 존재 검사를 업무 계약 검증으로 확대하지 않는다.
+
+
+<a id="service7-cd-request-reconciliation-20261206"></a>
+
+### C/D 재요청의 현재 상태·실행 근거 대조 — 2026-12-06
+
+같은 C/D 요청을 다시 받은 뒤 실제 HEAD가 여전히 `a7fb1f079f699c26f652d20be56a838a2ee98824`임을 확인했다. 착수 시 앞선 C/D의 tracked14파일·새 소스2개 미커밋 변경이 이미 있었고 이를 보존했다. 요청에 적힌 “DB9시험 사전조건 실패·실제DB0·전체check 미통과”는 이전 상태다. 이번에는 완료 표기만 읽지 않고 소스·원본SQL·실제 XML·명령 로그·입력 해시·jar·현재 Docker 자원을 다시 대조했다.
+
+- 7개 실행군의52파일 manifest를 현재 파일과 직접 비교해 불일치0을 확인했다. 실제 XML의 시험 이름·성공/실패/skip 수·시각도 final-result.json과 일치한다. 기록된71/71과 전체check exit0은 **13:19~13:20 UTC의 직전 실제 실행**이며 이번 새 DB 실행 수치로 바꾸지 않는다.
+- 원본000~030과 생성된V1~V4의 본문·주석을 줄 단위로 별도 비교해 외곽BEGIN/COMMIT만 다름을 확인했다. PK/FK/CHECK와 서비스6 수정은 완화되지 않았다. jar 해시·제품class39·test fixture 유출0도 유지된다.
+- S7-R07은 관리schema CREATE/함수소유의 별도 실패 원인을 검사하고, commit/5종류rollback은 Spring proxy와 별도 연결 관측을 사용한다. UNIQUE/version 경합은 각각 실제2개 backend PID·barrier·worker종료·최종 상태를 검사한다. migration 시험은 신규/재실행0·V2실패/V1보존·checksum/기존app거절과 보존 데이터를 각각 확인한다.
+- 일반PG 합성auth.users와 로컬Supabase 실제 관리객체를 구분한 assertion·적용 역할·fixture정리 범위를 재검토했다. 신규 설치용 supabaseTest를 이미 적용된 보존 볼륨에 다시 강제하지 않았다. 보존 볼륨 삭제·초기화·새환경 시작/재설치는0이다.
+- 현재 Engine28.5.1 정상응답, 컨테이너0, 전용DB/Storage 볼륨2개 보존을 재확인했다. 실제 Unix socket을 명시한 읽기 명령만 사용했다. 보조CLI의 명령별 전송 설정도 확인했으며 이번 범위에서 새 결함은 재현되지 않았다.
+
+이번 추가 대조의 산출물은 `BE/build/reports/db-execution-recheck-20261206/evidence-reconciliation.json`이며 기존 결과/실패 이력을 덮어쓰지 않는다. 소스·DDL·시험 동작 변경이 없고 새 실패/미해결 우려가 확인되지 않아 같은 전체 검사를 반복하지 않았다. 이번 수정은 이 기존 결과 문서의 대조 기록뿐이다. 코드 검토와 입력 동일성 확인을 새PostgreSQL/Supabase 실행으로 표현하지 않는다.
+
+승인된 첫 묶음A~D 완료 판정과 실제프로젝트/업무API/FE·기기/공급자 미검증, 조건부9행/6사안 유지 판정은 같다. 계정/bootstrap·프로필·설정은 다음 후보로만 남겼고 착수하지 않았다. 실제 개발프로젝트 URL·signing key 종류/issuer/audience/JWKS·DB접속/역할/TLS 자료는 해당 원격연동 전에 준비하며 비밀값은 승인된 주입 경로를 사용한다. 커밋/push·외부 효과는 수행하지 않았다.
