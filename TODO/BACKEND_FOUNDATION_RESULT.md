@@ -379,3 +379,18 @@ CA-P03·MM-P01·MM-U01·NS-U01·NS-U02·NS-U03의 실제 외부사진 조건·�
 이번 추가 대조의 산출물은 `BE/build/reports/db-execution-recheck-20261206/evidence-reconciliation.json`이며 기존 결과/실패 이력을 덮어쓰지 않는다. 소스·DDL·시험 동작 변경이 없고 새 실패/미해결 우려가 확인되지 않아 같은 전체 검사를 반복하지 않았다. 이번 수정은 이 기존 결과 문서의 대조 기록뿐이다. 코드 검토와 입력 동일성 확인을 새PostgreSQL/Supabase 실행으로 표현하지 않는다.
 
 승인된 첫 묶음A~D 완료 판정과 실제프로젝트/업무API/FE·기기/공급자 미검증, 조건부9행/6사안 유지 판정은 같다. 계정/bootstrap·프로필·설정은 다음 후보로만 남겼고 착수하지 않았다. 실제 개발프로젝트 URL·signing key 종류/issuer/audience/JWKS·DB접속/역할/TLS 자료는 해당 원격연동 전에 준비하며 비밀값은 승인된 주입 경로를 사용한다. 커밋/push·외부 효과는 수행하지 않았다.
+
+
+<a id="service7-postcommit-review-20261206"></a>
+
+### 공통 기반 커밋 후 추가 검토 — 2026-12-06
+
+사용자의 로컬 커밋·추가 검토 요청에 따라 `c68c25ced29c3a962887b5d424724d2fdd662376`에 C/D 코드·시험·문서16파일을 먼저 커밋했다. build/temp/도구/이미지·비밀·실행 산출물은 포함하지 않았다. 이후 커밋된 내용과 전체 DB fixture·Spring transaction/역할 검사·migration 생성/거절·Supabase 선행 확인/합성행 정리·Gradle gate·포트 보조 검사·README의 재실행/보존 제한을 다시 검토했다.
+
+검토 관점은 예상과 다른 예외를 거절 성공으로 세는지, JPA/JDBC 원자성과 실제 독립 연결을 확인하는지, 시험 경로가 제품 jar에 포함되는지, 신규 설치와 기존 보존 데이터가 구분되는지, 실행 범위/시각/hash를 확대 해석하는지였다. S7-C01~05와 기존 S7-R07/S6 계약은 유지됐고 이번 확인 범위에서 새 수정 대상은 발견하지 못했다.
+
+이번 실행은 `BE/`·기존Corretto21.0.5에서 `./gradlew --no-daemon formatCheck localEnvironmentGuardTest`이며 exit0,12초였다. 포맷과 포트 변환 정상3/거절12 및 Python AST 선언 주석 반례가 통과했다. 전체DB·Supabase를 새로 실행한 것은 아니다.7개 Test 실행군의52파일 manifest·71개 실제 XML·원본/생성SQL·jar와 커밋된 파일을 재대조해 불일치0, test fixture 유출0을 확인했다. 기존13:19~13:20 UTC의71시험/전체check 성공은 당시 실행 근거로 유지한다.
+
+검토 증거는 `BE/build/reports/foundation-commit-review-20261206/`의 commit-inputs.json·post-commit-evidence.json·static-check.log에 분리했다. 코드/DDL 변경·새 실패/미해결 우려가 없어 같은 전체 검사를 반복하지 않았다. Docker 전용 컨테이너0·보존 Supabase 볼륨2개도 확인했으며 재시작/초기화/삭제하지 않았다. 이번 검토 뒤 문서 기록만 추가 커밋한다.
+
+공통 기반A~D의 승인된 완료 범위, 실제 프로젝트/업무/기기/공급자 미검증과 조건부9행/6사안은 그대로다. 다음 계정/bootstrap·프로필·설정 구현은 시작하지 않았으며 원격push도 하지 않았다.
