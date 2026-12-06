@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**계정 커밋 후 추가 검토 — 2026-12-07:** `a2b5d7c` 구현 커밋과 [추가 경계 시험·재검토](../BACKEND_ACCOUNT_RESULT.md#account-post-commit-review-20261207)를 연결한다. 실제 공급자·FE/기기 및 조건부9행/6사안은 유지하고 다음 기능은 시작하지 않는다.
+
 **서비스7 두 번째 묶음 구현·검증 — 2026-12-07:** `48b70cd` 기준 [계정·프로필·기본 설정8개 API 결과](../BACKEND_ACCOUNT_RESULT.md#account-final-review). A→B→C→D→E를 마쳤고 실제 제품 HTTP/일반PG·Auth 대역을 검증했다. 조건부9행/6사안·실제 Auth/Storage·FE/기기 잔여 유지. 다음 후보는 온보딩과 필요한 카탈로그/Follow 계약이며 이번에 시작하지 않는다. Git 커밋/push 없이 결과 보고 후 정지한다. 아래 첫 묶음 및 과거 미착수 판정은 당시 이력이다.
 
 **서비스7 C/D 최신 실행 — 2026-12-06:** `a7fb1f0` 기준 [공통 기반 DB 실행·인계](../BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 일반PG9·로컬Supabase1·실제Spring 및 전체check/bootJar 확인, JUnit71/71. 승인된 첫 묶음A~D 완료다. 실제 프로젝트/기기/공급자·업무 API/FE 연결은 미완료이며 조건부9행/6사안은 유지한다. 다음 후보는 계정/bootstrap·프로필·설정 구현이고 이번에는 시작하지 않았다. 아래 환경 대기/미실행은 이전 기록이다.

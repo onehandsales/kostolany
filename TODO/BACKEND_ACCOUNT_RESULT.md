@@ -1,5 +1,7 @@
 # 서비스7 계정·프로필·기본 설정 구현 기록
 
+**최신 추가 검토:** [a2b5d7c 커밋 후 재검토](#account-post-commit-review-20261207). 아래96개/커밋 전 HEAD는 최초 구현 당시 근거다.
+
 착수: 2026-12-06, HEAD `48b70cdc12d23352765ac05226c8afcd7880a7c9`, tracked/untracked 변경 없음. 기준 파일 해시는 `BE/build/reports/account-20261206/baseline.sha256`에 보존했다. 다른 터미널 변경은 편집 직전에 다시 확인한다.
 
 ## 승인 범위와 진행
@@ -188,3 +190,29 @@ FRONT_AGENT는 FE 동작 해석과 유지 기준으로 참조했다. FE 코드�
 - FE/Web/medium·원본DDL·과거 결과 JSON의 착수 해시1,170개를 대조해 변경0이었다. Git HEAD는 착수값 그대로, commit/push0이다. 신규/수정 파일은 BE 소스·시험·규칙 상태/진행 문서·통합 계약/검사 자료로 한정한다.
 
 마지막 공통 오류 보완 후 한글 주석·아키텍처·전체 HTTP/DB 검사를 다시 확인했다. 현재 확인 범위에서 추가 차단 결함은 발견하지 않았으며 실제 공급자·FE·기기 미실행을 해소한 것으로 판정하지 않는다. 이번8개 범위를 마치고 다음 업무 묶음은 시작하지 않는다.
+
+
+<a id="account-post-commit-review-20261207"></a>
+
+## 커밋 후 추가 재검토 — 2026-12-07
+
+사용자의 이번 요청에 따라 기존45개 파일의 구현·계약·문서를 `a2b5d7c16dbe3eb5d496aba3e8e213d0b72cf31e` (`feat: implement account bootstrap profile and preferences APIs`)로 먼저 커밋했다. 커밋 전 최종96개 실행의 입력과 현재 파일이 같은지 확인했으며 직후 작업 트리는 깨끗했다. 아래는 커밋된 결과를 대상으로 한 추가 검토이며 기존 검토를 전수 실제 공급자 검증으로 확대하지 않는다.
+
+- 검토 범위:8개 Controller/DTO, Auth 현재 사용자 adapter, ProfileText와 FE profileValidation/pronouns·기본 설정 기준, transaction/receipt·assets/library의 공개 application·SQL, 공통 JSON 오류, 실제 HTTP 시험/정적 검사 범위와 기존 결과 기록. ACCOUNT·파일 준비/수명·통합 제약을 양방향으로 대조했다. 별도 원본 화면 전수 열람이나 전체80요구 재검토는 아니다.
+- 규칙: QLT-LOOP/TEST/GATE, BE-ARCH/KT/TX/DOC, API-SEC/WRITE, DB-AUTH/MIG 및 Supabase 경계의 기존 적용을 확인했다. 다른 모듈 저장소 직접 호출·GET 생성·원문 receipt 저장·실패 transaction에서 계속 조회·가변 사진 검증으로 성공 replay 차단·소유권 주입·외부 HTTP 중 DB 잠금의 새 위반을 찾지 못했다.
+- 추가 경계 검증1: 기존 Auth 시험에 없던 Content-Type 불일치와302를 실제 통제 HTTP 대역으로 시험했다. JSON body여도 text/html/application/problem+json이면503, redirect 목적지 호출0·사용자 생성0, 정상 응답 복구 뒤 같은 신원 bootstrap 성공을 확인하는 시험이다.
+- 추가 경계 검증2: 읽기/표시 각각 마지막 허용 버전까지 정상 저장→새 명령 VERSION_EXHAUSTED→동일 성공 명령 replay→현재 조회/receipt 불변을 시험한다. 기존 읽기 상한 거절 시험을 대체하지 않고 마지막 성공·상한에서의 replay·표시 경계를 보완한다.
+- 변경은 AccountApiIntegrationTest의2개 시험과 로컬 공급자 대역, 본 기록/실행 계획 인계다. 제품 코드·8개 API 계약·통합 DDL·FE/medium은 이 재검토에서 바꾸지 않았다. 새 제품 결함을 만들어 기록하거나 조건부를 닫지 않았다.
+- 실행 환경은 기존 Corretto21.0.5/Wrapper8.14.3·Docker28.5.1·postgres17.12-bookworm, 실제 로컬 Unix socket·loopback 임시 포트·전용 합성 데이터다. 보존 Supabase 프로젝트/볼륨을 시작하거나 초기화하지 않았다. 이전 XML·입력 manifest는 `BE/build/reports/account-recheck-20261207/prior-*`로 보존하고 이번 로그는 같은 디렉터리 check.log에 분리한다.
+
+이번 실행 집계·해시·자원 종료 확인은 아래에 기록한다. 실제 Supabase Auth/Storage·FE/기기·socket 단절은 계속 미검증이며 조건부9행/6사안과 다음 온보딩/카탈로그/Follow 후보는 유지한다. 커밋 후 검토를 이유로 다음 기능은 시작하지 않는다.
+
+
+### 이번 추가 검토의 최종 결과
+
+- 명령: BE에서 기존 명령별 JAVA_HOME/DOCKER_HOST와 승인 플래그를 사용한 `./gradlew formatApply check bootJar --continue --console=plain`. 종료0,1분31초. 이번 task 시작 범위2026-12-06 15:23:42~15:24:59 UTC(한국2026-12-07 00:23:42~00:24:59).
+- **JUnit98/98**, 실패/오류/skip0: test58·주석2·아키텍처3·integration30(기존 기반4+계정26)·migration4·schemaComment1. formatCheck 및 로컬 환경 guard도 성공. 추가 두 시험은 첫 실행에 통과했고 이번 실행의 실패/통과할 때까지 반복은 없었다.
+- 8개 API의 실제 합성 HTTP 표본277개와 검사기 반례2개 통과. 입력 manifest SHA-256은 `32a40031367c471c48fea844e6aadc2d3bc556ac0e71d0baf4a1be38bfb050b8`이고6개 Test task 동일 입력/현재 파일 일치를 확인했다. 집계·task 시각·포트는 `BE/build/reports/account-recheck-20261207/result.json`이다.
+- 제품 소스가 불변이므로 bootJar는 UP-TO-DATE였다. SHA-256 `005440fbb0e2989b237cef89f40133285da65514da5925e6b95614b13c4b0adf`로 최초 구현 결과와 동일함을 확인했다. 이번 제품 재빌드라고 표현하지 않는다. 변경 없는 전체 설계 검사도 불필요하게 반복하지 않았으며 기존 입력 해시와 현재 계약의 동일성을 확인했다.
+- 이번 계정 시험의 실제 주소는 Spring127.0.0.1:54992, Auth/JWKS127.0.0.1:54981, PG127.0.0.1:55000/kostolany_integration_stage7이었다. 종료 후 실행 컨테이너0, 보존 Supabase 볼륨2개 그대로이며 원격 DB/공급자/FE/기기 실행0이다.
+- 커밋된8개 API의 승인 범위 판정은 유지한다. **검토 범위에서 새 제품 결함은 발견하지 않았다.** 부족했던 직접 경계 검증2건을 보강했으며 전체 계약 확정·실제 Supabase/기기 완료로 확대하지 않는다. 기존 조건부9행/6사안·후속 범위는 바꾸지 않는다.

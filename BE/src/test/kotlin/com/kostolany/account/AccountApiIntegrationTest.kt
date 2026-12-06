@@ -49,6 +49,8 @@ class AccountApiIntegrationTest {
     private val client = HttpClient.newHttpClient()
     private val mapper = ObjectMapper()
     private val users = ConcurrentHashMap<String, Pair<Int, String>>()
+    private val providerContentTypes = ConcurrentHashMap<String, String>()
+    private val redirectedRequests = java.util.concurrent.atomic.AtomicInteger()
     private val observations = ConcurrentLinkedQueue<Map<String, Any?>>()
     private val workers = Executors.newCachedThreadPool()
     private val authServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -78,10 +80,16 @@ class AccountApiIntegrationTest {
             val subject = SignedJWT.parse(signed).jwtClaimsSet.subject
             val (status, body) = users[subject] ?: (503 to "{}")
             if (status == 598) Thread.sleep(1600)
-            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.responseHeaders.add("Content-Type", providerContentTypes[subject] ?: "application/json")
+            if (status == 302) exchange.responseHeaders.add("Location", "$issuer/redirect-target")
             val bytes = body.toByteArray()
             exchange.sendResponseHeaders(if (status == 598) 200 else status, bytes.size.toLong())
             runCatching { exchange.responseBody.use { it.write(bytes) } }
+        }
+        authServer.createContext("/auth/v1/redirect-target") { exchange ->
+            redirectedRequests.incrementAndGet()
+            exchange.sendResponseHeaders(401, -1)
+            exchange.close()
         }
         authServer.start()
         try {
@@ -580,6 +588,59 @@ class AccountApiIntegrationTest {
         }
         users[subject.toString()] = 200 to """{"id":"$subject","is_anonymous":true}"""
         error(call(subject, "/v1/me"), 401, "AUTH_INVALID")
+    }
+
+    /** Auth 응답의 표현 형식과 redirect를 거절하고 같은 신원의 재호출로 복구한다. */
+    @Test
+    fun eAuthContentTypeAndRedirectStayAtTrustedBoundary() {
+        val subject = authUser()
+        val valid = checkNotNull(users[subject.toString()])
+        try {
+            for (contentType in listOf("text/html", "application/problem+json")) {
+                providerContentTypes[subject.toString()] = contentType
+                error(call(subject, "/v1/me"), 503, "AUTH_PROVIDER_UNAVAILABLE")
+                assertEquals(0, count("app.app_user", "auth_subject", subject))
+            }
+            providerContentTypes.remove(subject.toString())
+            val before = redirectedRequests.get()
+            users[subject.toString()] = 302 to "{}"
+            error(call(subject, "/v1/me/bootstrap", """{"operationId":"${UUID.randomUUID()}","initialName":"초기 이름"}"""), 503, "AUTH_PROVIDER_UNAVAILABLE")
+            assertEquals(before, redirectedRequests.get())
+            assertEquals(0, count("app.app_user", "auth_subject", subject))
+        } finally {
+            providerContentTypes.remove(subject.toString())
+            users[subject.toString()] = valid
+        }
+        assertEquals("ready", bootstrap(subject)["state"].asText())
+    }
+
+    /** 설정 버전의 마지막 정상 저장과 상한 이후 replay를 실제 DB에서 구분한다. */
+    @Test
+    fun ePreferenceVersionCeilingPreservesReplayAndRejectsNewWrites() {
+        val subject = authUser()
+        val actor = UUID.fromString(bootstrap(subject)["userId"].asText())
+        val maximum = 9007199254740991L
+        for (kind in listOf("reading", "display")) {
+            val path = "/v1/me/preferences/$kind"
+
+            /** 두 aggregate의 본문을 각각 유지하며 같은 버전 경계를 시험한다. */
+            fun input(operation: UUID, expected: Long): String = if (kind == "reading") readingInput(operation, expected, "adult") else displayInput(operation, expected)
+            body(call(subject, path, input(UUID.randomUUID(), 0)))
+            val table = if (kind == "reading") "reading_preference" else "display_preference"
+            sql.update("UPDATE app.$table SET version=? WHERE user_id=?", maximum - 1, actor)
+            val operation = UUID.randomUUID()
+            val original = input(operation, maximum - 1)
+            val saved = body(call(subject, path, original))
+            assertEquals(maximum, saved["appliedVersion"].asLong())
+            val receiptCount = count("app.command_receipt", "actor_id", actor)
+            error(call(subject, path, input(UUID.randomUUID(), maximum)), 409, "VERSION_EXHAUSTED")
+            val replay = body(call(subject, path, original))
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals(maximum, replay["appliedVersion"].asLong())
+            assertEquals(saved["current"], replay["current"])
+            assertEquals(saved["current"], body(call(subject, path)))
+            assertEquals(receiptCount, count("app.command_receipt", "actor_id", actor))
+        }
     }
 
     /** 잠금 후 시각과 비편집 metadata를 보존하고 모든 쓰기 시각을 영수증과 맞춘다. */
