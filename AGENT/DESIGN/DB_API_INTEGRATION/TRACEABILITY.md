@@ -1,5 +1,7 @@
 # 통합 추적표
 
+**서비스7 계정 추적 보완 — 2026-12-07:** [실제8개 API→제품 소스→시험](../../../TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review). ACCOUNT에 이미 있던 ACC-002→DB-LIB-01(기본 Reading list) 및 연결 AUTH4개 요구의 누락을 양방향 보완했다. 물리 구조/전체 API 수는 그대로다. 기존 execution/데이터 시나리오 표시는 설계·과거 실행 시점이고 이번8개 HTTP 실행 범위는 위 기록을 따른다.
+
 **서비스6 검토 — 2026-12-06:** [요구/테이블/API별 판정](../../../TODO/DB_API_STAGE6_REVIEW.md). 기존 ID/연결을 재사용하고26개 제한된 DB 데이터 시나리오와 추적을 맞췄다. 실제 HTTP·Supabase·서버 연동 및 전체 계약 확정은 별도다.
 
 **DB 실행 추적 추가:** [fd77045 실행 검토](DATABASE_EXECUTION.md). 73테이블/831컬럼 전체 카탈로그·주석을 대조했고, 실제 데이터 시나리오는 [결과](validation/database-execution-result.json)의 26테이블 범위다. 기존23개 표기에서 빠진 topic의 정상/중복 입력·related_topic의 FK 거절·story_day_aggregate의 반쪽NULL 거절을 연결했다. 각 저장 후보의 `databaseExecution`은 카탈로그 대조와 데이터 시나리오 여부를 구분한다. API115의 실제 HTTP 실행이나 요구80 전체 사용자 흐름 완료로 승격하지 않는다. DB-CNT-08/DB-AST-01의 NULL 누락을 기존 FE/상세 계약에 맞춰 보완했다.
@@ -16,11 +18,11 @@
 
 | 요구 | 논리 관계 원본 | 테이블 | API/비HTTP | 통합 판정 |
 | --- | --- | --- | --- | --- |
-| REQ-AUTH-001 | AppUser↔Auth 신원·프로필; 제공자 로그인은 Auth 경계 | DB-ACC-01, DB-ACC-02, DB-ACC-03 | API-ACC-001, API-ACC-002, N01 | 통합 추적 대조 |
-| REQ-AUTH-002 | 인증 challenge는 Auth 원본; 앱 OTP 중복 테이블 없음 | DB-ACC-01, DB-ACC-02, DB-ACC-03 | API-ACC-002, N01 | 통합 추적 대조 |
+| REQ-AUTH-001 | AppUser↔Auth 신원·프로필; 제공자 로그인은 Auth 경계 | DB-ACC-01, DB-ACC-02, DB-ACC-03, DB-LIB-01 | API-ACC-001, API-ACC-002, N01 | 통합 추적 대조 |
+| REQ-AUTH-002 | 인증 challenge는 Auth 원본; 앱 OTP 중복 테이블 없음 | DB-ACC-01, DB-ACC-02, DB-ACC-03, DB-LIB-01 | API-ACC-002, N01 | 통합 추적 대조 |
 | REQ-AUTH-003 | 로그인 복귀 맥락은 세션 임시값; 원래 명령 자동 실행 없음 | DB-ACC-01, DB-ACC-02, DB-ACC-03 | API-ACC-001, N01 | 통합 추적 대조 |
-| REQ-AUTH-004 | AppUser 원본 유지·세션/개인 캐시 격리 | DB-ACC-01, DB-ACC-02, DB-ACC-03, DB-NOT-02, DB-NOT-03, DB-NOT-07, DB-NOT-08, DB-SYS-01, DB-SYS-02 | API-ACC-001, API-ACC-002, API-NOT-001, API-NOT-006, API-NOT-007, API-NOT-010, N01 | 통합 추적 대조 |
-| REQ-AUTH-005 | OnboardingProgress+토픽 Follow; 독립 Interest 중복 원본 없음 | DB-ACC-01, DB-ACC-02, DB-ACC-03, DB-CAT-01, DB-CAT-03, DB-CAT-05, DB-CNT-06, DB-COM-01, DB-COM-02, DB-COM-03, DB-SYS-01, DB-SYS-02 | API-ACC-002, API-ACC-005, API-ACC-006, API-COM-001, API-COM-002, API-DIS-004, API-DIS-008 | 통합 추적 대조 |
+| REQ-AUTH-004 | AppUser 원본 유지·세션/개인 캐시 격리 | DB-ACC-01, DB-ACC-02, DB-ACC-03, DB-LIB-01, DB-NOT-02, DB-NOT-03, DB-NOT-07, DB-NOT-08, DB-SYS-01, DB-SYS-02 | API-ACC-001, API-ACC-002, API-NOT-001, API-NOT-006, API-NOT-007, API-NOT-010, N01 | 통합 추적 대조 |
+| REQ-AUTH-005 | OnboardingProgress+토픽 Follow; 독립 Interest 중복 원본 없음 | DB-ACC-01, DB-ACC-02, DB-ACC-03, DB-CAT-01, DB-CAT-03, DB-CAT-05, DB-CNT-06, DB-COM-01, DB-COM-02, DB-COM-03, DB-LIB-01, DB-SYS-01, DB-SYS-02 | API-ACC-002, API-ACC-005, API-ACC-006, API-COM-001, API-COM-002, API-DIS-004, API-DIS-008 | 통합 추적 대조 |
 | REQ-AUTH-006 | 진행의 알림 선택·설치 OS 상태·DeviceRegistration 분리 | DB-ACC-01, DB-ACC-03, DB-COM-01, DB-NOT-01, DB-NOT-02, DB-NOT-08, DB-SYS-01, DB-SYS-02 | API-ACC-005, API-ACC-006, API-NOT-004, API-NOT-006, N03 | 통합 추적 대조 |
 | NFR-001 | 각 객체의 소유자/수신자·typed 대상·공개/자격 |  | N01 | 통합 추적 대조 |
 | NFR-002 | 서버 확정·화면 임시·설치/브라우저 데이터 분리 |  | N02 | 통합 추적 대조 |
@@ -176,16 +178,16 @@
 
 | API ID | method/path | 요구 | 판정 |
 | --- | --- | --- | --- |
-| API-ACC-001 | `GET /v1/me` | REQ-AUTH-001, REQ-AUTH-003, REQ-AUTH-004, REQ-SET-002, REQ-SOC-001 | 구조 통합·실행 미검증 |
-| API-ACC-002 | `PUT /v1/me/bootstrap` | REQ-AUTH-001, REQ-AUTH-002, REQ-AUTH-004, REQ-AUTH-005 | 구조 통합·실행 미검증 |
-| API-ACC-003 | `GET /v1/me/profile` | REQ-SET-002, REQ-SOC-001 | 구조 통합·실행 미검증 |
-| API-ACC-004 | `PUT /v1/me/profile` | REQ-SET-002, REQ-SOC-001 | 구조 통합·실행 미검증 |
+| API-ACC-001 | `GET /v1/me` | REQ-AUTH-001, REQ-AUTH-003, REQ-AUTH-004, REQ-SET-002, REQ-SOC-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
+| API-ACC-002 | `PUT /v1/me/bootstrap` | REQ-AUTH-001, REQ-AUTH-002, REQ-AUTH-004, REQ-AUTH-005 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
+| API-ACC-003 | `GET /v1/me/profile` | REQ-SET-002, REQ-SOC-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
+| API-ACC-004 | `PUT /v1/me/profile` | REQ-SET-002, REQ-SOC-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
 | API-ACC-005 | `GET /v1/me/onboarding` | REQ-AUTH-005, REQ-AUTH-006 | 구조 통합·실행 미검증 |
 | API-ACC-006 | `POST /v1/me/onboarding/transitions` | REQ-AUTH-005, REQ-AUTH-006 | 구조 통합·실행 미검증 |
-| API-ACC-007 | `GET /v1/me/preferences/reading` | REQ-READ-002 | 구조 통합·실행 미검증 |
-| API-ACC-008 | `PUT /v1/me/preferences/reading` | REQ-READ-002 | 구조 통합·실행 미검증 |
-| API-ACC-009 | `GET /v1/me/preferences/display` | REQ-SET-001 | 구조 통합·실행 미검증 |
-| API-ACC-010 | `PUT /v1/me/preferences/display` | REQ-SET-001 | 구조 통합·실행 미검증 |
+| API-ACC-007 | `GET /v1/me/preferences/reading` | REQ-READ-002 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
+| API-ACC-008 | `PUT /v1/me/preferences/reading` | REQ-READ-002 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
+| API-ACC-009 | `GET /v1/me/preferences/display` | REQ-SET-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
+| API-ACC-010 | `PUT /v1/me/preferences/display` | REQ-SET-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
 | API-AST-001 | `GET /v1/assets/image-candidates` | REQ-WRITE-003 | 구조 통합·실행 미검증 |
 | API-AST-002 | `POST /v1/me/asset-preparations` | NFR-005, REQ-SOC-001, REQ-WRITE-003 | 구조 통합·실행 미검증 |
 | API-AST-003 | `POST /v1/me/asset-preparations/{preparationId}/confirmation` | NFR-005, REQ-SOC-001, REQ-WRITE-003 | 구조 통합·실행 미검증 |

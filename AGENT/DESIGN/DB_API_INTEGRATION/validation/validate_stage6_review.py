@@ -247,17 +247,28 @@ def run_review():
     reviewed_before["components"]["headers"] = deepcopy(ERROR_HEADERS)
     # 서비스7의 단일 pattern 보완만 허용하며 그 외 전체 wire 비교는 그대로 유지한다.
     reviewed_before["components"]["schemas"]["UUID"]["pattern"] = UUID_INPUT_PATTERN
+    # 서비스7에서 직접 대조한 정규화 후 길이 두 필드만 허용하며 나머지 계약은 그대로 비교한다.
+    for field, maximum in [("name", 50), ("bio", 160)]:
+        item = reviewed_before["components"]["schemas"]["ACC004Request"]["properties"][field]
+        item.pop("maxLength")
+        item["x-normalized-maxLength"] = maximum
+        item["x-normalization"] = "profile-" + field
+        item["description"] = f"NFC 및 ACCOUNT의 공백/줄바꿈 정규화 후 최대 {maximum} Unicode 코드 포인트다. 요청 원문은 공통 UTF-8 JSON 64KiB 본문 상한으로 제한하며 정규화 전 코드 포인트 수를 표시 길이로 사용하지 않는다."
     for api, op in reviewed_ops.items():
         for status, response in op["responses"].items():
             additions = expected_error_headers(api, status)
             if additions:
                 response.setdefault("headers", {}).update(additions)
-    check(wire_contract(current) == wire_contract(reviewed_before), "wire contract changed beyond reviewed metadata, two errors, app error headers and UUID input case")
+    check(wire_contract(current) == wire_contract(reviewed_before), "wire contract changed beyond reviewed metadata, two errors, app error headers, UUID input case and profile normalized length")
     controls = [
         must_fail("baseline document/field tokens", lambda: error_metadata(before)),
         must_fail("baseline missing three data-scenario tables", lambda: execution_coverage(old_trace, execution)),
         must_fail("baseline rejects normalized uppercase UUID", lambda: uuid_input_contract(before)),
     ]
+    # 새 허용 범위의 길이 상한을 넓힌 반례도 전체 계약 비교에서 실패해야 한다.
+    mutated = deepcopy(current)
+    mutated["components"]["schemas"]["ACC004Request"]["properties"]["name"]["x-normalized-maxLength"] = 51
+    controls.append(must_fail("profile normalized limit expanded", lambda: check(wire_contract(mutated) == wire_contract(reviewed_before), "normalized contract differs")))
     for code in ["FUNCTIONAL_SPEC", "INVALID_FORMAT"]:
         mutated = deepcopy(current)
         operations(mutated)["API-ACC-002"]["x-error-codes"].append(code)
@@ -295,7 +306,12 @@ def run_review():
     # 기존 DB 실행 결과는 그대로 보존하고 당시 입력과 이번 물리 계약의 동등성만 확인한다.
     check(hashlib.sha256(baseline_bytes(TRACE_PATH)).hexdigest() == execution["validationSha256"]["traceability.json"], "historical trace input differs")
     for old, new in zip(old_trace["tables"], trace["tables"]):
-        check({k: v for k, v in old.items() if k != "databaseExecution"} ==
+        reviewed = deepcopy(old)
+        # 기존 ACCOUNT 계약의 bootstrap 의존만 추가하며 물리 열·키·그 외 관계는 그대로 비교한다.
+        if old["id"] == "DB-LIB-01":
+            reviewed["apis"] = sorted(set(reviewed["apis"] + ["API-ACC-002"]))
+            reviewed["requirements"] = sorted(set(reviewed["requirements"] + ["REQ-AUTH-001", "REQ-AUTH-002", "REQ-AUTH-004", "REQ-AUTH-005"]))
+        check({k: v for k, v in reviewed.items() if k != "databaseExecution"} ==
               {k: v for k, v in new.items() if k != "databaseExecution"}, old["id"] + " physical trace changed")
     unchanged_inputs = {}
     for name, expected in execution["ddlSha256"].items():

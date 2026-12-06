@@ -1,5 +1,7 @@
 # DB·API 영역별 상세 설계 작성·검토 체크리스트
 
+**서비스7 계정 실행 근거 — 2026-12-07:** [ACC-001/002/003/004/007/008/009/010 구현](BACKEND_ACCOUNT_RESULT.md#account-final-review). 정규화 후 길이·DB-SYS-01 물리명·bootstrap 기본 목록 직접 의존을 보완하고 실제 HTTP/일반PG로 검증했다. 이8개 범위 실행은 설계135/135·계약126/135·조건부9행/6사안을 변경하지 않으며 영역1 전체·실제 공급자 완료도 아니다.
+
 **fd77045 실행 후속:** [통합 DDL 실제 검증](../AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md). 일반 PostgreSQL의 명시된 검증 범위를 통과하고 DB-CNT-08/DB-AST-01의 상태별 NULL 제약을 보완했다. 상세 작성135/135·계약 검토126/135·조건부9행/6사안은 유지한다. Supabase/서버/공급자 실행 완료 판정은 아니다.
 
 <a id="stage5-full-review-20261205"></a>

@@ -85,6 +85,7 @@ tasks.withType<Test>().configureEach {
         "settings.gradle.kts",
         "gradle.properties",
         "validation/docker",
+        "validation/account-contract.cjs",
         "../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
         "../AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json",
         fileTree("../AGENT/DESIGN/DB_API_INTEGRATION/ddl") { include("*.sql") },

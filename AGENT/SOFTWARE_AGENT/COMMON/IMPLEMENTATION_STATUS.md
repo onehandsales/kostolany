@@ -1,5 +1,7 @@
 # 현재 상태와 다음 작업
 
+**서비스7 계정 구현 — 2026-12-07:** [계정/bootstrap·프로필·기본 읽기/표시 설정8개 API](../../../TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review)의 실제 제품 구현과 일반PG/Spring 검증을 수행했다. 실제 Auth/Storage·FE/기기 연결, 온보딩 및 다른 업무는 후속이다. 조건부9행/6사안 유지; 아래 공통 기반 당시 미착수는 이력이다.
+
 **서비스7 C/D 최신 실행 — 2026-12-06:** [이번 DB 실행과 인계](../../../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 일반PostgreSQL17.12·실제Spring transaction/권한/경합·고정 로컬Supabase 관리객체/FK/역할 적용 범위를 확인했다. 전체check+supabaseTest·JUnit71/71, 승인된 공통 기반 첫 묶음 완료. 실제Supabase 프로젝트·업무 API/FE·기기/공급자 미완료, 조건부9행/6사안 유지. 아래 환경 대기 판정은 과거 이력이다.
 
 **서비스7 공통 기반 — 2026-12-06:** [첫 구현 묶음과 실행 근거](../../../TODO/BACKEND_FOUNDATION_RESULT.md). `BE/`에 공통 기반을 작성하고 실제 loopback Spring HTTP/JWT·설정·검사기를 시험했다. 제품 업무 API/Entity0, FE 변경0이다. JDBC/Flyway·Spring DB 시험은 작성/컴파일했으나 환경 승인 대기로 실제 DB 실행0·전체check 미완료다. 과거 일반PG 근거와 Supabase/공급자 미검증·조건부9행/6사안을 유지한다. 아래 이전 “현재/다음”은 이력이다.

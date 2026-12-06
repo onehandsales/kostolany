@@ -1,5 +1,7 @@
 # 서비스7 첫 묶음 — 백엔드 공통 기반
 
+**계정 후속 구현 — 2026-12-07:** [두 번째 묶음8개 API 결과](BACKEND_ACCOUNT_RESULT.md#account-final-review). 공통 기반을 실제 계정 Controller·Auth 조회 adapter·명령 영수증·사진 참조·기본 목록 초기화가 소비한다. 이번 일반PG/Spring 실행과 첫 묶음 로컬Supabase 이력은 분리한다. 아래 첫 묶음의 업무 API 미착수·시험 수치는 당시 기록이다.
+
 **최신 C/D 판정 — 2026-12-06:** [a7fb1f0 기준 실제 실행·인계](#service7-database-execution-20261206). 일반PG·실제Spring·고정 로컬Supabase와 전체check를 확인해 승인된 첫 묶음A~D를 마쳤다. JUnit71/71이며 실제 프로젝트·업무 API/FE·기기/공급자 및 조건부9행/6사안은 남는다. 아래 b307c4a 환경 승인 대기는 당시 이력이다.
 
 2026-12-06 · 착수 HEAD `b307c4ae61d6c4668eed42f615e54359e1a5b991` · 시작 작업 트리 깨끗함.

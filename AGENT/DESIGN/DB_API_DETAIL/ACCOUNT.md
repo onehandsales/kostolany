@@ -82,6 +82,8 @@ WriteResult는 성공 처리 전에 응답 operationId=전송 명령 ID, current
 
 명령 receipt의 최소 필요 열은 기존 DB-SYS-01의 `actor_id uuid`, `command_kind varchar(32)`, `operation_id uuid` 복합 PK, `target_id uuid`, `request_fingerprint bytea`(32byte), `applied_version bigint`, `completed_at timestamptz(3)`다. 모두 NOT NULL, 시각 외 자동 기본값 없음, actor FK는 AppUser RESTRICT/NO ACTION. target은 계정 명령에서 actor_id와 동일하다는 CHECK를 해당 command_kind에 적용한다. 종류는 `account.profile.save`, `account.onboarding.transition`, `account.reading.save`, `account.display.save`다. 반환 원본의 별도 과거 snapshot·토큰·이메일·OTP·전체 응답 JSON을 저장하지 않는다. 다른 모듈의 receipt 구조까지 여기서 고정하지 않는다.
 
+서비스7 구현 대조(2026-12-06): 이 DB-SYS-01의 통합 DDL 물리 이름은 `app.command_receipt`다. 요청에서 부른 mutation receipt도 이 객체를 뜻하며 별도 테이블이나 migration을 만들지 않는다.
+
 계정4종 SYS-01 receipt는 [콘텐츠 후속의 공통 보존 결정](CONTENT_ASSETS.md#retention)에 따라 AppUser 식별자 수명 동안 위 최소 열을 유지한다. 원문/응답 전문을 추가 보관하지 않으며 시간 기준 삭제로 같은 ID를 새 명령으로 만들지 않는다. 탈퇴/식별자 영구 폐기 시의 삭제는 해당 범위에서 별도 설계한다. Facebook connection_operation은 범위에서 제외되어 별도 수명 설계가 필요하지 않다.
 
 계정 명령 receipt에도 fingerprint 길이32와 applied_version의1..JS안전정수 범위 CHECK를 적용한다. 같은 requestId는 진단만 위한 것이므로 중복 방지 key로 쓰지 않는다. 화면 Close 후 살아 있는 store/adapter는 미확정 ID를 유지한다. 프로세스 종료로 그 일시 명령이 사라졌다면 재시작 때 새 ID로 자동 재전송하지 않고 GET으로 현재값을 확인한다. 이후 사용자가 명시적으로 저장한 새 의도만 새 ID를 얻는다. Facebook 진행 명령은 DB-ACC-07/ACC-011의 activeOperationId로 다시 찾는다. 미제출 초안을 새로 영구 저장하는 기능은 추가하지 않는다.
@@ -505,6 +507,8 @@ email은 유효한 토큰의 sub로 Auth 현재 사용자 조회 port에서 확�
 [윤곽](../API_OUTLINE/ACCOUNT.md#api-acc-004) · REQ-SOC-001/SET-002 · FE `ProfileEditorSheet.tsx`, `profileValidation.ts`, `profilePhoto.ts`, `createProfileStore.ts`. 본인 initialized; DB-ACC-02+assets 사용참조+DB-SYS-01 receipt.
 
 필수: operationId UUID, expectedVersion 정수1이상, name string, bio string, pronouns string[] 0~4, photoAssetId UUID 또는null. **전체 snapshot**이므로 생략은 유지가 아니라400이다. null은 사진 제거만 허용. name/bio/pronouns는 DB-ACC-02와 동일 검증. 자식 대명사 Done/사진 선택/소개 수정은 화면 draft만 바꾸며 최종 Save에만 호출한다.
+
+서비스7 정규화 대조(2026-12-06): 원문 전송 제한은 공통 64KiB JSON이고 name/bio 표시 길이는 정규화 후 50/160 코드 포인트다. OpenAPI 요청의 정규화 전 `maxLength`는 FE가 허용하는 조합형·공백 입력을 잘못 거절할 수 있어 `x-normalized-maxLength`와 설명으로 구분했다. 응답 Profile의 50/160 한도와 bootstrap 원문 40 UTF-16 한도는 유지한다. 고립 surrogate는 400이며 잘라내지 않는다.
 
 ```json
 {"operationId":"20000000-0000-4000-8000-000000000004","expectedVersion":2,"name":"지민","bio":"기록을 나눕니다.","pronouns":["she","her"],"photoAssetId":null}

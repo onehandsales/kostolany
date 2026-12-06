@@ -13,7 +13,7 @@ import kotlin.io.path.readText
 
 /** 기존 통합 계약의 변경을 제한하고 기존 정적 검사 결과는 별도 build 경로에 보존한다. */
 class FoundationContractTest {
-    /** ACCOUNT의 대소문자 정규화 외에는 인계 OpenAPI의 전체 계약이 그대로 유지돼야 한다. */
+    /** 확인한 UUID와 프로필 정규화 입력 수정 외에는 인계 OpenAPI 전체 계약을 보존한다. */
     @Test
     fun onlyReviewedUuidInputCorrectionChangesTheSpecification() {
         val root = Path.of(System.getProperty("project.root")).parent
@@ -28,6 +28,13 @@ class FoundationContractTest {
         val pattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
         assertEquals(pattern, after["components"]["schemas"]["UUID"]["pattern"].asText())
         (before["components"]["schemas"]["UUID"] as ObjectNode).put("pattern", pattern)
+        for ((field, maximum) in listOf("name" to 50, "bio" to 160)) {
+            val property = before["components"]["schemas"]["ACC004Request"]["properties"][field] as ObjectNode
+            property.remove("maxLength")
+            property.put("x-normalized-maxLength", maximum)
+            property.put("x-normalization", "profile-$field")
+            property.put("description", "NFC 및 ACCOUNT의 공백/줄바꿈 정규화 후 최대 $maximum Unicode 코드 포인트다. 요청 원문은 공통 UTF-8 JSON 64KiB 본문 상한으로 제한하며 정규화 전 코드 포인트 수를 표시 길이로 사용하지 않는다.")
+        }
         assertEquals(before, after)
         val accepts = Regex(pattern)
         assertTrue(accepts.matches("FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"))

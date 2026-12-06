@@ -43191,13 +43191,17 @@
           },
           "name": {
             "type": "string",
-            "maxLength": 50,
-            "minLength": 1
+            "minLength": 1,
+            "x-normalized-maxLength": 50,
+            "description": "NFC 및 ACCOUNT의 공백/줄바꿈 정규화 후 최대 50 Unicode 코드 포인트다. 요청 원문은 공통 UTF-8 JSON 64KiB 본문 상한으로 제한하며 정규화 전 코드 포인트 수를 표시 길이로 사용하지 않는다.",
+            "x-normalization": "profile-name"
           },
           "bio": {
             "type": "string",
-            "maxLength": 160,
-            "minLength": 0
+            "minLength": 0,
+            "x-normalized-maxLength": 160,
+            "description": "NFC 및 ACCOUNT의 공백/줄바꿈 정규화 후 최대 160 Unicode 코드 포인트다. 요청 원문은 공통 UTF-8 JSON 64KiB 본문 상한으로 제한하며 정규화 전 코드 포인트 수를 표시 길이로 사용하지 않는다.",
+            "x-normalization": "profile-bio"
           },
           "pronouns": {
             "type": "array",

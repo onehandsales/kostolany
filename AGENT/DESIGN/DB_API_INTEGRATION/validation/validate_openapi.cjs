@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const root = path.resolve(__dirname, '../../../..');
 const Ajv = require(path.join(root, 'FE/node_modules/ajv'));
 const ajv = new Ajv({allErrors: true, schemaId: 'auto', nullable: true, unknownFormats: 'ignore', jsonPointers: true, logger: false});
+require('./account-profile-keyword.cjs')(ajv);
 ajv.addMetaSchema(require(path.join(root, 'FE/node_modules/ajv/lib/refs/json-schema-draft-04.json')));
 ajv.addKeyword('x-length-unit', {type: 'string', errors: false, validate(unit, value, schema) {
   const length = unit === 'UTF-16' ? value.length : Buffer.byteLength(value, 'utf8');

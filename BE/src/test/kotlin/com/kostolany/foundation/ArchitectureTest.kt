@@ -20,7 +20,8 @@ class ArchitectureTest {
         val controllers = classes.filter { it.isAnnotatedWith("org.springframework.web.bind.annotation.RestController") || it.isAnnotatedWith("org.springframework.stereotype.Controller") }.map { it.name }.toSet()
         assertEquals(emptyList<String>(), architectureViolations(edges, controllers))
         assertFalse(classes.any { it.name.contains("Fixture") || it.name.contains("_test") })
-        assertFalse(classes.any { it.isAnnotatedWith("org.springframework.web.bind.annotation.RestController") })
+        assertTrue(controllers.isNotEmpty())
+        assertTrue(controllers.all { it.startsWith("com.kostolany.server.account.api.") })
     }
 
     /** 컴파일한 실제 반례의 bytecode도 본 검사와 같은 수집 경로에서 실패해야 한다. */

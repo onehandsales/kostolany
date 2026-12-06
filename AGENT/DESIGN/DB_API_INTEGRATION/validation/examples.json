@@ -2,7 +2,7 @@
   {
     "api": "ACC-001",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 458,
+    "line": 460,
     "label": "-AUTH, Auth 조회 장애503 AUTH_PROVIDER_UNAVAILABLE, ready에 profile 무행은500 무결성 오류. GET 반복은 무변경. 화면 닫힘/계정 전환 후 늦은 응답 폐기, 재진입 재조회; 초기화 필요를 인증 실패로 취급하지 않는다.\n\n",
     "value": {
       "state": "needsInitialization",
@@ -16,7 +16,7 @@
   {
     "api": "ACC-002",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 477,
+    "line": 479,
     "label": "하면 아직 유효한 인증 후보로 bootstrap만 다시 확인한다. 사용한 OTP를 재검증하지 않는다. 공급자 이름이 계속 없으면 같은 경로로 가입을 완료할 수 없는 현재 FE의 한계가 유지된다. 최신 Medium의 추가 입력 화면과의 차이는 U02에 별도 기록한다.\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000001",
@@ -27,7 +27,7 @@
   {
     "api": "ACC-002",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 483,
+    "line": 485,
     "label": " 추가 입력 화면과의 차이는 U02에 별도 기록한다.\n\n```json\n{\"operationId\":\"20000000-0000-4000-8000-000000000001\",\"initialName\":\"지민\"}\n```\n\n200 응답(신규/기존 모두 같은 안정된 Me 형식):\n\n",
     "value": {
       "state": "ready",
@@ -50,7 +50,7 @@
   {
     "api": "ACC-003",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 495,
+    "line": 497,
     "label": "q-soc-001). FE: `profile/ProfileEditorSheet.tsx`, `profile/createProfileStore.ts`. 본인만, body/query 없음. DB-ACC-02 원본;200 Profile. 공개 작가 조회는 DIS-009다.\n\n",
     "value": {
       "userId": "30000000-0000-4000-8000-000000000001",
@@ -70,7 +70,7 @@
   {
     "api": "ACC-004",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 509,
+    "line": 513,
     "label": "l. **전체 snapshot**이므로 생략은 유지가 아니라400이다. null은 사진 제거만 허용. name/bio/pronouns는 DB-ACC-02와 동일 검증. 자식 대명사 Done/사진 선택/소개 수정은 화면 draft만 바꾸며 최종 Save에만 호출한다.\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000004",
@@ -88,7 +88,7 @@
   {
     "api": "ACC-004",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 515,
+    "line": 519,
     "label": "Id\":\"20000000-0000-4000-8000-000000000004\",\"expectedVersion\":2,\"name\":\"지민\",\"bio\":\"기록을 나눕니다.\",\"pronouns\":[\"she\",\"her\"],\"photoAssetId\":null}\n```\n\n200:\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000004",
@@ -113,7 +113,7 @@
   {
     "api": "ACC-005",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 529,
+    "line": 533,
     "label": "h-005). FE: `onboardingSource.ts`, `createOnboardingSession.ts`, `ProfileScreen.tsx`. 본인 initialized, body/query 없음, DB-ACC-01/03 읽기.200 Onboarding:\n\n",
     "value": {
       "accountKind": "new",
@@ -133,7 +133,7 @@
   {
     "api": "ACC-006",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 559,
+    "line": 563,
     "label": "ccountKind/eligible은 서버 소유·요청금지. 재조회 후 서버 표시조건 변경으로 nextStep이 무효면409 INVALID_TRANSITION, 새 값 재조회. 완료는 completedAt과version을 함께 확정하고 멤버십 권한을 부여하지 않는다.\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000006",
@@ -145,7 +145,7 @@
   {
     "api": "ACC-006",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 565,
+    "line": 569,
     "label": "ersion을 함께 확정하고 멤버십 권한을 부여하지 않는다.\n\n```json\n{\"operationId\":\"20000000-0000-4000-8000-000000000006\",\"expectedVersion\":0,\"nextStep\":\"welcome\"}\n```\n\n200:\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000006",
@@ -170,7 +170,7 @@
   {
     "api": "ACC-006",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 571,
+    "line": 575,
     "label": "04:00:00.000Z\",\"completedAt\":null}}\n```\n\n같은 시작 명령의 응답이 유실된 뒤 다른 기기에서 완료한 경우, 동일 요청의 replay도200이다. 당시 명령은v1에서 성공했고 현재는v6에서 완료됐으므로 welcome으로 되돌리지 않는다.\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000006",
@@ -195,7 +195,7 @@
   {
     "api": "ACC-006",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 577,
+    "line": 581,
     "label": "NVALID_TRANSITION; interests→following에 선택2개는400 VALIDATION_FAILED(`/selectedTopicIds`,MIN_ITEMS);3개지만 미저장 follow면409 TOPICS_NOT_CONFIRMED. 오류 JSON:\n\n",
     "value": {
       "code": "TOPICS_NOT_CONFIRMED",
@@ -209,7 +209,7 @@
   {
     "api": "ACC-007",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 591,
+    "line": 595,
     "label": "002). FE: `settings/createReadingSettingsStore.ts`, `article/useEntryExplanationPreference.ts`. 본인 initialized, body/query없음, DB-ACC-05.200 Reading:\n\n",
     "value": {
       "defaultLevel": "adult",
@@ -221,7 +221,7 @@
   {
     "api": "ACC-008",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 603,
+    "line": 607,
     "label": "eet.tsx`, `createReadingSettingsStore.ts`. 본인 initialized. 필수 operationId UUID/expectedVersion 정수0이상/defaultLevel enum, 모두null금지. DB-ACC-05+receipt.\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000008",
@@ -233,7 +233,7 @@
   {
     "api": "ACC-008",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 609,
+    "line": 613,
     "label": "um, 모두null금지. DB-ACC-05+receipt.\n\n```json\n{\"operationId\":\"20000000-0000-4000-8000-000000000008\",\"expectedVersion\":0,\"defaultLevel\":\"high\"}\n```\n\n200:\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000008",
@@ -250,7 +250,7 @@
   {
     "api": "ACC-009",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 621,
+    "line": 625,
     "label": "C/SETTINGS_STATS.md#req-set-001). FE: `settings/createDisplaySettingsStore.ts`, `displayTypes.ts`. 본인initialized,body/query없음,DB-ACC-04.200 Display:\n\n",
     "value": {
       "appTheme": "system",
@@ -266,7 +266,7 @@
   {
     "api": "ACC-010",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 633,
+    "line": 637,
     "label": "sion과 Display의5개설정필드전부필수·null금지,응답전용version/updatedAt입력금지. theme두종류각system/light/dark,scale정수80~200의20간격,서체default/serif/sans,showHighlightsboolean.\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000010",
@@ -282,7 +282,7 @@
   {
     "api": "ACC-010",
     "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
-    "line": 639,
+    "line": 643,
     "label": "00-000000000010\",\"expectedVersion\":0,\"appTheme\":\"dark\",\"readerTheme\":\"system\",\"fontScale\":120,\"fontFamily\":\"serif\",\"showHighlights\":false}\n```\n\n200:\n\n",
     "value": {
       "operationId": "20000000-0000-4000-8000-000000000010",

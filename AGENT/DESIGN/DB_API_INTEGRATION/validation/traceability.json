@@ -13,7 +13,8 @@
       "tables": [
         "DB-ACC-01",
         "DB-ACC-02",
-        "DB-ACC-03"
+        "DB-ACC-03",
+        "DB-LIB-01"
       ],
       "logicalRelation": "[AppUser↔Auth 신원·프로필; 제공자 로그인은 Auth 경계](../AGENT/DESIGN/DATA_MODEL.md#account)",
       "status": "통합 추적 대조",
@@ -30,7 +31,8 @@
       "tables": [
         "DB-ACC-01",
         "DB-ACC-02",
-        "DB-ACC-03"
+        "DB-ACC-03",
+        "DB-LIB-01"
       ],
       "logicalRelation": "[인증 challenge는 Auth 원본; 앱 OTP 중복 테이블 없음](../AGENT/DESIGN/DATA_MODEL.md#account)",
       "status": "통합 추적 대조",
@@ -70,6 +72,7 @@
         "DB-ACC-01",
         "DB-ACC-02",
         "DB-ACC-03",
+        "DB-LIB-01",
         "DB-NOT-02",
         "DB-NOT-03",
         "DB-NOT-07",
@@ -104,6 +107,7 @@
         "DB-COM-01",
         "DB-COM-02",
         "DB-COM-03",
+        "DB-LIB-01",
         "DB-SYS-01",
         "DB-SYS-02"
       ],
@@ -7101,6 +7105,10 @@
       "ddl": "ddl/010_confirmed_structure.sql",
       "requirements": [
         "NFR-005",
+        "REQ-AUTH-001",
+        "REQ-AUTH-002",
+        "REQ-AUTH-004",
+        "REQ-AUTH-005",
         "REQ-DISC-001",
         "REQ-DISC-002",
         "REQ-DISC-003",
@@ -7128,6 +7136,7 @@
         "REQ-SOC-009"
       ],
       "apis": [
+        "API-ACC-002",
         "API-COM-008",
         "API-COM-009",
         "API-COM-010",
@@ -11146,7 +11155,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-002",
@@ -11162,11 +11177,18 @@
       "tables": [
         "DB-ACC-01",
         "DB-ACC-02",
-        "DB-ACC-03"
+        "DB-ACC-03",
+        "DB-LIB-01"
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-003",
@@ -11183,7 +11205,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-004",
@@ -11202,7 +11230,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-005",
@@ -11254,7 +11288,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-008",
@@ -11271,7 +11311,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-009",
@@ -11287,7 +11333,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-ACC-010",
@@ -11304,7 +11356,13 @@
       ],
       "source": "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
       "status": "구조 통합",
-      "execution": "미실행"
+      "execution": "서비스7 실제 Spring HTTP/일반 PostgreSQL·통제 Auth 대역 검증",
+      "implementationEvidence": {
+        "record": "TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review",
+        "test": "BE/src/test/kotlin/com/kostolany/account/AccountApiIntegrationTest.kt",
+        "actualSupabaseAuthStorage": "not-run",
+        "feDeviceIntegration": "not-run"
+      }
     },
     {
       "id": "API-AST-001",
@@ -13475,7 +13533,7 @@
     "AGENT/DESIGN/API_OUTLINE/TRACEABILITY.md": "09b152e74ad9447c9f72f16d7b02c516af4391c71ab2622ebfb180992cc45e6c",
     "AGENT/DESIGN/DATA_MODEL.md": "f61d8ab704184a1ae191c96fc2f6fe7646128995ae4de178ccc8261de9e660cd",
     "AGENT/DESIGN/DB_API_DETAIL.md": "cc3d2b71803f33a238dcf233c1cab572f1dd34cd9c00c7ce3fbe92df82d342a8",
-    "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md": "17b3280b5b84baa238613dea2ea8ef91f9592fbb5b8b0bb3c2c4cd4c4a86c857",
+    "AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md": "c04693c679ce985608445bdf1526307cb82d2a2583e9ec41a12fc6632b43b8ba",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "75ea46b9e26a2bc6064405da5fb2a46ae105ceb8bf39eb8bfdb55e41ba61551e",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/DATABASE.md": "aa4b3ab85ef2d1ccc95148bd63b7ee1da63fd5714f4c8d0f092d11ba5c784ddd",
@@ -13520,12 +13578,12 @@
     "AGENT/PROJECT_SCOPE.md": "22379a7268d55027fd50d196ddf0d42dd672f746290c4e580c09f2be15dbbe48",
     "TODO/API_OUTLINE_CHECKLIST.md": "6a030eda16ac310457c22c926c14fbeabadd3b5e49499feddb38d5a56835571b",
     "TODO/DATA_MODEL_CHECKLIST.md": "992e8bff28d8adbc858509c584b0ba441c7e3f6a291c9c2fa1346fd0155cd012",
-    "TODO/DB_API_DETAIL_CHECKLIST.md": "361f2fc0ce88e2e1aaa6da8a7071aaee136ec6d858b2622788b25086cc390fe8",
+    "TODO/DB_API_DETAIL_CHECKLIST.md": "63d92bd798019d9d41150414122579a8b23032c0972dfd4bea0c0ad766c525e0",
     "TODO/DB_API_FOUNDATION_CHECKLIST.md": "685fdd3762083b2d305b9db507b84c20b8ae55e138e73d21444c67ce8d417f7c",
     "TODO/FUNCTIONAL_SPEC_CHECKLIST.md": "57731545ac9b8b32a7510d3eaad733344f879c333613c9e7cdece8e749f7a224",
     "TODO/REQUIREMENTS_01_RESULT.md": "ac7da653ae81d2e0c8aca155723c72c48c712a4182033e4300120cc66123b22d",
     "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md": "3672bb6f2d8c17156d1f3a2d04f296ac7cd18d5b399cdcdd39264ae14ddcbe63",
-    "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md": "fe39b90a05f08ae8083d683973feffa6a213177d5f5daab5f41f5988e74f277e"
+    "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md": "bbf9f8839a887520826d7c153b07236774c1d10832fb3af3ad0e77f1855f40dc"
   },
   "reviewEvidenceHashes": {
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",

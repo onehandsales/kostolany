@@ -4,7 +4,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
 
-/** 업무 기능을 등록하지 않은 상태에서 보안·전송·DB 공통 구성을 시작한다. */
+/** 계정 업무와 보안·전송·DB 공통 구성을 하나의 배포 단위로 시작한다. */
 @SpringBootApplication
 @ConfigurationPropertiesScan
 class KostolanyApplication

@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 두 번째 묶음 구현·검증 — 2026-12-07:** `48b70cd` 기준 [계정·프로필·기본 설정8개 API 결과](../BACKEND_ACCOUNT_RESULT.md#account-final-review). A→B→C→D→E를 마쳤고 실제 제품 HTTP/일반PG·Auth 대역을 검증했다. 조건부9행/6사안·실제 Auth/Storage·FE/기기 잔여 유지. 다음 후보는 온보딩과 필요한 카탈로그/Follow 계약이며 이번에 시작하지 않는다. Git 커밋/push 없이 결과 보고 후 정지한다. 아래 첫 묶음 및 과거 미착수 판정은 당시 이력이다.
+
 **서비스7 C/D 최신 실행 — 2026-12-06:** `a7fb1f0` 기준 [공통 기반 DB 실행·인계](../BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 일반PG9·로컬Supabase1·실제Spring 및 전체check/bootJar 확인, JUnit71/71. 승인된 첫 묶음A~D 완료다. 실제 프로젝트/기기/공급자·업무 API/FE 연결은 미완료이며 조건부9행/6사안은 유지한다. 다음 후보는 계정/bootstrap·프로필·설정 구현이고 이번에는 시작하지 않았다. 아래 환경 대기/미실행은 이전 기록이다.
 
 **서비스7 최신 진행 — 2026-12-06:** `b307c4a` 기준 [백엔드 공통 기반 첫 묶음](../BACKEND_FOUNDATION_RESULT.md)을 착수했다. BE 빌드·JWT/HTTP·오류/설정 및 자동 검사를 구현했고, JDBC/Flyway·실제 Spring transaction 시험 코드를 작성했다. DB 환경 승인 대기로 이번 실제 DB/Supabase 실행은0이며 전체check는 DB 사전조건에서 실패한다. 첫 묶음/서비스7 전체 완료가 아니다. 조건부9행/6사안·기존 서비스6 인계를 유지하고 다음 계정/bootstrap·프로필·설정은 아직 시작하지 않는다. 아래 과거 “7 미착수”와 진행표는 당시 이력이다.

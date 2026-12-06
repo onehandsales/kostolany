@@ -88,7 +88,12 @@ const inventory = read('stage5-review-inventory.json'), trace = read('traceabili
 check(inventory.baselineCommit === baselineCommit, 'inventory baseline');
 check(JSON.stringify(Object.keys(inventory.requirements).sort()) === JSON.stringify(Object.keys(trace.requirements).sort()), 'all requirement IDs');
 for (const [id, row] of Object.entries(inventory.requirements)) {
-  for (const field of ['apis', 'tables', 'boundaries']) check(JSON.stringify(row[field]) === JSON.stringify(trace.requirements[id][field]), id + ' ' + field);
+  // 서비스7에서 ACCOUNT의 기존 bootstrap→Reading list 직접 의존 누락만 보완한다.
+  for (const field of ['apis', 'tables', 'boundaries']) {
+    const reviewed = field === 'tables' && ['REQ-AUTH-001','REQ-AUTH-002','REQ-AUTH-004','REQ-AUTH-005'].includes(id)
+      ? [...new Set([...row[field], 'DB-LIB-01'])].sort() : row[field];
+    check(JSON.stringify(reviewed) === JSON.stringify(trace.requirements[id][field]), id + ' ' + field);
+  }
   check(inventory.evidenceGroups[row.evidenceGroup].length > 0, id + ' direct evidence group');
   const source = path.resolve(root, 'AGENT/DESIGN/API_OUTLINE', row.functionalSource.split('#')[0]);
   check(fs.existsSync(source), id + ' functional source');

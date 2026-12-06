@@ -539,3 +539,8 @@ HEAD3699379, 기존 미커밋19파일과12절의 변경을 보존하고 시작1,
 
 
 서비스7 C/D 최신 인계 — 2026-12-06: [a7fb1f0 이후 실제 DB 실행](BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)에서 일반PG·실제Spring·전용 로컬Supabase 범위를 별도로 확인했고 전체check가 통과했다. 위 서비스6 검토/과거SQL 실행의 판정을 바꾸거나 실제 프로젝트·업무 API·기기/공급자 전체 완료로 확대하지 않는다. 조건부9행/6사안은 유지한다.
+
+
+## 서비스7 계정 구현 소비 인계 — 2026-12-07
+
+[계정8개 API 구현 결과](BACKEND_ACCOUNT_RESULT.md#account-final-review)에서 S6-R01~06과 공통 기반을 실제 제품 HTTP로 소비했다. 정규화 후 길이2필드와 bootstrap→Reading list 직접 의존 누락을 근거에 따라 보완했다. 기존 서비스6 전수 검토를 새로 수행한 것은 아니며, 아래/이전 완료 집계의 실제 공급자·FE/기기 미검증 및 조건부9행/6사안은 유지한다. 신규 DB 구조나 migration 변경은 없다.

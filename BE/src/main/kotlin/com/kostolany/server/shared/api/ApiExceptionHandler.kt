@@ -1,5 +1,6 @@
 package com.kostolany.server.shared.api
 
+import com.fasterxml.jackson.databind.JsonMappingException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
@@ -35,8 +36,29 @@ class ApiExceptionHandler(private val errors: ApiErrorWriter) {
         errors.write(request, response, ApiFailure(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "입력값을 확인해 주세요.", fields = fields))
     }
 
-    /** JSON 구문·타입·query/header 오류를 잘못된 요청으로 처리한다. */
-    @ExceptionHandler(HttpMessageNotReadableException::class, MethodArgumentTypeMismatchException::class, MissingRequestHeaderException::class, MissingServletRequestParameterException::class)
+    /** DTO에 실제 선언된 필드의 JSON 오류만 위치와 안전한 코드로 반환한다. */
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun json(failure: HttpMessageNotReadableException, request: HttpServletRequest, response: HttpServletResponse) {
+        val mapping = generateSequence<Throwable>(failure) { it.cause }.filterIsInstance<JsonMappingException>().firstOrNull()
+        val references = mapping?.path.orEmpty()
+        var uuid = false
+        val segments = references.map { reference ->
+            val field = reference.fieldName
+            if (field == null && reference.index >= 0) {
+                reference.index.toString()
+            } else {
+                val type = (reference.from as? Class<*>) ?: reference.from?.javaClass
+                val declared = type?.declaredFields?.firstOrNull { it.name == field && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                uuid = declared?.type == java.util.UUID::class.java
+                declared?.name?.replace("~", "~0")?.replace("/", "~1")
+            }
+        }
+        val fields = if (segments.isNotEmpty() && segments.none { it == null }) listOf(FieldError("/" + segments.joinToString("/"), if (uuid) "INVALID_FORMAT" else "INVALID_TYPE", "입력값 형식을 확인해 주세요.")) else emptyList()
+        errors.write(request, response, ApiFailure(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "요청 형식을 확인해 주세요.", fields = fields))
+    }
+
+    /** query/header 오류는 확인되지 않은 필드나 원문 없이 잘못된 요청으로 처리한다. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException::class, MissingRequestHeaderException::class, MissingServletRequestParameterException::class)
     fun malformed(request: HttpServletRequest, response: HttpServletResponse) {
         errors.write(request, response, ApiFailure(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "요청 형식을 확인해 주세요."))
     }
