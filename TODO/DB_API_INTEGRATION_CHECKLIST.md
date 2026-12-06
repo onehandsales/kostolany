@@ -188,3 +188,8 @@ PostgreSQL 실행 도구(psql/postgres/initdb/pg_ctl)가 이번 확인에서도 
 **동일 날짜 후속 재검토:** [S6-R04/05 및 최신 판정](DB_API_STAGE6_REVIEW.md#stage6-followup-20261206). 추적 검사기의 역방향 누락을 보완한 뒤, 원문에는 있으나 통합 응답에 빠진 AST-001의502와 MED-002의422를 연결했다. 해당2연산의 오류 응답 통합 검토를 다시 열어 보완·재검토하며 상세 계약 자체와 조건부9행/6사안의 판정은 유지한다. 신규 HTTP 실행·Supabase 호환성 통과가 아니다.
 
 - 같은 후속 패스의 S6-R06: 앱113개 API의 오류 공통 헤더 누락을 보완하고 공급자 수신2개 API는 보존했다. 정적 반례4건을 추가했으며 실제 HTTP 헤더 전달/값 일치/캐시/재시도는 서비스7 연동 수용 조건이다. 상세126/135·조건부9행/6사안은 유지한다.
+
+
+## 서비스7 공통 기반 연결 — 2026-12-06
+
+[구현·검증 기록](BACKEND_FOUNDATION_RESULT.md)을 추가했다. ACCOUNT의 기존 대소문자 정규화 의미에 맞춰 OpenAPI UUID pattern 한 곳을 보완했으며 API115/테이블73/컬럼831·조건부9행/6사안은 유지한다. 이번 OpenAPI 정적 결과는 BE/build/reports/contracts에 별도 기록한다. 기존 validation 결과 JSON은 당시 입력 해시의 이력이다. Flyway 실행 자원은 원본 네 DDL의 외곽 transaction만 제거하여 생성/대조했고, 실제 Spring DB·권한·migration·주석 시험은 환경 승인 대기다. 통합/DB/서비스5 전체 완료로 표시하지 않는다.

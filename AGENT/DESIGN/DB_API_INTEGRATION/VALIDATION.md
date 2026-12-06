@@ -115,3 +115,10 @@ python3 AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_stage6_review.py
 기존5개 정적 검사와 이번 전용 검사를 함께 수행한다. 기존 검사 결과의 고정 date와 이번 실행 시각은 구분하며 실제 명령/종료 코드는 stage6-review-result의 validationRuns에 남긴다. DDL·DB 실행기·검증 SQL을 바꾸지 않았고 당시 실행 해시와 일치한다. 과거 DB 결과의 traceability 해시는 보존했다. 이후 추적 설명/검사 도구의 변경을 새 PostgreSQL 실행으로 표시하지 않으며 실제 Supabase/Spring/공급자/기기 검증도 미실행이다.
 
 같은 후속 검토의 S6-R06은 앱 오류의 X-Request-Id/Cache-Control과 일시502/503의 선택 Retry-After를 통합했다. 공급자 수신2개 연산과 기존429 정의는 보존하며, 헤더 삭제3건/일시 대기의 무조건 필수화1건 반례를 추가한다. 원문과 연결한 헤더 정의 검사이며 실제 Spring/프록시/기기의 전달·값 일치·재시도 준수 시험은 아니다. 최신 결과는 서비스6 결과 JSON의 시각·해시를 따른다.
+
+
+## 서비스7 공통 기반의 후속 검증 — 2026-12-06
+
+[BE 안내](../../../BE/README.md)와 [이번 실행 기록](../../../TODO/BACKEND_FOUNDATION_RESULT.md)을 따른다. 기존 결과 JSON은 그 당시 파일 해시/검사 범위로 보존한다. ACCOUNT의 대소문자 정규화와 OpenAPI UUID pattern 차이를 한 곳 보완했으며, 나머지 OAS 전체 JSON은 b307c4a와 동일함을 별도 시험한다. 기존 AJV 검사 결과는 BE/build/reports/contracts/openapi-result.json에만 기록하고 sourceValidatorDate와 이번 executedAtUTC를 분리한다. 서비스6 검사기의 UUID 예상값/반례도 후속 계약으로 연결하되 과거 service6-review-result.json을 새 실행처럼 덮어쓰지 않는다.
+
+원본 DDL은 그대로다. Flyway는000→010→020→030을 V1~V4로 생성할 때 외곽 BEGIN/COMMIT만 제거하여 파일 transaction/history를 소유한다. 생성 본문 동등성은 검사했지만 이번 실제 DB 적용·Spring transaction·Supabase 호환성은 환경 승인 전 미실행이다. DB 필수 task는 사전조건에서 실패하며 silent skip/전체 check 통과로 처리하지 않는다.

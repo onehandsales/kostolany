@@ -1,0 +1,75 @@
+package com.kostolany.foundation
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.readText
+
+/** 기존 통합 계약의 변경을 제한하고 기존 정적 검사 결과는 별도 build 경로에 보존한다. */
+class FoundationContractTest {
+    /** ACCOUNT의 대소문자 정규화 외에는 인계 OpenAPI의 전체 계약이 그대로 유지돼야 한다. */
+    @Test
+    fun onlyReviewedUuidInputCorrectionChangesTheSpecification() {
+        val root = Path.of(System.getProperty("project.root")).parent
+        val relative = "AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json"
+        val process = ProcessBuilder("git", "show", "b307c4ae61d6c4668eed42f615e54359e1a5b991:$relative").directory(root.toFile()).start()
+        val original = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+        assertEquals(0, process.exitValue(), "Handoff commit must be available for contract comparison")
+        val mapper = ObjectMapper()
+        val before = mapper.readTree(original)
+        val after = mapper.readTree(root.resolve(relative).toFile())
+        val pattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+        assertEquals(pattern, after["components"]["schemas"]["UUID"]["pattern"].asText())
+        (before["components"]["schemas"]["UUID"] as ObjectNode).put("pattern", pattern)
+        assertEquals(before, after)
+        val accepts = Regex(pattern)
+        assertTrue(accepts.matches("FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"))
+        assertTrue(accepts.matches("ffffffff-ffff-4fff-8fff-ffffffffffff"))
+        assertFalse(accepts.matches("ffffffff-ffff-1fff-8fff-ffffffffffff"))
+        assertFalse(accepts.matches("1-1-1-1-1"))
+        assertTrue(root.resolve("AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md").readText().contains("대소문자는 수신 시 정규화"))
+    }
+
+    /** 기존 AJV 검사기의 원본·예시·참조 검사를 실행하되 과거 검증 결과 파일은 덮어쓰지 않는다. */
+    @Test
+    fun integratedOpenApiValidatorWritesOnlyBuildOutput() {
+        val root = Path.of(System.getProperty("project.root"))
+        val directory = root.resolve("../AGENT/DESIGN/DB_API_INTEGRATION/validation").normalize()
+        val output = root.resolve("build/reports/contracts/openapi-result.json")
+        Files.createDirectories(output.parent)
+        val script = """
+            const fs = require('fs');
+            const path = require('path');
+            const originalWrite = fs.writeFileSync;
+            // 기존 검사기의 결과 쓰기만 이번 build 경로로 돌리고 다른 쓰기는 거절한다.
+            fs.writeFileSync = (target, data) => {
+              if (path.resolve(target) !== path.join(path.dirname(process.argv[1]), 'openapi-result.json')) throw new Error('Unexpected validation write');
+              const result = JSON.parse(data);
+              result.sourceValidatorDate = result.date;
+              delete result.date;
+              result.executedAtUTC = new Date().toISOString();
+              originalWrite(process.argv[2], JSON.stringify(result, null, 2));
+            };
+            require(process.argv[1]);
+        """.trimIndent()
+        val process = ProcessBuilder("node", "-e", script, directory.resolve("validate_openapi.cjs").toString(), output.toString())
+            .directory(root.parent.toFile()).redirectErrorStream(true).redirectOutput(root.resolve("build/reports/contracts/openapi-console.txt").toFile()).start()
+        try {
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS), "OpenAPI validation timeout")
+            assertEquals(0, process.exitValue(), "See build/reports/contracts/openapi-console.txt")
+            val result = ObjectMapper().readTree(output.toFile())
+            assertEquals("passed", result["result"].asText())
+            assertEquals(115, result["operations"].asInt())
+            assertTrue(result["negativeCases"].asInt() > 0)
+        } finally {
+            if (process.isAlive) process.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+}

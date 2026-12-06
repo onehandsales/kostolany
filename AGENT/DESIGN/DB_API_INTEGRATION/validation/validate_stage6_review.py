@@ -21,6 +21,7 @@ RESPONSE_ADDITIONS = {
     "API-MED-002": ("422", "지원하지 않는 합성 입력 크기/언어는 AUDIO_INPUT_UNSUPPORTED, retry=none. 입력을 잘라 성공시키지 않는다."),
 }
 PROVIDER_APIS = {"API-MEM-008", "API-MEM-009"}
+UUID_INPUT_PATTERN = r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
 ERROR_HEADERS = {
     "AppErrorRequestId": {"description": "서버 UUID. 오류 JSON requestId와 같은 값이다.", "required": True,
                           "schema": {"$ref": "#/components/schemas/UUID"}},
@@ -38,6 +39,16 @@ def check(value, message):
     count += 1
     if not value:
         raise AssertionError(message)
+
+
+def uuid_input_contract(document):
+    """서비스7에서 ACCOUNT의 기존 UUID 대소문자 정규화 계약을 보완한 범위만 확인한다."""
+    pattern = document["components"]["schemas"]["UUID"]["pattern"]
+    check(pattern == UUID_INPUT_PATTERN, "UUID input normalization contract changed")
+    for value in ["FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF", "ffffffff-ffff-4fff-8fff-ffffffffffff"]:
+        check(re.fullmatch(pattern, value) is not None, "UUID canonical input case rejected")
+    for value in ["1-1-1-1-1", "ffffffff-ffff-1fff-8fff-ffffffffffff"]:
+        check(re.fullmatch(pattern, value) is None, "Invalid UUID accepted")
 
 
 # 기준 커밋의 파일을 작업 트리 변경 없이 읽는다.
@@ -227,21 +238,25 @@ def run_review():
     error_metadata(current)
     response_status_contract(current)
     response_header_contract(current)
+    uuid_input_contract(current)
     execution_coverage(trace, execution)
     reviewed_before = deepcopy(before)
     reviewed_ops = operations(reviewed_before)
     for api, (status, _) in RESPONSE_ADDITIONS.items():
         reviewed_ops[api]["responses"][status] = documented_error_response(api)
     reviewed_before["components"]["headers"] = deepcopy(ERROR_HEADERS)
+    # 서비스7의 단일 pattern 보완만 허용하며 그 외 전체 wire 비교는 그대로 유지한다.
+    reviewed_before["components"]["schemas"]["UUID"]["pattern"] = UUID_INPUT_PATTERN
     for api, op in reviewed_ops.items():
         for status, response in op["responses"].items():
             additions = expected_error_headers(api, status)
             if additions:
                 response.setdefault("headers", {}).update(additions)
-    check(wire_contract(current) == wire_contract(reviewed_before), "wire contract changed beyond reviewed metadata, two errors and app error headers")
+    check(wire_contract(current) == wire_contract(reviewed_before), "wire contract changed beyond reviewed metadata, two errors, app error headers and UUID input case")
     controls = [
         must_fail("baseline document/field tokens", lambda: error_metadata(before)),
         must_fail("baseline missing three data-scenario tables", lambda: execution_coverage(old_trace, execution)),
+        must_fail("baseline rejects normalized uppercase UUID", lambda: uuid_input_contract(before)),
     ]
     for code in ["FUNCTIONAL_SPEC", "INVALID_FORMAT"]:
         mutated = deepcopy(current)

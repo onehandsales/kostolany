@@ -1,0 +1,158 @@
+package com.kostolany.foundation
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import java.nio.file.Path
+import java.sql.Connection
+import java.sql.SQLException
+import kotlin.io.path.readText
+
+/** 기존 SQL의 적용 순서·원자성·재실행·주석을 신규 전용 PostgreSQL에서 확인한다. */
+@Tag("migration")
+class MigrationTest {
+    /** 네 migration의 신규 설치와 두 번째 무변경 실행 및 실제 테이블·컬럼 수를 확인한다. */
+    @Test
+    fun installationAndReplayPreserveSourceDdl() {
+        IsolatedDatabase().use { database ->
+            assertEquals(4, database.migration.migrate().migrationsExecuted)
+            assertEquals(0, database.migration.migrate().migrationsExecuted)
+            database.validateExistingSql()
+            database.admin().use { connection ->
+                assertEquals(73, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app'"))
+                assertEquals(831, scalar(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='app'"))
+                assertEquals(4, scalar(connection, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'"))
+                assertEquals(0, scalar(connection, "SELECT count(*) FROM pg_roles WHERE rolname='foundation_runtime' AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls)"))
+            }
+            assertThrows(Exception::class.java) { database.migration.clean() }
+        }
+    }
+
+    /** 기존 app 스키마와 데이터가 있으면 신규 설치를 거절하며 자동 baseline이나 삭제를 하지 않는다. */
+    @Test
+    fun existingAppSchemaIsNotAnUpgradeTarget() {
+        IsolatedDatabase().use { database ->
+            database.admin().use { it.createStatement().use { sql -> sql.execute("CREATE SCHEMA app; CREATE TABLE app.keep(value integer); INSERT INTO app.keep VALUES (7)") } }
+            assertThrows(Exception::class.java) { database.migration.migrate() }
+            database.admin().use { assertEquals(7, scalar(it, "SELECT value FROM app.keep")) }
+        }
+    }
+
+    /** 파일 안 실패는 전체 파일을 롤백하고 먼저 확정한 migration과 이력을 보존한다. */
+    @Test
+    fun failedFileRollsBackWithoutRepair() {
+        IsolatedDatabase().use { database ->
+            val first = org.flywaydb.core.Flyway.configure().configuration(database.migration.configuration).target("1").load()
+            assertEquals(1, first.migrate().migrationsExecuted)
+            database.admin().use { connection ->
+                connection.createStatement().use { it.execute("CREATE TABLE app.profile(blocker integer)") }
+            }
+            assertThrows(Exception::class.java) { database.migration.migrate() }
+            database.admin().use { connection ->
+                assertEquals(1, scalar(connection, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'"))
+                assertEquals(0, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app' AND tablename='app_user'"))
+                assertEquals(1, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app' AND tablename='profile'"))
+                connection.createStatement().use { it.execute("DROP TABLE app.profile") }
+            }
+            assertEquals(3, database.migration.migrate().migrationsExecuted)
+        }
+    }
+
+    /** 이미 적용한 파일의 변경을 checksum 실패로 검출하며 history를 자동 repair하지 않는다. */
+    @Test
+    fun appliedChecksumCannotBeSilentlyChanged() {
+        val directory = Path.of(System.getProperty("project.root"), "build", "tmp", "migration-checksum")
+        java.nio.file.Files.createDirectories(directory)
+        val isolated = java.nio.file.Files.createTempDirectory(directory, "case-")
+        val names = listOf("V1__prerequisites.sql", "V2__confirmed_structure.sql", "V3__conditional_measurement.sql", "V4__internal_support.sql")
+        names.forEach { name ->
+            requireNotNull(javaClass.getResourceAsStream("/db/migration/$name")).use { input -> java.nio.file.Files.copy(input, isolated.resolve(name)) }
+        }
+        IsolatedDatabase().use { database ->
+            val migration = org.flywaydb.core.Flyway.configure().configuration(database.migration.configuration).locations("filesystem:$isolated").load()
+            assertEquals(4, migration.migrate().migrationsExecuted)
+            java.nio.file.Files.writeString(isolated.resolve(names.last()), "\n-- 의도적인 checksum 변경 반례다.\n", java.nio.file.StandardOpenOption.APPEND)
+            assertThrows(Exception::class.java) { migration.migrate() }
+            database.admin().use { assertEquals(4, scalar(it, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'")) }
+        }
+    }
+}
+
+/** 생성 자원이 원본의 외곽 BEGIN/COMMIT 외에는 변경되지 않았는지 DB 없이 확인한다. */
+class MigrationSourceTest {
+    /** SQL 원본 순서·본문·주석이 Flyway 실행 자원과 정확히 대응해야 한다. */
+    @Test
+    fun generatedMigrationsOnlyRemoveOuterTransaction() {
+        val root = Path.of(System.getProperty("project.root"))
+        val names = listOf("000_prerequisites", "010_confirmed_structure", "020_conditional_measurement", "030_internal_support")
+        names.forEachIndexed { index, name ->
+            val source = root.resolve("../AGENT/DESIGN/DB_API_INTEGRATION/ddl/$name.sql").readText()
+            val resource = javaClass.getResourceAsStream("/db/migration/V${index + 1}__${name.substringAfter('_')}.sql")
+            assertNotNull(resource)
+            val expected = source.replace(Regex("(?m)^BEGIN;\\n"), "").replace(Regex("(?m)^COMMIT;\\n?"), "")
+            assertEquals(expected, resource?.bufferedReader()?.use { it.readText() })
+        }
+    }
+}
+
+/** 전체 테이블·컬럼 주석과 작은 주석 위반이 실제 catalog 검사에서 실패하는지 확인한다. */
+@Tag("schema")
+class SchemaCommentTest {
+    /** null·공백·영문 주석을 거절하고 rollback 뒤 기존 주석이 복원되는지 확인한다. */
+    @Test
+    fun commentsAndNegativeControls() {
+        IsolatedDatabase().use { database ->
+            database.install()
+            database.admin().use { connection ->
+                assertEquals(emptyList<String>(), schemaCommentViolations(connection))
+                for (comment in listOf("NULL", "''", "'English only'", "E'한글\\n여러 줄'")) {
+                    connection.autoCommit = false
+                    connection.createStatement().use { sql ->
+                        sql.execute("COMMENT ON TABLE app.app_user IS $comment")
+                        sql.execute("COMMENT ON COLUMN app.app_user.id IS $comment")
+                    }
+                    assertEquals(2, schemaCommentViolations(connection).size)
+                    connection.rollback()
+                    connection.autoCommit = true
+                }
+                assertEquals(emptyList<String>(), schemaCommentViolations(connection))
+            }
+        }
+    }
+}
+
+/** 모든 앱 일반/partitioned 테이블과 사용자 컬럼의 실제 주석을 조회한다. */
+fun schemaCommentViolations(connection: Connection): List<String> {
+    val sql = """
+        SELECT c.relname AS name, obj_description(c.oid, 'pg_class') AS description
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='app' AND c.relkind IN ('r','p')
+        UNION ALL
+        SELECT c.relname || '.' || a.attname, col_description(c.oid,a.attnum)
+        FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname='app' AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped
+    """.trimIndent()
+    val violations = mutableListOf<String>()
+    var inspected = 0
+    connection.createStatement().use { statement ->
+        statement.executeQuery(sql).use { rows ->
+            while (rows.next()) {
+                inspected++
+                val comment = rows.getString("description")
+                if (comment.isNullOrBlank() || !Regex("[가-힣]").containsMatchIn(comment) || '\n' in comment || '\r' in comment) violations.add(rows.getString("name"))
+            }
+        }
+    }
+    check(inspected > 0) { "No application schema comment targets found" }
+    return violations
+}
+
+/** 독립 JDBC 연결에서 최종 상태를 숫자로 관측한다. */
+fun scalar(connection: Connection, sql: String): Int = connection.createStatement().use { statement ->
+    statement.executeQuery(sql).use { rows ->
+        check(rows.next())
+        rows.getInt(1)
+    }
+}

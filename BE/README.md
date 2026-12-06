@@ -1,0 +1,112 @@
+# 백엔드 공통 기반
+
+서비스7 첫 묶음이다. 업무 API·FE 연결·실제 Supabase 인증/DB 적용은 아직 구현/검증 완료가 아니다. [실행·검토 기록](../TODO/BACKEND_FOUNDATION_RESULT.md)과 [현재 단계](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261204)를 함께 읽는다.
+
+## 구조와 실행 경계
+
+`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. 현재 `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. 업무 모듈·빈 domain 계층·범용 repository/멱등 엔진은 만들지 않았다. 이후 각 모듈의 application service가 업무 권한과 transaction을 소유한다.
+
+- 제품 Controller와 Entity는 **0개**다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 Entity/service는 `src/test`에만 있다.
+- FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
+- `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
+- 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.
+
+## 빌드와 검사
+
+JDK21, Gradle Wrapper8.14.3, Kotlin2.2.21, Spring Boot3.5.16을 사용한다. 이 저장소의 FE Android Gradle과 무관하다. 이번 Mac에서는 기존 Corretto21.0.5를 명령별 `JAVA_HOME`으로 선택했으며 시스템 기본 Java를 바꾸지 않았다.
+
+작업 디렉터리 `BE/`, JDK21을 선택한 shell에서:
+
+```sh
+./gradlew --no-daemon formatCheck koreanDocCheck architectureTest test bootJar
+```
+
+위 명령은 **DB가 없는 빠른 검사**다. 실제 PostgreSQL·Spring transaction·Supabase 검사 통과를 뜻하지 않는다. `test`는 실제 loopback HTTP/JWKS 서버를 열며 종료 시 닫는다. 기존 통합 OpenAPI 검사에는 저장소의 Node와 `FE/node_modules/ajv`를 읽기 전용으로 사용한다. 없으면 설치나 검사를 건너뛰지 않고 실패한다.
+
+| Task | 검사와 결과 |
+| --- | --- |
+| formatCheck / formatApply | ktlint1.7.1 검사 / 승인한 BE 소스의 포맷 적용 |
+| koreanDocCheck | Kotlin PSI의 실제 선언·인접 KDoc·한 줄 한글 문장, 검사기 반례 |
+| architectureTest | 제품 bytecode 의존·실제 컴파일 반례·금지 계층/모듈 순환 |
+| test | 설정·Boot 시작/실패·HTTP·실제 시험 서명·전송·MDC·원본 SQL 동등성·OpenAPI 회귀 |
+| integrationTest | 독립 PostgreSQL, 실제 Spring proxy/JPA/JDBC commit·rollback·권한·겹친 UNIQUE/version 충돌 |
+| migrationTest | 네 SQL·기존 검증 SQL·신규 설치·재실행·중간 파일 실패·checksum 불일치·기존 app 거절 |
+| schemaCommentTest | 실제 catalog 전체 테이블/컬럼 주석과 null/빈/영문/여러 줄 반례 |
+| check | 위 필수 검사 전부. DB 미준비를 silent skip하지 않음 |
+
+환경 승인 후에만, 정상 Docker가 준비된 전용 Mac에서:
+
+```sh
+DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPROVED=true TESTCONTAINERS_RYUK_DISABLED=true ./gradlew --no-daemon check
+```
+
+승인 플래그는 환경 승인을 대신하지 않는다. Testcontainers1.21.4가 `postgres:17.12-bookworm` 전용 컨테이너와 `kostolany_integration_stage7` DB를 생성한다. 포트는 `127.0.0.1`의 임시 포트이며 코드가 다른 Docker host를 거절한다. 시험은 순차 실행하고 각 시험이 자기 컨테이너를 `close`한다. Ryuk의 별도 관리 listener는 시작하지 않는다. 강제 프로세스 종료로 남은 자원은 실행 시 기록한 해당 컨테이너 ID만 확인·정리하며 기존 컨테이너/볼륨을 일괄 삭제하지 않는다.
+
+위 socket 경로는 승인 후 실제 확인한 로컬 Unix socket으로 바꾼다. 미지정/TCP/원격 주소는 Docker 탐색 전에, 선택된 transport 불일치와 원격 host는 이미지 pull/컨테이너 생성 전에 거절한다. DB Test JVM의 `user.home`과 Docker 설정 경로는 `build/tmp/<task>/testcontainers-home`으로 격리하여 Testcontainers가 실제 사용자 홈 설정을 자동 저장하지 않게 한다. 시스템 HOME이나 Docker 설정은 바꾸지 않는다. DB task는 이전 결과의 UP-TO-DATE로 실행을 대신하지 않는다.
+
+합성 `auth.users(id)`는 시험 bootstrap이 별도 관리자로 생성한다. 이는 Supabase Auth의 trigger·권한·삭제·발급 동작 대체물이 아니다. **일반 PostgreSQL 성공을 Supabase 호환성으로 올리지 않는다.** 환경 승인 계획과 실제 Supabase 검증 잔여는 구현 기록을 따른다.
+
+결과는 `build/test-results/<task>/`, `build/reports/tests/<task>/`, `build/reports/contracts/`에 둔다. 각 Test task가 실행 직전 입력 SHA-256과 UTC 시각을 `build/reports/verification/`에 기록한다. 원본 DDL/OpenAPI/검증 SQL이 바뀌면 입력 의존성으로 재실행한다. 실패한 검사나 미실행 DB를 다른 task의 성공으로 합치지 않는다. 생성물과 `.gradle`은 Git 대상이 아니다.
+
+## 설정 계약
+
+기본 profile은 원격 환경의 안전 조건이다. `local`/`test`를 **명시**한 경우에만 loopback HTTP JWKS와 비TLS 로컬 PostgreSQL을 허용한다. 테스트가 실제 공급자·공유 DB 주소를 받는 경로는 없다. 제품 실행 전 아래 설정을 환경이나 승인된 비밀 관리 경로로 주입한다. 예제 비밀값은 저장소에 제공하지 않는다.
+
+| Typed property / 환경 이름 | 필수·단위·기본/범위 |
+| --- | --- |
+| `app.auth.issuer` / `APP_AUTH_ISSUER` | 필수, HTTPS, user-info/query/fragment 금지 |
+| `app.auth.jwks` / `APP_AUTH_JWKS` | 필수, 신뢰한 고정 HTTPS 주소. token의 jku/x5u로 교체하지 않음 |
+| `app.auth.audience` / `APP_AUTH_AUDIENCE` | 필수, 실제 프로젝트 값 확인 필요 |
+| `app.auth.algorithms` / `APP_AUTH_ALGORITHMS` | 필수 RS256/ES256 명시 목록. HS256 자동 대체/검증 생략 없음 |
+| `app.auth.clock-skew-seconds` / `APP_AUTH_CLOCKSKEWSECONDS` | 초,30 기본,0~60 |
+| `app.auth.connect-timeout-millis` / `APP_AUTH_CONNECTTIMEOUTMILLIS` | ms,3000 기본,1~10000 |
+| `app.auth.read-timeout-millis` / `APP_AUTH_READTIMEOUTMILLIS` | socket read ms,10000 기본,1~30000 |
+| `app.database.url` / `APP_DATABASE_URL` | 필수 JDBC PostgreSQL URL. 원격은 `sslmode=verify-full`, user-info/비밀 query 금지 |
+| `app.database.username/password` / `APP_DATABASE_USERNAME/PASSWORD` | 필수 runtime 자격. 관리자·DDL owner·관련 고권한 역할은 시작 거절 |
+| `app.database.maximum-pool-size` / `APP_DATABASE_MAXIMUMPOOLSIZE` | 개수,5 기본,1~20, minimumIdle0 |
+| `app.database.connection-timeout-millis` / `APP_DATABASE_CONNECTIONTIMEOUTMILLIS` | pool 획득 ms,3000 기본,250~30000 |
+| `app.database.statement-timeout-millis` / `APP_DATABASE_STATEMENTTIMEOUTMILLIS` | SQL ms,5000 기본,lock timeout 이상~30000 |
+| `app.database.lock-timeout-millis` / `APP_DATABASE_LOCKTIMEOUTMILLIS` | 잠금 ms,2000 기본,1~10000 |
+| `app.database.connect-timeout-seconds` / `APP_DATABASE_CONNECTTIMEOUTSECONDS` | TCP 연결 초,3 기본,1~10 |
+| `app.database.socket-timeout-seconds` / `APP_DATABASE_SOCKETTIMEOUTSECONDS` | JDBC socket 초,40 기본,statement 시간+5초 이상~120 |
+| `app.database.ssl-root-certificate-path` / `APP_DATABASE_SSLROOTCERTIFICATEPATH` | 선택, 읽을 수 있는 CA 파일 경로. 미지정 시 driver 기본 신뢰 설정; 실제 원격 TLS 시험 필요 |
+| `SERVER_ADDRESS/PORT` | loopback/8080 기본. 배포 bind 변경은 별도 환경 설정 |
+
+위 수치는 연결 자원과 실패 대기의 **기술 기본값**이다. 상품·발송 일정·제품 자료 보존 정책이 아니다. 실제 연결 예산은 `(rolling 배포 중 살아 있는 API 수 × pool 상한) + worker + migration + Supabase 관리 연결 + 예비`로 별도 확인한다. JDBC direct를 기본안으로 두며 IPv4 제약 때 session pooler는 별도 검증 후 선택한다. transaction pooler는 세션 SET/prepared statement/transaction 호환성을 확인하기 전 사용하지 않는다.
+
+설정 타입은 미지 필드를 거절한다. Boot 바인딩 실패 진단은 원문 값을 숨긴다. JWT 캐시·서명 검증은 Spring Security/Nimbus를 사용하며 JWKS 응답은1MiB 이하로 제한한다. 키 조회 실패/잘못된 응답/timeout은503, 잘못된 토큰은401이고 임의 Retry-After는 만들지 않는다. 이미 검증 가능한 캐시 키의 사용과 원격 로그아웃의 즉시 반영은 별개다.
+
+주소의 명시 포트는1~65535다. JWKS의 redirect는 추적하지 않고 키 공급자 실패로 반환한다. 관리자가 확인한 고정 키 주소를 사용하는 계약이며 실제 공급자 주소가 redirect를 요구하면 설정 근거와 적용 조건을 먼저 검토한다. 입력 검증은400, 서버 반환값 검증은500으로 구분한다. Security firewall의 거절도 error 경로 재진입으로401이 되지 않게 공통400을 반환한다. 이 서버에 도달하기 전 proxy/TLS/HTTP parser 거절은 별도 배포 경계다.
+
+지원하지 않는 응답 형식만 요구하는 Accept 헤더는 HTTP406/NOT_ACCEPTABLE이며500으로 숨기지 않는다. 이 공통 HTTP 협상 거절은 업무 오류·200 자원 상태와 별개다. 실제 endpoint를 구현할 때 적용되는 공통 프로토콜 오류도 해당 구현 명세에 연결하며, 이번에는115개 업무 API의 구현/검증 완료나 공급자 수신 응답으로 확대하지 않는다.
+
+앱 JSON에는 unknown field·중복 key·잘못된 타입·정수 범위·null·UTC 밀리초를 검사한다. nullable 필수 필드는 `@param:JsonProperty(required=true)`로 생략과 null을 구분한다. 부분 PATCH의 존재 여부 모델은 해당 실제 endpoint에서 구현한다. UUID 입력은 ACCOUNT 계약대로 대소문자를 정규화하고 응답은 소문자다. 문자열 trim/정규화는 공통 파서에서 수행하지 않는다.
+
+본문 한도는 각 `AppEndpointPolicy`에 명시한다. JSON의 크기는 실제 읽은 bytes로 검사하며 body 없는 명령과 구별한다. 현재는 압축 요청을415로 거절한다. FE의 JSON 전송 동작을 바꾸지 않으며 압축 지원이 필요하면 해당 입력 계약과 해제 후 한도를 함께 검증한다. 공급자 callback은 이 앱 정책에 등록할 수 없다. MEM-008/009 구현 때 별도 인증·확장 JSON 파서를 연결해야 한다.
+
+앱 JSON은 `application/json`과 UTF-8만 받으며 다른 charset·잘못된 charset·wildcard media type은415다. 시각 입력은 네 자리 연도/밀리초 UTC이고24시·윤초를 다른 시각으로 보정하지 않는다. 응답 시각도 이 범위와 정밀도를 벗어나면 내부 오류로 처리한다. 이는 기존 전송 계약의 보존이며 새로운 제품 일정/보존 정책이 아니다.
+
+## Migration과 권한
+
+`prepareMigrations`가 기존 통합 원본 SQL을 읽어 **외곽 BEGIN/COMMIT만** 제거하고 `build/generated/migration-resources/db/migration/V1..V4`로 생성한다. 파일 순서는000→010→020→030이다. Flyway가 파일 단위 transaction과 history를 함께 소유한다. 동등성 시험은 나머지 본문·주석이 byte 단위 문자열로 같은지 검사한다.
+
+제품 서버의 Flyway 자동 실행은 꺼져 있다. migration은 별도 명령이다.
+
+```sh
+# 승인된 전용 신규 DB의 설정을 비밀 관리 경로로 주입한 뒤 실행한다.
+./gradlew --no-daemon migrateDatabase
+```
+
+필수 환경 이름은 `MIGRATION_JDBC_URL`, `MIGRATION_USERNAME`, `MIGRATION_PASSWORD`다. 로컬 전용일 때만 `MIGRATION_LOCAL=true`를 명시한다. 비밀값을 인자로 쓰거나 결과에 출력하지 않는다. 이 명령은 운영/공유 DB 적용 승인이 아니다.
+
+`MIGRATION_LOCAL`은 미지정/`false`와 `true`만 허용하며 오타는 거절한다. CA 경로를 지정했다면 읽을 수 있는 일반 파일이어야 한다. runtime 시작 검사는 app·auth·storage·migration history의 CREATE/스키마 소유권·테이블/함수 소유권과 고권한 역할을 확인한다. 이번 추가 권한 SQL과 거절 반례의 실제 DB 실행은 아직 대기다.
+
+- migration owner: `app`과 `app_migrations`를 생성·소유할 권한, 선행 관리 `auth.users`의 USAGE/REFERENCES. Auth·Storage 관리 객체를 생성·변경하는 권한은 요구하지 않는다.
+- runtime: 필요한 app schema USAGE·DML·함수 EXECUTE. 앱/관리 객체 소유·CREATE·고권한 역할을 거절한다. 역할 생성/grant는 실제 환경에 적용하지 않았고 이번 fixture에서만 시험한다.
+- DDL은 신규 설치용이다. 기존 `app`이면 실패하며 자동 baseline/repair/clean은 없다. 성공 파일은 남고 실패 파일 transaction은 rollback된다. 미적용 파일의 원인을 고친 뒤 재실행하며 이미 적용한 파일의 checksum은 변경하지 않는다.
+- 최초 실제 환경에 적용한 뒤 원본 SQL을 계속 고쳐 migration 이력을 덮어쓰지 않는다. 이후는 검토한 별도 forward migration이 필요하다. 기존 사용자 데이터 업그레이드는 이번 지원 범위가 아니다.
+- 조건부 측정/내부 지원 구조 생성은 기능 활성화가 아니다. 기존 조건부9행·6사안은 유지한다.
+
+## 다음 기능 묶음
+
+계정/bootstrap·프로필·설정은 이번에 시작하지 않았다. 실제 계정의 signing key 종류·issuer/audience/JWKS, 격리 DB 역할·Auth FK·TLS/접속 방식 증거와 이 기반의 DB 실행 결과를 먼저 확인한다. 이후 ACC-001~010 및 직접 연결 계약을 기능별로 구현·검증하며, bootstrap 경쟁/같은 결과 재조회·현재 AppUser 상태/소유권·설정 저장/오류·삭제/철회 경계를 각각 시험한다. FE 연결과 실제 로그인·기기 검사는 별도 승인 범위를 명시한다.
