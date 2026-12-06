@@ -72,6 +72,9 @@ for table, row in tables.items():
     assert row['requirements'], table + ' unexplained storage'
     for req in row['requirements']:
         assert table in reqs[req]['tables'], (table, req)
+    # 테이블 쪽에만 남은 연결과 존재하지 않는 API도 역방향에서 거절한다.
+    for api in row['apis']:
+        assert api in apis and table in apis[api]['tables'], (table, api)
 
 status = json.loads((HERE / 'stage5-status.json').read_text())
 assert len(status['areas']) == 5
@@ -94,6 +97,8 @@ assert len(status['issues']) == 6 and not status['stage5Complete']
 documents = {ROOT / name for name in trace['sourceHashes'] if name.endswith('.md')}
 documents |= {HERE.parent.parent / 'DB_API_INTEGRATION.md', HERE.parent / 'TRACEABILITY.md', HERE.parent / 'VALIDATION.md', ROOT / 'TODO/DB_API_INTEGRATION_CHECKLIST.md'}
 documents.add(ROOT / 'TODO/DB_API_STAGE5_REVIEW.md')
+# 서비스6에서 추가한 판정·근거 링크도 같은 검사 범위에 포함한다.
+documents.add(ROOT / 'TODO/DB_API_STAGE6_REVIEW.md')
 for path in sorted(documents):
     text = path.read_text()
     check_links(path, text)

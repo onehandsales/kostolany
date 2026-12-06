@@ -1,5 +1,7 @@
 # 전체 DDL·OpenAPI 통합 — 서비스 5단계 내부 순서6
 
+**서비스6 전체 검토 — 2026-12-06, 기준 3699379:** [검토·조건부·구현 인계](../../TODO/DB_API_STAGE6_REVIEW.md). 오류 코드의 응답 내 위치, 기존 DB 실행 대상 26개와 추적표의 정합성, 음원 분할 설계의 최신 설명을 보완했다. 73테이블·831컬럼·115HTTP 및 조건부9행/6사안을 유지한다. 이번 검토와 기존 일반 PostgreSQL 실행·미실행 Supabase/서버/공급자 검증은 별도다.
+
 **fd77045 기준 실제 DB 검증:** [격리 실행 결과](DB_API_INTEGRATION/DATABASE_EXECUTION.md). 일반 PostgreSQL 17.12에서 신규 적용·전체 카탈로그/주석·SQL 제약·실제5경합·파일 실패 복구와 재적용을 검증하고 NULL 우회2건을 보완했다. Supabase 플랫폼/서버/공급자 연동은 미실행이며 조건부9행/6사안은 유지한다. 아래 과거 미실행 설명은 당시 기록이다.
 
 **6사안 보완 — 2026-12-05:** 현재 통합 저장 구조는 **73개(기존 70 + 내부 복구 3)**, HTTP 115개·요구 80개다. AUD03·ANA06/07과 기존 6개 열을 보완했다. 원래 9행·6사안은 실제 구성/공개 근거/실행 잔여가 있어 조건부를 유지한다. [결정·대안·영향](DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)과 [검토 기록](../../TODO/DB_API_STAGE5_REVIEW.md#six-conditions-20261205)을 따른다. 아래 이전 70개/검사 집계는 당시 이력이며 신규 설치 DDL은 000→010→020→030 순서다.
@@ -59,6 +61,8 @@ OpenAPI 3.0.4를 목표 버전으로 고정했다. 기존 AJV 6의 draft-04 지�
 113개 앱 API와 2개 공급자 수신을 구분한다. Apple 수신은 HTTP bearer 대신 body JWS를 검증하므로 `security: []`이지만 무인증 처리 허용이 아니다. Google은 전용 OIDC bearer 검증이며 앱 JWT를 받지 않는다. 공개 조회의 선택 bearer도 잘못된 토큰이면 401로 처리한다. 앱 body의 userId/가격/역할은 권한의 근거가 아니다.
 
 앱 시각은 밀리초 UTC, 공급자 Pub/Sub publishTime은 RFC3339 원형을 허용한다. Decimal은 문자열과 DB numeric(24,9)를 대응한다. UTF-16·UTF-8 byte 상한은 `x-length-unit`과 설명으로 연결하고 검증 도구에서 별도로 검사한다. 일반 OpenAPI 도구가 이 확장 검증을 자동 수행한다고 가정하지 않는다. 전체 body byte 한도·JSON 중복 key·본문 substring·페이지 간 일관성·현재 권한은 애플리케이션 검사 대상이다.
+
+`x-error-codes`는 각 연산의 HTTP `Error.code` 설명 목록이며 공통 오류 전체를 열거한 enum이 아니다. `x-field-error-codes`는 `fieldErrors[].code`, `x-result-error-codes`는 정상 자원 응답의 `errorCode`다. 문서명·예시 서명은 오류 코드가 아니다. 실제 허용 HTTP 상태·오류 처리·재시도는 공통 오류 계약과 해당 연산 원문을 함께 적용하며 이 확장 목록만으로 분기/검증 코드를 생성하지 않는다.
 
 계정 WriteResult, 목록 Mutation의 Current available/deleted/unavailable, 구매의 과거 result와 현재 Membership을 분리한다. 결과 유실은 같은 operationId/payload/세션 문맥으로 재확인하고 새 ID의 자동 재실행으로 바꾸지 않는다. Close/뒤로/계정 변경은 UI 적용을 중지하며 이미 접수된 서버 변경이나 외부 과금을 취소했다는 증거가 아니다.
 

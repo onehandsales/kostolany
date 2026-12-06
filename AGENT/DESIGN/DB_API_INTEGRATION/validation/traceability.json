@@ -2514,8 +2514,8 @@
       "indexCount": 1,
       "databaseExecution": {
         "catalog": "passed",
-        "dataScenario": "not-covered",
-        "scope": "isolated-general-postgresql; not all state combinations",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; limited SQL scenario, not all state combinations; validate_database.sql: completed half-null counts rejected by CHECK; no real measurement or aggregation flow",
         "result": "validation/database-execution-result.json"
       }
     },
@@ -4422,8 +4422,8 @@
       "indexCount": 1,
       "databaseExecution": {
         "catalog": "passed",
-        "dataScenario": "not-covered",
-        "scope": "isolated-general-postgresql; not all state combinations",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; limited SQL scenario, not all state combinations; validate_database.sql: normal topic insert; duplicate catalog_position rejected; comment mutation rolled back",
         "result": "validation/database-execution-result.json"
       }
     },
@@ -4482,8 +4482,8 @@
       "indexCount": 1,
       "databaseExecution": {
         "catalog": "passed",
-        "dataScenario": "not-covered",
-        "scope": "isolated-general-postgresql; not all state combinations",
+        "dataScenario": "covered",
+        "scope": "isolated-general-postgresql; limited SQL scenario, not all state combinations; validate_database.sql: missing target rejected by FK; no complete related-topic application flow",
         "result": "validation/database-execution-result.json"
       }
     },
@@ -13486,9 +13486,9 @@
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md": "49bc0669e18a398c137c0014142e0651b60c87d464cb05d252ff9f0c91a6bd0a",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/DATABASE.md": "d16b960e6c4c39460a6f64e4f5ec9fd73ee480569639fda72f715647ad4b7372",
     "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA.md": "cb01305c032f7a97996423e015e06dbd03a0be54adf697ee57a270ee7a9c9663",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md": "cf8a191753060801f74dc075f51ef5a114a6c67fb268b983613ff980658100cb",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEDIA.md": "2ea7aec08aaa9b62ac996af9a5170907ecd2a9ac0f27a9fd57711c6ef6cc4d0e",
     "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/API_MEMBERSHIP.md": "cbfffff4d854e4fa3f9ba8a24d851c442308791c237e8b414c84b00abadc11d6",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "71d9e17a97d33c20fa9889acd54bb31a044c240d6e9c23dd6af022d3b6040fff",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "02fecf735359f27186d169912354ca8877d1b65faac19dca153e249ed8579f2e",
     "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/DATABASE.md": "6d93f3699a582cd3a540947e2c0007a83e9506dd75c6f275332f325300272e62",
     "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/PROVIDERS.md": "0b340861b5d4aa0f731155e2900c23eac489fd478256b45bcd8ac142aacd7c60",
     "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS.md": "7be1cd072c6ed9bf3b6df488f5853a5f4aba733ee0f60eed0562dba2506960b1",
@@ -13520,18 +13520,18 @@
     "AGENT/PROJECT_SCOPE.md": "22379a7268d55027fd50d196ddf0d42dd672f746290c4e580c09f2be15dbbe48",
     "TODO/API_OUTLINE_CHECKLIST.md": "6a030eda16ac310457c22c926c14fbeabadd3b5e49499feddb38d5a56835571b",
     "TODO/DATA_MODEL_CHECKLIST.md": "992e8bff28d8adbc858509c584b0ba441c7e3f6a291c9c2fa1346fd0155cd012",
-    "TODO/DB_API_DETAIL_CHECKLIST.md": "2a620a4f6bfb0e9579e3580cd66a36249513bda063eb92c25373a15d6add5876",
-    "TODO/DB_API_FOUNDATION_CHECKLIST.md": "490f635547bdfba8d7c5dcc9108029632aee4c93d992b717ececb52f5e0f6b49",
+    "TODO/DB_API_DETAIL_CHECKLIST.md": "361f2fc0ce88e2e1aaa6da8a7071aaee136ec6d858b2622788b25086cc390fe8",
+    "TODO/DB_API_FOUNDATION_CHECKLIST.md": "685fdd3762083b2d305b9db507b84c20b8ae55e138e73d21444c67ce8d417f7c",
     "TODO/FUNCTIONAL_SPEC_CHECKLIST.md": "57731545ac9b8b32a7510d3eaad733344f879c333613c9e7cdece8e749f7a224",
     "TODO/REQUIREMENTS_01_RESULT.md": "ac7da653ae81d2e0c8aca155723c72c48c712a4182033e4300120cc66123b22d",
     "AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md": "3672bb6f2d8c17156d1f3a2d04f296ac7cd18d5b399cdcdd39264ae14ddcbe63",
-    "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md": "9c5cffd4fbb47b61241a0d10e89558626243ab5ab5690fd4595b19a5147e4485"
+    "AGENT/DESIGN/DB_API_INTEGRATION/DATABASE_EXECUTION.md": "fe39b90a05f08ae8083d683973feffa6a213177d5f5daab5f41f5988e74f277e"
   },
   "reviewEvidenceHashes": {
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS.md": "0e084a9eca1d7cbe544decef778c74a3d799d1ff9af3f93aaba9332089ee0c95",
     "AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md": "75ea46b9e26a2bc6064405da5fb2a46ae105ceb8bf39eb8bfdb55e41ba61551e",
     "AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/CONTRACTS.md": "49bc0669e18a398c137c0014142e0651b60c87d464cb05d252ff9f0c91a6bd0a",
-    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "71d9e17a97d33c20fa9889acd54bb31a044c240d6e9c23dd6af022d3b6040fff",
+    "AGENT/DESIGN/DB_API_DETAIL/MEMBERSHIP_MEDIA/CONTRACTS.md": "02fecf735359f27186d169912354ca8877d1b65faac19dca153e249ed8579f2e",
     "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/ANALYTICS.md": "eb8fe2a3f0b20c2ae1409d283abe725dde683f84434aaa41a0f846f19d0d26af",
     "AGENT/DESIGN/DB_API_DETAIL/NOTIFICATIONS_STATS/API_NOTIFICATIONS.md": "9baa8ee15fee693de3e85907fcb39d7231d5fcc8cef04bf7177767900406c19e",
     "FE/src/features/downloads/createDownloadStore.ts": "2e739111a4b330cd82686476bfc52d84910b8d8ee45a9db637b094a500b2369b",
@@ -13543,5 +13543,31 @@
     "medium/flows/Library/List detail/Downloading a list/ANALYSIS.md": "39f99b7d700ca91bceff9d5732f5fa4f2d6f48ea4627eacc4c439c4d225545d3",
     "medium/flows/Profile/Editing profile information/Adding pronouns/ANALYSIS.md": "dec76c17cc0c1d78a86a92cf41ffe3634c505125f99a0e022e6c74859a59bca6",
     "medium/flows/Profile/Story stats/ANALYSIS.md": "4c6fc0e0b9dfdd02cbb6b8c9f28f33f5493d17d48e860d6f2ed8de146ddaf761"
+  },
+  "stage6Review": {
+    "date": "2026-12-06",
+    "baseline": "36993799e5cc538b60467667595f6cea8a99dfa0",
+    "record": "TODO/DB_API_STAGE6_REVIEW.md",
+    "scope": "bidirectional document review; existing PostgreSQL evidence reconciled, no new DB execution",
+    "historicalExecutionTraceSha256": "cbc3faa7731aa565a115f438b9b22fcd698ae2e32ceead30eb772ab1290b3491",
+    "dataScenarioTables": 26,
+    "stage5Complete": false,
+    "allContractsFinal": false,
+    "httpResponseAdditions": {
+      "API-AST-001": "502",
+      "API-MED-002": "422"
+    },
+    "errorHeaderIntegration": {
+      "appOperations": 113,
+      "providerOperationsUnchanged": [
+        "API-MEM-008",
+        "API-MEM-009"
+      ],
+      "headers": [
+        "X-Request-Id",
+        "Cache-Control",
+        "Retry-After"
+      ]
+    }
   }
 }

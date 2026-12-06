@@ -4,7 +4,7 @@
 
 기준 커밋 `fd77045`, 요청 기준일 2026-12-05. [실제 결과](validation/database-execution-result.json) · [실행 도구](validation/run_postgres_validation.py) · [검증 SQL](validation/validate_database.sql) · [현재 체크리스트](../../../TODO/DB_API_INTEGRATION_CHECKLIST.md#database-execution-fd77045).
 
-**일반 PostgreSQL 17의 신규 적용·실제 제약·SQL 절차·독립 연결 경합·파일 실패 복구를 검증했다. Supabase 플랫폼 호환성, Spring 연동, 전체 계약 확정과는 별도 판정이다.** 73개 전체의 카탈로그와 주석을 검사했으며, 실제 입력/변경 시나리오는 결과의 `dataScenarioTables`에 표시한 23개 테이블 중심이다. 모든 테이블의 모든 상태 조합이나 전체 사용자 흐름을 실행했다는 뜻은 아니다.
+**일반 PostgreSQL 17의 신규 적용·실제 제약·SQL 절차·독립 연결 경합·파일 실패 복구를 검증했다. Supabase 플랫폼 호환성, Spring 연동, 전체 계약 확정과는 별도 판정이다.** 73개 전체의 카탈로그와 주석을 검사했으며, 실제 입력/변경 시나리오는 최신 결과의 `dataScenarioTables`에 표시한 26개 테이블 범위다. 기존 23개 표기에서 빠졌던 topic(정상 입력/중복 순번), related_topic(없는 대상 FK), story_day_aggregate(완료 수치의 반쪽 NULL) 검증을 포함하며, 26개 모두의 정상 전체 흐름이 검증된 것은 아니다. 모든 테이블의 모든 상태 조합이나 전체 사용자 흐름을 실행했다는 뜻은 아니다.
 
 ## 입력과 규칙
 
@@ -126,7 +126,7 @@ python3 AGENT/DESIGN/DB_API_INTEGRATION/validation/run_postgres_validation.py \
 
 R01 구현 중 psql verbose 출력의 제약 이름 앞 공백 두 칸을 새 파서가 읽지 못한 실패도 수정했다. 실제 공백 형식의 정상 대조와 다른 제약의 거절을 별도 시험한다. 이 실패를 제품 DDL 결함으로 집계하지 않는다.
 
-[최신 실제 DB 결과](validation/database-execution-result.json)는 PostgreSQL 17.12/UTF8/C·private socket·새 cluster에서 000→030, 전체 카탈로그/주석, 실제5경합, 파일별 실패 rollback과 새 DB 재현을 다시 실행한 결과다. 추가 DB 대조6건은 각각 별도 transaction에서 PK/CHECK/함수를 시험 목적으로 변경하고 rollback했으며 앱 DDL 파일은 그대로다. 원래 멘션/이미지 NULL 두 반례도 같은 방식으로 재확인했다. 23개 테이블의 데이터 시나리오 범위와 운영 성능 미검증 한계는 유지한다.
+[최신 실제 DB 결과](validation/database-execution-result.json)는 PostgreSQL 17.12/UTF8/C·private socket·새 cluster에서 000→030, 전체 카탈로그/주석, 실제5경합, 파일별 실패 rollback과 새 DB 재현을 다시 실행한 결과다. 추가 DB 대조6건은 각각 별도 transaction에서 PK/CHECK/함수를 시험 목적으로 변경하고 rollback했으며 앱 DDL 파일은 그대로다. 원래 멘션/이미지 NULL 두 반례도 같은 방식으로 재확인했다. 최신 결과의 데이터 시나리오 대상은 26개다(2026-12-06 서비스6에서 안내/추적의 23개 표기 누락을 교정). 일부 테이블은 특정 거절 사례만 실행했으며 운영 성능 미검증 한계는 유지한다.
 
 [도구 시험9건](validation/database-tool-result.json)·[시험 코드](validation/test_postgres_validation.py)는 종료 실패/부분 기동/입력 변경/다른 제약/psql 공백/0행 변경/표식 누락/대기 deadline 등을 주입한 시험이다. 이9건을 DB9건 실행 또는 실제 Supabase 장애 복구로 집계하지 않는다.
 
@@ -141,3 +141,5 @@ python3 AGENT/DESIGN/DB_API_INTEGRATION/validation/run_postgres_validation.py \
 공식 기술 확인일 2026-12-06, PostgreSQL17: [비교식과 NULL](https://www.postgresql.org/docs/17/functions-comparison.html), [PL/pgSQL 조건식](https://www.postgresql.org/docs/17/plpgsql-control-structures.html). 공개 기술 정의를 실제17.12의 함수 변형/거절 결과와 대조했으며 Medium 제품 정책이나 실제 Supabase 설정으로 확대하지 않는다.
 
 검토 후 해당 범위의 추가 DDL/상위 계약 수정은 없고 테이블73·컬럼831·HTTP115, 상세135/126·조건부9행/6사안을 유지한다. 정적/예시/추적 검사도 다시 확인한다. 서비스6 인계 범위와 실제 Supabase·Spring·공급자·기기·운영 보존/복구 잔여는 위 판정 그대로다.
+
+**서비스6 근거 정합성 보완 — 2026-12-06:** [전체 검토](../../../TODO/DB_API_STAGE6_REVIEW.md)의 S6-R02에서 위 3개 테이블을 추적표에 연결했다. DB 결과·DDL·실행 도구·검증 SQL은 변경하지 않았다. 결과 JSON의 traceability 해시는 실행 당시 원본으로 보존하며, 이후 추적 설명 변경을 새 DB 실행 성공으로 간주하지 않는다.

@@ -1,6 +1,8 @@
 # 통합 추적표
 
-**DB 실행 추적 추가:** [fd77045 실행 검토](DATABASE_EXECUTION.md). 73테이블/831컬럼 전체 카탈로그·주석을 대조했고, 실제 데이터 시나리오는 [결과](validation/database-execution-result.json)의 23테이블 범위다. 각 저장 후보의 `databaseExecution`은 카탈로그 대조와 데이터 시나리오 여부를 구분한다. API115의 실제 HTTP 실행이나 요구80 전체 사용자 흐름 완료로 승격하지 않는다. DB-CNT-08/DB-AST-01의 NULL 누락을 기존 FE/상세 계약에 맞춰 보완했다.
+**서비스6 검토 — 2026-12-06:** [요구/테이블/API별 판정](../../../TODO/DB_API_STAGE6_REVIEW.md). 기존 ID/연결을 재사용하고26개 제한된 DB 데이터 시나리오와 추적을 맞췄다. 실제 HTTP·Supabase·서버 연동 및 전체 계약 확정은 별도다.
+
+**DB 실행 추적 추가:** [fd77045 실행 검토](DATABASE_EXECUTION.md). 73테이블/831컬럼 전체 카탈로그·주석을 대조했고, 실제 데이터 시나리오는 [결과](validation/database-execution-result.json)의 26테이블 범위다. 기존23개 표기에서 빠진 topic의 정상/중복 입력·related_topic의 FK 거절·story_day_aggregate의 반쪽NULL 거절을 연결했다. 각 저장 후보의 `databaseExecution`은 카탈로그 대조와 데이터 시나리오 여부를 구분한다. API115의 실제 HTTP 실행이나 요구80 전체 사용자 흐름 완료로 승격하지 않는다. DB-CNT-08/DB-AST-01의 NULL 누락을 기존 FE/상세 계약에 맞춰 보완했다.
 
 **6사안 보완 — 2026-12-05:** 현재 저장 구조73개·조회 구조7개·HTTP115개. 추가3개는 AUD03 음원 분할, ANA06 작성자별 영속 순번, ANA07 집계 입력 cut이다. [기술 계약](../DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)에 소유·권한·수명·조건부 범위를 기록했다. 아래 70개는 직전 통합 이력이다.
 

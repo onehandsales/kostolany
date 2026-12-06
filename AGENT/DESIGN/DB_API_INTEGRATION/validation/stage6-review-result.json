@@ -1,0 +1,186 @@
+{
+  "executedAtUTC": "2026-12-06T07:33:18.980517+00:00",
+  "baseline": "36993799e5cc538b60467667595f6cea8a99dfa0",
+  "result": "passed",
+  "scope": "stage6 document regression only; no new database/HTTP/provider execution",
+  "assertions": 5057,
+  "negativeControls": [
+    "baseline document/field tokens",
+    "baseline missing three data-scenario tables",
+    "restored invalid token FUNCTIONAL_SPEC",
+    "restored invalid token INVALID_FORMAT",
+    "lost legitimate HTTP error",
+    "lost limited FK evidence",
+    "missing HTTP error response API-AST-001 502",
+    "missing HTTP error response API-MED-002 422",
+    "error response mapped to successful audio resource",
+    "lost error header API-ACC-001 X-Request-Id",
+    "lost error header API-LIB-001 Cache-Control",
+    "lost error header API-ACC-001 Retry-After",
+    "temporary retry deadline forced on permanent failures",
+    "invalid reverse table/API edge API-AST-001",
+    "invalid reverse table/API edge API-REVIEW-NOT-FOUND"
+  ],
+  "validationRuns": [
+    {
+      "command": [
+        "python3",
+        "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_ddl.py"
+      ],
+      "executedAtUTC": "2026-12-06T07:32:57.573119+00:00",
+      "exitCode": 0,
+      "output": {
+        "date": "2026-12-05",
+        "result": "passed",
+        "tables": 73,
+        "columns": 831,
+        "tableComments": 73,
+        "columnComments": 831,
+        "foreignKeys": 173,
+        "indexes": 154,
+        "constraints": 616,
+        "lexicalStatements": 1339,
+        "assertions": 10340,
+        "negativeControls": 10,
+        "scope": "lexical/coverage/key-reference/type/comment checks only; PostgreSQL grammar parser, apply, constraints and EXPLAIN NOT RUN",
+        "sha256": {
+          "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
+          "010_confirmed_structure.sql": "988a09294668a086a903e392ce98910515641f4e6148fbb3d3ac83681bd5bcc1",
+          "020_conditional_measurement.sql": "6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0",
+          "030_internal_support.sql": "66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda"
+        },
+        "independentSourceTypedColumns": 770
+      }
+    },
+    {
+      "command": [
+        "node",
+        "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_openapi.cjs"
+      ],
+      "executedAtUTC": "2026-12-06T07:33:13.996559+00:00",
+      "exitCode": 0,
+      "output": {
+        "date": "2026-12-05",
+        "openapiVersion": "3.0.4",
+        "validator": "existing FE AJV 6.15.0",
+        "operations": 115,
+        "schemas": 256,
+        "refs": 4910,
+        "examples": 279,
+        "negativeCases": 256,
+        "assertions": 12263,
+        "officialSchemaSha256": "2385f5bbb8c37878daae73baeabe7f34b2f022a4a8c049329ee61f71796f039c",
+        "result": "passed",
+        "scope": "static OpenAPI/schema/example/trace validation; no HTTP/provider execution",
+        "reviewCases": 64,
+        "artifactSha256": "f1a2da3605c1e84a849b40cbaf13f17353a29e99cfa2c139ae16bfc3006deadf"
+      }
+    },
+    {
+      "command": [
+        "python3",
+        "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_traceability.py"
+      ],
+      "executedAtUTC": "2026-12-06T07:33:15.857764+00:00",
+      "exitCode": 0,
+      "output": {
+        "date": "2026-12-05",
+        "requirements": 80,
+        "tables": 73,
+        "apis": 115,
+        "requirementApiEdges": 305,
+        "sourceHashes": 63,
+        "markdownFiles": 69,
+        "localLinksAndAnchors": 10481,
+        "errors": [],
+        "result": "passed",
+        "scope": "source/trace/document structure only; no runtime or provider validation",
+        "reviewEvidenceHashes": 15,
+        "stage5Progress": {
+          "writtenAreaRows": 135,
+          "reviewedAreaRows": 126,
+          "conditionalRows": 9,
+          "issues": 6
+        }
+      }
+    },
+    {
+      "command": [
+        "node",
+        "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_stage5_review.cjs"
+      ],
+      "executedAtUTC": "2026-12-06T07:33:16.578298+00:00",
+      "exitCode": 0,
+      "output": {
+        "date": "2026-12-05",
+        "baselineCommit": "b22653bdbfa078a5a153f3e185a148a6ff14674b",
+        "baselineOpenapiSha256": "bb57c40adb2909681e3b5b617ecbe3da31a33113f716cddb4464276fb5e54cdc",
+        "currentOpenapiSha256": "f1a2da3605c1e84a849b40cbaf13f17353a29e99cfa2c139ae16bfc3006deadf",
+        "schemaCases": 63,
+        "positivePreserved": 27,
+        "previouslyAcceptedNowRejected": 36,
+        "repairedDeleteOperations": 6,
+        "transportCases": 59,
+        "assertions": 1344,
+        "result": "passed",
+        "scope": "synthetic document/schema/header conversion checks only; no HTTP, product, proxy, provider or DB execution",
+        "coverage": {
+          "requirements": 80,
+          "tables": 73,
+          "apis": 115,
+          "archivedFlows": 63,
+          "evidenceHashes": 132
+        }
+      }
+    },
+    {
+      "command": [
+        "python3",
+        "AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_conditional_contracts.py"
+      ],
+      "executedAtUTC": "2026-12-06T07:33:17.594274+00:00",
+      "exitCode": 0,
+      "output": {
+        "date": "2026-12-05",
+        "result": "passed",
+        "assertions": 140,
+        "negativeMutationControls": 8,
+        "issues": 6,
+        "conditionalRows": 9,
+        "tables": 73,
+        "httpOperations": 115,
+        "scope": "static source/SQL/OAS links and synthetic contract invariants only; PostgreSQL, FE, providers, collection and delivery not executed"
+      }
+    }
+  ],
+  "operations": 115,
+  "tables": 73,
+  "columns": 831,
+  "requirements": 80,
+  "existingDataScenarioTables": 26,
+  "reviewedHttpResponseAdditions": {
+    "API-AST-001": "502",
+    "API-MED-002": "422"
+  },
+  "reviewedErrorHeaderOperations": 113,
+  "historicalExecutionInputSha256": {
+    "000_prerequisites.sql": "22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246",
+    "010_confirmed_structure.sql": "988a09294668a086a903e392ce98910515641f4e6148fbb3d3ac83681bd5bcc1",
+    "020_conditional_measurement.sql": "6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0",
+    "030_internal_support.sql": "66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda",
+    "run_postgres_validation.py": "e1726b9a8570683e183fe1b1c1d8a3e6cff6a5fd56174a2e733d437029a0fcad",
+    "validate_database.sql": "12d89749c52c855a15686b9584464e599e61738631841d667647f4c520b87723"
+  },
+  "historicalTraceSha256": "cbc3faa7731aa565a115f438b9b22fcd698ae2e32ceead30eb772ab1290b3491",
+  "currentOpenapiSha256": "f1a2da3605c1e84a849b40cbaf13f17353a29e99cfa2c139ae16bfc3006deadf",
+  "currentTraceSha256": "17b0b8a30807e28850f87389194dd133d27d721acd29bb50bdf2a90b7f70df12",
+  "reviewRecordSha256": "0b2d8fff491eb5c1d45b2cb265cea9b1242745426f6fde1ae1e836e29e5b9a25",
+  "reviewValidatorSha256": {
+    "validate_stage6_review.py": "2ae0fb9fa18290d4c6d51f94c6c129130f2871bbb0d920cceeccf5d29e146113",
+    "validate_traceability.py": "63151222bffcab5398616bd7410667d9e0e9f5e7323e4dd5d94fb95230be4e19"
+  },
+  "databaseExecutionThisReview": "not-run",
+  "supabaseCompatibility": "not-run",
+  "springIntegration": "not-run",
+  "providerIntegration": "not-run"
+}

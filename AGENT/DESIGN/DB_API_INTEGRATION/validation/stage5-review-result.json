@@ -2,7 +2,7 @@
   "date": "2026-12-05",
   "baselineCommit": "b22653bdbfa078a5a153f3e185a148a6ff14674b",
   "baselineOpenapiSha256": "bb57c40adb2909681e3b5b617ecbe3da31a33113f716cddb4464276fb5e54cdc",
-  "currentOpenapiSha256": "92ecd04252b166354eb4ab4403e5964efbcbb9fc4066808c14dee90c872a2ff8",
+  "currentOpenapiSha256": "f1a2da3605c1e84a849b40cbaf13f17353a29e99cfa2c139ae16bfc3006deadf",
   "schemaCases": 63,
   "positivePreserved": 27,
   "previouslyAcceptedNowRejected": 36,

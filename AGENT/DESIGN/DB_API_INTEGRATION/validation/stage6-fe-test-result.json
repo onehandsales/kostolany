@@ -1,0 +1,372 @@
+{
+  "date": "2026-12-06",
+  "baseline": "3699379",
+  "node": "v22.21.1",
+  "jest": "29.7.0",
+  "commands": {
+    "cwd": "FE",
+    "initial": "node node_modules/jest/bin/jest.js --runInBand --watchman=false --json --outputFile=<temporary-result> --runTestsByPath src/features/article/ExplanationPreference.test.tsx src/features/auth/createAuthStore.test.ts src/features/digest/createDigestStore.test.ts src/features/downloads/publishedDownload.test.ts src/features/editor/draftSession.test.ts src/features/editor/publishedSelection.test.ts src/features/editor/publishing.test.ts src/features/feed/data/mockFeedSource.test.ts src/features/listening/createListeningStore.test.ts src/features/membership/createMembershipSession.test.ts src/features/notifications/notifications.test.ts src/features/onboarding/onboarding.test.ts src/features/profile/ProfileDetails.test.tsx src/features/public-lists/createPublicListStore.test.ts src/features/reading-history/ReadingHistoryDeletion.test.ts src/features/responses/ResponseModeration.test.ts src/features/search/catalogSearch.test.ts src/features/search/data/mockSearchSource.test.ts src/features/settings/createDisplaySettingsStore.test.ts src/features/sharing/types.test.ts src/features/story-stats/statsPressLocation.test.ts src/features/story-stats/storyStats.test.ts src/features/story-stats/useStoryStats.test.tsx",
+    "retry": "same options; src/features/profile/ProfileDetails.test.tsx only; unchanged default timeout"
+  },
+  "runs": [
+    {
+      "name": "initial-23-files-two-platform-presets",
+      "startedAtUTC": "2026-12-06T06:24:32.968000+00:00",
+      "success": false,
+      "suites": {
+        "total": 46,
+        "passed": 44,
+        "failed": 2
+      },
+      "tests": {
+        "total": 298,
+        "passed": 296,
+        "failed": 2
+      },
+      "files": [
+        {
+          "path": "FE/src/features/listening/createListeningStore.test.ts",
+          "status": "passed",
+          "tests": 13,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/listening/createListeningStore.test.ts",
+          "status": "passed",
+          "tests": 13,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/notifications/notifications.test.ts",
+          "status": "passed",
+          "tests": 11,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/notifications/notifications.test.ts",
+          "status": "passed",
+          "tests": 11,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/public-lists/createPublicListStore.test.ts",
+          "status": "passed",
+          "tests": 12,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/public-lists/createPublicListStore.test.ts",
+          "status": "passed",
+          "tests": 12,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/onboarding/onboarding.test.ts",
+          "status": "passed",
+          "tests": 8,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/onboarding/onboarding.test.ts",
+          "status": "passed",
+          "tests": 8,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/editor/draftSession.test.ts",
+          "status": "passed",
+          "tests": 7,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/editor/draftSession.test.ts",
+          "status": "passed",
+          "tests": 7,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/downloads/publishedDownload.test.ts",
+          "status": "passed",
+          "tests": 7,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/downloads/publishedDownload.test.ts",
+          "status": "passed",
+          "tests": 7,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/profile/ProfileDetails.test.tsx",
+          "status": "failed",
+          "tests": 6,
+          "failed": [
+            {
+              "title": "대명사의 하위 완료는 부모 취소로 폐기하고 최대 네 개와 중복·삭제·검색 없음 경계를 지킨다",
+              "reason": "5000ms test timeout"
+            }
+          ]
+        },
+        {
+          "path": "FE/src/features/profile/ProfileDetails.test.tsx",
+          "status": "failed",
+          "tests": 6,
+          "failed": [
+            {
+              "title": "대명사의 하위 완료는 부모 취소로 폐기하고 최대 네 개와 중복·삭제·검색 없음 경계를 지킨다",
+              "reason": "5000ms test timeout"
+            }
+          ]
+        },
+        {
+          "path": "FE/src/features/story-stats/storyStats.test.ts",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/story-stats/storyStats.test.ts",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/auth/createAuthStore.test.ts",
+          "status": "passed",
+          "tests": 16,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/auth/createAuthStore.test.ts",
+          "status": "passed",
+          "tests": 16,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/digest/createDigestStore.test.ts",
+          "status": "passed",
+          "tests": 9,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/digest/createDigestStore.test.ts",
+          "status": "passed",
+          "tests": 9,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/responses/ResponseModeration.test.ts",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/responses/ResponseModeration.test.ts",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/membership/createMembershipSession.test.ts",
+          "status": "passed",
+          "tests": 10,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/membership/createMembershipSession.test.ts",
+          "status": "passed",
+          "tests": 10,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/editor/publishing.test.ts",
+          "status": "passed",
+          "tests": 4,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/editor/publishing.test.ts",
+          "status": "passed",
+          "tests": 4,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/story-stats/useStoryStats.test.tsx",
+          "status": "passed",
+          "tests": 5,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/story-stats/useStoryStats.test.tsx",
+          "status": "passed",
+          "tests": 5,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/settings/createDisplaySettingsStore.test.ts",
+          "status": "passed",
+          "tests": 7,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/settings/createDisplaySettingsStore.test.ts",
+          "status": "passed",
+          "tests": 7,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/article/ExplanationPreference.test.tsx",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/article/ExplanationPreference.test.tsx",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/reading-history/ReadingHistoryDeletion.test.ts",
+          "status": "passed",
+          "tests": 4,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/reading-history/ReadingHistoryDeletion.test.ts",
+          "status": "passed",
+          "tests": 4,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/editor/publishedSelection.test.ts",
+          "status": "passed",
+          "tests": 2,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/editor/publishedSelection.test.ts",
+          "status": "passed",
+          "tests": 2,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/search/data/mockSearchSource.test.ts",
+          "status": "passed",
+          "tests": 3,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/search/data/mockSearchSource.test.ts",
+          "status": "passed",
+          "tests": 3,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/sharing/types.test.ts",
+          "status": "passed",
+          "tests": 2,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/sharing/types.test.ts",
+          "status": "passed",
+          "tests": 2,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/feed/data/mockFeedSource.test.ts",
+          "status": "passed",
+          "tests": 3,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/feed/data/mockFeedSource.test.ts",
+          "status": "passed",
+          "tests": 3,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/story-stats/statsPressLocation.test.ts",
+          "status": "passed",
+          "tests": 1,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/story-stats/statsPressLocation.test.ts",
+          "status": "passed",
+          "tests": 1,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/search/catalogSearch.test.ts",
+          "status": "passed",
+          "tests": 1,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/search/catalogSearch.test.ts",
+          "status": "passed",
+          "tests": 1,
+          "failed": []
+        }
+      ]
+    },
+    {
+      "name": "unchanged-profile-only-retry",
+      "startedAtUTC": "2026-12-06T06:25:48.272000+00:00",
+      "success": true,
+      "suites": {
+        "total": 2,
+        "passed": 2,
+        "failed": 0
+      },
+      "tests": {
+        "total": 12,
+        "passed": 12,
+        "failed": 0
+      },
+      "files": [
+        {
+          "path": "FE/src/features/profile/ProfileDetails.test.tsx",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        },
+        {
+          "path": "FE/src/features/profile/ProfileDetails.test.tsx",
+          "status": "passed",
+          "tests": 6,
+          "failed": []
+        }
+      ]
+    }
+  ],
+  "sourceSha256": {
+    "FE/src/features/article/ExplanationPreference.test.tsx": "288f1f317de0b98821621d07dd750a66169b36a21f93cbf11710491ace9fb1ea",
+    "FE/src/features/auth/createAuthStore.test.ts": "3653fd296cc7c3e0387e6d8a1988a40308dee63748ed71078c0cbf59120b064b",
+    "FE/src/features/digest/createDigestStore.test.ts": "c679bb45b40bf040dbd624d0ce292846230ab59504fe3b75cbd4e0499a71fbb2",
+    "FE/src/features/downloads/publishedDownload.test.ts": "5764302c683a9dd91e35b0afd89b125a8d084b68a4816d8c705aa7532ea86004",
+    "FE/src/features/editor/draftSession.test.ts": "dcee5ae2322de791330527a9d1e515834b5aae86f35c64db56a19c6d3795dea9",
+    "FE/src/features/editor/publishedSelection.test.ts": "0061cbdc77ee3de751a09184c1e11b322a1bb3e27bfa912a5d5a96ffa10f7ae5",
+    "FE/src/features/editor/publishing.test.ts": "2513023b09ea0f0a605f3ebd5e757adfd4db8b0012f3d4415285ce88ad00e9f1",
+    "FE/src/features/feed/data/mockFeedSource.test.ts": "a921a0bc13a9542909ab17fb024a86b2bd64408f63f8f92bd5fc8249de400749",
+    "FE/src/features/listening/createListeningStore.test.ts": "2023ebb1cd170b2e6c3bc95a10b882c85108b24c4ecd01084958b68e26a9692f",
+    "FE/src/features/membership/createMembershipSession.test.ts": "645bfce250adc45a1ff2063905b784b71b25fff2e1ce49a098dd2ec42a88fa45",
+    "FE/src/features/notifications/notifications.test.ts": "d179e68f0a9cd9189dca2f8e7a8021eb96f608ead3ebbed36d096e74de801909",
+    "FE/src/features/onboarding/onboarding.test.ts": "e550cef134b012cc1aa50b65fff69fdd7cdb688166c5549a82a5d87b674a39c2",
+    "FE/src/features/profile/ProfileDetails.test.tsx": "64b9227835dd5786c420165eb155c0894a557c0d95ba470b2ae45286af10f6c5",
+    "FE/src/features/public-lists/createPublicListStore.test.ts": "5e36abf130504bf5d1024e8cdab8eeb7697a30857b909f62c8da494bcb6fe8ba",
+    "FE/src/features/reading-history/ReadingHistoryDeletion.test.ts": "8c3491dea5b0435002d42976837322c5157ff15afb6adf07e41e613db9628e63",
+    "FE/src/features/responses/ResponseModeration.test.ts": "89cc8543b49ca466c371a27cd8f26b88113e6fe2f474ef9d59ac21a56a76de56",
+    "FE/src/features/search/catalogSearch.test.ts": "6b7049d7e9335fa302d0aa87dc1fc09e81e28c6858934b53be1f282d00045744",
+    "FE/src/features/search/data/mockSearchSource.test.ts": "abaf2345ab2fdf1fea4db49355fef9dbec5865dbe5bc29ea1a4d6bf73a11584d",
+    "FE/src/features/settings/createDisplaySettingsStore.test.ts": "0df0bd12b16d5dbbbe8ae331d01acd44c436915fd9e5ae253f86a927012b4d5f",
+    "FE/src/features/sharing/types.test.ts": "b9f0d038ea914dfff7c9588c820c4ee51dca37d4c0bb5989ce57977e2d5a156d",
+    "FE/src/features/story-stats/statsPressLocation.test.ts": "3b834de0c9bd4135f3dac8c66a2d1ad7160dd6961b6f0ea5a50f531ec17528d9",
+    "FE/src/features/story-stats/storyStats.test.ts": "9c0c3e43397d23c9e106f2de11013e902c1de6f15e8672c8e8f4d06f7018cc7f",
+    "FE/src/features/story-stats/useStoryStats.test.tsx": "67895f7908896a32c910c038de96a30712f135967d1c4edf90fdef70891ce93c"
+  },
+  "scope": "existing FE tests with iOS/Android Jest presets; no physical devices, HTTP or provider execution",
+  "limitation": "Initial profile timeout retained; unchanged isolated rerun passed; root cause not established; no product/test/configuration edits"
+}

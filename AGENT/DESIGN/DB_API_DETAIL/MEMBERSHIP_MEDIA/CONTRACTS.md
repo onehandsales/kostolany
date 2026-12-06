@@ -78,6 +78,7 @@ Membership free는 currentPlan=null·capabilities 모두 false·validUntil=null�
 | 409 ASSET_OFFLINE_RIGHTS_UNVERIFIED | 해당 글 미완료, 허용 사본은 유지. 공급자 근거 없이 재시도 루프 금지 | MED-005 |
 | 409 OFFLINE_GRANT_INVALID | 서명/대상/세대 불일치, 온라인 재조회 | MED-005 |
 | 413 PAYLOAD_TOO_LARGE /415 UNSUPPORTED_MEDIA_TYPE | 입력/기존 파일 보존, 자동 자르기 없음 | 해당 요청 |
+| 422 AUDIO_INPUT_UNSUPPORTED | 선택한 합성 입력의 크기/언어 미지원. retry=none, 본문을 잘라 성공시키거나 자동 재합성하지 않음 | MED-002; 기존 개별 API의 오류를 공통 표에도 연결 |
 | 429 RATE_LIMITED | Retry-After 뒤 동일 조회/명령, 새 구매 UI를 열지 않음 | 앱 API |
 | 503 PROVIDER_UNAVAILABLE/MEMBERSHIP_UNAVAILABLE/VOICE_NOT_CONFIGURED/VOICE_CATALOG_UNAVAILABLE/ASSET_METADATA_UNAVAILABLE | 실제 성공/Free 아님. 기존 선택·부분 사본 보존. 가능한 작업 조회/재확인 | 해당 API |
 | 500 INTERNAL_ERROR | 안전한 requestId만, 확정 여부 불명은 원래 명령 조회 | 모든 API |

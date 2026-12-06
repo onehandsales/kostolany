@@ -101,3 +101,17 @@ psql -X 'host=127.0.0.1 port=54322 dbname=kostolany_integration_review' -v ON_ER
 [추가 검사](validation/validate_conditional_contracts.py)는 source/DDL/OAS 연결과 합성 메타의 계약 불변식을 별도로 검사한다. 주요 반례는 낮은 fact 순번이지만 입력 cut 뒤의 receipt인 경우, 수집 단절 미확인 NULL, 격리 입력 잔존, 음원 범위 누락/겹침/unknown/옛 generation, 정책 버전만 바뀐 같은 Digest slot이다. SQL의 핵심 제약을 잘못 바꾸는 8개 부정 변형도 거절해야 한다. 이 검사는 서버 구현이나 PostgreSQL 실행을 모사해 성공으로 표시하는 테스트가 아니다.
 
 [실행용 SQL](validation/validate_database.sql)에 sealed cut의 NULL gap·quarantine, coverage FK, ready 음원 불완전·lease 누락·중복 조각, 서로 다른 event ID로 같은 일정 예약, slot 근거 제거의 실제 PG 반례를 추가했다. TEMP LIKE는 CHECK/unique를 복사하고 FK는 복사하지 않으므로 원본 테이블의 FK 실패를 별도 검사한다. 전체 ROLLBACK하며 이번에는 실행하지 않았다. 실제 두 세션 잠금/롤백, 처리 중 purge, 긴 음원 합성·기기 재생, 공급자 결과 불명 복구는 구현 이후 별도 실행해야 한다.
+
+## 서비스6 전체 검토 — 2026-12-06
+
+[전체 판정과 범위](../../../TODO/DB_API_STAGE6_REVIEW.md), [전용 회귀 검사](validation/validate_stage6_review.py), [이번 실행 결과](validation/stage6-review-result.json), [FE 시험](validation/stage6-fe-test-result.json)을 함께 읽는다. OpenAPI의 최상위/필드/자원 오류 위치를 원문과 대조하고, 실행 결과의26개 테이블과 추적을 일치시켰다. 기준 커밋3699379의 잘못된 메타데이터/누락 추적을 거절하는 반례와 정상 오류 보존 검사를 포함한다. `x-error-codes`는 공통 오류까지 열거한 enum이 아니며 공식 OAS 검사만으로 이 의미를 검증할 수 없다.
+
+2026-12-06 추가 패스에서는 개별 원문에 명시된 HTTP 오류 상태와 `responses`도 대조한다. AST-001의502 PROVIDER_RESPONSE_INVALID와 MED-002의422 AUDIO_INPUT_UNSUPPORTED 누락을 보완했고, 두 상태의 삭제 및 오류 응답을 정상 음원 DTO로 바꾸는 반례를 거절한다. 기준 커밋 대비 전송 계약 비교는 이 두 응답 추가만 명시적으로 허용한다. 테이블→API 역방향 반례 검사와 함께 수행하며, 형식/예시 검사를 실제 서버 오류 처리 검증으로 확대하지 않는다. 상세 근거와 최신 판정은 [서비스6 후속 재검토](../../../TODO/DB_API_STAGE6_REVIEW.md#stage6-followup-20261206)를 따른다.
+
+```sh
+python3 AGENT/DESIGN/DB_API_INTEGRATION/validation/validate_stage6_review.py
+```
+
+기존5개 정적 검사와 이번 전용 검사를 함께 수행한다. 기존 검사 결과의 고정 date와 이번 실행 시각은 구분하며 실제 명령/종료 코드는 stage6-review-result의 validationRuns에 남긴다. DDL·DB 실행기·검증 SQL을 바꾸지 않았고 당시 실행 해시와 일치한다. 과거 DB 결과의 traceability 해시는 보존했다. 이후 추적 설명/검사 도구의 변경을 새 PostgreSQL 실행으로 표시하지 않으며 실제 Supabase/Spring/공급자/기기 검증도 미실행이다.
+
+같은 후속 검토의 S6-R06은 앱 오류의 X-Request-Id/Cache-Control과 일시502/503의 선택 Retry-After를 통합했다. 공급자 수신2개 연산과 기존429 정의는 보존하며, 헤더 삭제3건/일시 대기의 무조건 필수화1건 반례를 추가한다. 원문과 연결한 헤더 정의 검사이며 실제 Spring/프록시/기기의 전달·값 일치·재시도 준수 시험은 아니다. 최신 결과는 서비스6 결과 JSON의 시각·해시를 따른다.

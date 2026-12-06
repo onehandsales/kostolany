@@ -4,13 +4,13 @@
   "validator": "existing FE AJV 6.15.0",
   "operations": 115,
   "schemas": 256,
-  "refs": 2529,
+  "refs": 4910,
   "examples": 279,
   "negativeCases": 256,
-  "assertions": 7501,
+  "assertions": 12263,
   "officialSchemaSha256": "2385f5bbb8c37878daae73baeabe7f34b2f022a4a8c049329ee61f71796f039c",
   "result": "passed",
   "scope": "static OpenAPI/schema/example/trace validation; no HTTP/provider execution",
   "reviewCases": 64,
-  "artifactSha256": "92ecd04252b166354eb4ab4403e5964efbcbb9fc4066808c14dee90c872a2ff8"
+  "artifactSha256": "f1a2da3605c1e84a849b40cbaf13f17353a29e99cfa2c139ae16bfc3006deadf"
 }

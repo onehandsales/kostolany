@@ -75,7 +75,7 @@ REQ-MEDIA-001 · 같은 listening store. UUID path, body/query 없음. 본인 AU
 
 공급자 중립 포트는 start(input,binding,outputLocator),inspect(taskId),inspectOutput(locator),deleteOutput(locator)다. 요청 전에 자원 UUID/generation의 불변 output prefix와 lease를 저장한다. taskId를 받으면 즉시 영속화하고 그 ID로 결과를 조회한다. **시작 응답 유실과 taskId 없는 unknown은 자동 start 재시도 금지**다. 공급자가 고유 output으로 완전 결과를 확인할 수 있을 때만 복구하고 그렇지 않으면 unknown·경보로 남긴다. failed가 공급자에서 확정됐거나 시도가 전송되지 않았음이 증명된 경우에만 동일 자원 잠금 아래 재시도한다.
 
-Polly는 가능한 공급자 후보이며 S3 output과 작업 보존 기한을 실제 설정에서 확인해야 한다. Polly의 한 작업 입력 한도보다 큰 콘텐츠를 앞부분만 합성하지 않는다. **대형 입력 분할·연결 또는 다른 엔진의 확정 매핑은 MM-P01에 포함**한다. 분할을 채택하려면 각 part의 독립 task receipt·누락 없는 순서·최종 MP3 duration/seek 검증까지 상세를 추가한 뒤 해당 분기를 재검토한다. 현재11개 테이블만으로 미정 공급자의 분할 작업이 구현 완료된 것처럼 표현하지 않는다.
+Polly는 가능한 공급자 후보이며 S3 output과 작업 보존 기한을 실제 설정에서 확인해야 한다. Polly의 한 작업 입력 한도보다 큰 콘텐츠를 앞부분만 합성하지 않는다. **대형 입력 분할·연결 또는 다른 엔진의 확정 매핑은 MM-P01에 포함**한다. 분할 계획·조각별 receipt·누락 없는 순서·세대 보호는 [6사안 보완의 MM-P01](../CONDITIONAL_CONTRACTS.md#2-mm-p01--15개-음성-매핑과-긴-본문)과 AUD03에 이미 상세화했다. 최종 디코딩·duration/seek, 실제 15개 매핑과 공급자별 긴 본문 합성·응답 유실 복구는 실행 검증이 남아 있다. 기술 설계 작성과 실제 공급자 구현 완료를 구분한다.
 
 완성 후보는 허용 공급자/저장소에서만 내려받고 MIME/실제 디코딩·전체 byteLength/hash/duration을 확인한다. private Storage의 새 immutable key에 올린 다음 동일 lease/generation에서 ready를 commit한다. DB 실패 뒤 재처리는 같은 key 검사로 복구하고 새 합성을 시작하지 않는다. orphan output은 확정 미참조·현재 generation 검증 뒤 정리한다. worker 재시도/secret 로그 금지는 영역 기준과 같다.
 
