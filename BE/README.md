@@ -1,4 +1,10 @@
-# 백엔드 공통 기반·계정·온보딩 API
+# 백엔드 공통 기반·계정·온보딩·개인 관계 API
+
+**최종 추가 검토:** [S7-M07 순서 고정 경합 검증](../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207), 최신check150개 성공. 제품 코드 불변·bootJar UP-TO-DATE/해시 일치. 이번 범위의 발견된 미해결 제품 오류0, 실제 연결 잔여는 유지한다.
+
+**최신 추가 재검토:** [관계 검증2개 보강](../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207), 전체check149개 성공. 제품 코드 불변·bootJar UP-TO-DATE와 기존 해시/현재 클래스 일치 확인. 아래147개는 최초 구현 실행 이력이다.
+
+서비스7 네 번째 묶음의 [작가 이메일·개인 설정 조회·Mute/Block4개 API](../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-final-review)를 구현했다. COM-004는 mutes/blocks/hiddenStories를 모두 조회한다. 실제 제품 HTTP↔일반PG·별도 재검토 후 전체check147개 성공, bootJar 새 생성. 발송·Show less/Undo 변경·FE/기기·실제 공급자는 후속이다. 아래 이전 수치는 당시 실행 이력이다.
 
 서비스7 세 번째 묶음의 [토픽·추천·팔로우·온보딩6개 API](../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)를 추가했다. 추가 재검토 후 전체check123개 성공은 일반PG/Spring 범위이며 실제 카탈로그 입력·Supabase/FE/OS/기기 연결은 후속이다.
 
@@ -8,7 +14,7 @@
 
 `com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. 현재 `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정·세 종류 명령 영수증을 소유한다. `assets`는 사진 참조의 준비 보호 이전, `library`는 bootstrap 기본 Reading list 보장에 필요한 최소 공개 application 계약만 제공한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 소유한다. 진행 원본/영수증은 account 공개 저장 계약으로 보존한다. application service가 transaction을 소유하며 별도 업로드·목록 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account3개·discovery/community/onboarding 각1개로 **6개, HTTP 연산은14개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 Entity/service는 `src/test`에만 있다.
+- 제품 Controller는 account3개·community3개·discovery/onboarding 각1개로 **8개, HTTP 연산은18개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 Entity/service는 `src/test`에만 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.

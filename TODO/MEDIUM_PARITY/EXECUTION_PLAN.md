@@ -1,5 +1,13 @@
 # Medium Parity 실행 계획
 
+**네 번째 묶음 후속 커밋 승인 — 2026-12-07:** 사용자 요청으로 [관계 API 구현·최종 검토](../BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207)를 로컬 커밋한다. 아래 해당 작업의 커밋 제외 표현은 당시 이력이며 push·배포·다음 묶음은 시작하지 않는다.
+
+**네 번째 묶음 최종 추가 검토 — 2026-12-07:** [S7-M07](../BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207)의 차단 선행 경합을 실제 HTTP/DB로 확인하고 전체check150개 성공. 제품 불변·별도 검토 후 이번 범위의 발견된 미해결 오류0. 조건부·실제 연결 잔여를 유지하고 다음 묶음/커밋 없이 종료한다.
+
+**네 번째 묶음 추가 재검토 — 2026-12-07:** [S7-M06](../BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207) 조회/rollback 시험2개를 보강하고 전체check149개 성공을 확인했다. 새 제품 결함은 확인되지 않아 제품 코드·DDL/OpenAPI는 그대로이며 bootJar는 UP-TO-DATE·해시 일치다. API18개·조건부9행/6사안·다음 후보와 미검증 경계 유지, 다음 묶음/커밋/push 미실행.
+
+**서비스7 네 번째 묶음 — 2026-12-07:** `aa6c45d` 기준 [COM-003~006 제품 구현·최종 검증](../BACKEND_RELATIONSHIP_RESULT.md#relationship-final-review). A 개인 설정 세 종류 조회→B 작가 이메일→C 음소거→D 차단→E 연결·별도 검토 완료. 새4개 포함 제품 API18개, 전체check147개 성공·bootJar 새 생성. 실제 카탈로그·Supabase 프로젝트·메일·FE/기기·조건부9행/6사안은 유지한다. 다음 후보는 COM-007 Show less/Undo·LIB-023 scope와 선행 Story 접근 계약이며 이번에 시작하지 않는다. 커밋/push/배포 없이 보고 후 정지한다. 아래 이전 안내는 당시 이력이다.
+
 **세 번째 묶음 후속 커밋 승인 — 2026-12-07:** 사용자 요청으로 [구현·추가 검토 결과](../BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)를 로컬 커밋한다. 아래 해당 작업의 커밋 제외 문구는 당시 이력이며 push·배포·다음 관계 기능 착수는 승인 범위가 아니다.
 
 **서비스7 세 번째 묶음 구현·검증 — 2026-12-07:** `ab290aa` 기준 [토픽·추천·팔로우·온보딩6개 API 결과](../BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207). A→B→C→D 완료, 실제 제품 HTTP↔일반PG·추가 경계2시험 보강 후 전체check123개 성공(이전121개 이력은 결과 문서에 보존). 제품 API는 기존8개 포함14개이며 전체115개 완료는 아니다. 실제 카탈로그 입력·Auth/Storage·FE/OS/기기와 조건부9행/6사안은 유지한다. 다음 후보는 COM-003 작가 이메일 선택과 Mute/Block 관계 API이며 이번에 시작하지 않는다. 커밋/push 없이 보고 후 정지한다. 아래 과거 미착수/다음 안내는 당시 이력이다.

@@ -31,6 +31,9 @@ class CatalogQuery(private val repository: CatalogRepository, private val profil
     /** 문맥별 명시 추천 배치를 기존 순서로 읽는다. */
     fun placements(context: String): List<Placement> = repository.placements(context)
 
+    /** 개인 설정 관리에 쓰는 카탈로그 순서는 추천 슬롯과 분리한다. */
+    fun managementOrder(): Map<Target, Placement> = repository.managementOrder().associateBy { it.target }
+
     /** 각 종류의 직접 소유 query를 일괄 호출하며 항목별 N+1 조회를 만들지 않는다. */
     fun targets(targets: Set<Target>): Map<Target, TargetDisplay> {
         val writers = profiles.read(targets.filter { it.kind == "writer" }.map { it.id }.toSet()).values.map { p ->

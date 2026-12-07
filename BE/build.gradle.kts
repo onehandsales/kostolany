@@ -87,6 +87,7 @@ tasks.withType<Test>().configureEach {
         "validation/docker",
         "validation/account-contract.cjs",
         "validation/onboarding-contract.cjs",
+        "validation/relationship-contract.cjs",
         fileTree("../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY") { include("*.md") },
         "../AGENT/DESIGN/DB_API_DETAIL/ACCOUNT.md",
         "../AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json",

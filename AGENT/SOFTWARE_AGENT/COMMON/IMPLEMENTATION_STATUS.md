@@ -1,5 +1,11 @@
 # 현재 상태와 다음 작업
 
+**네 번째 묶음 최종 추가 검토 — 2026-12-07:** [S7-M07](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207) 순서 고정 경합 보강 후 최신check150개 성공·제품 불변. 이번 범위의 발견된 미해결 제품 오류0, 누적18개 API·실제 연결 잔여·조건부9행/6사안 유지.
+
+**네 번째 묶음 추가 재검토 — 2026-12-07:** [S7-M06 검증2개 보강](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207), 최신check149개 성공. 제품 코드 불변·bootJar UP-TO-DATE/기존 해시 일치. API18개와 실제 연결 잔여·조건부9행/6사안 유지. 아래147개는 최초 구현 이력이다.
+
+**서비스7 네 번째 묶음 — 2026-12-07:** [이메일 선택·개인 관계 설정4개 API](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-final-review)를 제품 구현하고 일반PG/Spring HTTP·별도 재검토 후 전체check147개 성공·bootJar 새 생성을 확인했다. 누적 API18개. 조건부9행/6사안, 실제 카탈로그·Supabase 프로젝트·메일·FE/기기 잔여 유지. 다음 기능은 자동 착수하지 않는다.
+
 **서비스7 세 번째 묶음 — 2026-12-07:** [토픽·추천·팔로우·온보딩6개 API](../../../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)의 제품 구현·일반PG/Spring HTTP·추가 재검토 후 전체check123개 성공을 확인했다. 제품 코드는 추가 변경하지 않았고 기능 간 페이지/추천2시험을 보강했다. 누적 제품 API14개, 실제 카탈로그 입력·Auth/Storage·FE/OS/기기는 미완료다. 조건부9행/6사안 유지. 다음 COM-003/관계 기능은 시작하지 않고 보고 후 정지한다.
 
 **서비스7 계정 구현 — 2026-12-07:** [계정/bootstrap·프로필·기본 읽기/표시 설정8개 API](../../../TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review)의 실제 제품 구현과 일반PG/Spring 검증을 수행했다. 실제 Auth/Storage·FE/기기 연결, 온보딩 및 다른 업무는 후속이다. 조건부9행/6사안 유지; 아래 공통 기반 당시 미착수는 이력이다.

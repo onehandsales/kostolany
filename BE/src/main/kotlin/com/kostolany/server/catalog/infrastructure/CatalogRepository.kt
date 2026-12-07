@@ -17,6 +17,9 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: Obje
     /** 슬롯 이름은 검증한 문맥에서만 결정하며 데이터가 없으면 빈 목록을 유지한다. */
     fun placements(context: String): List<Placement> = jdbc.query("SELECT id,target_kind,coalesce(writer_id,publication_id,topic_id),position,version FROM app.discovery_placement WHERE context_kind='global' AND slot=? ORDER BY position,id", { r, _ -> Placement(r.getObject(1, UUID::class.java), Target(r.getString(2), r.getObject(3, UUID::class.java)), r.getInt(4), r.getLong(5)) }, if (context == "explore") "explore_suggestions" else context)
 
+    /** 일반 카탈로그의 글·목록은 관계 관리 대상이 아니므로 종류를 원본 조회에서 한정한다. */
+    fun managementOrder(): List<Placement> = jdbc.query("SELECT id,target_kind,coalesce(writer_id,publication_id),position,version FROM app.discovery_placement WHERE context_kind='global' AND slot='catalog' AND target_kind IN ('writer','publication') ORDER BY position,id", { r, _ -> Placement(r.getObject(1, UUID::class.java), Target(r.getString(2), r.getObject(3, UUID::class.java)), r.getInt(4), r.getLong(5)) })
+
     /** Publication 표시값에 존재하지 않는 사진 asset이나 권한을 합성하지 않는다. */
     fun publications(ids: Set<UUID>): List<TargetDisplay> = if (ids.isEmpty()) emptyList() else jdbc.query("SELECT id,name,bio,avatar_bundle_key,reference_labels,active,version FROM app.publication WHERE id=ANY(?::uuid[])", { r, _ -> TargetDisplay(Target("publication", r.getObject(1, UUID::class.java)), r.getString(2), r.getString(3), null, r.getString(4), reference(mapper.readTree(r.getString(5)), false), r.getBoolean(6), r.getLong(7)) }, ids.joinToString(",", "{", "}"))
 

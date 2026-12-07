@@ -38,6 +38,12 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 관계 `S7-M07` — 2026-12-07: [최종 추가 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207)는 Block이 먼저 actor를 잠근 상태에서 대기한 Follow/email이 확정 뒤 거절되는 순서를 실제로 검증했다. JUnit1개/2경우 추가·최신check150개 성공. 제품/FE 불변, 마지막 별도 검토의 새 결함0·실제 연결/조건부 잔여 유지.
+
+서비스7 관계 `S7-M06` — 2026-12-07: [추가 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207)에서 숨긴 글 페이지/해제 표식/scope 종료와 기존 Mute/Block 수정 rollback 시험2개를 보강했다. 새 fixture의 필수 state 누락은 수정·실패 이력 보존. 최신check149개 성공, 제품 코드·FE·원본 설계와 조건부 판정 불변.
+
+서비스7 개인 관계 `S7-M01~05` — 2026-12-07: [COM-003~006 구현·최종 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-final-review). 시험 SQL/배열 비교/합성 필수값3건과 제품 카탈로그 대상/최대 순서2건을 수정·재실행했다. 전체check147개 성공, FE 미수정·기존 수명/timeout 기록 유지. Show less/Undo·scope·본문/목록/댓글 권한 소비, 실제 카탈로그·메일·FE adapter/기기와 조건부9행/6사안은 후속이다.
+
 서비스7 토픽·추천·팔로우·온보딩 `S7-O01~06` — 2026-12-07: [추가 재검토](BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)는 제품 변경 없이 경계2시험을 보강했고 전체123개 통과했다. [제품6개 API·현재 실행·후속 조건](BACKEND_ONBOARDING_RESULT.md#onboarding-final-review). typed target·서명 페이지·개인 필터·Follow/진행 영수증과 전이를 구현했다. COM-003/실제 이메일·카탈로그 입력·FE adapter/기기·조건부9행/6사안은 별도다. 기존 FE timeout/미확인 판정을 바꾸지 않는다.
 
 서비스7 계정 후속 `S7-A01~06` — 2026-12-07: [8개 API 구현·검증](BACKEND_ACCOUNT_RESULT.md#account-final-review). 명령 표식 물리명·정규화 길이·bootstrap 기본 목록 의존·시험 fixture를 보완했다. 실제 Auth/Storage·FE 연결·기기 수명은 후속이며 FE 기존 구현/timeout 이력·조건부9행/6사안을 변경하지 않는다.

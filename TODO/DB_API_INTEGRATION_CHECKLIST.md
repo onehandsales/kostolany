@@ -1,5 +1,11 @@
 # 서비스 5단계 내부 순서6 — 통합 작성·대조
 
+**서비스7 관계 최종 추가 검증 — 2026-12-07:** [S7-M07](BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207) 차단 선행 경합 검증 후 최신check150개 성공. 제품·DDL/OpenAPI 불변·Supabase 미실행, 설계/조건부 판정 유지.
+
+**서비스7 관계 추가 검증 — 2026-12-07:** [S7-M06](BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207)의 조회/기존행 rollback 시험2개 추가 후 최신check149개 성공. 제품/DDL/OpenAPI 불변·Supabase 이번 미실행, 설계·조건부 판정은 바꾸지 않는다.
+
+**서비스7 개인 관계 실행 연결 — 2026-12-07:** [COM-003~006의 실제 HTTP/일반PG와 추가 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-final-review), 전체check147개 성공. 기존 DDL V1~V4·OpenAPI·상세 체크리스트 판정 불변, 새 migration 없음. 이4개 실행을 Show less/Undo·발송·본문/목록/댓글·실제 Supabase/FE/기기 완료로 확대하지 않는다. 조건부9행/6사안 유지.
+
 **서비스7 온보딩 묶음 실행 연결 — 2026-12-07:** [DIS004/008·COM001/002·ACC005/006의 제품 HTTP/일반PG 검증](BACKEND_ONBOARDING_RESULT.md#onboarding-final-review). 원본DDL/V1~V4·OpenAPI 불변, 새 migration 없음. 이번 전체check121개는 제품 구현의 제한된 실행 근거이며 기존 서비스5 조건부9행/6사안과 실제 Supabase/FE/기기 잔여는 유지한다.
 
 **서비스7 계정 실행 연결 — 2026-12-07:** [8개 제품 API 검증](BACKEND_ACCOUNT_RESULT.md#account-final-review). 기존 V1~V4 불변, ACC004 요청의 정규화 후 길이2필드와 bootstrap→DB-LIB-01 추적만 보완했다. 전체115개 실행 또는 Supabase 재검증으로 승격하지 않는다. 신규 결과는 BE/build에 분리하고 기존 실행 근거를 보존한다.

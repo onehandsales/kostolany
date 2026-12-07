@@ -39,6 +39,15 @@ class FollowStorage(private val jdbc: JdbcTemplate) {
         return Relationship(target, active, email, version)
     }
 
+    /** 이메일 선택은 현재 Follow만 변경하고 가입 시각과 같은 값의 표시 시각을 보존한다. */
+    fun saveEmail(actor: UUID, current: FollowRecord, enabled: Boolean, at: Instant): Relationship {
+        check(current.value.active && current.value.target.kind == "writer")
+        val version = current.value.version + 1
+        val updated = if (current.value.emailEnabled == enabled) current.updatedAt else at
+        check(jdbc.update("UPDATE app.follow SET writer_email_enabled=?,version=?,updated_at=? WHERE actor_id=? AND id=?", enabled, version, Timestamp.from(updated), actor, current.id) == 1)
+        return current.value.copy(emailEnabled = enabled, version = version)
+    }
+
     /** actor·명령·operation의 원래 키로 찾아 대상 변경도 지문 충돌로 처리한다. */
     fun receipt(actor: UUID, operation: UUID): FollowReceipt? = jdbc.query("SELECT request_fingerprint,applied_version FROM app.command_receipt WHERE actor_id=? AND command_kind='community.follow.set' AND operation_id=?", { r, _ -> FollowReceipt(r.getBytes(1), r.getLong(2)) }, actor, operation).singleOrNull()
 
