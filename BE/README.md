@@ -1,12 +1,14 @@
-# 백엔드 공통 기반과 계정 API
+# 백엔드 공통 기반·계정·온보딩 API
+
+서비스7 세 번째 묶음의 [토픽·추천·팔로우·온보딩6개 API](../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)를 추가했다. 추가 재검토 후 전체check123개 성공은 일반PG/Spring 범위이며 실제 카탈로그 입력·Supabase/FE/OS/기기 연결은 후속이다.
 
 서비스7 첫 묶음에 이어 ACC-001/002/003/004/007/008/009/010의 실제 제품 API를 구현했다. 이번 검증과 제한은 [계정 구현 기록](../TODO/BACKEND_ACCOUNT_RESULT.md)이 원본이다. FE 연결·실제 Supabase 프로젝트 인증/Storage 연동은 미검증이다. [실행·검토 기록](../TODO/BACKEND_FOUNDATION_RESULT.md)과 [현재 단계](../TODO/MEDIUM_PARITY/EXECUTION_PLAN.md#service-delivery-20261204)를 함께 읽는다.
 
 ## 구조와 실행 경계
 
-`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. 현재 `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정·세 종류 명령 영수증을 소유한다. `assets`는 사진 참조의 준비 보호 이전, `library`는 bootstrap 기본 Reading list 보장에 필요한 최소 공개 application 계약만 제공한다. application service가 transaction을 소유하며 별도 업로드·목록 API나 범용 멱등 엔진은 없다.
+`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. 현재 `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정·세 종류 명령 영수증을 소유한다. `assets`는 사진 참조의 준비 보호 이전, `library`는 bootstrap 기본 Reading list 보장에 필요한 최소 공개 application 계약만 제공한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 소유한다. 진행 원본/영수증은 account 공개 저장 계약으로 보존한다. application service가 transaction을 소유하며 별도 업로드·목록 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account의 **3개, HTTP 연산은8개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 Entity/service는 `src/test`에만 있다.
+- 제품 Controller는 account3개·discovery/community/onboarding 각1개로 **6개, HTTP 연산은14개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 Entity/service는 `src/test`에만 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.
@@ -46,7 +48,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 위 socket 경로는 승인 후 실제 확인한 로컬 Unix socket으로 바꾼다. 미지정/TCP/원격 주소는 Docker 탐색 전에, 선택된 transport 불일치와 원격 host는 이미지 pull/컨테이너 생성 전에 거절한다. DB Test JVM의 `user.home`과 Docker 설정 경로는 `build/tmp/<task>/testcontainers-home`으로 격리하여 Testcontainers가 실제 사용자 홈 설정을 자동 저장하지 않게 한다. 시스템 HOME이나 Docker 설정은 바꾸지 않는다. DB task는 이전 결과의 UP-TO-DATE로 실행을 대신하지 않는다.
 
-합성 `auth.users(id)`는 시험 bootstrap이 별도 관리자로 생성한다. 이는 Supabase Auth의 trigger·권한·삭제·발급 동작 대체물이 아니다. **일반 PostgreSQL 성공을 Supabase 호환성으로 올리지 않는다.** 이번에는 별도 로컬Supabase에서도 관리객체·역할·Auth FK·migration·Spring 범위를 시험했다. 원격 프로젝트·로그인·Storage 정책·TLS/pooler는 여전히 미검증이며 아래 전용 실행 절차와 구현 기록을 따른다.
+합성 `auth.users(id)`는 시험 bootstrap이 별도 관리자로 생성한다. 이는 Supabase Auth의 trigger·권한·삭제·발급 동작 대체물이 아니다. **일반 PostgreSQL 성공을 Supabase 호환성으로 올리지 않는다.** 2026-12-06 첫 묶음에서는 별도 로컬Supabase의 관리객체·역할·Auth FK·migration·Spring 범위를 시험했다. 2026-12-07 계정/온보딩 묶음에서는 이를 재실행하지 않았다. 원격 프로젝트·로그인·Storage 정책·TLS/pooler는 여전히 미검증이며 아래 전용 실행 절차와 구현 기록을 따른다.
 
 결과는 `build/test-results/<task>/`, `build/reports/tests/<task>/`, `build/reports/contracts/`에 둔다. 각 Test task가 실행 직전 입력 SHA-256과 UTC 시각을 `build/reports/verification/`에 기록한다. 원본 DDL/OpenAPI/검증 SQL이 바뀌면 입력 의존성으로 재실행한다. 실패한 검사나 미실행 DB를 다른 task의 성공으로 합치지 않는다. 생성물과 `.gradle`은 Git 대상이 아니다.
 
@@ -73,6 +75,9 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.database.connect-timeout-seconds` / `APP_DATABASE_CONNECTTIMEOUTSECONDS` | TCP 연결 초,3 기본,1~10 |
 | `app.database.socket-timeout-seconds` / `APP_DATABASE_SOCKETTIMEOUTSECONDS` | JDBC socket 초,40 기본,statement 시간+5초 이상~120 |
 | `app.database.ssl-root-certificate-path` / `APP_DATABASE_SSLROOTCERTIFICATEPATH` | 선택, 읽을 수 있는 CA 파일 경로. 미지정 시 driver 기본 신뢰 설정; 실제 원격 TLS 시험 필요 |
+| `app.pagination.signing-key` / `APP_PAGINATION_SIGNINGKEY` | 필수, 표준 Base64로 주입한32~64 random bytes. 모든 서버 인스턴스 공유, 기본 키 없음; 교체 시 기존 cursor 재조회 |
+| `app.onboarding.show-welcome` / `APP_ONBOARDING_SHOWWELCOME` | boolean, true 기본. 가상 시작 단계에 사용하며 최초 저장 후 고정 |
+| `app.onboarding.show-membership` / `APP_ONBOARDING_SHOWMEMBERSHIP` | boolean, true 기본. false 분기도 지원; 구매/혜택 정책이 아님 |
 | `SERVER_ADDRESS/PORT` | loopback/8080 기본. 배포 bind 변경은 별도 환경 설정 |
 
 위 수치는 연결 자원과 실패 대기의 **기술 기본값**이다. 상품·발송 일정·제품 자료 보존 정책이 아니다. 실제 연결 예산은 `(rolling 배포 중 살아 있는 API 수 × pool 상한) + worker + migration + Supabase 관리 연결 + 예비`로 별도 확인한다. JDBC direct를 기본안으로 두며 IPv4 제약 때 session pooler는 별도 검증 후 선택한다. transaction pooler는 세션 SET/prepared statement/transaction 호환성을 확인하기 전 사용하지 않는다.
@@ -116,14 +121,14 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 프로필·설정은 `app.command_receipt`(논리 MutationReceipt)를 소비하고 원문·토큰을 저장하지 않는다. bootstrap은 Auth subject 자연 키와 같은 거래의 사용자/프로필/Reading list를 보장한다. 사진 연결은 assets 공개 서비스로 잠금과 준비 보호만 이전하며 업로드나 Storage URL을 만들지 않는다. 정규화 후 길이의 OpenAPI 확장 `x-normalized-maxLength`는 내장 AJV 검사기에 연결했다. 일반 OpenAPI 코드 생성기는 이 확장을 자동 강제하지 않으므로 FE의 기존 정규화와 서버 검증을 유지해야 한다.
 
-다음 승인 후보는 온보딩 ACC-005/006과 필요한 토픽·작가 선택/Follow의 공개 계약이다. 기존8개를 재구현하지 않고 의존 카탈로그·관계 흐름부터 순서를 정한다. 실제 로그인/원격 연결 전 프로젝트 signing key·issuer/audience/JWKS·publishable key, Auth 설정, 역할·FK·TLS/접속 방식을 확인한다. FE 연결·실제 로그인·기기 검사는 별도 범위다.
+추가 제품 경로는 GET `/v1/topics`, GET `/v1/recommendations`, GET `/v1/me/follows`, PUT `/v1/me/follows/{kind}/{targetId}`, GET `/v1/me/onboarding`, POST `/v1/me/onboarding/transitions`다. 추천은 explore/onboarding/refine 모두 지원한다. 카탈로그는 실제 persistence를 읽으며 운영 fixture 자동 입력은 없다. COM-002가 Follow 설정·해제를 담당하고 COM-003 작가 이메일 선택은 다음 후보다. 다음 관계 API의 범위·FE adapter·실제 카탈로그 준비는 [인계](../TODO/BACKEND_ONBOARDING_RESULT.md)를 따른다. 실제 로그인/원격 연결 전 프로젝트 signing key·issuer/audience/JWKS·publishable key, Auth 설정, 역할·FK·TLS/접속 방식을 확인한다. FE 연결·실제 로그인·기기 검사는 별도 범위다.
 
 
 <a id="local-supabase-stage7"></a>
 
 ## 전용 로컬 Supabase 검증과 자원 수명
 
-[2026-12-06 C/D 실행 결과](../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)는 첫 묶음 당시 근거다. 이번 계정 구현에서는 보존된 Supabase를 시작/초기화하지 않았고 해당 시험을 재실행하지 않았다. 전체 명령 `check supabaseTest bootJar --continue`에서 JUnit71/71·실패/skip0이었다. 제품 소스/DDL 불변으로 bootJar는 UP-TO-DATE였으며 jar hash와 test fixture 미포함을 확인했다. 일반PG9시험·Supabase1시험의 검증 범위를 합쳐 전체 업무 연동으로 표현하지 않는다.
+[2026-12-06 C/D 실행 결과](../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)는 첫 묶음 당시 근거다. 이번 계정/온보딩 구현에서는 보존된 Supabase를 시작/초기화하지 않았고 해당 시험을 재실행하지 않았다. 전체 명령 `check supabaseTest bootJar --continue`에서 JUnit71/71·실패/skip0이었다. 제품 소스/DDL 불변으로 bootJar는 UP-TO-DATE였으며 jar hash와 test fixture 미포함을 확인했다. 일반PG9시험·Supabase1시험의 검증 범위를 합쳐 전체 업무 연동으로 표현하지 않는다.
 
 이 시험은 **전용 신규 Supabase 프로젝트에서 한 번 적용하는 시험**이다. 이미 app/app_migrations/foundation_fixture 또는 시험 역할이 있으면 거절하며 재실행하려고 자동삭제/clean/reset하지 않는다. 첫 시험 내 migration replay=0 검사는 기존 설치에 중복 적용하지 않는다는 뜻이다. 현재 보존 볼륨에는 이미 적용 결과가 있으므로 다시 supabaseTest를 실행하면 신규 조건에서 실패하는 것이 정상이다. 보존 데이터가 필요 없는지 확인하고 전용 볼륨의 명시적 정리 승인을 받은 뒤에만 새 상태 재현을 준비한다. 일반PG의9시험은 매번 새 일회성 컨테이너에서 자동 재현된다.
 

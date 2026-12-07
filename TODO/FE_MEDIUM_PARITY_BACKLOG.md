@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 토픽·추천·팔로우·온보딩 `S7-O01~06` — 2026-12-07: [추가 재검토](BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)는 제품 변경 없이 경계2시험을 보강했고 전체123개 통과했다. [제품6개 API·현재 실행·후속 조건](BACKEND_ONBOARDING_RESULT.md#onboarding-final-review). typed target·서명 페이지·개인 필터·Follow/진행 영수증과 전이를 구현했다. COM-003/실제 이메일·카탈로그 입력·FE adapter/기기·조건부9행/6사안은 별도다. 기존 FE timeout/미확인 판정을 바꾸지 않는다.
+
 서비스7 계정 후속 `S7-A01~06` — 2026-12-07: [8개 API 구현·검증](BACKEND_ACCOUNT_RESULT.md#account-final-review). 명령 표식 물리명·정규화 길이·bootstrap 기본 목록 의존·시험 fixture를 보완했다. 실제 Auth/Storage·FE 연결·기기 수명은 후속이며 FE 기존 구현/timeout 이력·조건부9행/6사안을 변경하지 않는다.
 
 서비스7 C/D 후속 `S7-C01~05` — 2026-12-06: [DB 실행·재검토](BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206)에 fixture JDBC URL·migration 거절 원인·독립version경합·loopback 바인딩·실제 로컬Supabase 관리객체 대조를 기록했다. 담당은 백엔드 공통 기반이며 이번71시험/전체check 성공으로 승인된 C/D 실행 범위를 마쳤다. 기존 S7-R07 실제 권한 거절도 확인했다. 원격프로젝트/Auth발급·Storage/Data API·TLS/pooler·업무 권한은 기능/배포별 후속이며 조건부9행/6사안은 유지한다. 아래 환경 대기는 이전 기록이다.

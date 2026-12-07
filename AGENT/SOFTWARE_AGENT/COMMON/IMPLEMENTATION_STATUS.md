@@ -1,5 +1,7 @@
 # 현재 상태와 다음 작업
 
+**서비스7 세 번째 묶음 — 2026-12-07:** [토픽·추천·팔로우·온보딩6개 API](../../../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)의 제품 구현·일반PG/Spring HTTP·추가 재검토 후 전체check123개 성공을 확인했다. 제품 코드는 추가 변경하지 않았고 기능 간 페이지/추천2시험을 보강했다. 누적 제품 API14개, 실제 카탈로그 입력·Auth/Storage·FE/OS/기기는 미완료다. 조건부9행/6사안 유지. 다음 COM-003/관계 기능은 시작하지 않고 보고 후 정지한다.
+
 **서비스7 계정 구현 — 2026-12-07:** [계정/bootstrap·프로필·기본 읽기/표시 설정8개 API](../../../TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review)의 실제 제품 구현과 일반PG/Spring 검증을 수행했다. 실제 Auth/Storage·FE/기기 연결, 온보딩 및 다른 업무는 후속이다. 조건부9행/6사안 유지; 아래 공통 기반 당시 미착수는 이력이다.
 
 **서비스7 C/D 최신 실행 — 2026-12-06:** [이번 DB 실행과 인계](../../../TODO/BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 일반PostgreSQL17.12·실제Spring transaction/권한/경합·고정 로컬Supabase 관리객체/FK/역할 적용 범위를 확인했다. 전체check+supabaseTest·JUnit71/71, 승인된 공통 기반 첫 묶음 완료. 실제Supabase 프로젝트·업무 API/FE·기기/공급자 미완료, 조건부9행/6사안 유지. 아래 환경 대기 판정은 과거 이력이다.

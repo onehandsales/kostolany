@@ -544,3 +544,8 @@ HEAD3699379, 기존 미커밋19파일과12절의 변경을 보존하고 시작1,
 ## 서비스7 계정 구현 소비 인계 — 2026-12-07
 
 [계정8개 API 구현 결과](BACKEND_ACCOUNT_RESULT.md#account-final-review)에서 S6-R01~06과 공통 기반을 실제 제품 HTTP로 소비했다. 정규화 후 길이2필드와 bootstrap→Reading list 직접 의존 누락을 근거에 따라 보완했다. 기존 서비스6 전수 검토를 새로 수행한 것은 아니며, 아래/이전 완료 집계의 실제 공급자·FE/기기 미검증 및 조건부9행/6사안은 유지한다. 신규 DB 구조나 migration 변경은 없다.
+
+
+## 서비스7 토픽·추천·팔로우·온보딩 소비 인계 — 2026-12-07
+
+[세 번째 묶음6개 API 결과](BACKEND_ONBOARDING_RESULT.md#onboarding-final-review)는 기존6단계 계약을 실제 제품 HTTP/일반PG에서 소비한 근거다. 이번121개 검사와 서비스6 당시 정적/DB 시험을 구분한다. DDL/OpenAPI·상세 판정은 변경하지 않았고 서비스5 조건부9행/6사안·실제 카탈로그 입력·Supabase/FE/기기 잔여는 유지한다. 다음 COM-003 및 관계 API는 별도 승인 범위다.

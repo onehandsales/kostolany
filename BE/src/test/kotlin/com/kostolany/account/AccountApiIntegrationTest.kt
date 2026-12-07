@@ -102,6 +102,7 @@ class AccountApiIntegrationTest {
                     "server.port" to "0", "server.address" to "127.0.0.1", "spring.main.banner-mode" to "off",
                     "app.database.url" to properties.url, "app.database.username" to properties.username, "app.database.password" to properties.password,
                     "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
+                    "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
                     "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
                 ),
             ).run("--server.port=0", "--server.address=127.0.0.1") as ServletWebServerApplicationContext

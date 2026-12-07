@@ -1,5 +1,7 @@
 # 서비스 5단계 내부 순서6 — 통합 작성·대조
 
+**서비스7 온보딩 묶음 실행 연결 — 2026-12-07:** [DIS004/008·COM001/002·ACC005/006의 제품 HTTP/일반PG 검증](BACKEND_ONBOARDING_RESULT.md#onboarding-final-review). 원본DDL/V1~V4·OpenAPI 불변, 새 migration 없음. 이번 전체check121개는 제품 구현의 제한된 실행 근거이며 기존 서비스5 조건부9행/6사안과 실제 Supabase/FE/기기 잔여는 유지한다.
+
 **서비스7 계정 실행 연결 — 2026-12-07:** [8개 제품 API 검증](BACKEND_ACCOUNT_RESULT.md#account-final-review). 기존 V1~V4 불변, ACC004 요청의 정규화 후 길이2필드와 bootstrap→DB-LIB-01 추적만 보완했다. 전체115개 실행 또는 Supabase 재검증으로 승격하지 않는다. 신규 결과는 BE/build에 분리하고 기존 실행 근거를 보존한다.
 
 **서비스7 C/D 실행 연결 — 2026-12-06:** [공통 기반 최신 실행](BACKEND_FOUNDATION_RESULT.md#service7-database-execution-20261206). 원본DDL 불변, Flyway 신규/복구·권한·실제Spring·일반PG9시험 및 로컬Supabase1시험 통과. 전체check 성공이며 실제 원격프로젝트/공급자·서비스5 계약 확정과 구분한다. 조건부9행/6사안은 그대로다. 아래 Supabase/서버 미검증은 각 당시 범위의 기록이다.

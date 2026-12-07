@@ -1,5 +1,7 @@
 # 통합 추적표
 
+**서비스7 온보딩 묶음 추적 — 2026-12-07:** [이번6개 API→제품/시험](../../../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-implementation)·[최종 실행](../../../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-final-review). 기존 API/요구/테이블 연결은 유지하고6개 API의 제한된 HTTP/일반PG 판정만 갱신했다. 실제 카탈로그·Supabase 프로젝트·FE/기기·전체115개 실행과 구분한다.
+
 **서비스7 계정 추적 보완 — 2026-12-07:** [실제8개 API→제품 소스→시험](../../../TODO/BACKEND_ACCOUNT_RESULT.md#account-final-review). ACCOUNT에 이미 있던 ACC-002→DB-LIB-01(기본 Reading list) 및 연결 AUTH4개 요구의 누락을 양방향 보완했다. 물리 구조/전체 API 수는 그대로다. 기존 execution/데이터 시나리오 표시는 설계·과거 실행 시점이고 이번8개 HTTP 실행 범위는 위 기록을 따른다.
 
 **서비스6 검토 — 2026-12-06:** [요구/테이블/API별 판정](../../../TODO/DB_API_STAGE6_REVIEW.md). 기존 ID/연결을 재사용하고26개 제한된 DB 데이터 시나리오와 추적을 맞췄다. 실제 HTTP·Supabase·서버 연동 및 전체 계약 확정은 별도다.
@@ -182,8 +184,8 @@
 | API-ACC-002 | `PUT /v1/me/bootstrap` | REQ-AUTH-001, REQ-AUTH-002, REQ-AUTH-004, REQ-AUTH-005 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
 | API-ACC-003 | `GET /v1/me/profile` | REQ-SET-002, REQ-SOC-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
 | API-ACC-004 | `PUT /v1/me/profile` | REQ-SET-002, REQ-SOC-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
-| API-ACC-005 | `GET /v1/me/onboarding` | REQ-AUTH-005, REQ-AUTH-006 | 구조 통합·실행 미검증 |
-| API-ACC-006 | `POST /v1/me/onboarding/transitions` | REQ-AUTH-005, REQ-AUTH-006 | 구조 통합·실행 미검증 |
+| API-ACC-005 | `GET /v1/me/onboarding` | REQ-AUTH-005, REQ-AUTH-006 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
+| API-ACC-006 | `POST /v1/me/onboarding/transitions` | REQ-AUTH-005, REQ-AUTH-006 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
 | API-ACC-007 | `GET /v1/me/preferences/reading` | REQ-READ-002 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
 | API-ACC-008 | `PUT /v1/me/preferences/reading` | REQ-READ-002 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
 | API-ACC-009 | `GET /v1/me/preferences/display` | REQ-SET-001 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE 미검증 |
@@ -205,8 +207,8 @@
 | API-CNT-008 | `GET /v1/publishing/topics` | REQ-WRITE-005 | 구조 통합·실행 미검증 |
 | API-CNT-009 | `GET /v1/me/publishing/publications` | REQ-WRITE-005, REQ-WRITE-006 | 구조 통합·실행 미검증 |
 | API-CNT-010 | `GET /v1/mention-candidates` | REQ-WRITE-003 | 구조 통합·실행 미검증 |
-| API-COM-001 | `GET /v1/me/follows` | REQ-AUTH-005, REQ-DISC-004, REQ-SET-002, REQ-SOC-002 | 구조 통합·실행 미검증 |
-| API-COM-002 | `PUT /v1/me/follows/{kind}/{targetId}` | REQ-AUTH-005, REQ-DISC-004, REQ-SOC-002 | 구조 통합·실행 미검증 |
+| API-COM-001 | `GET /v1/me/follows` | REQ-AUTH-005, REQ-DISC-004, REQ-SET-002, REQ-SOC-002 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
+| API-COM-002 | `PUT /v1/me/follows/{kind}/{targetId}` | REQ-AUTH-005, REQ-DISC-004, REQ-SOC-002 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
 | API-COM-003 | `PUT /v1/me/writer-email-subscriptions/{writerId}` | REQ-NOTI-002, REQ-SET-002, REQ-SOC-002 | 구조 통합·실행 미검증 |
 | API-COM-004 | `GET /v1/me/moderation-preferences` | REQ-DISC-004, REQ-DISC-005, REQ-SET-002, REQ-SOC-003 | 구조 통합·실행 미검증 |
 | API-COM-005 | `PUT /v1/me/mutes/{kind}/{targetId}` | REQ-DISC-004, REQ-SOC-003 | 구조 통합·실행 미검증 |
@@ -230,11 +232,11 @@
 | API-DIS-001 | `GET /v1/feed` | REQ-DISC-001, REQ-DISC-004, REQ-DISC-005 | 구조 통합·실행 미검증 |
 | API-DIS-002 | `GET /v1/explore` | REQ-DISC-002, REQ-DISC-003 | 구조 통합·실행 미검증 |
 | API-DIS-003 | `GET /v1/search` | REQ-DISC-002 | 구조 통합·실행 미검증 |
-| API-DIS-004 | `GET /v1/topics` | REQ-AUTH-005, REQ-DISC-002, REQ-DISC-003, REQ-DISC-004 | 구조 통합·실행 미검증 |
+| API-DIS-004 | `GET /v1/topics` | REQ-AUTH-005, REQ-DISC-002, REQ-DISC-003, REQ-DISC-004 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
 | API-DIS-005 | `GET /v1/topics/{topicId}` | REQ-DISC-003 | 구조 통합·실행 미검증 |
 | API-DIS-006 | `GET /v1/topics/{topicId}/stories` | REQ-DISC-003, REQ-READ-001 | 구조 통합·실행 미검증 |
 | API-DIS-007 | `GET /v1/curations/{curationId}` | REQ-DISC-003 | 구조 통합·실행 미검증 |
-| API-DIS-008 | `GET /v1/recommendations` | REQ-AUTH-005, REQ-DISC-003, REQ-DISC-004 | 구조 통합·실행 미검증 |
+| API-DIS-008 | `GET /v1/recommendations` | REQ-AUTH-005, REQ-DISC-003, REQ-DISC-004 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
 | API-DIS-009 | `GET /v1/identities/{kind}/{identityId}` | REQ-DISC-003, REQ-SHARE-001, REQ-SOC-001 | 구조 통합·실행 미검증 |
 | API-DIS-010 | `GET /v1/identities/{kind}/{identityId}/stories` | REQ-DISC-003, REQ-SOC-001, REQ-WRITE-007 | 구조 통합·실행 미검증 |
 | API-DIS-011 | `GET /v1/identities/{kind}/{identityId}/lists` | REQ-LIST-005, REQ-LIST-006, REQ-SOC-001 | 구조 통합·실행 미검증 |

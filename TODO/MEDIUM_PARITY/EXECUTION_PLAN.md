@@ -1,5 +1,9 @@
 # Medium Parity 실행 계획
 
+**세 번째 묶음 후속 커밋 승인 — 2026-12-07:** 사용자 요청으로 [구현·추가 검토 결과](../BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207)를 로컬 커밋한다. 아래 해당 작업의 커밋 제외 문구는 당시 이력이며 push·배포·다음 관계 기능 착수는 승인 범위가 아니다.
+
+**서비스7 세 번째 묶음 구현·검증 — 2026-12-07:** `ab290aa` 기준 [토픽·추천·팔로우·온보딩6개 API 결과](../BACKEND_ONBOARDING_RESULT.md#onboarding-rereview-20261207). A→B→C→D 완료, 실제 제품 HTTP↔일반PG·추가 경계2시험 보강 후 전체check123개 성공(이전121개 이력은 결과 문서에 보존). 제품 API는 기존8개 포함14개이며 전체115개 완료는 아니다. 실제 카탈로그 입력·Auth/Storage·FE/OS/기기와 조건부9행/6사안은 유지한다. 다음 후보는 COM-003 작가 이메일 선택과 Mute/Block 관계 API이며 이번에 시작하지 않는다. 커밋/push 없이 보고 후 정지한다. 아래 과거 미착수/다음 안내는 당시 이력이다.
+
 **계정 커밋 후 추가 검토 — 2026-12-07:** `a2b5d7c` 구현 커밋과 [추가 경계 시험·재검토](../BACKEND_ACCOUNT_RESULT.md#account-post-commit-review-20261207)를 연결한다. 실제 공급자·FE/기기 및 조건부9행/6사안은 유지하고 다음 기능은 시작하지 않는다.
 
 **서비스7 두 번째 묶음 구현·검증 — 2026-12-07:** `48b70cd` 기준 [계정·프로필·기본 설정8개 API 결과](../BACKEND_ACCOUNT_RESULT.md#account-final-review). A→B→C→D→E를 마쳤고 실제 제품 HTTP/일반PG·Auth 대역을 검증했다. 조건부9행/6사안·실제 Auth/Storage·FE/기기 잔여 유지. 다음 후보는 온보딩과 필요한 카탈로그/Follow 계약이며 이번에 시작하지 않는다. Git 커밋/push 없이 결과 보고 후 정지한다. 아래 첫 묶음 및 과거 미착수 판정은 당시 이력이다.
