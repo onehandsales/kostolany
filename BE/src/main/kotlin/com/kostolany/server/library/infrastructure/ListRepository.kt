@@ -1,0 +1,33 @@
+package com.kostolany.server.library.infrastructure
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.kostolany.server.library.application.ItemRecord
+import com.kostolany.server.library.application.ListRecord
+import com.kostolany.server.library.application.ListSavedState
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Repository
+import java.sql.ResultSet
+import java.util.UUID
+/** 목록 소유 원본을 묶어서 조회하며 앱 GET에서 초기화나 보충 쓰기를 하지 않는다. */
+@Repository
+class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** 삭제 원본은 명령 replay의 현재 결과 판정에만 사용한다. */
+    fun find(id: UUID, lock: Boolean = false): ListRecord? = jdbc.query("SELECT * FROM app.story_list WHERE id=?${if (lock) " FOR NO KEY UPDATE" else ""}", { r, _ -> list(r) }, id).singleOrNull()
+
+    /** 기본 목록을 먼저 두고 생성 시각과 식별자로 소유 목록 순서를 고정한다. */
+    fun owned(actor: UUID): List<ListRecord> = jdbc.query("SELECT * FROM app.story_list WHERE owner_user_id=? AND deleted_at IS NULL ORDER BY CASE kind WHEN 'reading' THEN 0 ELSE 1 END,created_at,id", { r, _ -> list(r) }, actor)
+
+    /** 여러 목록의 항목을 한 쿼리로 읽고 현재 위치 순서를 유지한다. */
+    fun items(ids: Set<UUID>): List<ItemRecord> {
+        if (ids.isEmpty()) return emptyList()
+        return jdbc.query("SELECT list_id,story_id,incarnation,position,note,version FROM app.list_item WHERE list_id IN (${ids.joinToString { "?" }}) ORDER BY list_id,position,story_id", { r, _ -> ItemRecord(r.getObject(1, UUID::class.java), r.getObject(2, UUID::class.java), r.getObject(3, UUID::class.java), r.getInt(4), r.getString(5), r.getLong(6)) }, *ids.toTypedArray())
+    }
+
+    /** 만료된 공개 epoch의 저장 의도는 집계에서 제외하되 개인 버전 표식은 보존한다. */
+    fun saved(ids: Set<UUID>, actor: UUID?): Map<UUID, ListSavedState> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc.query("SELECT l.id,coalesce(bool_or(s.saver_id=? AND s.active AND s.saved_public_epoch=l.public_epoch AND l.visibility='public' AND l.deleted_at IS NULL),false),coalesce(max(s.version) FILTER (WHERE s.saver_id=?),0),count(*) FILTER (WHERE s.active AND s.saved_public_epoch=l.public_epoch AND l.visibility='public' AND l.deleted_at IS NULL) FROM app.story_list l LEFT JOIN app.saved_list s ON s.list_id=l.id WHERE l.id IN (${ids.joinToString { "?" }}) GROUP BY l.id", { r, _ -> r.getObject(1, UUID::class.java) to ListSavedState(r.getBoolean(2), r.getLong(3), r.getLong(4)) }, actor, actor, *ids.toTypedArray()).toMap()
+    }
+
+    /** DB 원본을 내부 조회 값으로 변환하며 nullable 삭제 필드를 임의 기본값으로 만들지 않는다. */
+    private fun list(r: ResultSet): ListRecord = ListRecord(r.getObject("id", UUID::class.java), r.getObject("owner_user_id", UUID::class.java), r.getObject("owner_publication_id", UUID::class.java), r.getString("kind"), r.getString("name"), r.getString("description"), r.getString("visibility"), r.getLong("version"), r.getLong("metadata_version"), r.getLong("composition_version"), r.getLong("public_epoch"), mapper.readTree(r.getString("reference_display")), r.getTimestamp("deleted_at")?.toInstant(), r.getTimestamp("created_at").toInstant(), r.getTimestamp("updated_at").toInstant())
+}

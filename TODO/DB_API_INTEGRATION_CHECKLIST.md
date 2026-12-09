@@ -209,3 +209,8 @@ PostgreSQL 실행 도구(psql/postgres/initdb/pg_ctl)가 이번 확인에서도 
 ## 서비스7 공통 기반 연결 — 2026-12-06
 
 [구현·검증 기록](BACKEND_FOUNDATION_RESULT.md)을 추가했다. ACCOUNT의 기존 대소문자 정규화 의미에 맞춰 OpenAPI UUID pattern 한 곳을 보완했으며 API115/테이블73/컬럼831·조건부9행/6사안은 유지한다. 이번 OpenAPI 정적 결과는 BE/build/reports/contracts에 별도 기록한다. 기존 validation 결과 JSON은 당시 입력 해시의 이력이다. Flyway 실행 자원은 원본 네 DDL의 외곽 transaction만 제거하여 생성/대조했고, 실제 Spring DB·권한·migration·주석 시험은 환경 승인 대기다. 통합/DB/서비스5 전체 완료로 표시하지 않는다.
+
+
+## 서비스7 목록 원본 소비 연결 — 2026-12-09
+
+[일곱 번째 묶음 구현·실제 실행·한계](BACKEND_LIBRARY_RESULT.md#library-final-review)에서 DB-LIB-01/02/03/04/09·DB-SYS-01을 기존 DDL 그대로 사용했다. 목록8개 제품 API와 실제 Spring HTTP/일반PG를 연결했으며 migration/runtime·제약·한글 주석을 포함한 필수check248개가 통과했다. 새 migration·V1~V4/DDL/OpenAPI 변경은 없고 원본73테이블/831컬럼/115HTTP·조건부9행/6사안은 유지한다. 위 서비스6/공통 기반의 환경 대기 문구는 당시 이력이며 첫 묶음의 제한된 로컬Supabase 근거와 이번 일반PG 실행을 구분한다. 실제 프로젝트·공급자·FE/기기·운영 전체 검증은 여전히 후속이다.

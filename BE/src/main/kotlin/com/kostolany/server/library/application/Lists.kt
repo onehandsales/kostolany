@@ -1,0 +1,32 @@
+package com.kostolany.server.library.application
+import com.kostolany.server.library.infrastructure.ListRepository
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+/** 조율 모듈에 목록과 소속의 소유 경계를 제공하며 호출자의 동일 거래에 참여한다. */
+@Service
+@Transactional(propagation = Propagation.MANDATORY)
+class Lists(private val repository: ListRepository) {
+    /** 현재 목록 또는 삭제 표식을 읽고 명령에서 요청한 잠금을 적용한다. */
+    fun find(id: UUID, lock: Boolean = false): ListRecord? = repository.find(id, lock)
+
+    /** 활성 소유 목록 전체를 반환하여 페이지와 전체 소속 union이 다른 범위임을 유지한다. */
+    fun owned(actor: UUID): List<ListRecord> = repository.owned(actor)
+
+    /** 목록별 호출을 반복하지 않고 현재 항목 전체를 일괄 조회한다. */
+    fun items(ids: Set<UUID>): List<ItemRecord> = repository.items(ids)
+
+    /** 현재 저장 상태와 실제 유효 저장 수를 같은 snapshot에서 읽는다. */
+    fun saved(ids: Set<UUID>, actor: UUID?): Map<UUID, ListSavedState> = repository.saved(ids, actor)
+
+    /** 원문 접근과 독립적으로 본인의 활성 목록 소속만 입력 순서대로 반환한다. */
+    fun memberships(actor: UUID, stories: List<UUID>): List<MembershipSummary> {
+        val lists = owned(actor)
+        val items = items(lists.map { it.id }.toSet()).groupBy { it.storyId }
+        return stories.map { story ->
+            val members = items[story].orEmpty().associateBy { it.listId }
+            MembershipSummary(story, members.isNotEmpty(), lists.any { it.kind == "reading" && it.id in members }, lists.mapNotNull { l -> members[l.id]?.let { ListMembership(l.id, l.compositionVersion, it.incarnation, it.version) } })
+        }
+    }
+}

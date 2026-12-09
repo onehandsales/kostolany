@@ -1,0 +1,63 @@
+// 합성 HTTP 표본만 읽어 목록 API의 요청·응답과 기존 OpenAPI를 대조한다.
+const fs = require('fs');
+const path = require('path');
+const root = path.resolve(__dirname, '../..');
+const Ajv = require(path.join(root, 'FE/node_modules/ajv'));
+const document = JSON.parse(fs.readFileSync(path.join(root, 'AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json'), 'utf8'));
+const ajv = new Ajv({allErrors: true, nullable: true, jsonPointers: true, logger: false});
+require(path.join(root, 'AGENT/DESIGN/DB_API_INTEGRATION/validation/account-profile-keyword.cjs'))(ajv);
+ajv.addKeyword('x-length-unit', {type: 'string', errors: false,
+  // 공개 문자열의 코드 포인트 상한과 별도로 전송 단위 한도를 검사한다.
+  validate(unit, value, schema) { return unit === 'UTF-16' ? value.length <= schema.maxLength : unit === 'UTF-8 bytes' ? Buffer.byteLength(value, 'utf8') <= schema.maxLength : true; },
+});
+const cache = new Map();
+// 원문 없이 오류 위치와 규칙 이름만 출력한다.
+function validate(schema, value, label) {
+  const key = JSON.stringify(schema);
+  if (!cache.has(key)) cache.set(key, ajv.compile({...schema, components: document.components}));
+  const check = cache.get(key);
+  if (!check(value)) throw new Error(label + ': ' + check.errors.map(e => e.dataPath + ':' + e.keyword).join(','));
+}
+// 실제 URL은 원본 OpenAPI의 경로 형식으로만 매칭한다.
+function operation(sample) {
+  const key = Object.keys(document.paths).find(p => new RegExp('^' + p.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(sample.path));
+  if (!key || !document.paths[key][sample.method]) throw new Error('Unknown HTTP sample');
+  return document.paths[key][sample.method];
+}
+const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
+const ids = ['001','002','003','004','008','009','010','014'].map(id => 'API-LIB-' + id);
+const observed = new Set();
+for (const sample of samples) {
+  const op = operation(sample);
+  const response = op.responses[String(sample.status)];
+  if (!response) throw new Error(op.operationId + ': undocumented HTTP status ' + sample.status);
+  validate(response.content['application/json'].schema, sample.response, op.operationId + ' response');
+  if (sample.status === 200) {
+    observed.add(op['x-api-id']);
+    if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
+  }
+}
+let rejected = 0;
+// 작은 형식 위반을 실제 검증기로 거절하여 성공 표본만 비교하는 검사를 피한다.
+function reject(sample, mutate) {
+  const value = JSON.parse(JSON.stringify(sample.response));
+  mutate(value);
+  let failed = false;
+  try { validate(operation(sample).responses['200'].content['application/json'].schema, value, 'counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Counterexample accepted');
+}
+// 각 endpoint의 정상 표본이 있어야 전체 목록 계약 검사로 판정한다.
+for (const id of ids) {
+  const sample = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === id);
+  if (!sample) throw new Error('Missing HTTP sample ' + id);
+  reject(sample, v => { v.unexpected = true; });
+  reject(sample, v => { delete v[Object.keys(v)[0]]; });
+}
+const mutation = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-008');
+reject(mutation, v => { v.current = {status:'available', id:'00000000-0000-4000-8000-000000000000'}; });
+reject(mutation, v => { v.current.value.item.story = null; });
+reject(mutation, v => { v.current.value.item.incarnation = null; });
+const page = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-003');
+reject(page, v => { v.nextCursor = 4; });
+reject(page, v => { v.compositionVersion = 0; });
+console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));

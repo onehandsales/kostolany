@@ -38,6 +38,10 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 목록 `S7-L04` — 2026-12-09: [추가 재검토·Restore receipt 수정](BACKEND_LIBRARY_RESULT.md#library-rereview-20261209). 내부 결과를 복구 incarnation과 결속하고 상한·후속 제거 뒤 replay·다른 인증 세션 차단 시험3개를 보강했다. 최신check251개, 제품31개·FE 불변. 기존 mock/실제 서버 adapter·기기·실제 자료 잔여는 그대로다.
+
+서비스7 목록 `S7-L01~03` — 2026-12-09: [목록 조회·생성·저장·Remove/Restore 구현과 후속](BACKEND_LIBRARY_RESULT.md#library-final-review). 제품8개 추가·누적31개·전체check248개 성공. FE는 기존 mock 구현을 유지하며 UUID/전체 membership union/버전·incarnation·DELETE 헤더·인증 session scope/결과 불명 재확인 adapter가 후속이다. 실제 자료·FE/기기·Supabase 연결, 목록 관리/메모/재정렬/타인 목록 저장 쓰기와 조건부9행/6사안은 남는다.
+
 서비스7 읽기 `S7-RD01~10` — 2026-12-09: [본문·설명·관련 글 구현·실행·후속](BACKEND_READING_RESULT.md#reading-rereview-20261209). 전체check214개·제품23개. FE 문자열 ID→UUID, cv1/revisionId·UTF-16 선택·body union/nullable·bundle manifest·늦은 응답 폐기 adapter는 후속이며 FE는 미수정이다. 실제 자료/Friend 발급·Storage/기기·측정·조건부9행/6사안을 유지한다.
 
 서비스7 숨김/작업 수명 `S7-H01~06` — 2026-12-09: [LIB-023·COM-007 제품 구현·실행·인계](BACKEND_HIDDEN_STORY_RESULT.md). scope actor/session 결속·종결/removal 원문 정리·현재 특정 hide의 Undo·과거 성공 replay·실제 종료/Block 선행 경합을 검증했다. FE 집합 version/readScope 변환·새 로그인/늦은 응답·실제 Auth 폐기·방치 scope worker 및 목록/피드 소비는 후속이다. 조건부9행/6사안은 유지한다.
