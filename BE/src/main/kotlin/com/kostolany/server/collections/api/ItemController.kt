@@ -40,13 +40,10 @@ class ItemController(private val commands: ItemCommands) {
     @DeleteMapping("/v1/lists/{listId}/items/{storyId}")
     fun remove(@PathVariable listId: UUID, @PathVariable storyId: UUID, @AuthenticationPrincipal identity: VerifiedIdentity, request: HttpServletRequest): ListMutation {
         PageParameters(request, emptySet())
-        val operation = listUuid(header(request, "Idempotency-Key")!!, "/headers/Idempotency-Key")
-        val text = header(request, "X-Expected-Composition-Version")!!
-        if (!text.matches(Regex("0|[1-9][0-9]*"))) queryInvalid("/headers/X-Expected-Composition-Version")
-        val version = text.toLongOrNull() ?: queryInvalid("/headers/X-Expected-Composition-Version")
-        listVersion(version, "/headers/X-Expected-Composition-Version")
-        val incarnation = listUuid(header(request, "X-Item-Incarnation")!!, "/headers/X-Item-Incarnation")
-        val scope = header(request, "X-Library-Scope-Id", false)?.let { listUuid(it, "/headers/X-Library-Scope-Id") }
+        val operation = listUuid(listHeader(request, "Idempotency-Key")!!, "/headers/Idempotency-Key")
+        val version = listHeaderVersion(request, "X-Expected-Composition-Version")
+        val incarnation = listUuid(listHeader(request, "X-Item-Incarnation")!!, "/headers/X-Item-Incarnation")
+        val scope = listHeader(request, "X-Library-Scope-Id", false)?.let { listUuid(it, "/headers/X-Library-Scope-Id") }
         return database(true) { commands.remove(identity, listId, storyId, operation, version, incarnation, scope) }
     }
 
@@ -56,14 +53,23 @@ class ItemController(private val commands: ItemCommands) {
         PageParameters(request, emptySet())
         return database(true) { commands.restore(identity, listId, body.operationId, body.removalId, body.scopeId) }
     }
+}
 
-    /** 헤더 원문을 오류나 로그에 넣지 않고 단일값 여부를 확인한다. */
-    private fun header(request: HttpServletRequest, name: String, required: Boolean = true): String? {
-        val values = Collections.list(request.getHeaders(name))
-        if (values.isEmpty() && !required) return null
-        if (values.size != 1 || values[0].isEmpty() || values[0] == "null") queryInvalid("/headers/$name")
-        return values.single()
-    }
+/** 제거·목록 삭제 헤더 원문을 공개하지 않고 단일값 여부를 확인한다. */
+fun listHeader(request: HttpServletRequest, name: String, required: Boolean = true): String? {
+    val values = Collections.list(request.getHeaders(name))
+    if (values.isEmpty() && !required) return null
+    if (values.size != 1 || values[0].isEmpty() || values[0] == "null") queryInvalid("/headers/$name")
+    return values.single()
+}
+
+/** DELETE의 기대 버전은 정규 십진 안전 정수 헤더로만 받는다. */
+fun listHeaderVersion(request: HttpServletRequest, name: String): Long {
+    val text = listHeader(request, name)!!
+    if (!text.matches(Regex("0|[1-9][0-9]*"))) queryInvalid("/headers/$name")
+    val version = text.toLongOrNull() ?: queryInvalid("/headers/$name")
+    listVersion(version, "/headers/$name")
+    return version
 }
 
 /** JSON과 헤더의 버전을 동일한 안전 정수 범위로 검사한다. */

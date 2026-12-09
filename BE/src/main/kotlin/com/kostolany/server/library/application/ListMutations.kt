@@ -19,15 +19,35 @@ data class ListReceipt(val fingerprint: ByteArray, val version: Long, val target
 class ListMutations(private val repository: ListMutationRepository) {
     /** 목록 이름의 예약어와 길이를 검사하고 정규 입력을 공개 계약으로 제공한다. */
     fun normalize(rawName: String, rawDescription: String): NewListName {
+        val name = normalizeName(rawName)
+        return NewListName(name, ListNames.key(name), normalizeDescription(rawDescription))
+    }
+
+    /** 부분 수정에서도 이름의 정규화와 예약어 기준은 생성과 동일하다. */
+    fun normalizeName(rawName: String): String {
         if (!ListNames.validText(rawName)) queryInvalid("/name")
-        if (!ListNames.validText(rawDescription)) queryInvalid("/description")
         val name = ListNames.name(rawName)
         val key = ListNames.key(name)
-        val description = ListNames.description(rawDescription)
         if (ListNames.length(name) !in 1..60 || key in setOf("읽기 목록", "reading list")) queryInvalid("/name")
-        if (ListNames.length(description) > 280) queryInvalid("/description")
-        return NewListName(name, key, description)
+        return name
     }
+
+    /** 설명의 공백과 줄바꿈을 보존하고 정규화 이후 코드 포인트 한도를 검사한다. */
+    fun normalizeDescription(rawDescription: String): String {
+        if (!ListNames.validText(rawDescription)) queryInvalid("/description")
+        val description = ListNames.description(rawDescription)
+        if (ListNames.length(description) > 280) queryInvalid("/description")
+        return description
+    }
+
+    /** 잠근 목록의 메타데이터만 바꾸며 동일 소유자 이름 충돌은 명시적으로 반환한다. */
+    fun edit(list: UUID, name: String, description: String, changed: Boolean, at: Instant): Boolean = repository.edit(list, name, ListNames.key(name), description, changed, at)
+
+    /** 공개 철회는 saver 원문 대신 목록의 공개 세대를 증가시킨다. */
+    fun visibility(list: UUID, visibility: String, revoke: Boolean, changed: Boolean, at: Instant) = repository.visibility(list, visibility, revoke, changed, at)
+
+    /** 삭제는 최소 목록 표식과 과거 결과를 남기고 항목·복구 원문만 정리한다. */
+    fun delete(list: UUID, at: Instant) = repository.delete(list, at)
 
     /** actor와 명령 종류에 결속된 최소 성공 표식을 읽는다. */
     fun receipt(actor: UUID, kind: String, operation: UUID): ListReceipt? = repository.receipt(actor, kind, operation)

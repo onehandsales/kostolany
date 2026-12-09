@@ -214,3 +214,5 @@ PostgreSQL 실행 도구(psql/postgres/initdb/pg_ctl)가 이번 확인에서도 
 ## 서비스7 목록 원본 소비 연결 — 2026-12-09
 
 [일곱 번째 묶음 구현·실제 실행·한계](BACKEND_LIBRARY_RESULT.md#library-final-review)에서 DB-LIB-01/02/03/04/09·DB-SYS-01을 기존 DDL 그대로 사용했다. 목록8개 제품 API와 실제 Spring HTTP/일반PG를 연결했으며 migration/runtime·제약·한글 주석을 포함한 필수check248개가 통과했다. 새 migration·V1~V4/DDL/OpenAPI 변경은 없고 원본73테이블/831컬럼/115HTTP·조건부9행/6사안은 유지한다. 위 서비스6/공통 기반의 환경 대기 문구는 당시 이력이며 첫 묶음의 제한된 로컬Supabase 근거와 이번 일반PG 실행을 구분한다. 실제 프로젝트·공급자·FE/기기·운영 전체 검증은 여전히 후속이다.
+
+여덟 번째 묶음 후속 — 2026-12-09: [LIB-005/007/006 구현·S7-L05 실행 기록](BACKEND_LIBRARY_RESULT.md#library-management-20261209)에서 목록 메타 CAS·공개 epoch·삭제 tombstone/항목/removal payload·receipt를 같은 기존 원본으로 검증했다. 전체check273개·제품34개이며 DDL/OpenAPI·V1~V4·조건부9행/6사안은 불변이다. 합성 saved/discussion/report 보존 시험은 해당 독립 API 구현이나 NS-U03 전체 완료가 아니다. 상세 결과·명령·해시는 연결한 단일 구현 기록을 따른다.

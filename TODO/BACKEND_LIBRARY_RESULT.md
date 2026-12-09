@@ -1,10 +1,16 @@
 # 서비스7 목록·저장·Remove/Restore 구현 기록
 
+**여덟 번째 묶음 커밋 인계 — 2026-12-09:** 사용자 요청으로 목록 관리3개 API와 S7-L06 추가 검토를 로컬 커밋에 포함한다. 직전 검증본의15개 변경 파일·검사 입력168개·bootJar 해시/main264개 일치를 확인했다. 제품/시험은 마지막276개 통과본 그대로이며 변경 없는 전체 검사를 반복하지 않았다. 이 인계 기록과 EXECUTION_PLAN의 승인 이력만 추가했다. 아래 커밋 제외 문장은 각 작업 당시 범위이며 이번 요청은 로컬 커밋을 승인한다. push·배포·다음 메모/재정렬 묶음은 수행하지 않는다.
+
+**최신 — S7-L06 추가 재검토(2026-12-09):** [이름 경쟁·이름 재사용 뒤 replay·공개 철회 rollback 검증](#library-management-rereview-20261209)에 시험3개를 추가했다. 제품 코드 불변·전체check276개 통과·실패/오류/JUnit skip0, bootJar UP-TO-DATE·기존 해시/현재 main264개 일치. 제품34개·실제 연결/조건부 잔여는 유지한다. 아래273개는 최초 구현 실행 이력이다.
+
+**여덟 번째 묶음 최초 구현(2026-12-09):** [목록 이름·설명/공개 범위/전체 삭제3개 API](#library-management-20261209)의 제품 구현·격리 검증·별도 검토를 완료했다. 전체check273개 통과·실패/오류/JUnit skip0, 제품 HTTP34개다. 최종 bootJar는 UP-TO-DATE이며 이번 생성본과 현재 main class264개의 byte 일치를 확인했다. 아래31개/251개와 일곱 번째 묶음 착수·커밋 승인은 이전 이력이다. 이번 착수/최종 HEAD는 `7d50b539475bfc959cdf89c55cc8a433ebbd9259`이며 커밋·push는 하지 않았다. 서비스7 전체·실제 프로젝트/FE/기기 연결은 미완료다.
+
 착수: 2026-12-09, HEAD `0900c58381405d129d60675d4c2f7a9f5b53c41c`, 작업 트리 clean. 인계 기준과 일치. 기준 해시는 `BE/build/reports/library-20261209/baseline.json`에 보관한다. 커밋·push는 이번 승인 범위가 아니다.
 
 확인한 최근 커밋은0900c58(본문/설명/관련 글)→1cd624e(숨김/scope)→5fe5e84(이메일/개인 관계)→aa6c45d(카탈로그/팔로우/온보딩)→ab290aa(계정 추가 검토)다. 최종 HEAD도 착수 값 그대로이며 기존 미커밋 변경은 없었다. 편집 전 대상 파일 상태·착수 해시를 재확인했고 다른 작업의 되돌리기/정리를 하지 않았다.
 
-현재 상태: 승인된 A~E와 [S7-L04 추가 재검토](#library-rereview-20261209)를 완료했다. Restore receipt 결과 참조를 기존 설계에 맞춰 수정하고 시험3개를 추가했다. 최신 전체check는251개 통과·실패/오류/JUnit skip0, 제품 API는31개다. 아래248개·기존214개·과거 로컬Supabase 결과는 당시 근거로 보존한다. 서비스7 전체 완료는 아니다.
+일곱 번째 묶음 당시 상태: 승인된 A~E와 [S7-L04 추가 재검토](#library-rereview-20261209)를 완료했다. Restore receipt 결과 참조를 기존 설계에 맞춰 수정하고 시험3개를 추가했다. 당시 전체check는251개 통과·실패/오류/JUnit skip0, 제품 API는31개다. 아래248개·기존214개·과거 로컬Supabase 결과는 당시 근거로 보존한다. 서비스7 전체 완료는 아니다.
 
 ## 범위와 순서
 
@@ -249,3 +255,163 @@ FE/Web/보관medium·기존 원본 DDL/OpenAPI/validation·보존 Supabase는 �
 ## 후속 로컬 커밋 승인 — 2026-12-09
 
 사용자의 명시적 커밋 요청에 따라 일곱 번째 묶음의 제품 구현·시험·문서와 S7-L04 수정을 로컬 커밋에 포함한다. 직전 검증본의25개 변경 파일·검증 입력168개·bootJar 해시 일치를 확인했다. 제품/시험은 마지막251개 통과본 그대로이며 변경 없는 전체 검사를 반복하지 않았다. 이 커밋 인계를 위해 이 문서와 EXECUTION_PLAN에 승인 이력만 추가했다. 위 커밋 제외 표현은 각 작업 당시 이력이다. push·배포·다음 묶음 착수는 수행하지 않는다. 다음 요청 후보는 LIB-005/006/007 목록 관리3개이며 메모/재정렬·타인 목록 저장은 별도 후속이다.
+
+<a id="library-management-20261209"></a>
+
+## 여덟 번째 묶음 — 목록 메타·공개 범위·삭제
+
+착수 HEAD는 인계와 같은 `7d50b539475bfc959cdf89c55cc8a433ebbd9259`, main·미커밋 변경0이다. 적용 범위/상위 경로 AGENTS.md는 없다. 착수 파일 해시는 `BE/build/reports/library-management-20261209/baseline.json`에 기록했다. 앞선251개 시험·262개 class·커밋 승인은 일곱 번째 묶음의 이력이며 이번 실행·커밋 승인으로 사용하지 않는다. 이번은 LIB-005→007→006 순서, 다음 LIB-011/012는 미착수다.
+
+### A 계약·원본·구조 판단
+
+- REQ-LIST-002 → FE `ListEditorSheet`/`validateListName`/`createUserListStore.renameList`/`listEditing.test` → LIB-005 `EditListRequest` → DB-LIB-01 `app.story_list`/DB-SYS-01 `app.command_receipt` → `collections.ListCommands.edit`/`library.ListMutations` → `managementPatch*` 실제 HTTP 시험.
+- REQ-LIST-005/006 → `LibraryScreen`/공개 목록 store의 private 전환·저장 효력 → LIB-007 → 같은 목록+DB-LIB-03 `saved_list` 현재 epoch 투영. saver 행 삭제·새 저장 API는 제외한다.
+- REQ-LIST-002/005 → FE delete·공개 목록 무효화 → LIB-006 → 목록 tombstone/DB-LIB-02 항목/DB-LIB-04 removal. Story·discussion/report·다른 목록은 보존한다.
+- 보관 `Library/List detail`·`Making a list private`·`Deleting a list` 분석과 [private 확인 화면](../medium/flows/Library/List%20detail/Making%20a%20list%20private/screens/03_sc_95e504331794455fb4776bd322254c76.png), [delete 확인 화면](../medium/flows/Library/List%20detail/Deleting%20a%20list/screens/03_sc_a1562b1931fc4650a544861094934588.png)을 직접 확인했다. 각각 타인 Library에서의 제거와 Story 보존 안내다. 편집 화면 전체·타인 계정·네트워크 실패 전수 실행을 주장하지 않는다. FE는 이름/설명과 공개 선택을 하나의 mock 저장 모델로 다루지만 서버는 metadata CAS PATCH/visibility와 전체 CAS DELETE를 분리한다. adapter는 각 commandKind/operation/조회 버전을 구분해야 하며 전송 후 닫기를 rollback으로 해석하지 않는다.
+- 기존 `collections→library` 조율을 유지한다. API는 DTO·전송 검사, ListCommands의 실제 Spring transaction은 actor→list→removal(ID순)→receipt, library 공개 MANDATORY 계약이 저장을 소유한다. 삭제가 scope를 역순 잠그지 않으며 같은 actor의 scope 종료/remove/restore와 직렬화한다. discussion을 잠그거나 수정하지 않는다. 새 범용 엔진·구조·migration은 필요 없다.
+- PATCH는 입력한 필드만 정규화·지문에 반영하고 생략은 null 내부 표식으로 구분한다(HTTP 명시 null은 거절). 현재 DB 값을 지문에 합치지 않아 이후 다른 필드 수정 뒤에도 정상 replay를 확인할 수 있다. 메타 승인마다 metadata/전체 버전 증가, 동일 내용은 표시 updatedAt 유지. 공개 same-state도 epoch/표시 시각 유지, public→private에서만 epoch 증가. 삭제는 네 version/epoch 상한을 먼저 검사한다.
+- 삭제로 무효가 된 **active** removal은 `invalidated`로 종결하고 payload를 지운다. scope 자체 종료인 `ended`와 구분하며 이미 restored/invalidated/ended인 결과는 보존한다. 이는 기존 terminal+payload 삭제 계약의 내부 상태 선택이며 새 복구 정책이 아니다.
+
+### 환경·검증 계획
+
+Docker28.5.1·Corretto21.0.5·Wrapper8.14.3·기존 PostgreSQL17.12-bookworm arm64 이미지(digest `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7`)를 확인했다. Unix socket은 `/Users/jaegeunsong/.docker/run/docker.sock`, 전용 DB는 `kostolany_integration_stage7`/UTF8, admin/migration/runtime은 기존 `fixture_admin`/`foundation_migration`/`foundation_runtime`이다. DB·Spring·HTTP/JWKS는127.0.0.1 임시 포트로 시험하며 자동 bind assertion·접속 guard를 재사용한다. 자원은 시험마다 close, 산출물은 위 build 경로에 보관한다. 기존 컨테이너0, Supabase DB/Storage 볼륨2개와 `build/supabase-stage7`는 보존한다. 실제 공급자·TLS/pooler·Supabase 신규설치 검사는 이번 실행하지 않는다.
+
+### B~D 구현·단계별 별도 대조
+
+B는 `EditListRequest`의 `@param:JsonSetter(nulls=FAIL)`을 실제 HTTP로 확인했다. 누락은 유지·null은400, 둘 다 생략도400이다. 생성과 같은 ListNames 정규화를 재사용하고 단독 surrogate/NUL·길이/예약어를 검사한다. actor 잠금과 기존 이름 unique를 함께 사용하며 UPDATE의 NOT EXISTS가 다른 활성 목록 이름 충돌을 LIST_NAME_CONFLICT로 반환한다. 실패한 PostgreSQL transaction에서 후속 조회로 복구하지 않는다. 메타 CAS와 전체 승인 버전·표시 시각·epoch/항목 보존을 대조했다. B 집중41개 성공.
+
+C는 공개 명령과 메타 수정이 metadataVersion을 공유함을 실제 경쟁으로 확인했다. active saver 행/version/시각은 그대로 두고 publicEpoch 불일치로 효력을 제거한다. 재공개 뒤 saved=false·savedVersion 기존값·saveCount=0, 과거 cursor와 다른 계정 접근을 검사했다. same-state는 metadata/전체 버전만 증가, 새 epoch와 표시 시각을 만들지 않는다. C 집중44개 성공.
+
+D는 목록 전체 version CAS와4개 증가값(version/metadata/composition/epoch)의 상한을 확인했다. tombstone과 항목 삭제·active removal invalidated/payload 정리·receipt가 같은 transaction에 있다. restored/invalidated/ended의 최소 결과, 특히 S7-L04 incarnation 결속은 변경하지 않는다. scope·Story·다른 목록·saved·합성 discussion/report 전체 원본을 보존한다. 목록 삭제는 source scope를 종료하지 않으며 scope 종료와는 actor 잠금으로 직렬화한다. D 수정 후53개 성공. `ordered`는 첫 transaction의 시험 전용 trigger/advisory lock과 두 runtime 연결의 pg_stat_activity Lock 대기를 확인하고, finally에서 장치·연결·worker를 정리한다. 삭제 선행/기존 명령 선행, scope 종료/삭제 양방향 결과와 commit 전후 guest 읽기를 확인했다.
+
+### 규칙 → 구현 → 실제 검증
+
+| 적용 규칙 | 이번 적용 위치 | 확인 근거 |
+| --- | --- | --- |
+| ENG-RULE-001/002, API-SPEC-001·API-COMPAT-001 | 기존 상세/DDL/OpenAPI와 ListEditorSheet·LibraryScreen·공개 목록 계약 대조, 기존 endpoint 의미 유지 | 위 요구 추적, LibraryApiIntegrationTest 실제 표본과 `library-contract.cjs`의11개 API·위반 반례 |
+| API-SEC-001, BE-SEC-001, SB-AUTH-001 | ListCommandController의 엄격 DTO/헤더·AccountAccess, `managed` 소유자/custom 검사 | managementAllRoutesEnforceAuthenticationAndTransport·PatchStrictInputsAndOwnership·DeletionHeadersAndProtection |
+| API-WRITE-001, BE-TX-001/003/004 | ListCommands transaction·actor/list 잠금·canonical 지문·receipt 전후 확인·capacity, library MANDATORY | metadata CAS/전체 CAS·same-state/replay·각 버전 상한·PayloadRaces·삭제/기존 명령 선행 경합·receipt/removal 실패 rollback |
+| API-LIST-001, BE-QUERY-001 | 기존 ListQueries REPEATABLE READ·SnapshotPages·saved epoch 투영 재사용 | VisibilityRevokesSavedEpochAndPages·ReadersObserveCommitBoundaryAndCurrentAccess·MetadataPageInvalidation, 기존100개 카드 query 시험 |
+| BE-ARCH-001/002, BE-KT-002/003, DB-MODEL-001 | collections 조율→library 공개 계약, API에서 repository 접근 없음, 최소 JDBC 원본만 사용 | architectureTest 실제 bytecode·금지 의존 반례, 실제 HTTP→proxy→runtime PG |
+| BE-KT-001, DB-MIG-001, SB-DB-001 | 기존 고정 빌드·원본000~030·역할 분리·IsolatedDatabase 재사용 | 전체 migration/runtime 권한·Spring transaction·schemaComment 회귀, source manifest/DDL 해시 |
+| BE-DOC-001, DB-DOC-001 | 추가 제품/시험/검사기 선언 주석, DDL 주석 불변 | koreanDocCheck PSI·자체 반례, schemaCommentTest 실제 catalog/누락 반례 |
+| QLT-WORK-001·QLT-LOOP-001·QLT-TEST-001·QLT-TEST-002·QLT-GATE-001·QLT-DONE-001 | 단계별 결과·실패 보존·독립 연결·실행 대상 guard·최종 gate와 본 기록 | B/C/D/E 로그·XML·실행 입력 manifest·별도 재검토 |
+
+DB-AUTH-001은 기존 synthetic Auth와 앱 신원/FK를 회귀하고 관리 Auth 객체 수정은 하지 않는다. DB-SCHEMA-001·DB-INDEX-001은 기존 제약/색인·쿼리 재사용 범위이며 새 구조/색인은 없다. BE-TX-002·CONTENT_PIPELINE의 외부 효과/수집/생성, SB-FILE-001의 실제 Storage는 해당 기능 구현/실제 연동 시 적용한다. FRONT_AGENT의 상태/비동기 수명은 adapter 인계에 적용하고 FE 코드는 변경하지 않는다. 삭제 원문 정리를 운영 보존 정책 확정으로 확대하지 않는다.
+
+### 실패 기록과 수정 이유
+
+1. `b-edit.log` 종료1: 새 시험이 `failReceipt`의 HttpResponse 반환 callback에 Unit을 반환하여 compileTestKotlin 실패. 시험 호출을 기존 helper 계약에 맞췄고, 작성 중 잘못 적은401 예상 코드를 실제 AUTH_REQUIRED로 바로잡았다. `b-edit-fixed.log` 종료0·41개. 제품 계약 완화 없음.
+2. `d-delete.log` 종료1:49개 중1개 실패. JDBC bytea의 Kotlin ByteArray가 Map.equals에서 객체 참조로 비교되어 보존된 removal에도 false였다. `to_jsonb(row)::text`로 전체 값을 비교하도록 수정하고 report도 열 이름 비교에서 전체 값 비교로 강화했다. 실패 XML은 `d-failure`에 보존한다. `d-delete-fixed.log` 종료0·53개(추가 순서 고정 경합4개 포함). 제품 SQL/상태 기대값은 바꾸지 않았다.
+3. E는 각 route의 인증·전송·Publication 보호, 다른 payload 동시 제출, 계정/명령 종류 격리, 삭제 후 메타 replay, 페이지 무효화를 추가했다. `e-focused.log` 종료0, 목록56개·주석2·아키텍처3 및 환경 guard 통과. 이후 별도 검토에서 메타/구성 독립성·응답 미적용 후 재확인·결과 조회 실패 rollback의 직접 증거를3개 보강했다. 최종 전체 실행 결과는 아래에 구분한다.
+4. 첫 `full-check.log` 종료1: integration196개 중 새 projection 장애 시험1개 실패. 실제503 FILTER_UNAVAILABLE/later를 일반 DB 쓰기 오류 WRITE_RETRY_REQUIRED/sameOperation으로 잘못 예상한 시험 오류다. 기존 Relationships의 명시적 fail-closed 계약과 CONTRACTS의503을 재대조하고 기대값만 수정했다. 원본/receipt rollback과 같은 operation 재시도 assertion은 유지한다. 실패 XML은 `full-failure`, 명령 시각/종료는 `full-command.json`에 보존한다. 이 실패로 migration/schemaComment/check는 그 명령에서 실행되지 않았으며 통과로 집계하지 않는다.
+
+실제 socket 단절은 시험하지 않았다. HTTP client가 받은 응답을 업무 상태에 적용하지 않고 동일 operation으로 확인한 시험이며, 네트워크/FE 취소·늦은 응답·기기 연결 완료로 부르지 않는다. 운영 대량 목록 삭제의 지연·DB 연결 예산은 부하 자료로 별도 확인해야 한다. 작은 fixture의 bounded 성공으로 운영 성능을 보증하지 않는다.
+
+### S7-L05 최종 실행·독립 재검토·완료 판정
+
+작업 위치는 `/Users/jaegeunsong/Desktop/workplace/kostolany`다. 2026-12-09T07:48:24Z에 clean HEAD를 확인했고, 편집 전 각 대상 상태/해시를 다시 확인했다. 기존 미커밋 변경은 없었으며 다른 터미널의 파일·자원을 정리하지 않았다. 제품/시험 검증 후 인계 문서만 갱신하고 최종 입력 manifest를 다시 대조했다.
+
+다음 환경과 Wrapper 명령을 사용했다. 플래그만으로 대상을 승인하지 않고 실제 socket·고정 이미지·loopback bind·신규 DB/역할·UTF8 guard를 먼저 확인했다.
+
+```sh
+JAVA_HOME=/Users/jaegeunsong/Library/Java/JavaVirtualMachines/corretto-21.0.5/Contents/Home \
+DOCKER_HOST=unix:///Users/jaegeunsong/.docker/run/docker.sock \
+KOSTOLANY_DB_TEST_APPROVED=true TESTCONTAINERS_RYUK_DISABLED=true \
+BE/gradlew -p BE formatCheck koreanDocCheck architectureTest test \
+  integrationTest migrationTest schemaCommentTest check bootJar --console=plain
+```
+
+아래 시각은 UTC(한국 시각은+9시간)다. 개별 B~E 집중 명령은 같은 환경에서 `integrationTest --tests com.kostolany.collections.LibraryApiIntegrationTest`를 사용했다. E는 formatApply/formatCheck·koreanDocCheck·architectureTest도 연결했다. B~E 로그 시각은 파일 생성/마지막 기록 구간이며 전체 명령 시각은 실행기의 시작/종료 기록이다. 각 로그·XML·당시 manifest는 `BE/build/reports/library-management-20261209/`에 보존한다.
+
+| 로그/명령 | UTC 시작~종료 | 종료 | 결과 |
+| --- | --- | --- | --- |
+| b-edit | 07:50:53~07:50:56 | 1 | 새 시험 callback 컴파일 오류, DB 미실행 |
+| b-edit-fixed | 07:51:11~07:51:34 | 0 | 목록41개 |
+| c-visibility | 07:53:20~07:53:43 | 0 | 목록44개 |
+| d-delete | 07:56:07~07:56:33 | 1 | 목록49개 중 bytea 비교 시험1개 실패 |
+| d-delete-fixed | 07:58:03~07:58:27 | 0 | 목록53개 |
+| e-focused | 08:00:17~08:00:56 | 0 | 목록56개·KDoc2·아키텍처3 |
+| full-check | 08:02:20~08:04:05 | 1 | 새 시험의 오류 코드 예상 불일치, 전체 gate 미완료 |
+| e-projection-fixed | 08:04:30~08:05:11 | 0 | 목록59개·KDoc2·아키텍처3 |
+| full-final | 08:05:28~08:07:15 | 0 | 전체check 성공, 아래273개·bootJar 확인 |
+
+| 최종 필수 검사 | 결과·실행 구분 |
+| --- | --- |
+| formatCheck | 최종 명령에서 실행·성공 |
+| koreanDocCheck | 이번 수정 후08:04:38Z 실행2개 성공; 최종 명령은 UP-TO-DATE |
+| architectureTest | 이번 수정 후08:04:40Z 실행3개 성공; 최종 명령은 UP-TO-DATE |
+| test | 최종 명령에서67개 성공 |
+| integrationTest | 최종 명령에서196개 성공, 그중 목록59개(이번22개 추가) |
+| migrationTest | 최종 명령에서4개 성공 |
+| schemaCommentTest | 최종 명령에서1개 성공 |
+| localEnvironmentGuardTest | 최종 명령에서 양성3/음성12·Python 선언 검사 성공, JUnit 수에는 미포함 |
+| check | 필수 task 집계 성공; JUnit 합계273·실패/오류/skip0 |
+| bootJar | 이번 첫 full-check에서 생성; 최종은 UP-TO-DATE. 현재 main264개와 jar class 전체 byte 일치 |
+
+Kotlin plugin의 조건부 `checkKotlinGradlePluginConfigurationErrors SKIPPED`와 Java 소스 없는 task의 NO-SOURCE는 로그 그대로이며 필수 DB/JUnit 미실행을 숨긴 것이 아니다. 별도 supabaseTest는 실행하지 않았고 예전 XML1개는273개에 포함하지 않았다. 로컬Supabase 관리 객체·권한 근거는 공통 기반 당시 결과로만 유지한다.
+
+최종6개 시험 task의 입력168개가 모두 현재 소스/계약/DDL과 일치한다. 공통 manifest SHA-256은 `c99c749079d5aa4c5a8567f4732dba2a7d26aff0bb6e7d6a4308dad0f535f871`, jar SHA-256은 `0446cff309525a6b92c225bff53677a55d99328d0e51d04d7619a2a606834565`다. `final-verification.json`에 task별 시각·집계·원본4개 DDL SHA-256·보존 파일 비교를 기록하고 `final-evidence/`에 XML/manifest/OpenAPI 결과를 복사했다. 원본000→010→020→030/V1~V4는 불변이며 신규 migration은 없다.
+
+문서 인계 후 기존 `validate_traceability.py`를 실행하여 소스 해시·요구/API/테이블 양방향 연결·원본 링크/앵커10511개를 검사했고, 변경 문서 링크/앵커1459개도 같은 검사 함수로 확인했다(종료0·오류0). 전체80개 요구의 설계를 새로 검토한 결과가 아닌 정적 연결 검사다. 원본 결과 JSON은 덮지 않고 write 목적지만 이번 build 경로로 제한했다. 실제 시각/명령·대상은 `documentation-verification.json`에 남겼으며 검사기 내부의 고정 과거 날짜를 이번 실행 날짜로 사용하지 않는다. `git diff --check`도 성공했다. 이 문서 갱신은 제품/시험 입력168개를 바꾸지 않아 변경 없는 전체 gate를 다시 실행하지 않았다.
+
+최종 목록 시험의 실제 DB는 `127.0.0.1:55017/kostolany_integration_stage7`, Spring은 `127.0.0.1:64030`, Auth/JWKS 대역은 `127.0.0.1:64022`였다. 다른 suite는 별도 임시 포트를 사용하며 각 XML에 실제 전용 DB/바인딩 근거가 있다. DB는 PostgreSQL17.12/UTF8·synthetic auth.users이며 실제 Supabase Auth/Storage 객체가 아니다. HTTP 원문 token/비밀번호는 결과에 남기지 않았다.
+
+제품 변경은 `collections/api/{ListCommandController,ItemController}.kt`, `collections/application/ListCommands.kt`, `library/application/ListMutations.kt`, `library/infrastructure/ListMutationRepository.kt`의5개다. `LibraryApiIntegrationTest`에22개를 추가하고 `ReadingApiIntegrationTest`의 실제 mapping 수를34개로 검증한다. `validation/library-contract.cjs`는 기존11개 목록 API의 실제 HTTP630표본·작은 위반35개를 확인했다. nullable·Mutation current union·입력 거절은 형식 검증이고 의미·권한·저장 상태는 HTTP/DB assertion으로 따로 확인했다. 기존31개 제품 API를 빈 성공으로 교체하지 않았다.
+
+별도 최종 코드/계약 재검토에서 다음을 대조했다: PATCH 생략/명시 null·정규 지문·metadata CAS → visibility same-state/epoch·saved 현재 효력 → DELETE 전체 CAS·tombstone/항목/active payload·terminal 결과 보존 → 과거 add/remove/restore/관리 명령 current → scope 종료·기존 명령의 잠금 순서와 결과 조회 실패 rollback. 실제 Lock 대기로 삭제/종료 선행 뒤 늦은 명령 거절을 검증했다. 메타 변경은 add/remove/restore·scope 종료와 각 버전 단위를 보존하며 함께 확정될 수 있고, 전체 CAS 삭제는 선행 변경 뒤 충돌한다. S7-L04 restore-incarnation과 기존 본문 표현/카드·개인 필터 회귀도 통과했다. 확인 범위에서 발견한 미해결 제품 오류는 없으며 실제 공급자/기기/운영 전체 무결함을 보증하지 않는다.
+
+FE/Web/medium/통합 DB_API_INTEGRATION의 추적 파일1194개는 착수 SHA와 모두 같다. 사용자 데이터·운영/공유 DB에 접속하지 않았다. 시험 컨테이너는 모두 종료/제거돼 `docker ps -a`는0개다. 기존 `supabase_db_kostolany-stage7`/`supabase_storage_kostolany-stage7` 볼륨2개와 `BE/build/supabase-stage7`는 보존했고 Docker Desktop은 종료하지 않았다. 볼륨은 Docker VM의 `/var/lib/docker/volumes/<볼륨명>/_data`이며 Mac의 build 폴더에 DB 원문을 옮기지 않았다. 보존 볼륨 삭제·신규 설치 시험은 별도 승인 없이는 수행하지 않는다. 이번 검증 산출물은 ignored build에 남기며 Git에 포함하지 않는다.
+
+승인된 여덟 번째 묶음 A~E·3개 제품 API·일반PG/Spring 검증은 완료다. 제품 HTTP는34개이며 서비스7 전체 완료가 아니다. 실제 Supabase 프로젝트·Auth/Storage·FE/기기·실제 자료·방치 scope worker·목록 나머지 API는 후속이고 조건부9행/6사안을 유지한다. 최종 보고 후 정지하며 다음 묶음·커밋·push·배포는 하지 않는다.
+
+### 후속 적용 조건
+
+다음 후보는 LIB-011 메모 편집 → LIB-012 전체 순서 저장이다. 현재 항목의 incarnation/itemVersion과 목록 compositionVersion/전체 version을 구분하고, 메모 NFC·UTF-8 한도·null 의미와 전체 ID 순열/중복/누락 검사를 기존 상세·FE에 대조해야 한다. 이번 삭제·private epoch·Remove/Restore·scope 종료와의 경합, terminal payload 정리, 과거 receipt/current 및 조회 페이지를 회귀한다. 기존 목록 원본·공개 query를 재사용하며 이번에는 이 두 API를 시작하지 않았다. LIB-013/015 타인 목록 저장은 그다음 별도 승인 묶음이다.
+
+로컬 다음 묶음에는 추가 실계정 자료가 필요하지 않다. 실제 FE 연결 전에는 UUID 매핑·metadata/전체/구성/항목 버전 adapter·고정 operation과 DELETE 헤더 전달·현재 권한 철회 시 캐시 제거·A→B→A 응답 수명 검증이 필요하다. 실제 프로젝트 연결 단계에는 승인된 개발 환경의 Supabase issuer/JWKS·publishable 설정, runtime/migration/TLS 접속 방식·연결 예산, 재현용 카탈로그와 시험 계정을 비밀 관리 경로로 준비한다. 채팅/문서에 토큰·비밀번호를 붙이지 않는다. Storage·기기·실제 Auth 세션 폐기 확인/방치 scope worker는 해당 후속 범위에서 검증한다.
+
+조건부9행·6사안(CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03)은 불변이며 CA-F17/MM-F15는 같은 CA-P03이다. 이번 payload 정리는 NS-U03 전체 보존·폐기·복구 완료가 아니다. service7 전체·목록 전체 API·실제 프로젝트/FE/기기 연결의 완료도 아니다.
+
+<a id="library-management-rereview-20261209"></a>
+
+## S7-L06 추가 재검토 — 2026-12-09
+
+사용자의 추가 검토 요청으로 LIB-005/007/006과 생성/항목/scope/조회 소비를 다시 대조했다. 시작은08:19:10 UTC, HEAD `7d50b539475bfc959cdf89c55cc8a433ebbd9259`·기존 미커밋15개다. 직전 `final-state.json`의15개 변경 파일 SHA가 모두 현재와 일치했고 이번 편집 직전에도 대상 해시를 확인했다. 기존 구현·다른 터미널 변경을 되돌리지 않았다. 기준은 `BE/build/reports/library-management-rereview-20261209/baseline.json`이다.
+
+### 판정과 보강한 검증
+
+제품 코드의 계약 위반은 발견하지 않았다. 기존 시험의 독립 사례를 연결했을 때 직접 증거가 부족했던3개 흐름을 `LibraryApiIntegrationTest`에 보강했다. 이번 변경은 제품 동작을 바꾸기 위한 수정이 아니라 QLT-LOOP-001/QLT-TEST-001/002·BE-TX-003/004의 기능 간 회귀 보완이다.
+
+| 시험 | 연결한 계약·검증 |
+| --- | --- |
+| managementCreateAndRenameShareNormalizedNameLock | LIB-004↔005. NFC·ECMAScript 공백·대소문자가 다른 같은 name_key를 생성/수정이 경쟁한다. 양방향 선행을 trigger와 실제 runtime Lock 대기로 고정해 먼저 확정한1개만 성공, 뒤 명령은 LIST_NAME_CONFLICT·receipt 없음, 기존 다른 원본 보존을 확인한다. 단순 동시 시작/응답 순서로 판정하지 않는다. |
+| managementReusedNameNeverRetargetsOldReceipts | LIB-004/005/007/008/006. 삭제한 이름으로 새 목록을 생성한 뒤 옛 생성/수정/공개/추가/삭제 operation을 재전송한다. 모두 원래 tombstone의 deleted ID를 반환하고 새 목록/항목/메모/receipt 수를 바꾸지 않는다. 같은 삭제 operation을 새 listId로 돌리면 OPERATION_CONFLICT다. 이름은 식별자나 receipt 대상이 아니다. |
+| managementFailedRevocationPreservesSavedAndCursor | LIB-007↔002/003. epoch 변경 뒤 receipt 실패를 주입하면 metadata/전체/epoch·saved 효력과 이전 cursor snapshot이 모두 유지된다. 같은 operation의 정상 재시도에서만 접근이 철회되고 옛 cursor도404가 된다. 합성 saved 행은 전체 값이 보존되며 LIB-015를 구현한 것은 아니다. |
+
+API-WRITE-001/API-LIST-001의 지문·버전·현재 결과·페이지, BE-ARCH-001/002의 collections 조율/공개 library 계약, BE-DOC-001의 함수형 변수까지 포함한 KDoc을 다시 적용했다. ListCommands/ItemCommands→ListMutations→ListMutationRepository와 ScopeCommands/ScopeRepository의 actor→scope→list→removal/receipt 잠금, saved epoch 투영·현재 권한, S7-L04 restore-incarnation을 코드/상세/DDL과 대조했다. `createUserListStore.renameList/deleteList`·`validateListName`도 읽어 기존 FE 정규화·삭제 수명과 서버 대상별 명령을 구분했다. FE 실행·새 화면 전수 검토로 기록하지 않는다. 나머지 규칙 적용과 범위 밖 후속은 S7-L05의 규칙 표를 유지한다.
+
+### 실제 실행과 실패 보존
+
+작업 위치/환경은 위 S7-L05와 같으며 Docker28.5.1·Corretto21.0.5·Wrapper8.14.3·Unix socket `/Users/jaegeunsong/.docker/run/docker.sock`를 다시 확인했다. 축약 이미지명 inspect는 이름을 찾지 못했지만 `docker.io/library/postgres:17.12-bookworm`에서 기존 arm64 digest `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7`를 확인했다. 다른 이미지/도구 설치·환경 변경 없이 기존 Testcontainers guard로 실행했다. DB·Spring·Auth/JWKS는 실제 loopback 임시 포트, 신규 전용 DB·분리 역할·UTF8 검사와 합성 Auth를 사용했다.
+
+집중 명령은 같은 승인 환경에서 `BE/gradlew -p BE formatCheck koreanDocCheck architectureTest integrationTest --tests com.kostolany.collections.LibraryApiIntegrationTest --console=plain`이다. 첫 명령만 formatCheck 대신 formatApply였다. 최종 명령은 위 전체 gate와 동일하며 정확한 명령/UTC/종료 코드는 각 `*-command.json`, 출력은 같은 이름의 log에 기록했다.
+
+| 실행 | UTC 시작~종료 | 종료·결과 |
+| --- | --- | --- |
+| focused | 08:21:35~08:21:46 | 1. 새 시험의 이름 있는 람다 create/rename2곳 KDoc 누락. 주석 검사2개 중1개 실패, 아키텍처/DB 본문 미실행. 실패 XML을 focused-failure에 보존. |
+| focused-fixed | 08:22:21~08:22:27 | 1. 추가 KDoc 앞 빈 줄2곳의 포맷 위반. formatCheck에서 중단, DB 미실행. 위반 위치 확인 후 공백만 수정. |
+| focused-documented | 08:22:59~08:23:40 | 0. format·KDoc2·아키텍처3·목록 HTTP/PG62개 성공. 실패를 skip/통과로 합치지 않음. |
+| full-check | 08:24:04~08:25:50 | 0. 최종 필수 전체check276개 통과·실패/오류/JUnit skip0. |
+
+최종 JUnit은 test67·integration199(목록62 포함)·migration4·schemaComment1·KDoc2·아키텍처3이다. 최종 명령에서 formatCheck/test/integration/migration/schemaComment/check를 실행했고 KDoc/아키텍처는08:23:06Z/08:23:10Z 실행본의 UP-TO-DATE다. 환경 guard 양성3/음성12도 통과했다. Kotlin plugin 조건부 SKIPPED·Java NO-SOURCE를 필수 DB 검사 skip으로 집계하지 않는다. supabaseTest는 이번 실행하지 않으며 과거 결과를276개에 포함하지 않았다.
+
+실제 목록 HTTP662표본과 OpenAPI 위반 반례35개가 통과했다. 검사기 소스는 불변이다. 최종6개 task의 입력168개 SHA가 모두 현재와 일치하며 manifest SHA-256은 `c7dbb8e3edda35eef3d11f2df8ed00abbd59ef5cdbb42d647899314a8040a7e6`이다. bootJar는 UP-TO-DATE, SHA-256 `0446cff309525a6b92c225bff53677a55d99328d0e51d04d7619a2a606834565`로 직전과 같으며 현재 main class264개 전체 byte 일치를 확인했다. 재생성했다고 기록하지 않는다. 원본4개 DDL SHA도 이전과 같다. `final-verification.json`과 `final-evidence/`에 XML·manifest·현재 소스 대조·OpenAPI 결과를 보관했다.
+
+최종 목록 suite의 실제 주소는 DB `127.0.0.1:55002/kostolany_integration_stage7`, Spring `127.0.0.1:52459`, Auth/JWKS `127.0.0.1:52451`이었다. fixture_admin/foundation_migration/foundation_runtime과 app_migrations history 분리는 기존 guard로 재확인했다. 각 포트는 시험 종료로 해제됐다. 문서 인계 뒤 원본 추적표 검사(링크/앵커10511개)와 이번 변경 문서 링크/앵커1068개, `git diff --check`가 통과했다. 구조 검증이며 전체80개 요구의 재설계 검토가 아니다. 기존 validation 결과를 덮지 않고 이번 build 경로에만 결과/시각/종료0을 기록했다. 문서만 갱신한 뒤6개 task의 현재 입력 일치를 다시 확인하고 전체 시험을 불필요하게 반복하지 않았다.
+
+### 종료와 남는 범위
+
+추가 시험 통과 뒤 정규화 이름의 unique/actor 잠금, 대상 ID에 결속한 receipt, 공개 철회의 transaction rollback/epoch/cursor를 다시 대조했다. 이번 확인 범위에서 발견된 미해결 제품 오류는 없다. 제품 main112개와 FE/Web/medium/통합 DDL·OpenAPI·기존 근거1194개, 합계1306개 추적 파일은 재검토 착수본과 같다. 새 migration·제품 endpoint 추가·설정 변경은 없다. 시험 컨테이너는 모두 종료/제거하고 기존 Supabase DB/Storage 볼륨2개·작업 폴더는 보존했다.
+
+제품 HTTP34개·조건부9행/6사안은 유지한다. 일반PG/Spring·통제Auth/JWKS·합성 저장 자료의 검증이며 실제 Supabase 프로젝트·Storage·FE/기기·운영 성능까지 무결함을 보증하지 않는다. NS-U03 전체 정책·방치 scope worker·메모/재정렬·타인 목록 저장과 실제 연결의 후속 조건은 위 인계를 유지한다. 커밋/push/배포·다음 묶음은 수행하지 않고 최종 보고 후 정지한다.

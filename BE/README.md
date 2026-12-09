@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**여덟 번째 묶음 추가 재검토 — 2026-12-09:** [S7-L06 기능 간 회귀3개 보강](../TODO/BACKEND_LIBRARY_RESULT.md#library-management-rereview-20261209). 생성/이름 수정 경쟁·삭제한 이름 재사용 뒤 옛 receipt·공개 철회 rollback을 실제 HTTP/PG로 검증했다. 제품 불변·전체check276개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·기존 해시/main264개 일치. 제품34개와 실제 연결/조건부 잔여는 유지한다. 아래273개는 최초 구현 이력이다.
+
+**여덟 번째 묶음 — 2026-12-09:** [목록 메타 수정·공개 범위·전체 삭제 구현과 S7-L05 검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-management-20261209). LIB-005/007/006을 추가하여 제품 HTTP34개다. 전체check273개 성공·실패/오류/JUnit skip0, 최종 bootJar는 UP-TO-DATE·이번 생성본/main264개 byte 일치. metadata CAS와 전체 CAS·publicEpoch·삭제 payload/receipt·기존 목록 경합을 검증했다. DDL/migration·FE·보존 Supabase는 불변이며 다음 메모/재정렬과 실제 연결은 후속이다. 아래31개/251개는 이전 이력이다.
+
 **일곱 번째 묶음 추가 재검토 — 2026-12-09:** [S7-L04 검토·수정·검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-rereview-20261209). Restore receipt의 결과 참조를 복구 incarnation으로 수정하고 회귀3개를 추가했다. 최신check251개 성공·실패/오류/JUnit skip0, bootJar 재생성·main262개 일치. 아래248개는 이전 실행이며 제품31개·실제 연결/조건부 잔여는 유지한다.
 
 **일곱 번째 묶음 — 2026-12-09:** [목록 조회·생성·저장·Remove/Restore 구현·검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-final-review). LIB-001/002/003/004/008/009/010/014의8개를 추가하여 제품 HTTP31개다. 전체check248개 성공·실패/오류/JUnit skip0, bootJar 재생성·현재 main class262개 byte 일치. 새로운 환경 설정이나 migration은 없다. FE/실제 자료·프로젝트 연결과 목록 관리/메모/재정렬/타인 목록 저장 쓰기는 후속이며 기존 Supabase 볼륨을 보존했다. 아래23개/214개 등은 과거 실행이다.
@@ -26,7 +30,7 @@
 
 `com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 담당한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections3개로 **15개, HTTP 연산은31개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
+- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections3개로 **15개, HTTP 연산은34개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.

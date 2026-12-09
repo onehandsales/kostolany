@@ -25,7 +25,7 @@ function operation(sample) {
   return document.paths[key][sample.method];
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','008','009','010','014'].map(id => 'API-LIB-' + id);
+const ids = ['001','002','003','004','005','006','007','008','009','010','014'].map(id => 'API-LIB-' + id);
 const observed = new Set();
 for (const sample of samples) {
   const op = operation(sample);
@@ -60,4 +60,22 @@ reject(mutation, v => { v.current.value.item.incarnation = null; });
 const page = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-003');
 reject(page, v => { v.nextCursor = 4; });
 reject(page, v => { v.compositionVersion = 0; });
+const edit = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-005');
+reject(edit, v => { v.current.value.description = null; });
+reject(edit, v => { v.current.value.metadataVersion = 0; });
+const deleted = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-006');
+reject(deleted, v => { v.current = {status:'deleted', value:{}}; });
+const visibility = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-007');
+reject(visibility, v => { v.current.value.publicEpoch = 0; });
+// 부분 수정의 생략과 null·전송 소유권은 성공 응답 검사와 별도로 확인한다.
+function rejectInput(id, value) {
+  const sample = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === id);
+  let failed = false;
+  try { validate(operation(sample).requestBody.content['application/json'].schema, value, 'input counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Input counterexample accepted');
+}
+rejectInput('API-LIB-005', {...edit.request, name:null});
+rejectInput('API-LIB-005', {...edit.request, description:null});
+rejectInput('API-LIB-005', {...edit.request, owner:'00000000-0000-4000-8000-000000000000'});
+rejectInput('API-LIB-007', {...visibility.request, visibility:'unlisted'});
 console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));

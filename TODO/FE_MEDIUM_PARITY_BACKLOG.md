@@ -38,6 +38,10 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 목록 관리 `S7-L06` — 2026-12-09: [추가 재검토·기능 간 회귀 보강](BACKEND_LIBRARY_RESULT.md#library-management-rereview-20261209). 제품 코드 불변·시험3개 추가·전체check276개. 생성/이름 수정 경쟁·삭제 뒤 이름 재사용과 옛 receipt·공개 철회 실패 뒤 saved/cursor 보존을 확인했다. 제품34개·FE 불변, 실제 연결/메모·재정렬·조건부 잔여는 유지한다.
+
+서비스7 목록 관리 `S7-L05` — 2026-12-09: [LIB-005/007/006 제품 구현·검증·후속](BACKEND_LIBRARY_RESULT.md#library-management-20261209). 전체check273개·제품34개. FE 구현은 유지하며 PATCH 생략/null·metadata CAS와 DELETE 전체 CAS·헤더·publicEpoch 철회 뒤 캐시/과거 명령 current 처리는 실제 adapter 연결 시 검증한다. 메모/재정렬→타인 목록 저장, 실제 자료/Supabase·기기·조건부9행/6사안은 후속이다.
+
 서비스7 목록 `S7-L04` — 2026-12-09: [추가 재검토·Restore receipt 수정](BACKEND_LIBRARY_RESULT.md#library-rereview-20261209). 내부 결과를 복구 incarnation과 결속하고 상한·후속 제거 뒤 replay·다른 인증 세션 차단 시험3개를 보강했다. 최신check251개, 제품31개·FE 불변. 기존 mock/실제 서버 adapter·기기·실제 자료 잔여는 그대로다.
 
 서비스7 목록 `S7-L01~03` — 2026-12-09: [목록 조회·생성·저장·Remove/Restore 구현과 후속](BACKEND_LIBRARY_RESULT.md#library-final-review). 제품8개 추가·누적31개·전체check248개 성공. FE는 기존 mock 구현을 유지하며 UUID/전체 membership union/버전·incarnation·DELETE 헤더·인증 session scope/결과 불명 재확인 adapter가 후속이다. 실제 자료·FE/기기·Supabase 연결, 목록 관리/메모/재정렬/타인 목록 저장 쓰기와 조건부9행/6사안은 남는다.

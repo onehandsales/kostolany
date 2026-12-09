@@ -62,6 +62,710 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 생성과 이름 수정도 같은 정규 이름을 경쟁하며 먼저 잠근 명령 하나만 확정한다. */
+    @Test
+    fun managementCreateAndRenameShareNormalizedNameLock() {
+        for (createFirst in listOf(false, true)) {
+            val user = member()
+            val id = fixtureList(user.second)
+            val original = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+            val suffix = UUID.randomUUID().toString().take(8)
+            val createOp = UUID.randomUUID()
+            val editOp = UUID.randomUUID()
+            val createBody = mapper.writeValueAsString(mapOf("operationId" to createOp.toString(), "name" to "가\u00a0race   $suffix"))
+            val editFields = "\"name\":" + mapper.writeValueAsString(" \uFEFF가\tRACE $suffix ")
+
+            /** 이름 경쟁과 성공 재확인에 같은 생성 명령을 사용한다. */
+            val create = { call(user.first, "/v1/me/lists", createBody, "POST") }
+
+            /** 생성과 충돌하는 정규 이름 수정의 명령 ID와 입력을 고정한다. */
+            val rename = { edit(user.first, id, 1, editFields, editOp) }
+            val result = ordered("story_list", if (createFirst) "INSERT" else "UPDATE", "WHEN (NEW.owner_user_id='${user.second}'::uuid)", if (createFirst) create else rename, if (createFirst) rename else create)
+            val accepted = body(result.first)
+            error(result.second, 409, "LIST_NAME_CONFLICT")
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.story_list WHERE owner_user_id=? AND name_key=? AND deleted_at IS NULL", Int::class.java, user.second, "가 race $suffix"))
+            val failedOp = if (createFirst) editOp else createOp
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, user.second, failedOp))
+            assertTrue(body(if (createFirst) create() else rename())["replayed"].asBoolean())
+            if (createFirst) {
+                assertEquals(original, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+                assertNotEquals(id.toString(), accepted["current"]["value"]["id"].asText())
+            } else {
+                assertEquals(id.toString(), accepted["current"]["value"]["id"].asText())
+                assertEquals("가 RACE $suffix", accepted["current"]["value"]["name"].asText())
+            }
+        }
+    }
+
+    /** 삭제한 이름을 새 목록이 재사용해도 옛 성공 표식은 원래 tombstone에만 결속된다. */
+    @Test
+    fun managementReusedNameNeverRetargetsOldReceipts() {
+        val user = member()
+        val name = "다시 사용하는 이름 ${UUID.randomUUID().toString().take(8)}"
+        val createOp = UUID.randomUUID()
+        val input = """{"operationId":"$createOp","name":"$name"}"""
+        val old = UUID.fromString(body(call(user.first, "/v1/me/lists", input, "POST"))["current"]["value"]["id"].asText())
+        val editOp = UUID.randomUUID()
+        body(edit(user.first, old, 1, "\"description\":\"옛 설명\"", editOp))
+        val visibilityOp = UUID.randomUUID()
+        body(visibility(user.first, old, 2, "private", visibilityOp))
+        val source = story(user.second).first
+        val addOp = UUID.randomUUID()
+        body(add(user.first, old, source, 1, addOp))
+        val deleteOp = UUID.randomUUID()
+        body(deleteList(user.first, old, 4, deleteOp))
+        val replacement = UUID.fromString(body(call(user.first, "/v1/me/lists", """{"operationId":"${UUID.randomUUID()}","name":"$name"}""", "POST"))["current"]["value"]["id"].asText())
+        assertNotEquals(old, replacement)
+        body(add(user.first, replacement, source, 1))
+        sql.update("UPDATE app.list_item SET note='새 목록의 메모' WHERE list_id=?", replacement)
+        val newRow = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", replacement)
+        val newItem = sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", replacement)
+        val receiptCount = count("app.command_receipt", "actor_id", user.second)
+        val replays = listOf(call(user.first, "/v1/me/lists", input, "POST"), edit(user.first, old, 1, "\"description\":\"옛 설명\"", editOp), visibility(user.first, old, 2, "private", visibilityOp), add(user.first, old, source, 1, addOp), deleteList(user.first, old, 4, deleteOp))
+        for (response in replays) {
+            val replay = body(response)
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals("deleted", replay["current"]["status"].asText())
+            assertEquals(old.toString(), replay["current"]["id"].asText())
+        }
+        error(deleteList(user.first, replacement, 4, deleteOp), 409, "OPERATION_CONFLICT")
+        error(edit(user.first, old, 4, "\"name\":\"부활\""), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(newRow, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", replacement))
+        assertEquals(newItem, sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", replacement))
+        assertEquals(receiptCount, count("app.command_receipt", "actor_id", user.second))
+        assertEquals(0, count("app.list_item", "list_id", old))
+        val owned = body(call(user.first, "/v1/me/lists"))["items"].map { it["id"].asText() }
+        assertTrue(replacement.toString() in owned)
+        assertFalse(old.toString() in owned)
+    }
+
+    /** 공개 철회가 rollback되면 옛 저장 효력과 페이지를 유지하고 같은 명령 재시도 때만 철회한다. */
+    @Test
+    fun managementFailedRevocationPreservesSavedAndCursor() {
+        val owner = member()
+        val viewer = member()
+        val id = fixtureList(owner.second)
+        (0..1).forEach { fixtureItem(id, story(owner.second).first, it, "공개 메모 $it") }
+        sql.update("INSERT INTO app.saved_list(saver_id,list_id,active,saved_public_epoch,saved_at,version) VALUES(?,?,true,1,clock_timestamp(),9)", viewer.second, id)
+        val saved = sql.queryForMap("SELECT * FROM app.saved_list WHERE list_id=?", id)
+        val original = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+        val path = "/v1/lists/$id/items?limit=1"
+        val first = body(call(viewer.first, path))
+        val next = "$path&cursor=${first["nextCursor"].asText()}"
+        val op = UUID.randomUUID()
+        failReceipt { visibility(owner.first, id, 1, "private", op) }
+        assertEquals(original, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+        val current = body(call(viewer.first, "/v1/lists/$id"))
+        assertTrue(current["saved"].asBoolean())
+        assertEquals(9, current["savedVersion"].asInt())
+        assertEquals(1, current["saveCount"].asInt())
+        val second = body(call(viewer.first, next))
+        assertEquals(first["snapshot"], second["snapshot"])
+        assertNotEquals(first["items"][0]["storyId"], second["items"][0]["storyId"])
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, owner.second, op))
+        assertFalse(body(visibility(owner.first, id, 1, "private", op))["replayed"].asBoolean())
+        error(call(viewer.first, next), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(saved, sql.queryForMap("SELECT * FROM app.saved_list WHERE list_id=?", id))
+    }
+
+    /** 메타 변경은 구성 CAS를 소모하지 않아 대기한 소유 항목 명령과 scope 종료가 함께 확정된다. */
+    @Test
+    fun managementMetadataAndCompositionRemainIndependentUnderLock() {
+        for (visibilityChange in listOf(false, true)) {
+            for (action in listOf("add", "remove", "restore", "end")) {
+                val user = member()
+                val id = fixtureList(user.second)
+                val story = story(user.second).first
+                val lifetime = scope(user.first)
+                fixtureItem(id, story, 0, "독립 메모")
+                val incarnation = sql.queryForObject("SELECT incarnation FROM app.list_item WHERE list_id=?", UUID::class.java, id)!!
+                val removal = if (action == "restore") UUID.fromString(body(remove(user.first, id, story, 1, incarnation, lifetime))["current"]["value"]["removalId"].asText()) else null
+                val base = if (removal == null) 1L else 2L
+                val result = ordered("story_list", "UPDATE", "WHEN (NEW.id='$id'::uuid)", { if (visibilityChange) visibility(user.first, id, 1, "private") else edit(user.first, id, 1, "\"description\":\"독립 메타\"") }, {
+                    when (action) {
+                        "add" -> add(user.first, id, story, base)
+                        "remove" -> remove(user.first, id, story, base, incarnation, lifetime)
+                        "restore" -> restore(user.first, id, checkNotNull(removal), lifetime)
+                        else -> call(user.first, "/v1/me/library-scopes/$lifetime", """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"state":"ended"}""")
+                    }
+                })
+                body(result.first)
+                body(result.second)
+                val value = body(call(user.first, "/v1/lists/$id"))
+                assertEquals(2, value["metadataVersion"].asInt())
+                assertEquals(base + if (action in setOf("add", "end")) 0 else 1, value["compositionVersion"].asLong())
+                assertEquals(base + if (action == "end") 1 else 2, value["version"].asLong())
+                if (action == "add" || action == "restore") assertEquals("독립 메모", sql.queryForObject("SELECT note FROM app.list_item WHERE list_id=?", String::class.java, id))
+            }
+        }
+    }
+
+    /** 응답을 업무 상태에 적용하지 않아도 같은 명령 재전송으로 commit을 확인하며 새 의도를 재적용하지 않는다. */
+    @Test
+    fun managementDiscardedResponsesRecoverThroughReceipt() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val editOp = UUID.randomUUID()
+        edit(user.first, id, 1, "\"description\":\"확정\"", editOp)
+        assertEquals(2, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Int::class.java, id))
+        assertTrue(body(edit(user.first, id, 1, "\"description\":\"확정\"", editOp))["replayed"].asBoolean())
+        val visibilityOp = UUID.randomUUID()
+        visibility(user.first, id, 2, "private", visibilityOp)
+        assertEquals("private", body(call(user.first, "/v1/lists/$id"))["visibility"].asText())
+        assertTrue(body(visibility(user.first, id, 2, "private", visibilityOp))["replayed"].asBoolean())
+        val deleteOp = UUID.randomUUID()
+        deleteList(user.first, id, 3, deleteOp)
+        assertTrue(body(deleteList(user.first, id, 3, deleteOp))["replayed"].asBoolean())
+        assertEquals(4, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Int::class.java, id))
+    }
+
+    /** 변경 뒤 현재 결과 조회 실패도 성공 기본값으로 바꾸지 않고 원본과 receipt를 함께 되돌린다. */
+    @Test
+    fun managementProjectionFailureRollsBackAndKeepsRetry() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val before = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+        val op = UUID.randomUUID()
+        admin("REVOKE SELECT ON app.block FROM foundation_runtime")
+        try {
+            val response = edit(user.first, id, 1, "\"description\":\"재확인\"", op)
+            error(response, 503, "FILTER_UNAVAILABLE")
+            assertEquals("later", mapper.readTree(response.body())["retry"].asText())
+        } finally {
+            admin("GRANT SELECT ON app.block TO foundation_runtime")
+        }
+        assertEquals(before, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, user.second, op))
+        assertFalse(body(edit(user.first, id, 1, "\"description\":\"재확인\"", op))["replayed"].asBoolean())
+    }
+
+    /** 세 관리 endpoint 모두 인증·초기화·Publication 보호와 엄격한 전송 경계를 소비한다. */
+    @Test
+    fun managementAllRoutesEnforceAuthenticationAndTransport() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val publication = UUID.randomUUID()
+        val publicationList = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'시험 출판물',?)", publication, "fixture-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description) VALUES(?,?,'custom','출판물 목록','출판물 목록','')", publicationList, publication)
+        val uninitialized = authUser()
+        for (method in listOf("PATCH", "PUT", "DELETE")) {
+            val path = "/v1/lists/$id" + if (method == "PUT") "/visibility" else ""
+            val input = when (method) {
+                "PATCH" -> """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"name":"수정"}"""
+                "PUT" -> """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"visibility":"private"}"""
+                else -> null
+            }
+            val headers = if (method == "DELETE") mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1") else emptyMap()
+            error(call(null, path, input, method, headers), 401, "AUTH_REQUIRED")
+            assertEquals(401, call(user.first, path, input, method, headers, "invalid").statusCode())
+            for (kind in listOf("service", "anonymous", "missingSession", "badSession")) assertTrue(call(user.first, path, input, method, headers, token(user.first, kind)).statusCode() in setOf(401, 403))
+            error(call(uninitialized, path, input, method, headers), 409, "ACCOUNT_NOT_INITIALIZED")
+            error(call(user.first, path.replace(id.toString(), publicationList.toString()), input, method, headers), 404, "RESOURCE_UNAVAILABLE")
+            for (query in listOf("?actor=${user.second}", "?view=library&view=public")) error(call(user.first, path + query, input, method, headers), 400, "VALIDATION_FAILED")
+            error(call(user.first, path.replace(id.toString(), "bad"), input, method, headers), 400, "VALIDATION_FAILED")
+            if (input != null) {
+                for (bad in listOf("{}", input.replace("\"expectedVersion\":1", "\"expectedVersion\":null"), input.replace("\"expectedVersion\":1", "\"expectedVersion\":1.5"), input.replace("\"expectedVersion\":1", "\"expectedVersion\":9007199254740992"), input.dropLast(1) + ",\"actor\":\"${user.second}\"}", input.dropLast(1) + ",\"expectedVersion\":1}")) error(call(user.first, path, bad, method), 400, "VALIDATION_FAILED")
+                error(call(user.first, path, """{"name":"${"x".repeat(65536)}"}""", method), 413, "PAYLOAD_TOO_LARGE")
+                val wrongType = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "text/plain").method(method, HttpRequest.BodyPublishers.ofString(input)).build()
+                error(client.send(wrongType, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+            }
+        }
+        assertEquals(1, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Int::class.java, id))
+    }
+
+    /** 명령 종류·사용자·목록의 지문 경계를 지키고 삭제 뒤 과거 메타 성공은 내용 없이 확인한다. */
+    @Test
+    fun managementReceiptScopesAndDeletedCurrent() {
+        val one = member()
+        val two = member()
+        val first = fixtureList(one.second)
+        val second = fixtureList(two.second)
+        val other = fixtureList(one.second)
+        val op = UUID.randomUUID()
+        body(edit(one.first, first, 1, "\"name\":\"동일한 이름\"", op))
+        body(edit(two.first, second, 1, "\"name\":\"동일한 이름\"", op))
+        error(edit(one.first, other, 1, "\"name\":\"동일한 이름\"", op), 409, "OPERATION_CONFLICT")
+        error(edit(two.first, first, 1, "\"name\":\"동일한 이름\""), 404, "RESOURCE_UNAVAILABLE")
+        body(visibility(one.first, first, 2, "private", op))
+        body(deleteList(one.first, first, 3, op))
+        for (response in listOf(edit(one.first, first, 1, "\"name\":\"동일한 이름\"", op), visibility(one.first, first, 2, "private", op))) {
+            val value = body(response)
+            assertTrue(value["replayed"].asBoolean())
+            assertEquals("deleted", value["current"]["status"].asText())
+            assertEquals(setOf("status", "id"), value["current"].fieldNames().asSequence().toSet())
+        }
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, one.second, op))
+        assertEquals(2, body(call(two.first, "/v1/lists/$second"))["version"].asInt())
+    }
+
+    /** 같은 operation의 서로 다른 입력이 겹쳐도 하나의 지문만 확정되며 조회 페이지는 메타 변경을 감지한다. */
+    @Test
+    fun managementPayloadRacesAndMetadataPageInvalidation() {
+        val user = member()
+        for (action in listOf("edit", "visibility")) {
+            val id = fixtureList(user.second)
+            val op = UUID.randomUUID()
+            val results = concurrent(user.second, listOf({ if (action == "edit") edit(user.first, id, 1, "\"description\":\"가\"", op) else visibility(user.first, id, 1, "private", op) }, { if (action == "edit") edit(user.first, id, 1, "\"description\":\"나\"", op) else visibility(user.first, id, 1, "public", op) }))
+            assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+            error(results.first { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT")
+            assertEquals(2, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Int::class.java, id))
+        }
+        val id = fixtureList(user.second)
+        (0..1).forEach { fixtureItem(id, story(user.second).first, it, "메모") }
+        val ownedPath = "/v1/me/lists?limit=1"
+        val itemPath = "/v1/lists/$id/items?limit=1"
+        val ownedCursor = body(call(user.first, ownedPath))["nextCursor"].asText()
+        val itemCursor = body(call(null, itemPath))["nextCursor"].asText()
+        body(edit(user.first, id, 1, "\"name\":\"새 표시 이름\""))
+        error(call(user.first, "$ownedPath&cursor=$ownedCursor"), 409, "COLLECTION_CHANGED")
+        error(call(null, "$itemPath&cursor=$itemCursor"), 409, "COLLECTION_CHANGED")
+        val deletionOp = UUID.randomUUID()
+        val deletionRace = ordered("story_list", "UPDATE", "WHEN (NEW.id='$id'::uuid AND NEW.deleted_at IS NOT NULL)", { deleteList(user.first, id, 2, deletionOp) }, { deleteList(user.first, id, 3, deletionOp) })
+        body(deletionRace.first)
+        error(deletionRace.second, 409, "OPERATION_CONFLICT")
+    }
+
+    /** 삭제가 actor 잠금을 먼저 보유하면 뒤의 메타·공개·항목·복구 명령은 종결 상태를 관측한다. */
+    @Test
+    fun managementDeletionWinsAgainstWaitingCommands() {
+        for (action in listOf("edit", "visibility", "add", "remove", "restore")) {
+            val user = member()
+            val id = fixtureList(user.second)
+            val story = story(user.second).first
+            val lifetime = scope(user.first)
+            fixtureItem(id, story, 0, "경합 메모")
+            val incarnation = sql.queryForObject("SELECT incarnation FROM app.list_item WHERE list_id=?", UUID::class.java, id)!!
+            val removal = if (action == "restore") UUID.fromString(body(remove(user.first, id, story, 1, incarnation, lifetime))["current"]["value"]["removalId"].asText()) else null
+            val expected = if (removal == null) 1L else 2L
+            val result = ordered("story_list", "UPDATE", "WHEN (NEW.id='$id'::uuid AND NEW.deleted_at IS NOT NULL)", { deleteList(user.first, id, expected) }, {
+                when (action) {
+                    "edit" -> edit(user.first, id, 1, "\"name\":\"늦은 수정\"")
+                    "visibility" -> visibility(user.first, id, 1, "private")
+                    "add" -> add(user.first, id, story, expected)
+                    "remove" -> remove(user.first, id, story, expected, incarnation, lifetime)
+                    else -> restore(user.first, id, checkNotNull(removal), lifetime)
+                }
+            })
+            body(result.first)
+            error(result.second, 404, "RESOURCE_UNAVAILABLE")
+            assertEquals(0, count("app.list_item", "list_id", id))
+            assertEquals(expected + 1, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Long::class.java, id))
+        }
+    }
+
+    /** 항목이나 메타 변경이 먼저 확정되면 대기한 삭제는 오래된 전체 버전으로 덮어쓰지 않는다. */
+    @Test
+    fun managementEarlierChangesInvalidateWaitingDeleteCas() {
+        for (action in listOf("edit", "visibility", "add", "remove", "restore")) {
+            val user = member()
+            val id = fixtureList(user.second)
+            val story = story(user.second).first
+            val lifetime = scope(user.first)
+            fixtureItem(id, story, 0, "먼저 확정할 메모")
+            val incarnation = sql.queryForObject("SELECT incarnation FROM app.list_item WHERE list_id=?", UUID::class.java, id)!!
+            val removal = if (action == "restore") UUID.fromString(body(remove(user.first, id, story, 1, incarnation, lifetime))["current"]["value"]["removalId"].asText()) else null
+            val expected = if (removal == null) 1L else 2L
+            val result = ordered("story_list", "UPDATE", "WHEN (NEW.id='$id'::uuid AND NEW.deleted_at IS NULL)", {
+                when (action) {
+                    "edit" -> edit(user.first, id, 1, "\"description\":\"먼저 변경\"")
+                    "visibility" -> visibility(user.first, id, 1, "private")
+                    "add" -> add(user.first, id, story, expected)
+                    "remove" -> remove(user.first, id, story, expected, incarnation, lifetime)
+                    else -> restore(user.first, id, checkNotNull(removal), lifetime)
+                }
+            }, { deleteList(user.first, id, expected) })
+            body(result.first)
+            error(result.second, 409, "VERSION_CONFLICT")
+            assertEquals(expected + 1, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Long::class.java, id))
+            body(deleteList(user.first, id, expected + 1))
+        }
+    }
+
+    /** scope 종료와 목록 삭제는 양방향 선행 경합에서도 같은 원문을 남기지 않고 종결 의미를 보존한다. */
+    @Test
+    fun managementScopeEndAndDeleteKeepLockOrder() {
+        for (endFirst in listOf(true, false)) {
+            val user = member()
+            val id = fixtureList(user.second)
+            val lifetime = scope(user.first)
+            val removal = fixtureRemoval(user.second, id, lifetime, "active")
+            val ending = """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"state":"ended"}"""
+            val result = if (endFirst) ordered("library_undo_scope", "UPDATE", "WHEN (NEW.id='$lifetime'::uuid)", { call(user.first, "/v1/me/library-scopes/$lifetime", ending) }, { deleteList(user.first, id, 1) }) else ordered("story_list", "UPDATE", "WHEN (NEW.id='$id'::uuid)", { deleteList(user.first, id, 1) }, { call(user.first, "/v1/me/library-scopes/$lifetime", ending) })
+            body(result.first)
+            body(result.second)
+            assertEquals(if (endFirst) "ended" else "invalidated", sql.queryForObject("SELECT state FROM app.list_item_removal WHERE id=?", String::class.java, removal))
+            assertEquals(0, sql.queryForObject("SELECT num_nonnulls(note_snapshot,previous_story_id,next_story_id,original_index) FROM app.list_item_removal WHERE id=?", Int::class.java, removal))
+            assertEquals("ended", sql.queryForObject("SELECT state FROM app.library_undo_scope WHERE id=?", String::class.java, lifetime))
+        }
+    }
+
+    /** 공개 철회·삭제의 미확정 조회와 commit 뒤 단건·페이지 접근을 서로 다른 연결로 구분한다. */
+    @Test
+    fun managementReadersObserveCommitBoundaryAndCurrentAccess() {
+        for (deleting in listOf(false, true)) {
+            val user = member()
+            val id = fixtureList(user.second)
+            (0..1).forEach { fixtureItem(id, story(user.second).first, it) }
+            val path = "/v1/lists/$id/items?limit=1"
+            val cursor = body(call(null, path))["nextCursor"].asText()
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    guard.createStatement().use { it.execute("SELECT id FROM app.story_list WHERE id='$id' FOR NO KEY UPDATE") }
+                    try {
+                        val command = pool.submit<HttpResponse<String>> { if (deleting) deleteList(user.first, id, 1) else visibility(user.first, id, 1, "private") }
+                        awaitLocks(guard, 1)
+                        body(call(null, "/v1/lists/$id"))
+                        body(call(null, "$path&cursor=$cursor"))
+                        guard.commit()
+                        body(command.get(10, TimeUnit.SECONDS))
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+            error(call(null, "/v1/lists/$id"), 404, "RESOURCE_UNAVAILABLE")
+            error(call(null, "$path&cursor=$cursor"), 404, "RESOURCE_UNAVAILABLE")
+        }
+    }
+
+    /** 삭제는 원문과 최소 결과를 보존하며 과거 생성·추가·제거·복구를 다시 적용하지 않는다. */
+    @Test
+    fun managementDeletionPreservesSourcesAndPastResults() {
+        val user = member()
+        val viewer = member()
+        val createOp = UUID.randomUUID()
+        val createBody = """{"operationId":"$createOp","name":"삭제 ${UUID.randomUUID()}"}"""
+        val id = UUID.fromString(body(call(user.first, "/v1/me/lists", createBody, "POST"))["current"]["value"]["id"].asText())
+        val story = story(user.second).first
+        val lifetime = scope(user.first)
+        val addOp = UUID.randomUUID()
+        val added = body(add(user.first, id, story, 1, addOp))["current"]["value"]["item"]
+        sql.update("UPDATE app.list_item SET note='복구 원문' WHERE list_id=?", id)
+        val removeOp = UUID.randomUUID()
+        val originalInc = UUID.fromString(added["incarnation"].asText())
+        val removal = UUID.fromString(body(remove(user.first, id, story, 2, originalInc, lifetime, removeOp))["current"]["value"]["removalId"].asText())
+        val restoreOp = UUID.randomUUID()
+        val restoredInc = UUID.fromString(body(restore(user.first, id, removal, lifetime, restoreOp))["current"]["value"]["item"]["incarnation"].asText())
+        val active = UUID.fromString(body(remove(user.first, id, story, 4, restoredInc, lifetime))["current"]["value"]["removalId"].asText())
+        body(add(user.first, id, story(user.second).first, 5))
+        val other = fixtureList(viewer.second)
+        fixtureItem(other, story, 0, "다른 계정 메모")
+        val otherRow = sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", other)
+        sql.update("INSERT INTO app.saved_list(saver_id,list_id,active,saved_public_epoch,saved_at) VALUES(?,?,true,1,clock_timestamp())", viewer.second, id)
+        val saved = sql.queryForMap("SELECT * FROM app.saved_list WHERE list_id=?", id)
+        val discussion = UUID.randomUUID()
+        val report = UUID.randomUUID()
+        sql.update("INSERT INTO app.discussion(id,target_kind,list_id) VALUES(?,'list',?)", discussion, id)
+        sql.update("INSERT INTO app.report(id,actor_id,operation_id,request_fingerprint,target_kind,list_id,reason,details) VALUES(?,?,?,?,'list',?,'spam','합성 신고 보존')", report, viewer.second, UUID.randomUUID(), ByteArray(32), id)
+        val reportRow = sql.queryForObject("SELECT to_jsonb(r)::text FROM app.report r WHERE id=?", String::class.java, report)
+        val discussionRow = sql.queryForMap("SELECT * FROM app.discussion WHERE id=?", discussion)
+        val restoredRow = sql.queryForObject("SELECT to_jsonb(r)::text FROM app.list_item_removal r WHERE id=?", String::class.java, removal)
+        val op = UUID.randomUUID()
+        val deleted = body(deleteList(user.first, id, 6, op))
+        assertEquals(7, deleted["appliedVersion"].asInt())
+        assertEquals("deleted", deleted["current"]["status"].asText())
+        val row = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+        for (field in listOf("name", "name_key", "description")) assertEquals(null, row[field])
+        assertEquals("{}", row["reference_display"].toString())
+        assertEquals(row["deleted_at"], row["updated_at"])
+        assertEquals(2L, row["metadata_version"])
+        assertEquals(7L, row["composition_version"])
+        assertEquals(2L, row["public_epoch"])
+        assertEquals(0, count("app.list_item", "list_id", id))
+        assertEquals("invalidated", sql.queryForObject("SELECT state FROM app.list_item_removal WHERE id=?", String::class.java, active))
+        assertEquals(0, sql.queryForObject("SELECT num_nonnulls(note_snapshot,previous_story_id,next_story_id,original_index) FROM app.list_item_removal WHERE id=?", Int::class.java, active))
+        assertEquals(restoredRow, sql.queryForObject("SELECT to_jsonb(r)::text FROM app.list_item_removal r WHERE id=?", String::class.java, removal))
+        assertEquals(saved, sql.queryForMap("SELECT * FROM app.saved_list WHERE list_id=?", id))
+        assertEquals(otherRow, sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", other))
+        assertEquals(discussionRow, sql.queryForMap("SELECT * FROM app.discussion WHERE id=?", discussion))
+        assertEquals(reportRow, sql.queryForObject("SELECT to_jsonb(r)::text FROM app.report r WHERE id=?", String::class.java, report))
+        assertEquals("합성 신고 보존", sql.queryForObject("SELECT details FROM app.report WHERE id=?", String::class.java, report))
+        assertEquals(1, count("app.story", "id", story))
+        for (response in listOf(deleteList(user.first, id, 6, op), call(user.first, "/v1/me/lists", createBody, "POST"), add(user.first, id, story, 1, addOp), remove(user.first, id, story, 2, originalInc, lifetime, removeOp), restore(user.first, id, removal, lifetime, restoreOp))) {
+            val replay = body(response)
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals("deleted", replay["current"]["status"].asText())
+        }
+        for (response in listOf(call(user.first, "/v1/lists/$id"), call(null, "/v1/lists/$id/items"), add(user.first, id, story, 7), remove(user.first, id, story, 7, restoredInc, lifetime), restore(user.first, id, active, lifetime), edit(user.first, id, 2, "\"name\":\"재활성화\""), visibility(user.first, id, 2, "public"), deleteList(user.first, id, 7))) error(response, 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(restoredInc, sql.queryForObject("SELECT result_id FROM app.command_receipt WHERE actor_id=? AND command_kind='library.item.restore' AND operation_id=?", UUID::class.java, user.second, restoreOp))
+    }
+
+    /** 종결 상태별 제거 표식과 다른 목록의 활성 복구 원문은 삭제에서 보존한다. */
+    @Test
+    fun managementDeletionPreservesTerminalRemovalsAndOtherScopes() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val other = fixtureList(user.second)
+        val lifetime = scope(user.first)
+        val states = listOf("active", "restored", "invalidated", "ended")
+        val markers = states.associateWith { state -> fixtureRemoval(user.second, id, lifetime, state) }
+        val separate = fixtureRemoval(user.second, other, scope(user.first), "active")
+        val before = markers.filterKeys { it != "active" }.mapValues { sql.queryForMap("SELECT state,restored_incarnation,applied_version FROM app.list_item_removal WHERE id=?", it.value) }
+        val separateBefore = sql.queryForMap("SELECT state,note_snapshot,original_index FROM app.list_item_removal WHERE id=?", separate)
+        body(deleteList(user.first, id, 1))
+        before.forEach { (state, row) -> assertEquals(row, sql.queryForMap("SELECT state,restored_incarnation,applied_version FROM app.list_item_removal WHERE id=?", markers.getValue(state))) }
+        assertEquals(separateBefore, sql.queryForMap("SELECT state,note_snapshot,original_index FROM app.list_item_removal WHERE id=?", separate))
+        assertEquals("active", sql.queryForObject("SELECT state FROM app.library_undo_scope WHERE id=?", String::class.java, lifetime))
+    }
+
+    /** 삭제의 중간 removal 실패와 마지막 receipt 실패 모두 목록·항목·원문을 되돌린다. */
+    @Test
+    fun managementDeletionRollsBackPayloadAndReceiptFailures() {
+        val user = member()
+        val id = fixtureList(user.second)
+        fixtureItem(id, story(user.second).first, 0, "기존 메모")
+        val removal = fixtureRemoval(user.second, id, scope(user.first), "active")
+        val before = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+        val item = sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", id)
+        val payload = sql.queryForMap("SELECT state,note_snapshot,original_index FROM app.list_item_removal WHERE id=?", removal)
+        val op = UUID.randomUUID()
+        failReceipt { deleteList(user.first, id, 1, op) }
+        assertEquals(before, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+        admin("CREATE FUNCTION app.list_payload_reject() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic failure''; END'; CREATE TRIGGER list_payload_reject BEFORE UPDATE ON app.list_item_removal FOR EACH ROW EXECUTE FUNCTION app.list_payload_reject()")
+        try {
+            error(deleteList(user.first, id, 1, op), 500, "INTERNAL_ERROR")
+        } finally {
+            admin("DROP TRIGGER list_payload_reject ON app.list_item_removal; DROP FUNCTION app.list_payload_reject()")
+        }
+        assertEquals(before, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+        assertEquals(item, sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", id))
+        assertEquals(payload, sql.queryForMap("SELECT state,note_snapshot,original_index FROM app.list_item_removal WHERE id=?", removal))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='library.list.delete' AND operation_id=?", Int::class.java, user.second, op))
+        assertFalse(body(deleteList(user.first, id, 1, op))["replayed"].asBoolean())
+    }
+
+    /** 삭제는 메타 버전 대신 항목 변경까지 포함하는 전체 버전을 검사하고 네 증가값 상한을 지킨다. */
+    @Test
+    fun managementDeletionWholeVersionAndCeilings() {
+        val user = member()
+        val id = fixtureList(user.second)
+        body(add(user.first, id, story(user.second).first, 1))
+        error(deleteList(user.first, id, 1), 409, "VERSION_CONFLICT")
+        val same = body(edit(user.first, id, 1, "\"description\":\"메타는 별개\""))["current"]["value"]
+        assertEquals(3, same["version"].asInt())
+        assertEquals(2, same["metadataVersion"].asInt())
+        val maximum = 9007199254740991L
+        for (column in listOf("version", "metadata_version", "composition_version", "public_epoch")) {
+            val target = fixtureList(user.second)
+            sql.update("UPDATE app.story_list SET $column=? WHERE id=?", maximum, target)
+            val expected = if (column == "version") maximum else 1L
+            error(deleteList(user.first, target, expected), 409, "VERSION_EXHAUSTED")
+            assertEquals(null, sql.queryForMap("SELECT deleted_at FROM app.story_list WHERE id=?", target)["deleted_at"])
+            sql.update("UPDATE app.story_list SET $column=? WHERE id=?", maximum - 1, target)
+            val acceptedExpected = if (column == "version") maximum - 1 else 1L
+            val op = UUID.randomUUID()
+            body(deleteList(user.first, target, acceptedExpected, op))
+            assertTrue(body(deleteList(user.first, target, acceptedExpected, op))["replayed"].asBoolean())
+            assertEquals(maximum, sql.queryForObject("SELECT $column FROM app.story_list WHERE id=?", Long::class.java, target))
+        }
+    }
+
+    /** 삭제 헤더의 중복·형식·본문과 기본 목록·다른 소유권을 실제 HTTP로 검사한다. */
+    @Test
+    fun managementDeletionHeadersAndProtection() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val reading = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        error(deleteList(user.first, reading, 1), 403, "PROTECTED_READING_LIST")
+        error(deleteList(member().first, id, 1), 404, "RESOURCE_UNAVAILABLE")
+        for (value in listOf("", "null", "01", "-1", "+1", "1.0", "1e0", "9007199254740992")) error(call(user.first, "/v1/lists/$id", method = "DELETE", headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to value)), 400, "VALIDATION_FAILED")
+        error(call(user.first, "/v1/lists/$id", method = "DELETE"), 400, "VALIDATION_FAILED")
+        error(call(user.first, "/v1/lists/$id", "{}", "DELETE", mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1")), 400, "VALIDATION_FAILED")
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/lists/$id")).header("Authorization", "Bearer ${token(user.first)}").header("Idempotency-Key", UUID.randomUUID().toString()).header("X-Expected-Version", "1").header("X-Expected-Version", "1").DELETE().build()
+        error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+        val op = UUID.randomUUID()
+        val results = concurrent(user.second, listOf({ deleteList(user.first, id, 1, op) }, { deleteList(user.first, id, 1, op) }))
+        assertEquals(listOf(false, true), results.map { body(it)["replayed"].asBoolean() }.sorted())
+        error(deleteList(user.first, id, 2, op), 409, "OPERATION_CONFLICT")
+    }
+
+    /** 기존 관리·복구 API가 아직 없는 종결 표식도 원본 제약을 만족하는 합성 자료로 준비한다. */
+    private fun fixtureRemoval(actor: UUID, list: UUID, lifetime: UUID, state: String): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.list_item_removal(id,actor_id,operation_id,request_fingerprint,scope_id,list_id,story_id,removed_incarnation,state,note_snapshot,original_index,applied_version,restored_incarnation) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", id, actor, UUID.randomUUID(), ByteArray(32), lifetime, list, story(actor).first, UUID.randomUUID(), state, if (state == "active") "임시 복구 원문" else null, if (state == "active") 0 else null, 1, if (state == "restored") UUID.randomUUID() else null)
+        return id
+    }
+
+    /** 전체 삭제의 명령과 전체 버전은 JSON 없이 헤더로 전달한다. */
+    private fun deleteList(subject: UUID, list: UUID, version: Long, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/lists/$list", method = "DELETE", headers = mapOf("Idempotency-Key" to operation.toString(), "X-Expected-Version" to version.toString()))
+
+    /** 공개 철회는 저장 원본을 삭제하지 않고 재공개 뒤에도 옛 epoch의 효력을 끊는다. */
+    @Test
+    fun managementVisibilityRevokesSavedEpochAndPages() {
+        val owner = member()
+        val viewer = member()
+        val id = fixtureList(owner.second)
+        (0..1).forEach { fixtureItem(id, story(owner.second).first, it, "메모 $it") }
+        sql.update("INSERT INTO app.saved_list(saver_id,list_id,active,saved_public_epoch,saved_at,version) VALUES(?,?,true,1,clock_timestamp(),3)", viewer.second, id)
+        val saved = sql.queryForMap("SELECT * FROM app.saved_list WHERE list_id=?", id)
+        assertTrue(body(call(viewer.first, "/v1/lists/$id"))["saved"].asBoolean())
+        val path = "/v1/lists/$id/items?limit=1"
+        val cursor = body(call(viewer.first, path))["nextCursor"].asText()
+        val op = UUID.randomUUID()
+        val private = body(visibility(owner.first, id, 1, "private", op))["current"]["value"]
+        assertEquals(2, private["publicEpoch"].asInt())
+        assertEquals(2, private["metadataVersion"].asInt())
+        assertEquals(1, private["compositionVersion"].asInt())
+        error(call(viewer.first, "/v1/lists/$id"), 404, "RESOURCE_UNAVAILABLE")
+        error(call(null, path), 404, "RESOURCE_UNAVAILABLE")
+        error(call(viewer.first, "$path&cursor=$cursor"), 404, "RESOURCE_UNAVAILABLE")
+        val same = body(visibility(owner.first, id, 2, "private"))["current"]["value"]
+        assertEquals(private["updatedAt"], same["updatedAt"])
+        assertEquals(2, same["publicEpoch"].asInt())
+        body(visibility(owner.first, id, 3, "public"))
+        val returned = body(call(viewer.first, "/v1/lists/$id"))
+        assertFalse(returned["saved"].asBoolean())
+        assertEquals(3, returned["savedVersion"].asInt())
+        assertEquals(0, returned["saveCount"].asInt())
+        assertEquals(saved, sql.queryForMap("SELECT * FROM app.saved_list WHERE list_id=?", id))
+        error(call(viewer.first, "$path&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        val replay = body(visibility(owner.first, id, 1, "private", op))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(2, replay["appliedVersion"].asInt())
+        assertEquals("public", replay["current"]["value"]["visibility"].asText())
+        assertEquals(4, replay["current"]["value"]["version"].asInt())
+    }
+
+    /** 이름 수정과 공개 명령은 같은 메타 버전을 경쟁하며 receipt 실패는 공개 철회도 되돌린다. */
+    @Test
+    fun managementVisibilitySharesMetadataCasAndRollsBack() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val race = concurrent(user.second, listOf({ visibility(user.first, id, 1, "private") }, { edit(user.first, id, 1, "\"description\":\"수정\"") }))
+        assertEquals(listOf(200, 409), race.map { it.statusCode() }.sorted())
+        error(race.first { it.statusCode() == 409 }, 409, "VERSION_CONFLICT")
+        val before = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+        failReceipt { visibility(user.first, id, 2, if (before["visibility"] == "public") "private" else "public") }
+        assertEquals(before, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+        val op = UUID.randomUUID()
+        val duplicate = concurrent(user.second, listOf({ visibility(user.first, id, 2, "private", op) }, { visibility(user.first, id, 2, "private", op) }))
+        assertEquals(listOf(false, true), duplicate.map { body(it)["replayed"].asBoolean() }.sorted())
+        error(visibility(user.first, id, 2, "public", op), 409, "OPERATION_CONFLICT")
+    }
+
+    /** 공개 세대 상한은 실제 철회만 막으며 같은 상태 승인과 과거 성공 확인을 혼동하지 않는다. */
+    @Test
+    fun managementVisibilityCeilingsAndProtection() {
+        val user = member()
+        val maximum = 9007199254740991L
+        for (field in listOf("version", "metadata_version", "public_epoch")) {
+            val id = fixtureList(user.second)
+            sql.update("UPDATE app.story_list SET $field=? WHERE id=?", maximum - 1, id)
+            val expected = if (field == "metadata_version") maximum - 1 else 1L
+            val op = UUID.randomUUID()
+            body(visibility(user.first, id, expected, "private", op))
+            assertTrue(body(visibility(user.first, id, expected, "private", op))["replayed"].asBoolean())
+            if (field == "public_epoch") {
+                body(visibility(user.first, id, 2, "private"))
+                body(visibility(user.first, id, 3, "public"))
+                error(visibility(user.first, id, 4, "private"), 409, "VERSION_EXHAUSTED")
+            } else {
+                error(visibility(user.first, id, expected + 1, "private"), 409, "VERSION_EXHAUSTED")
+            }
+        }
+        val reading = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        error(visibility(user.first, reading, 1, "private"), 403, "PROTECTED_READING_LIST")
+        error(visibility(member().first, reading, 1, "public"), 404, "RESOURCE_UNAVAILABLE")
+        for (value in listOf("", "unlisted", "null")) error(visibility(user.first, reading, 1, value), 400, "VALIDATION_FAILED")
+        error(call(user.first, "/v1/lists/$reading/visibility", """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"visibility":null}"""), 400, "VALIDATION_FAILED")
+    }
+
+    /** 공개 명령의 operation과 기대 메타 버전을 고정해 재시도를 재현한다. */
+    private fun visibility(subject: UUID, list: UUID, version: Long, value: String, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/lists/$list/visibility", """{"operationId":"$operation","expectedVersion":$version,"visibility":"$value"}""")
+
+    /** PATCH는 생략값을 보존하고 동일 내용의 새 승인과 과거 성공 재확인을 구분한다. */
+    @Test
+    fun managementPatchPreservesOmittedFieldsAndVersions() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val story = story(user.second).first
+        fixtureItem(id, story, 0, "유지할 메모")
+        val item = sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", id)
+        val first = body(edit(user.first, id, 1, "\"name\":\"  가\\u00a0😀  \""))["current"]["value"]
+        assertEquals("가 😀", first["name"].asText())
+        assertEquals("", first["description"].asText())
+        assertEquals(2, first["metadataVersion"].asInt())
+        assertEquals(1, first["compositionVersion"].asInt())
+        assertEquals(1, first["publicEpoch"].asInt())
+        val operation = UUID.randomUUID()
+        val same = body(edit(user.first, id, 2, "\"name\":\"가 😀\"", operation))
+        assertFalse(same["replayed"].asBoolean())
+        assertEquals(first["updatedAt"], same["current"]["value"]["updatedAt"])
+        assertEquals(3, same["current"]["value"]["metadataVersion"].asInt())
+        body(edit(user.first, id, 3, "\"description\":\"  가\\n보존  \""))
+        val replay = body(edit(user.first, id, 2, "\"name\":\"가 😀\"", operation))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(3, replay["appliedVersion"].asInt())
+        assertEquals(4, replay["current"]["value"]["version"].asInt())
+        assertEquals("  가\n보존  ", replay["current"]["value"]["description"].asText())
+        error(edit(user.first, id, 2, "\"description\":\"가 😀\"", operation), 409, "OPERATION_CONFLICT")
+        error(edit(user.first, id, 3, "\"description\":\"늦은 수정\""), 409, "VERSION_CONFLICT")
+        assertEquals(item, sql.queryForMap("SELECT * FROM app.list_item WHERE list_id=?", id))
+    }
+
+    /** 명시 null·권한 필드와 기본 목록·다른 소유자의 수정을 실제 HTTP에서 거절한다. */
+    @Test
+    fun managementPatchStrictInputsAndOwnership() {
+        val user = member()
+        val id = fixtureList(user.second)
+        for (fields in listOf("", "\"name\":null", "\"description\":null", "\"name\":4", "\"name\":\"\"", "\"name\":\"Reading list\"", "\"name\":\"가\",\"name\":\"나\"", "\"name\":\"가\",\"owner\":\"${user.second}\"", "\"description\":\"${"😀".repeat(281)}\"", "\"name\":\"${"😀".repeat(61)}\"")) {
+            error(edit(user.first, id, 1, fields), 400, "VALIDATION_FAILED")
+        }
+        val reading = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        error(edit(user.first, reading, 1, "\"name\":\"변경\""), 403, "PROTECTED_READING_LIST")
+        error(edit(member().first, id, 1, "\"name\":\"변경\""), 404, "RESOURCE_UNAVAILABLE")
+        error(edit(null, id, 1, "\"name\":\"변경\""), 401, "AUTH_REQUIRED")
+        body(edit(user.first, id, 1, "\"name\":\"${"😀".repeat(60)}\",\"description\":\"${"😀".repeat(280)}\""))
+    }
+
+    /** 이름 경쟁과 같은 메타 버전 경쟁을 실제 독립 연결의 잠금 대기 후 확정한다. */
+    @Test
+    fun managementPatchConcurrencyAndReceiptRollback() {
+        val user = member()
+        val one = fixtureList(user.second)
+        val two = fixtureList(user.second)
+        val name = "공통 ${UUID.randomUUID()}"
+        val result = concurrent(user.second, listOf({ edit(user.first, one, 1, "\"name\":\"$name\"") }, { edit(user.first, two, 1, "\"name\":\"$name\"") }))
+        assertEquals(listOf(200, 409), result.map { it.statusCode() }.sorted())
+        error(result.first { it.statusCode() == 409 }, 409, "LIST_NAME_CONFLICT")
+        val id = fixtureList(user.second)
+        val race = concurrent(user.second, listOf({ edit(user.first, id, 1, "\"description\":\"첫째\"") }, { edit(user.first, id, 1, "\"description\":\"둘째\"") }))
+        assertEquals(listOf(200, 409), race.map { it.statusCode() }.sorted())
+        error(race.first { it.statusCode() == 409 }, 409, "VERSION_CONFLICT")
+        val before = sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id)
+        failReceipt { edit(user.first, id, 2, "\"name\":\"되돌릴 이름\"") }
+        assertEquals(before, sql.queryForMap("SELECT * FROM app.story_list WHERE id=?", id))
+    }
+
+    /** 메타 버전과 전체 버전의 상한을 각각 검사하고 확정된 명령은 상한에서도 재확인한다. */
+    @Test
+    fun managementPatchCeilingsAndOperationRace() {
+        val user = member()
+        val id = fixtureList(user.second)
+        val operation = UUID.randomUUID()
+        val result = concurrent(user.second, listOf({ edit(user.first, id, 1, "\"description\":\"같음\"", operation) }, { edit(user.first, id, 1, "\"description\":\"같음\"", operation) }))
+        assertEquals(listOf(false, true), result.map { body(it)["replayed"].asBoolean() }.sorted())
+        val maximum = 9007199254740991L
+        for (field in listOf("version", "metadata_version")) {
+            val target = fixtureList(user.second)
+            sql.update("UPDATE app.story_list SET $field=? WHERE id=?", maximum - 1, target)
+            val expected = if (field == "version") 1L else maximum - 1
+            val op = UUID.randomUUID()
+            body(edit(user.first, target, expected, "\"description\":\"한계\"", op))
+            error(edit(user.first, target, expected + 1, "\"description\":\"한계\""), 409, "VERSION_EXHAUSTED")
+            assertTrue(body(edit(user.first, target, expected, "\"description\":\"한계\"", op))["replayed"].asBoolean())
+        }
+    }
+
+    /** 부분 갱신 요청을 JSON 그대로 전달하여 생략과 명시 null을 함께 검사한다. */
+    private fun edit(subject: UUID?, list: UUID, version: Long, fields: String, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/lists/$list", """{"operationId":"$operation","expectedVersion":$version${if (fields.isEmpty()) "" else ",$fields"}}""", "PATCH")
+
     /** 기존 migration과 runtime 역할을 사용하고 외부 공급자는 loopback HTTP 대역으로 고정한다. */
     @BeforeAll
     fun start() {
@@ -1096,7 +1800,7 @@ class LibraryApiIntegrationTest {
         assertEquals(status, response.statusCode(), response.body())
         val value = mapper.readTree(response.body())
         assertEquals(code, value["code"].asText())
-        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED")) assertEquals("reload", value["retry"].asText())
+        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT")) assertEquals("reload", value["retry"].asText())
         assertEquals(response.headers().firstValue("X-Request-Id").orElse(""), value["requestId"].asText())
         assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
         assertTrue(value["fieldErrors"].isArray)

@@ -10,6 +10,14 @@ import java.util.UUID
 /** 목록 명령의 실제 저장과 최소 성공 기록만 수행한다. */
 @Repository
 class ListMutationRepository(private val jdbc: JdbcTemplate) {
+    /** 목록 원문과 활성 Undo를 종결하되 이미 소비된 결과·타인 저장·discussion 참조는 보존한다. */
+    fun delete(list: UUID, at: Instant) {
+        check(jdbc.update("UPDATE app.story_list SET name=NULL,name_key=NULL,description=NULL,reference_display='{}'::jsonb,deleted_at=?,updated_at=?,version=version+1,metadata_version=metadata_version+1,composition_version=composition_version+1,public_epoch=public_epoch+1 WHERE id=?", Timestamp.from(at), Timestamp.from(at), list) == 1)
+        jdbc.update("DELETE FROM app.list_item WHERE list_id=?", list)
+        jdbc.query("SELECT id FROM app.list_item_removal WHERE list_id=? AND state='active' ORDER BY id FOR UPDATE", { r, _ -> r.getObject(1, UUID::class.java) }, list)
+        jdbc.update("UPDATE app.list_item_removal SET state='invalidated',note_snapshot=NULL,previous_story_id=NULL,next_story_id=NULL,original_index=NULL WHERE list_id=? AND state='active'", list)
+    }
+
     /** 조회 키의 명령 종류를 포함하여 다른 aggregate의 같은 operation을 섞지 않는다. */
     fun receipt(actor: UUID, kind: String, operation: UUID): ListReceipt? = jdbc.query("SELECT request_fingerprint,applied_version,target_id,result_id,result_kind FROM app.command_receipt WHERE actor_id=? AND command_kind=? AND operation_id=?", { r, _ -> ListReceipt(r.getBytes(1), r.getLong(2), r.getObject(3, UUID::class.java), r.getObject(4, UUID::class.java), r.getString(5)) }, actor, kind, operation).singleOrNull()
 
@@ -20,6 +28,14 @@ class ListMutationRepository(private val jdbc: JdbcTemplate) {
 
     /** 신규 custom 목록만 만들며 기본 목록이나 기존 이름 원본을 덮어쓰지 않는다. */
     fun create(actor: UUID, id: UUID, name: String, key: String, description: String, visibility: String, at: Instant): Boolean = jdbc.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility,created_at,updated_at) VALUES(?,?,'custom',?,?,?,?,?,?) ON CONFLICT DO NOTHING", id, actor, name, key, description, visibility, Timestamp.from(at), Timestamp.from(at)) == 1
+
+    /** actor 잠금 아래 이름 unique를 미리 검사하고 메타 버전만 추가로 증가시킨다. */
+    fun edit(list: UUID, name: String, key: String, description: String, changed: Boolean, at: Instant): Boolean = jdbc.update("UPDATE app.story_list l SET name=?,name_key=?,description=?,version=version+1,metadata_version=metadata_version+1,updated_at=CASE WHEN ? THEN ? ELSE updated_at END WHERE id=? AND NOT EXISTS(SELECT 1 FROM app.story_list other WHERE other.owner_user_id=l.owner_user_id AND other.id<>l.id AND other.deleted_at IS NULL AND other.kind='custom' AND other.name_key=?)", name, key, description, changed, Timestamp.from(at), list, key) == 1
+
+    /** 동일 공개 상태는 epoch와 표시 시각을 유지하고 메타 승인 버전만 증가시킨다. */
+    fun visibility(list: UUID, visibility: String, revoke: Boolean, changed: Boolean, at: Instant) {
+        check(jdbc.update("UPDATE app.story_list SET visibility=?,version=version+1,metadata_version=metadata_version+1,public_epoch=public_epoch+?,updated_at=CASE WHEN ? THEN ? ELSE updated_at END WHERE id=?", visibility, if (revoke) 1 else 0, changed, Timestamp.from(at), list) == 1)
+    }
 
     /** 거래 시작 시각 대신 잠금 이후의 현재 DB 시각을 사용한다. */
     fun time(floor: Instant): Instant = jdbc.queryForObject("SELECT greatest(date_trunc('milliseconds',clock_timestamp()),?::timestamptz)", Timestamp::class.java, Timestamp.from(floor))!!.toInstant()
