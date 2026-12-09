@@ -1,4 +1,8 @@
-# 백엔드 공통 기반·계정·온보딩·개인 관계 API
+# 백엔드 공통 기반·계정·관계·읽기 API
+
+**여섯 번째 묶음 — 2026-12-09:** [본문·설명·관련 글 결과](../TODO/BACKEND_READING_RESULT.md#reading-rereview-20261209). 새3개를 포함한 제품 HTTP23개, 전체check214개 성공·실패/오류/JUnit skip0, 이번 bootJar 재생성·현재 main class 일치. `GET /v1/stories/{storyId}`, `/explanations/{level}`, `/related-stories`를 실제 Spring/일반PG와 검증했다. 기존20개·175개는 당시 이력이다. 실제 자료 반영·Storage/Friend 발급·FE/기기와 조건부9행/6사안은 남는다.
+
+읽기 추가 설정은 `app.reading.bundle-keys`(기본 빈 집합: 검증된 배포 manifest 키만 허용), `app.friend-links.keys.<keyId>`(기본 빈 맵: 별도 비밀 경로에서 Base64 32~64bytes 주입)다. 잘못된 키는 시작 실패하며 값은 오류에 포함하지 않는다. 키 없이 일반 읽기는 허용하고 Friend token을 제시한 요청은503 `SHARE_KEY_UNAVAILABLE`로 거절한다. 페이지/JWT 키와 공유하지 않고 기존 grant 검증용 retired key는 유지한다. 실제 키/token을 명령 인자·예제·Git에 넣지 않는다. 자세한 MAC wire·원본 준비·수명·검증 한계는 결과 기록을 따른다.
 
 **다섯 번째 묶음 추가 재검토 — 2026-12-09:** [S7-H08 검토·실행](../TODO/BACKEND_HIDDEN_STORY_RESULT.md#hidden-story-rereview-20261209). 시험2개 보강 후 전체check175개 성공. 제품 코드는 불변이며 bootJar는 UP-TO-DATE·기존 해시/현재 클래스 일치다. 아래173개는 이전 실행이고 제품 API20개·조건부9행/6사안·실제 연결 잔여는 유지한다.
 

@@ -1,0 +1,48 @@
+package com.kostolany.server.content.infrastructure
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.kostolany.server.content.application.PublishedCardSource
+import com.kostolany.server.content.application.PublishedContent
+import com.kostolany.server.content.application.PublishedExplanation
+import com.kostolany.server.content.application.PublishedImageReference
+import com.kostolany.server.shared.api.ApiFailure
+import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.stereotype.Repository
+import java.util.UUID
+/** 콘텐츠 소유 테이블만 조회하며 revision 소속과 종류 불일치를 성공으로 숨기지 않는다. */
+@Repository
+class PublishedContentRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** 카드 표지에 필요한 첫 사진만 추출하고 본문 문자열을 JDBC로 전송하지 않는다. */
+    fun cards(ids: Set<UUID>): List<PublishedCardSource> = if (ids.isEmpty()) {
+        emptyList()
+    } else {
+        jdbc.query("SELECT s.id,s.author_id,s.publication_id,s.current_revision_id,s.kind,s.visibility,s.member_only,s.published_at,r.story_id AS revision_story,r.kind AS revision_kind,r.title,r.presentation::text,r.reading_minutes,r.selection_schema_version,CASE WHEN s.kind='written' THEN r.payload->'images'->0 ELSE NULL END AS first_image FROM app.story s LEFT JOIN app.published_revision r ON r.id=s.current_revision_id WHERE s.id=ANY(?::uuid[])", { r, _ ->
+            val id = r.getObject("id", UUID::class.java)
+            if (r.getObject("revision_story", UUID::class.java) != id || r.getString("kind") != r.getString("revision_kind") || r.getInt("selection_schema_version") != 1) throw ApiFailure(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "본문 원본을 확인할 수 없어요.")
+            PublishedCardSource(id, r.getObject("author_id", UUID::class.java), r.getObject("publication_id", UUID::class.java), r.getObject("current_revision_id", UUID::class.java), r.getString("kind"), r.getString("visibility"), r.getBoolean("member_only"), r.getTimestamp("published_at")?.toInstant(), r.getString("title"), mapper.readTree(r.getString("presentation")), r.getString("first_image")?.let { mapper.readTree(it) }, r.getInt("reading_minutes"))
+        }, ids.joinToString(",", "{", "}"))
+    }
+
+    /** 같은 글의 현재 버전만 결합하고 누락된 참조는 무결성 오류로 거절한다. */
+    fun read(ids: Set<UUID>): List<PublishedContent> = if (ids.isEmpty()) {
+        emptyList()
+    } else {
+        jdbc.query("SELECT s.*,r.story_id AS revision_story,r.kind AS revision_kind,r.title,r.payload::text,r.presentation::text,r.personal_passage_enabled,r.reading_minutes,r.selection_schema_version FROM app.story s LEFT JOIN app.published_revision r ON r.id=s.current_revision_id WHERE s.id=ANY(?::uuid[])", { r, _ ->
+            val id = r.getObject("id", UUID::class.java)
+            if (r.getObject("revision_story", UUID::class.java) != id || r.getString("kind") != r.getString("revision_kind") || r.getInt("selection_schema_version") != 1) throw ApiFailure(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "본문 원본을 확인할 수 없어요.")
+            PublishedContent(id, r.getObject("author_id", UUID::class.java), r.getObject("publication_id", UUID::class.java), r.getObject("current_revision_id", UUID::class.java), r.getString("kind"), r.getString("visibility"), r.getBoolean("member_only"), r.getTimestamp("published_at")?.toInstant(), r.getString("title"), mapper.readTree(r.getString("payload")), mapper.readTree(r.getString("presentation")), r.getBoolean("personal_passage_enabled"), r.getInt("reading_minutes"))
+        }, ids.joinToString(",", "{", "}"))
+    }
+
+    /** 네 단계의 지원 목록은 설명 본문을 전송하지 않고 순서만 조회한다. */
+    fun levels(revision: UUID): List<String> = jdbc.query("SELECT level FROM app.level_content WHERE revision_id=? ORDER BY array_position(ARRAY['elementary','middle','high','adult'],level::text)", { r, _ -> r.getString(1) }, revision)
+
+    /** 요청한 하나의 설명을 PK 조건으로 읽고 원문 문자열을 보존한다. */
+    fun explanation(revision: UUID, level: String): PublishedExplanation? = jdbc.query("SELECT level,paragraphs,example FROM app.level_content WHERE revision_id=? AND level=?", { r, _ -> PublishedExplanation(r.getString(1), (r.getArray(2).array as Array<*>).map { checkNotNull(it) as String }, r.getString(3)) }, revision, level).singleOrNull()
+
+    /** 토픽 FK만 반환하여 표시 원본은 catalog 공개 계약으로 읽게 한다. */
+    fun topics(story: UUID): List<UUID> = jdbc.query("SELECT topic_id FROM app.story_topic WHERE story_id=? ORDER BY position", { r, _ -> r.getObject(1, UUID::class.java) }, story)
+
+    /** 콘텐츠가 소유한 참조만 조회하고 파일 위치나 공급자 객체를 반환하지 않는다. */
+    fun images(revisions: Set<UUID>): Map<UUID, List<PublishedImageReference>> = if (revisions.isEmpty()) emptyMap() else jdbc.query("SELECT revision_id,asset_id,occurrence_key,start_offset FROM app.document_reference WHERE revision_id=ANY(?::uuid[]) AND kind='image'", { r, _ -> r.getObject(1, UUID::class.java) to PublishedImageReference(r.getObject(2, UUID::class.java), r.getString(3), r.getInt(4)) }, revisions.joinToString(",", "{", "}")).groupBy({ it.first }, { it.second })
+}

@@ -1,0 +1,64 @@
+// 합성 시험 응답만 표준입력에서 읽고 실제 HTTP 결과와 기존 OpenAPI를 대조한다.
+const fs = require('fs');
+const path = require('path');
+const root = path.resolve(__dirname, '../..');
+const Ajv = require(path.join(root, 'FE/node_modules/ajv'));
+const document = JSON.parse(fs.readFileSync(path.join(root, 'AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json'), 'utf8'));
+const ajv = new Ajv({allErrors: true, nullable: true, jsonPointers: true, logger: false});
+require(path.join(root, 'AGENT/DESIGN/DB_API_INTEGRATION/validation/account-profile-keyword.cjs'))(ajv);
+ajv.addKeyword('x-length-unit', {
+  type: 'string', errors: false,
+  // 가입 이름의 UTF-16 제한을 JSON Schema의 코드 포인트 제한과 함께 검사한다.
+  validate(unit, value, schema) { return unit !== 'UTF-16' || value.length <= schema.maxLength; },
+});
+const cache = new Map();
+// 같은 스키마의 컴파일을 재사용하며 검증 실패에도 응답 원문이나 인증 정보를 출력하지 않는다.
+function validate(schema, value, label) {
+  const key = JSON.stringify(schema);
+  if (!cache.has(key)) cache.set(key, ajv.compile({...schema, components: document.components}));
+  const check = cache.get(key);
+  if (!check(value)) throw new Error(label + ': ' + check.errors.map(error => error.dataPath + ':' + error.keyword).join(','));
+}
+const observed = new Set();
+const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
+for (const sample of samples) {
+  const operation = document.paths[sample.path][sample.method];
+  const response = operation.responses[String(sample.status)];
+  if (!response) throw new Error(operation.operationId + ': undocumented HTTP status ' + sample.status);
+  validate(response.content['application/json'].schema, sample.response, operation.operationId + ' response');
+  if (sample.status === 200) {
+    observed.add(operation['x-api-id']);
+    if (sample.request !== null) validate(operation.requestBody.content['application/json'].schema, sample.request, operation.operationId + ' request');
+  }
+}
+// 실제 성공 표본에 작은 형식 위반을 넣어 union·nullable·선택 좌표·카드 검사를 확인한다.
+let rejected = 0;
+function reject(sample, mutate) {
+  if (!sample) throw new Error('Missing counterexample source');
+  const value = JSON.parse(JSON.stringify(sample.response));
+  mutate(value);
+  const schema = document.paths[sample.path].get.responses['200'].content['application/json'].schema;
+  let failed = false;
+  try { validate(schema, value, 'counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Counterexample accepted');
+}
+function successful(id, predicate = () => true) {
+  return samples.find(s => s.status === 200 && document.paths[s.path][s.method]['x-api-id'] === id && predicate(s.response));
+}
+for (const id of ['API-CNT-001', 'API-CNT-002', 'API-DIS-013']) {
+  const sample = successful(id);
+  if (!sample) throw new Error('Missing reading HTTP sample ' + id);
+  reject(sample, value => { if (id === 'API-DIS-013') delete value.snapshot; else delete value.contentVersion; });
+  reject(sample, value => { if (id === 'API-DIS-013') value.nextCursor = 17; else value.selection = {contentVersion: value.contentVersion, text: 'x', blocks: [{text:'x', selectable:true, start:-1, end:1}]}; });
+}
+for (const kind of ['written','reference','leveled']) {
+  const sample = successful('API-CNT-001', value => value.body.kind === kind);
+  reject(sample, value => { value.body.kind = 'unknown'; });
+  reject(sample, value => { value.body.extra = true; });
+}
+reject(successful('API-CNT-001'), value => { value.hero = {kind:'bundle', bundleKey:null, description:'', caption:''}; });
+reject(successful('API-CNT-001'), value => { value.publication = {}; });
+reject(successful('API-CNT-002'), value => { value.paragraphs = [null]; });
+reject(successful('API-DIS-013', value => value.items.length > 0), value => { value.items[0].bookmarked = null; });
+reject(successful('API-DIS-013', value => value.items.length > 0), value => { value.items[0].referenceDisplay = {claps:1,roots:0,evidenceRef:null}; });
+console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

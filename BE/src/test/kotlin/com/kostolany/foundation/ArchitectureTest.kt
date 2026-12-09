@@ -21,7 +21,7 @@ class ArchitectureTest {
         assertEquals(emptyList<String>(), architectureViolations(edges, controllers))
         assertFalse(classes.any { it.name.contains("Fixture") || it.name.contains("_test") })
         assertTrue(controllers.isNotEmpty())
-        assertTrue(controllers.all { name -> setOf("account", "discovery", "community", "onboarding", "library").any { name.startsWith("com.kostolany.server.$it.api.") } })
+        assertTrue(controllers.all { name -> setOf("account", "discovery", "community", "onboarding", "library", "reading").any { name.startsWith("com.kostolany.server.$it.api.") } })
     }
 
     /** 컴파일한 실제 반례의 bytecode도 본 검사와 같은 수집 경로에서 실패해야 한다. */

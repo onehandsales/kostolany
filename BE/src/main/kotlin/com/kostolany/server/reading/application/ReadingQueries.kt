@@ -1,0 +1,64 @@
+package com.kostolany.server.reading.application
+import com.kostolany.server.account.application.AccountAccess
+import com.kostolany.server.account.application.PublicProfiles
+import com.kostolany.server.catalog.application.ReadingCatalog
+import com.kostolany.server.community.application.Relationships
+import com.kostolany.server.content.application.PublishedContent
+import com.kostolany.server.content.application.PublishedContents
+import com.kostolany.server.content.application.selectionDocument
+import com.kostolany.server.shared.api.ApiFailure
+import com.kostolany.server.shared.api.RetryHint
+import com.kostolany.server.sharing.application.FriendLinks
+import org.springframework.http.HttpStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+/** 읽기 유스케이스가 각 모듈 공개 query를 같은 snapshot에서 조율한다. */
+@Service
+class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinks, private val presentation: ReadingPresentation) {
+    /** 본문·표시·지원 수준을 한 읽기 거래에서 확정하며 어떠한 방문도 기록하지 않는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun story(subject: UUID?, id: UUID, friend: String?): StoryRead {
+        val actor = subject?.let { accounts.require(it).id }
+        val story = accessible(id, actor, friend)
+        val author = checkNotNull(profiles.read(setOf(story.authorId))[story.authorId]) { "author profile integrity" }
+        val publication = story.publicationId?.let { checkNotNull(catalog.publications(setOf(it))[it]) }
+        presentation.bundle(publication?.avatarBundleKey)
+        val topicIds = contents.topics(id)
+        val topics = catalog.topics(topicIds.toSet())
+        presentation.validateImages(listOf(story), contents.images(setOf(story.revisionId)))
+        val body = presentation.body(story)
+        val levels = contents.levels(story.revisionId)
+        check(levels.isEmpty() || story.kind == "leveled") { "explanation kind integrity" }
+        return StoryRead(id, story.revisionId, story.kind, story.title, presentation.optional(story.presentation, "subtitle") ?: "", if (story.kind == "written") author.name else presentation.optional(story.presentation, "sourceName") ?: "", story.contentVersion(), presentation.hero(story), presentation.coverage(story), presentation.reference(story), StoryAuthor(author.id, author.name, author.metadata.path("handle").takeIf { it.isTextual }?.textValue(), author.photoAssetId), publication?.let { StoryPublication(it.id, it.name, it.avatarBundleKey) }, story.visibility, story.memberOnly, story.publishedAt, presentation.optional(story.presentation, "publishedLabel"), story.readingMinutes, topicIds.map { checkNotNull(topics[it]) }, body, presentation.selection(story), levels, StoryCapabilities(story.personalPassage))
+    }
+
+    /** 설명은 요청이 확인한 현재 버전에서만 반환하고 다른 수준으로 대체하지 않는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun explanation(subject: UUID?, id: UUID, revision: UUID, level: String, friend: String?): ExplanationRead {
+        val actor = subject?.let { accounts.require(it).id }
+        friends.verify(friend, id)
+        val story = contents.cards(setOf(id))[id] ?: throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
+        checkAccess(story.authorId, story.visibility, actor)
+        if (story.revisionId != revision) throw ApiFailure(HttpStatus.CONFLICT, "CONTENT_VERSION_CHANGED", "본문이 변경되어 다시 조회해 주세요.", RetryHint.RELOAD)
+        val explanation = contents.explanation(revision, level) ?: throw ApiFailure(HttpStatus.NOT_FOUND, "EXPLANATION_NOT_FOUND", "해당 설명 자료가 없어요.")
+        check(story.kind == "leveled") { "explanation kind integrity" }
+        val version = story.contentVersion(level)
+        return ExplanationRead(id, revision, level, version, explanation.paragraphs, explanation.example, selectionDocument(version, (explanation.paragraphs + listOf(explanation.example).filter { it.isNotEmpty() }).map { it to true }))
+    }
+
+    /** 공유 token은 현재 직접 접근을 우회하지 않으며 개인 추천 필터는 읽기 금지가 아니다. */
+    private fun accessible(id: UUID, actor: UUID?, friend: String?): PublishedContent {
+        friends.verify(friend, id)
+        val story = contents.read(setOf(id))[id] ?: throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
+        checkAccess(story.authorId, story.visibility, actor)
+        return story
+    }
+
+    /** 본문과 설명에 동일한 현재 접근을 적용하고 추천 제외와 분리한다. */
+    private fun checkAccess(author: UUID, visibility: String, actor: UUID?) {
+        if (author in relationships.read(actor).blocked) throw ApiFailure(HttpStatus.FORBIDDEN, "STORY_ACCESS_DENIED", "이 글에 접근할 수 없어요.")
+        check(visibility in setOf("public", "unlisted"))
+    }
+}

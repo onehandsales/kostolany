@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 읽기 `S7-RD01~10` — 2026-12-09: [본문·설명·관련 글 구현·실행·후속](BACKEND_READING_RESULT.md#reading-rereview-20261209). 전체check214개·제품23개. FE 문자열 ID→UUID, cv1/revisionId·UTF-16 선택·body union/nullable·bundle manifest·늦은 응답 폐기 adapter는 후속이며 FE는 미수정이다. 실제 자료/Friend 발급·Storage/기기·측정·조건부9행/6사안을 유지한다.
+
 서비스7 숨김/작업 수명 `S7-H01~06` — 2026-12-09: [LIB-023·COM-007 제품 구현·실행·인계](BACKEND_HIDDEN_STORY_RESULT.md). scope actor/session 결속·종결/removal 원문 정리·현재 특정 hide의 Undo·과거 성공 replay·실제 종료/Block 선행 경합을 검증했다. FE 집합 version/readScope 변환·새 로그인/늦은 응답·실제 Auth 폐기·방치 scope worker 및 목록/피드 소비는 후속이다. 조건부9행/6사안은 유지한다.
 
 서비스7 관계 `S7-M07` — 2026-12-07: [최종 추가 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207)는 Block이 먼저 actor를 잠근 상태에서 대기한 Follow/email이 확정 뒤 거절되는 순서를 실제로 검증했다. JUnit1개/2경우 추가·최신check150개 성공. 제품/FE 불변, 마지막 별도 검토의 새 결함0·실제 연결/조건부 잔여 유지.

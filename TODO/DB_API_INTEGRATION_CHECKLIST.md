@@ -1,5 +1,7 @@
 # 서비스 5단계 내부 순서6 — 통합 작성·대조
 
+**서비스7 읽기 실행 연결 — 2026-12-09:** [CNT-001/002·DIS-013 구현·검증](BACKEND_READING_RESULT.md#reading-rereview-20261209). 기존 DDL V1~V4/OpenAPI는 불변, 전체check214개·실제 HTTP201표본·17형식 반례를 확인했다. DB/Spring 실행을 실제 Supabase/Storage/공급자·설계 조건부9행/6사안 해소로 확대하지 않는다.
+
 **서비스7 다섯 번째 묶음 실행 연결 — 2026-12-09:** [LIB-023·COM-007 구현·검증](BACKEND_HIDDEN_STORY_RESULT.md). 원본 DDL/Flyway V1~V4·OpenAPI 형식은 불변이며 scope/removal/hidden/receipt의 실제 Spring transaction을 검증했다. 이2개 API 실행을 설계135/135·계약126/135·조건부9행/6사안 및 실제 Supabase/공급자 완료로 확대하지 않는다.
 
 **서비스7 관계 최종 추가 검증 — 2026-12-07:** [S7-M07](BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207) 차단 선행 경합 검증 후 최신check150개 성공. 제품·DDL/OpenAPI 불변·Supabase 미실행, 설계/조건부 판정 유지.

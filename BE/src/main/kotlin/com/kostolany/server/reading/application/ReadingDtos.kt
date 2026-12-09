@@ -1,0 +1,20 @@
+package com.kostolany.server.reading.application
+import com.fasterxml.jackson.databind.JsonNode
+import com.kostolany.server.catalog.application.ReadingTopic
+import com.kostolany.server.content.application.SelectionDocument
+import java.time.Instant
+import java.util.UUID
+/** 작성자의 현재 공개 정보만 반환한다. */
+data class StoryAuthor(val id: UUID, val name: String, val handle: String?, val photoAssetId: UUID?)
+
+/** 본문에 연결된 Publication의 현재 공개 표시다. */
+data class StoryPublication(val id: UUID, val name: String, val avatarBundleKey: String?)
+
+/** 개인 구절 기능의 지원 여부와 측정 활성 여부를 혼동하지 않는다. */
+data class StoryCapabilities(val personalPassage: Boolean)
+
+/** 본문 원본과 현재 revision의 선택 표현을 함께 반환한다. */
+data class StoryRead(val id: UUID, val revisionId: UUID, val kind: String, val title: String, val subtitle: String, val sourceName: String, val contentVersion: String, val hero: JsonNode?, val bodyCoverage: String, val referenceDisplay: JsonNode?, val author: StoryAuthor, val publication: StoryPublication?, val visibility: String, val memberOnly: Boolean, val publishedAt: Instant?, val publishedLabel: String?, val readingMinutes: Int, val topics: List<ReadingTopic>, val body: JsonNode, val selection: SelectionDocument?, val availableLevels: List<String>, val capabilities: StoryCapabilities)
+
+/** 선택 수준의 불변 본문과 좌표를 동일 버전에 결속한다. */
+data class ExplanationRead(val storyId: UUID, val revisionId: UUID, val level: String, val contentVersion: String, val paragraphs: List<String>, val example: String, val selection: SelectionDocument)
