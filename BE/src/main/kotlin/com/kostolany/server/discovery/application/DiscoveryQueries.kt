@@ -1,7 +1,6 @@
 package com.kostolany.server.discovery.application
 import com.fasterxml.jackson.databind.JsonNode
 import com.kostolany.server.account.application.AccountAccess
-import com.kostolany.server.account.application.database
 import com.kostolany.server.account.application.invalid
 import com.kostolany.server.catalog.application.CatalogQuery
 import com.kostolany.server.catalog.application.Target
@@ -11,6 +10,7 @@ import com.kostolany.server.community.application.Relationships
 import com.kostolany.server.shared.application.PageCandidate
 import com.kostolany.server.shared.application.PageInput
 import com.kostolany.server.shared.application.PageResult
+import com.kostolany.server.shared.application.database
 import com.kostolany.server.shared.infrastructure.SnapshotPages
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation

@@ -1,5 +1,4 @@
 package com.kostolany.server.discovery.api
-import com.kostolany.server.account.application.database
 import com.kostolany.server.catalog.application.Topic
 import com.kostolany.server.discovery.application.DiscoveryQueries
 import com.kostolany.server.discovery.application.Recommendation
@@ -7,6 +6,7 @@ import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.application.PageResult
 import com.kostolany.server.shared.application.VerifiedIdentity
+import com.kostolany.server.shared.application.database
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

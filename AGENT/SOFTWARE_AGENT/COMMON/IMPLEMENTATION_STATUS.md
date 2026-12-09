@@ -1,5 +1,7 @@
 # 현재 상태와 다음 작업
 
+**서비스7 다섯 번째 묶음 — 2026-12-09:** [LIB-023 작업 수명·COM-007 Show less/Undo 구현·최종 검증](../../../TODO/BACKEND_HIDDEN_STORY_RESULT.md#hidden-story-final-review). 전체check173개 성공·실패/오류/skip0, 누적 제품 API20개. 명시 scope 종료/removal 정리와 실제 Spring/일반PG를 확인했으며 실제 프로젝트·FE/기기·방치 scope worker·목록/피드 전체와 조건부9행/6사안은 후속이다. 아래18개/150개 등은 당시 실행 이력이다.
+
 **네 번째 묶음 최종 추가 검토 — 2026-12-07:** [S7-M07](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207) 순서 고정 경합 보강 후 최신check150개 성공·제품 불변. 이번 범위의 발견된 미해결 제품 오류0, 누적18개 API·실제 연결 잔여·조건부9행/6사안 유지.
 
 **네 번째 묶음 추가 재검토 — 2026-12-07:** [S7-M06 검증2개 보강](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207), 최신check149개 성공. 제품 코드 불변·bootJar UP-TO-DATE/기존 해시 일치. API18개와 실제 연결 잔여·조건부9행/6사안 유지. 아래147개는 최초 구현 이력이다.

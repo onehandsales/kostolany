@@ -211,11 +211,11 @@
 | API-CNT-010 | `GET /v1/mention-candidates` | REQ-WRITE-003 | 구조 통합·실행 미검증 |
 | API-COM-001 | `GET /v1/me/follows` | REQ-AUTH-005, REQ-DISC-004, REQ-SET-002, REQ-SOC-002 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
 | API-COM-002 | `PUT /v1/me/follows/{kind}/{targetId}` | REQ-AUTH-005, REQ-DISC-004, REQ-SOC-002 | 서비스7 제품 HTTP/일반PG 확인·실제 카탈로그/FE/기기 미검증 |
-| API-COM-003 | `PUT /v1/me/writer-email-subscriptions/{writerId}` | REQ-NOTI-002, REQ-SET-002, REQ-SOC-002 | 구조 통합·실행 미검증 |
-| API-COM-004 | `GET /v1/me/moderation-preferences` | REQ-DISC-004, REQ-DISC-005, REQ-SET-002, REQ-SOC-003 | 구조 통합·실행 미검증 |
-| API-COM-005 | `PUT /v1/me/mutes/{kind}/{targetId}` | REQ-DISC-004, REQ-SOC-003 | 구조 통합·실행 미검증 |
-| API-COM-006 | `PUT /v1/me/blocks/{writerId}` | REQ-SET-002, REQ-SOC-003, REQ-SOC-007 | 구조 통합·실행 미검증 |
-| API-COM-007 | `PUT /v1/me/hidden-stories/{storyId}` | REQ-DISC-001, REQ-DISC-005 | 구조 통합·실행 미검증 |
+| API-COM-003 | `PUT /v1/me/writer-email-subscriptions/{writerId}` | REQ-NOTI-002, REQ-SET-002, REQ-SOC-002 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE/기기 미검증 |
+| API-COM-004 | `GET /v1/me/moderation-preferences` | REQ-DISC-004, REQ-DISC-005, REQ-SET-002, REQ-SOC-003 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE/기기 미검증 |
+| API-COM-005 | `PUT /v1/me/mutes/{kind}/{targetId}` | REQ-DISC-004, REQ-SOC-003 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE/기기 미검증 |
+| API-COM-006 | `PUT /v1/me/blocks/{writerId}` | REQ-SET-002, REQ-SOC-003, REQ-SOC-007 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE/기기 미검증 |
+| API-COM-007 | `PUT /v1/me/hidden-stories/{storyId}` | REQ-DISC-001, REQ-DISC-005 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE/기기 미검증 |
 | API-COM-008 | `GET /v1/reaction-targets/{kind}/{targetId}/claps` | REQ-LIST-006, REQ-READ-001, REQ-SOC-004 | 구조 통합·실행 미검증 |
 | API-COM-009 | `POST /v1/reaction-targets/{kind}/{targetId}/clap-commands` | REQ-SOC-004 | 구조 통합·실행 미검증 |
 | API-COM-010 | `GET /v1/discussions/{kind}/{targetId}` | REQ-LIST-006, REQ-READ-001, REQ-SOC-005, REQ-SOC-006 | 구조 통합·실행 미검증 |
@@ -266,7 +266,7 @@
 | API-LIB-020 | `POST /v1/me/reading-visits` | REQ-READ-001, REQ-READ-005 | 구조 통합·실행 미검증 |
 | API-LIB-021 | `DELETE /v1/me/reading-history/{storyId}` | REQ-READ-005 | 구조 통합·실행 미검증 |
 | API-LIB-022 | `POST /v1/me/reading-history/clear` | REQ-DISC-004, REQ-READ-005 | 구조 통합·실행 미검증 |
-| API-LIB-023 | `PUT /v1/me/library-scopes/{scopeId}` | REQ-DISC-005, REQ-LIST-004 | 구조 통합·실행 미검증 |
+| API-LIB-023 | `PUT /v1/me/library-scopes/{scopeId}` | REQ-DISC-005, REQ-LIST-004 | 서비스7 제품 HTTP/일반PG 확인·실제 공급자/FE/기기 미검증 |
 | API-MED-001 | `GET /v1/audio/voices` | REQ-MEDIA-001 | 구조 통합·실행 미검증 |
 | API-MED-002 | `POST /v1/me/audio-preparations` | REQ-MEDIA-001, REQ-MEM-009 | 구조 통합·실행 미검증 |
 | API-MED-003 | `GET /v1/me/audio-preparations/{preparationId}` | REQ-MEDIA-001 | 구조 통합·실행 미검증 |
@@ -311,3 +311,5 @@ QRY-01~07은 원본에서 계산하는 조회 구조이며 SQL view를 생성하
 | DB-ANA-07 measurement_intake_cut | 인정 사실과 접수/수집 완료를 구별. analytics 소유 | STATS-001/002·NFR-003/007 → STA-001~003 → ANA02/03/06/07 |
 
 새 화면·공급자 API·SQL view는 추가하지 않는다. 물리 구조의 자세한 제약/컬럼은 각 영역 DATABASE 문서와 통합 DDL, 기계 추적은 validation/traceability.json을 따른다.
+
+서비스7 다섯 번째 묶음의 [LIB-023·COM-007 제품 구현 근거](../../../TODO/BACKEND_HIDDEN_STORY_RESULT.md)를 연결한다. COM-003~006은 기존 네 번째 묶음 실행 상태 누락을 정정했으며 새 구현 집계에 넣지 않는다. 원본73테이블/831컬럼/115API·조건부9행/6사안은 불변이다.

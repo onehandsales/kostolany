@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 숨김/작업 수명 `S7-H01~06` — 2026-12-09: [LIB-023·COM-007 제품 구현·실행·인계](BACKEND_HIDDEN_STORY_RESULT.md). scope actor/session 결속·종결/removal 원문 정리·현재 특정 hide의 Undo·과거 성공 replay·실제 종료/Block 선행 경합을 검증했다. FE 집합 version/readScope 변환·새 로그인/늦은 응답·실제 Auth 폐기·방치 scope worker 및 목록/피드 소비는 후속이다. 조건부9행/6사안은 유지한다.
+
 서비스7 관계 `S7-M07` — 2026-12-07: [최종 추가 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-finalpass-20261207)는 Block이 먼저 actor를 잠근 상태에서 대기한 Follow/email이 확정 뒤 거절되는 순서를 실제로 검증했다. JUnit1개/2경우 추가·최신check150개 성공. 제품/FE 불변, 마지막 별도 검토의 새 결함0·실제 연결/조건부 잔여 유지.
 
 서비스7 관계 `S7-M06` — 2026-12-07: [추가 검토](BACKEND_RELATIONSHIP_RESULT.md#relationship-rereview-20261207)에서 숨긴 글 페이지/해제 표식/scope 종료와 기존 Mute/Block 수정 rollback 시험2개를 보강했다. 새 fixture의 필수 state 누락은 수정·실패 이력 보존. 최신check149개 성공, 제품 코드·FE·원본 설계와 조건부 판정 불변.

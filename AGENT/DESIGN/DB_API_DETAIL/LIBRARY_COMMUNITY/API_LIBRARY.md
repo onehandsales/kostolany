@@ -1838,3 +1838,7 @@ FE: [bookmarks/createUserListStore.ts](../../../../FE/src/features/bookmarks/cre
 ```
 
 성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](CONTRACTS.md#errors)을 적용한다. 제출 전 Cancel은 무변경, 제출 후 닫기는 실행 취소 증거가 아니다. 같은 operation 재전송은 재실행하지 않고 현재 권한 아래 결과를 확인한다. version 충돌은 초안을 보존하고 재조회하며 새 ID로 자동 덮어쓰지 않는다.
+
+## 서비스7 LIB-023 실행 연결 — 2026-12-09
+
+[구현·검증 기록](../../../../TODO/BACKEND_HIDDEN_STORY_RESULT.md)을 따른다. actor/session 결속은 replay에도 검사하되 ended 여부는 새 명령의 조건이다. 같은 상태의 새 승인 명령은 version을 증가시키고 최초 createdAt/endedAt은 보존한다. actor→scope→active removal ID 정렬→receipt 순서로 동일 거래에 참여한다. active removal만 ended로 바꾸고 복구 원문4필드를 null로 정리하며 restored/invalidated 및 숨김 원본은 보존한다. Auth 세션 폐기 확인·방치 scope worker·목록 Remove/Restore의 전체 실행은 후속이다. 기존 DDL·HTTP 형식은 변경하지 않는다.

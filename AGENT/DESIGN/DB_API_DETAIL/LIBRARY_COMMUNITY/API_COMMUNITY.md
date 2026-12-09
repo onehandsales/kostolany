@@ -1674,3 +1674,7 @@ FE: [moderation/types.ts](../../../../FE/src/features/moderation/types.ts). DB/�
 ```
 
 성공·실패·취소·뒤로가기·재진입·재시도는 [공통 수명](CONTRACTS.md#errors)을 적용한다. 현재 단건/페이지 재조회는 안전하며, 조회 실패를 빈 성공으로 바꾸지 않는다. 계정/대상/필터 세대가 바뀐 응답은 폐기한다.
+
+## 서비스7 COM-007 실행 연결 — 2026-12-09
+
+[구현·검증 기록](../../../../TODO/BACKEND_HIDDEN_STORY_RESULT.md)을 따른다. 새 명령은 actor→scope→현재 Story→HiddenStory→receipt 순서로 잠금/확정하며 Block과 같은 actor 잠금을 사용한다. 새 hidden=true 승인 명령은 같은 active 상태라도 새로운 hideOperationId/scopeId를 갖고 버전·시각을 갱신한다. Undo는 현재 특정 숨김과 같은 scope를 검사한다. replay는 같은 인증 수명 안에서 종료 후에도 과거 성공을 확인하지만 재적용하지 않는다. 현재 Story 접근 불가면 current.unavailable, 개인 필터 장애면503이며 memberOnly 표시·Mute/Hidden 자체로 새 읽기 금지를 만들지 않는다. 공통 SCOPE_ENDED/RESOURCE_UNAVAILABLE·기존 UNDO_INVALIDATED와 원본 OpenAPI를 유지한다. COM-004 관리 조회는 Undo 권한과 별개다.

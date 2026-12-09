@@ -1,12 +1,12 @@
 package com.kostolany.server.community.api
 import com.fasterxml.jackson.annotation.JsonProperty
-import com.kostolany.server.account.application.database
 import com.kostolany.server.account.application.invalid
 import com.kostolany.server.community.application.EmailCommands
 import com.kostolany.server.community.application.FollowResult
 import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.application.VerifiedIdentity
+import com.kostolany.server.shared.application.database
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

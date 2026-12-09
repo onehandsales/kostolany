@@ -1,7 +1,7 @@
 package com.kostolany.server.account.application
-
 import com.kostolany.server.account.domain.ProfileSnapshot
 import com.kostolany.server.account.domain.ProfileText
+import com.kostolany.server.shared.application.database
 import org.springframework.stereotype.Service
 import java.util.UUID
 

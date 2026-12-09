@@ -490,12 +490,12 @@ class AccountApiIntegrationTest {
         error(call(subject, "/v1/me/preferences/display", displayInput(UUID.randomUUID(), 9007199254740991L)), 409, "VERSION_EXHAUSTED")
     }
 
-    /** 모든 제품 경로에서 인증·권한 필드 주입·입력 전송 규칙이 같은 필터를 소비한다. */
+    /** 계정 여덟 경로의 전송 규칙과 직접 library 의존으로 등록되는 scope 경로만 허용한다. */
     @Test
     fun eAllEightOperationsConsumeRealSecurityAndTransport() {
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(setOf("GET" to "/v1/me", "PUT" to "/v1/me/bootstrap", "GET" to "/v1/me/profile", "PUT" to "/v1/me/profile", "GET" to "/v1/me/preferences/reading", "PUT" to "/v1/me/preferences/reading", "GET" to "/v1/me/preferences/display", "PUT" to "/v1/me/preferences/display"), mappings.toSet())
-        assertEquals(8, mappings.size)
+        assertEquals(setOf("GET" to "/v1/me", "PUT" to "/v1/me/bootstrap", "GET" to "/v1/me/profile", "PUT" to "/v1/me/profile", "GET" to "/v1/me/preferences/reading", "PUT" to "/v1/me/preferences/reading", "GET" to "/v1/me/preferences/display", "PUT" to "/v1/me/preferences/display", "PUT" to "/v1/me/library-scopes/{scopeId}"), mappings.toSet())
+        assertEquals(9, mappings.size)
         val subject = authUser()
         bootstrap(subject)
         val routes = listOf(

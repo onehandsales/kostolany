@@ -4,12 +4,12 @@ import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.kostolany.server.account.application.AccountWriteResult
 import com.kostolany.server.account.application.OnboardingSnapshot
-import com.kostolany.server.account.application.database
 import com.kostolany.server.account.application.invalid
 import com.kostolany.server.onboarding.application.OnboardingService
 import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.application.VerifiedIdentity
+import com.kostolany.server.shared.application.database
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
