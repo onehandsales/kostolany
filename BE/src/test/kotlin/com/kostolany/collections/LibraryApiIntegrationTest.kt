@@ -62,6 +62,871 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** receipt 저장 뒤 현재 결과 조회가 실패해도 전체 변경을 되돌리고 확정된 명령의 조회 장애는 재적용하지 않는다. */
+    @Test
+    fun hCurrentProjectionFailureRollsBackAndReplayPreservesCommit() {
+        for (deleting in listOf(false, true)) {
+            val user = member()
+            val article = story(user.second)
+            val id = if (deleting) UUID.fromString(body(highlight(user.first, highlightInput(article, 0)))["current"]["value"]["item"]["id"].asText()) else UUID.randomUUID()
+            val input = highlightInput(article, 0)
+            val operation = UUID.randomUUID()
+            val rows = sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second)
+            val state = sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+            val receipts = count("app.command_receipt", "actor_id", user.second)
+            admin("CREATE FUNCTION app.highlight_result_reject() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS 'BEGIN REVOKE SELECT ON app.library_user_state FROM foundation_runtime; RETURN NEW; END'; CREATE TRIGGER highlight_result_reject AFTER INSERT ON app.command_receipt FOR EACH ROW WHEN (NEW.command_kind IN ('library.highlight.add','library.highlight.delete')) EXECUTE FUNCTION app.highlight_result_reject()")
+            try {
+                val failed = if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input)
+                error(failed, 503, "WRITE_RETRY_REQUIRED")
+                assertEquals("sameOperation", mapper.readTree(failed.body())["retry"].asText())
+                assertTrue(sql.queryForObject("SELECT has_table_privilege('foundation_runtime','app.library_user_state','SELECT')", Boolean::class.java)!!)
+            } finally {
+                admin("DROP TRIGGER highlight_result_reject ON app.command_receipt; DROP FUNCTION app.highlight_result_reject(); GRANT SELECT ON app.library_user_state TO foundation_runtime")
+            }
+            assertEquals(rows, sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second))
+            assertEquals(state, sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second))
+            assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+            val committed = body(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input))
+            assertFalse(committed["replayed"].asBoolean())
+            val committedRows = sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second)
+            val committedState = sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+            try {
+                admin("REVOKE SELECT ON app.library_user_state FROM foundation_runtime")
+                error(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input), 503, "WRITE_RETRY_REQUIRED")
+            } finally {
+                admin("GRANT SELECT ON app.library_user_state TO foundation_runtime")
+            }
+            assertEquals(committedRows, sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second))
+            assertEquals(committedState, sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second))
+            assertEquals(receipts + 1, count("app.command_receipt", "actor_id", user.second))
+            val replay = body(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input))
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals(committed["appliedVersion"], replay["appliedVersion"])
+            assertEquals(committed["current"], replay["current"])
+        }
+    }
+
+    /** 실제 actor 잠금 시간 초과는 부분 저장 없이 끝나고 잠금 해제 뒤 같은 명령으로 한 번 확정된다. */
+    @Test
+    fun hLockTimeoutPreservesStateAndSameOperationRecovers() {
+        for (deleting in listOf(false, true)) {
+            val user = member()
+            val article = story(user.second)
+            val id = if (deleting) UUID.fromString(body(highlight(user.first, highlightInput(article, 0)))["current"]["value"]["item"]["id"].asText()) else UUID.randomUUID()
+            val input = highlightInput(article, 0)
+            val operation = UUID.randomUUID()
+            val rows = sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second)
+            val state = sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+            val receipts = count("app.command_receipt", "actor_id", user.second)
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    try {
+                        guard.prepareStatement("SELECT id FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use {
+                            it.setObject(1, user.second)
+                            it.executeQuery().close()
+                        }
+                        val pending = pool.submit<HttpResponse<String>> { if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input) }
+                        awaitLocks(guard, 1)
+                        assertFalse(pending.isDone)
+                        val failed = pending.get(15, TimeUnit.SECONDS)
+                        error(failed, 503, "WRITE_RETRY_REQUIRED")
+                        assertEquals("sameOperation", mapper.readTree(failed.body())["retry"].asText())
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+            assertEquals(rows, sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second))
+            assertEquals(state, sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second))
+            assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+            val recovered = body(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input))
+            assertFalse(recovered["replayed"].asBoolean())
+            assertEquals(if (deleting) 2 else 1, recovered["appliedVersion"].asInt())
+            assertTrue(body(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input))["replayed"].asBoolean())
+            assertEquals(receipts + 1, count("app.command_receipt", "actor_id", user.second))
+        }
+    }
+
+    /** 글별 페이지도 본인 전체 집합 변경을 감지하며 타인 저장과 현재 이름 변경은 저장 snapshot을 바꾸지 않는다. */
+    @Test
+    fun hFilteredPageKeepsGlobalVersionAndSnapshotIsolation() {
+        val user = member()
+        val author = member()
+        val other = member()
+        val article = story(author.second, payload = """{"blocks":[{"kind":"text","text":"본문 다음","bold":false,"highlight":null}]}""")
+        body(highlight(user.first, highlightInput(article, 0)))
+        body(highlight(user.first, highlightInput(article, 1, "다음", 3)))
+        val query = "/v1/me/highlights?storyId=${article.first}&contentVersion=cv1:${article.second}:body&limit=1"
+        val page = body(call(user.first, query))
+        val cursor = page["nextCursor"].asText()
+        sql.update("UPDATE app.profile SET name='변경한 현재 이름',version=version+1 WHERE user_id=?", author.second)
+        body(highlight(other.first, highlightInput(article, 0)))
+        val unchanged = body(call(user.first, "$query&cursor=$cursor"))
+        assertEquals(page["snapshot"], unchanged["snapshot"])
+        assertEquals(2, unchanged["version"].asInt())
+        assertEquals("초기 이름", unchanged["items"][0]["authorName"].asText())
+        body(highlight(user.first, highlightInput(story(author.second), 2)))
+        error(call(user.first, "$query&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        val changed = body(call(user.first, query))
+        assertEquals(3, changed["version"].asInt())
+        assertEquals(2, changed["total"].asInt())
+        assertNotEquals(page["snapshot"], changed["snapshot"])
+        val otherPage = body(call(other.first, "/v1/me/highlights"))
+        assertEquals(1, otherPage["version"].asInt())
+        assertEquals(1, otherPage["total"].asInt())
+    }
+
+    /** commit에서 지연 제약이 실패해도 최초 저장과 삭제를 모두 rollback하고 같은 명령으로 복구한다. */
+    @Test
+    fun hDeferredCommitFailureRollsBackAndRetries() {
+        for (deleting in listOf(false, true)) {
+            val user = member()
+            val article = story(user.second)
+            val id = if (deleting) UUID.fromString(body(highlight(user.first, highlightInput(article, 0)))["current"]["value"]["item"]["id"].asText()) else UUID.randomUUID()
+            val input = highlightInput(article, 0)
+            val operation = UUID.randomUUID()
+            val rows = sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second)
+            val state = sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+            val receipts = count("app.command_receipt", "actor_id", user.second)
+            admin("CREATE FUNCTION app.highlight_commit_reject() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic deferred failure''; END'; CREATE CONSTRAINT TRIGGER highlight_commit_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.command_kind IN ('library.highlight.add','library.highlight.delete')) EXECUTE FUNCTION app.highlight_commit_reject()")
+            try {
+                assertTrue(sql.queryForObject("SELECT tgdeferrable AND tginitdeferred FROM pg_trigger WHERE tgname='highlight_commit_reject'", Boolean::class.java)!!)
+                error(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input), 500, "INTERNAL_ERROR")
+            } finally {
+                admin("DROP TRIGGER highlight_commit_reject ON app.command_receipt; DROP FUNCTION app.highlight_commit_reject()")
+            }
+            assertEquals(rows, sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second))
+            assertEquals(state, sql.queryForList("SELECT * FROM app.library_user_state WHERE user_id=?", user.second))
+            assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+            val recovered = body(if (deleting) deleteHighlight(user.first, id, 1, 1, operation) else highlight(user.first, input))
+            assertFalse(recovered["replayed"].asBoolean())
+            assertEquals(if (deleting) 2 else 1, recovered["appliedVersion"].asInt())
+            if (!deleting) assertTrue(sql.queryForObject("SELECT h.created_at=r.completed_at FROM app.highlight h JOIN app.command_receipt r ON r.result_id=h.id AND r.actor_id=h.owner_id WHERE h.owner_id=? AND r.operation_id=?", Boolean::class.java, user.second, UUID.fromString(mapper.readTree(input)["operationId"].asText()))!!)
+        }
+    }
+
+    /** 조회 중 별도 삭제와 Block이 확정되어도 응답은 한 snapshot이고 후속 페이지는 변경을 감지한다. */
+    @Test
+    fun hQuerySnapshotOverlapsDeleteAndBlock() {
+        for (deleting in listOf(true, false)) {
+            val user = member()
+            val author = member()
+            body(highlight(user.first, highlightInput(story(author.second), 0)))
+            val id = UUID.fromString(body(highlight(user.first, highlightInput(story(author.second), 1)))["current"]["value"]["item"]["id"].asText())
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    try {
+                        guard.createStatement().use { it.execute("LOCK TABLE app.story IN ACCESS EXCLUSIVE MODE") }
+                        val pending = pool.submit<HttpResponse<String>> { call(user.first, "/v1/me/highlights?limit=1") }
+                        awaitLocks(guard, 1)
+                        assertFalse(pending.isDone)
+                        body(if (deleting) deleteHighlight(user.first, id, 1, 2) else block(user.first, author.second, 0, true))
+                        guard.commit()
+                        val before = body(pending.get(15, TimeUnit.SECONDS))
+                        assertEquals(2, before["version"].asInt())
+                        assertEquals(2, before["total"].asInt())
+                        assertTrue(before["items"][0]["canOpen"].asBoolean())
+                        error(call(user.first, "/v1/me/highlights?limit=1&cursor=${before["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                        val after = body(call(user.first, "/v1/me/highlights?limit=1"))
+                        assertEquals(if (deleting) 3 else 2, after["version"].asInt())
+                        assertEquals(if (deleting) 1 else 2, after["total"].asInt())
+                        assertEquals(deleting, after["items"][0]["canOpen"].asBoolean())
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** 현재 revision 선행 변경 뒤 대기한 기존 Add와 Hide도 새 참조를 정상 재조회한다. */
+    @Test
+    fun hRevisionLockFixPreservesAddAndHide() {
+        for (adding in listOf(true, false)) {
+            val user = member()
+            val article = story(member().second)
+            val replacement = UUID.randomUUID()
+            val list = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+            val lifetime = scope(user.first)
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    try {
+                        guard.createStatement().use { statement ->
+                            statement.execute("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) VALUES('$replacement','${article.first}',2,'reference','새 제목','{\"blocks\":[{\"kind\":\"text\",\"text\":\"새 본문\",\"bold\":false,\"highlight\":null}]}','{\"bodyCoverage\":\"captured\"}',decode(repeat('00',32),'hex'),1)")
+                            statement.execute("UPDATE app.story SET current_revision_id='$replacement' WHERE id='${article.first}'")
+                        }
+                        val pending = pool.submit<HttpResponse<String>> { if (adding) add(user.first, list, article.first, 1) else call(user.first, "/v1/me/hidden-stories/${article.first}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$lifetime"}""") }
+                        awaitLocks(guard, 1)
+                        assertFalse(pending.isDone)
+                        guard.commit()
+                        body(pending.get(15, TimeUnit.SECONDS))
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+            assertEquals(1, if (adding) count("app.list_item", "list_id", list) else count("app.hidden_story", "actor_id", user.second))
+            assertEquals(replacement, sql.queryForObject("SELECT current_revision_id FROM app.story WHERE id=?", UUID::class.java, article.first))
+        }
+    }
+
+    /** Mute와 숨김 및 scope 종료는 직접 구절 선택이나 다른 업무 원본을 삭제하지 않는다. */
+    @Test
+    fun hHighlightsPreserveOtherBusinessState() {
+        val user = member()
+        val author = member()
+        val article = story(author.second, visibility = "unlisted", memberOnly = true)
+        val list = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        val item = body(add(user.first, list, article.first, 1))["current"]["value"]["item"]
+        body(note(user.first, list, article.first, UUID.fromString(item["incarnation"].asText()), 1, "목록 메모"))
+        val lifetime = scope(user.first)
+        body(call(user.first, "/v1/me/hidden-stories/${article.first}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$lifetime"}"""))
+        body(call(user.first, "/v1/me/mutes/writer/${author.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        body(call(user.first, "/v1/me/library-scopes/$lifetime", """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"state":"ended"}"""))
+        val tables = listOf("app_user", "profile", "reading_preference", "display_preference", "onboarding_progress", "story", "published_revision", "story_list", "list_item", "list_item_removal", "saved_list", "library_undo_scope", "follow", "mute", "block", "hidden_story", "reading_history", "history_story_boundary")
+        val before = tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) }
+        val bodyBefore = body(call(user.first, "/v1/stories/${article.first}"))
+        val input = highlightInput(article, 0)
+        val saved = body(highlight(user.first, input))["current"]["value"]["item"]
+        assertTrue(saved["canOpen"].asBoolean())
+        assertEquals(saved, body(call(user.first, "/v1/me/highlights"))["items"][0])
+        body(deleteHighlight(user.first, UUID.fromString(saved["id"].asText()), 1, 1))
+        assertEquals(bodyBefore, body(call(user.first, "/v1/stories/${article.first}")))
+        assertEquals(before, tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) })
+    }
+
+    /** 응답 본문을 소비하지 않은 성공도 같은 operation과 현재 조회로 복구하며 socket 단절과 구분한다. */
+    @Test
+    fun hDiscardedResponseBodyAndRecovery() {
+        val user = member()
+        val input = highlightInput(story(user.second), 0)
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/me/highlights")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(input)).timeout(java.time.Duration.ofSeconds(20)).build()
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        assertEquals(1, count("app.highlight", "owner_id", user.second))
+        val repeated = body(highlight(user.first, input))
+        assertTrue(repeated["replayed"].asBoolean())
+        val id = UUID.fromString(repeated["current"]["value"]["item"]["id"].asText())
+        val operation = UUID.randomUUID()
+        val remove = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/me/highlights/$id")).header("Authorization", "Bearer ${token(user.first)}").header("Idempotency-Key", operation.toString()).header("X-Expected-Version", "1").header("X-Expected-Collection-Version", "1").DELETE().timeout(java.time.Duration.ofSeconds(20)).build()
+        assertEquals(200, client.send(remove, HttpResponse.BodyHandlers.discarding()).statusCode())
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        assertTrue(body(deleteHighlight(user.first, id, 1, 1, operation))["replayed"].asBoolean())
+        assertEquals(0, body(call(user.first, "/v1/me/highlights"))["total"].asInt())
+    }
+
+    /** 필터를 포함한 조회는 전체 집합을 변경하지 않으며 항목마다 본문 쿼리를 늘리지 않는다. */
+    @Test
+    fun hHundredHighlightsUseBatchedReferences() {
+        val user = member()
+        repeat(2) { fixtureHighlight(user.second, story(user.second)) }
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        body(call(user.first, "/v1/me/highlights?limit=100"))
+        val small = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        repeat(98) { fixtureHighlight(user.second, story(user.second)) }
+        val receipts = count("app.command_receipt", "actor_id", user.second)
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        assertEquals(100, body(call(user.first, "/v1/me/highlights?limit=100"))["items"].size())
+        val large = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        assertEquals(small, large)
+        assertTrue(large in 1..12)
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+        assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+        println("Highlights SQL calls: two=$small hundred=$large; candidate digest covers all matching snapshots")
+        db.admin().use { c ->
+            c.createStatement().use { q ->
+                q.executeQuery("EXPLAIN (FORMAT JSON) SELECT id FROM app.highlight WHERE owner_id='${user.second}' ORDER BY created_at DESC,id ASC").use { r ->
+                    r.next()
+                    java.io.File("build/reports/highlights-explain.json").writeText(r.getString(1))
+                }
+            }
+        }
+    }
+
+    /** 큰 snapshot 페이지는 잘라낸 성공 대신 명시 오류를 반환하며 작은 페이지로 재조회한다. */
+    @Test
+    fun hQueryResponseLimitPreservesData() {
+        val user = member()
+        val article = story(user.second, payload = mapper.writeValueAsString(mapOf("blocks" to listOf(mapOf("kind" to "text", "text" to "x".repeat(60000), "bold" to false, "highlight" to null)))))
+        repeat(24) { index -> sql.update("INSERT INTO app.highlight(id,owner_id,story_id,revision_id,representation,start_utf16,end_utf16,quote,title_snapshot,author_name_snapshot) VALUES(?,?,?,?,'body',?,?,repeat('x',50000),'제목','작가')", UUID.randomUUID(), user.second, article.first, article.second, index, index + 50000) }
+        error(call(user.first, "/v1/me/highlights?limit=100"), 413, "PAYLOAD_TOO_LARGE")
+        assertEquals(1, body(call(user.first, "/v1/me/highlights?limit=1"))["items"].size())
+        assertEquals(24, count("app.highlight", "owner_id", user.second))
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+    }
+
+    /** 같은 집합의 다른 구절 경쟁과 지연된 최초 요청은 새 승인 CAS를 우회하지 못한다. */
+    @Test
+    fun hDifferentPassageRaceAndLateFirstSave() {
+        val user = member()
+        val article = story(user.second)
+        val late = highlightInput(article, 0)
+        val results = concurrent(user.second, listOf({ highlight(user.first, highlightInput(article, 0, "본")) }, { highlight(user.first, highlightInput(article, 0, "문", 1)) }))
+        assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+        val id = UUID.fromString(body(results.first { it.statusCode() == 200 })["current"]["value"]["item"]["id"].asText())
+        body(deleteHighlight(user.first, id, 1, 1))
+        error(highlight(user.first, late), 409, "VERSION_CONFLICT")
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        assertEquals(2, body(call(user.first, "/v1/me/highlights"))["version"].asInt())
+    }
+
+    /** 삭제와 재저장 뒤 과거 저장·삭제의 결과 ID를 새 강조에 재적용하지 않는다. */
+    @Test
+    fun hDeleteRecreateAndOldCommands() {
+        val user = member()
+        val article = story(user.second)
+        val input = highlightInput(article, 0)
+        val saved = body(highlight(user.first, input))
+        val id = UUID.fromString(saved["current"]["value"]["item"]["id"].asText())
+        val operation = UUID.randomUUID()
+        val removed = body(deleteHighlight(user.first, id, 1, 1, operation))
+        assertEquals(2, removed["appliedVersion"].asInt())
+        assertTrue(removed["current"]["value"]["item"].isNull)
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        val recreated = body(highlight(user.first, highlightInput(article, 2)))["current"]["value"]["item"]
+        assertNotEquals(id.toString(), recreated["id"].asText())
+        for ((result, applied) in listOf(body(highlight(user.first, input)) to 1, body(deleteHighlight(user.first, id, 1, 1, operation)) to 2)) {
+            assertTrue(result["replayed"].asBoolean())
+            assertEquals(applied, result["appliedVersion"].asInt())
+            assertEquals(3, result["current"]["value"]["version"].asInt())
+            assertTrue(result["current"]["value"]["item"].isNull)
+        }
+        error(deleteHighlight(user.first, id, 1, 3), 404, "RESOURCE_UNAVAILABLE")
+        error(deleteHighlight(user.first, UUID.fromString(recreated["id"].asText()), 1, 1, operation), 409, "OPERATION_CONFLICT")
+        assertEquals(recreated, body(call(user.first, "/v1/me/highlights"))["items"][0])
+        assertEquals(1, count("app.highlight", "owner_id", user.second))
+    }
+
+    /** 타인 snapshot은 공개하지 않고 원문 차단 뒤 본인의 삭제와 결과 확인은 허용한다. */
+    @Test
+    fun hDeleteOwnershipBlockAndIndependentVersions() {
+        val user = member()
+        val other = member()
+        val author = member()
+        val input = highlightInput(story(author.second), 0)
+        val id = UUID.fromString(body(highlight(user.first, input))["current"]["value"]["item"]["id"].asText())
+        error(deleteHighlight(other.first, id, 1, 1), 404, "RESOURCE_UNAVAILABLE")
+        error(deleteHighlight(user.first, id, 0, 1), 409, "VERSION_CONFLICT")
+        error(deleteHighlight(user.first, id, 1, 0), 409, "VERSION_CONFLICT")
+        body(block(user.first, author.second, 0, true))
+        assertFalse(body(call(user.first, "/v1/me/highlights"))["items"][0]["canOpen"].asBoolean())
+        body(deleteHighlight(user.first, id, 1, 1))
+        assertTrue(body(highlight(user.first, input))["current"]["value"]["item"].isNull)
+        assertEquals(0, count("app.library_user_state", "user_id", other.second))
+        assertEquals(1, count("app.block", "actor_id", user.second))
+    }
+
+    /** DELETE의 필수 단일 헤더와 엄격한 전송 및 인증 경계를 검사한다. */
+    @Test
+    fun hDeleteStrictHeadersAndIdentity() {
+        val user = member()
+        val id = UUID.fromString(body(highlight(user.first, highlightInput(story(user.second), 0)))["current"]["value"]["item"]["id"].asText())
+        val path = "/v1/me/highlights/$id"
+        val headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1", "X-Expected-Collection-Version" to "1")
+        error(call(null, path, method = "DELETE", headers = headers), 401, "AUTH_REQUIRED")
+        error(call(user.first, path, method = "DELETE", headers = headers, signed = "bad"), 401, "AUTH_INVALID")
+        error(call(authUser(), path, method = "DELETE", headers = headers), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (kind in listOf("service", "anonymous", "missingSession", "badSession")) assertTrue(call(user.first, path, method = "DELETE", headers = headers, signed = token(user.first, kind)).statusCode() in setOf(401, 403))
+        for (name in headers.keys) {
+            error(call(user.first, path, method = "DELETE", headers = headers - name), 400, "VALIDATION_FAILED")
+            for (value in listOf("", "null", "bad")) error(call(user.first, path, method = "DELETE", headers = headers + (name to value)), 400, "VALIDATION_FAILED")
+            val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}")
+            headers.forEach { (key, value) -> request.header(key, value) }
+            request.header(name, headers.getValue(name))
+            error(client.send(request.DELETE().build(), HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+        }
+        for (name in listOf("X-Expected-Version", "X-Expected-Collection-Version")) for (value in listOf("01", "-1", "+1", "1.0", "1e0", "9007199254740992")) error(call(user.first, path, method = "DELETE", headers = headers + (name to value)), 400, "VALIDATION_FAILED")
+        for (query in listOf("actor=${user.second}", "role=admin", "scopeId=${UUID.randomUUID()}", "version=1&version=1")) error(call(user.first, "$path?$query", method = "DELETE", headers = headers), 400, "VALIDATION_FAILED")
+        error(call(user.first, "/v1/me/highlights/bad", method = "DELETE", headers = headers), 400, "VALIDATION_FAILED")
+        error(call(user.first, path, "{}", "DELETE", headers), 400, "VALIDATION_FAILED")
+        assertEquals(1, count("app.highlight", "owner_id", user.second))
+        body(call(user.first, path, method = "DELETE", headers = headers))
+    }
+
+    /** 삭제의 receipt 실패도 원문과 집합 및 이력 경계를 온전히 복구한다. */
+    @Test
+    fun hDeleteReceiptRollbackAndHistoryIsolation() {
+        val user = member()
+        val id = UUID.fromString(body(highlight(user.first, highlightInput(story(user.second), 0)))["current"]["value"]["item"]["id"].asText())
+        sql.update("UPDATE app.library_user_state SET history_collection_version=14,history_clear_generation=7 WHERE user_id=?", user.second)
+        val rows = sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second)
+        val state = sql.queryForMap("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+        val receipts = count("app.command_receipt", "actor_id", user.second)
+        val operation = UUID.randomUUID()
+        failReceipt { deleteHighlight(user.first, id, 1, 1, operation) }
+        assertEquals(rows, sql.queryForList("SELECT * FROM app.highlight WHERE owner_id=?", user.second))
+        assertEquals(state, sql.queryForMap("SELECT * FROM app.library_user_state WHERE user_id=?", user.second))
+        assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+        body(deleteHighlight(user.first, id, 1, 1, operation))
+        val after = sql.queryForMap("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+        assertEquals(2L, after["highlight_collection_version"])
+        assertEquals(14L, after["history_collection_version"])
+        assertEquals(7L, after["history_clear_generation"])
+    }
+
+    /** 삭제 집합 상한과 항목 버전은 별개이며 상한 후에도 기존 성공을 재확인한다. */
+    @Test
+    fun hDeleteVersionMaximumAndReplay() {
+        val user = member()
+        val first = fixtureHighlight(user.second, story(user.second))
+        val second = fixtureHighlight(user.second, story(user.second))
+        val maximum = 9007199254740991L
+        sql.update("INSERT INTO app.library_user_state(user_id,highlight_collection_version) VALUES(?,?)", user.second, maximum - 1)
+        sql.update("UPDATE app.highlight SET version=? WHERE id=?", maximum, first)
+        val operation = UUID.randomUUID()
+        assertEquals(maximum, body(deleteHighlight(user.first, first, maximum, maximum - 1, operation))["appliedVersion"].asLong())
+        error(deleteHighlight(user.first, second, 1, maximum), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(deleteHighlight(user.first, first, maximum, maximum - 1, operation))["replayed"].asBoolean())
+        assertEquals(1, count("app.highlight", "owner_id", user.second))
+    }
+
+    /** 같은 삭제 명령은 한 번만 확정되고 다른 입력과 집합 경쟁은 기존 표식을 보존한다. */
+    @Test
+    fun hDeleteConcurrentOperationAndCollection() {
+        for (mode in listOf("same", "payload", "collection")) {
+            val user = member()
+            val first = fixtureHighlight(user.second, story(user.second))
+            val second = fixtureHighlight(user.second, story(user.second))
+            sql.update("INSERT INTO app.library_user_state(user_id,highlight_collection_version) VALUES(?,2)", user.second)
+            val operation = UUID.randomUUID()
+            val results = concurrent(user.second, listOf({ deleteHighlight(user.first, first, 1, 2, operation) }, { deleteHighlight(user.first, if (mode == "same") first else second, 1, 2, if (mode == "collection") UUID.randomUUID() else operation) }))
+            assertEquals(if (mode == "same") listOf(200, 200) else listOf(200, 409), results.map { it.statusCode() }.sorted())
+            if (mode != "same") error(results.first { it.statusCode() == 409 }, 409, if (mode == "payload") "OPERATION_CONFLICT" else "VERSION_CONFLICT")
+            assertEquals(1, count("app.highlight", "owner_id", user.second))
+            assertEquals(3, body(call(user.first, "/v1/me/highlights"))["version"].asInt())
+        }
+    }
+
+    /** 실제 actor 대기로 삭제와 저장의 선행 순서를 확정하고 옛 요청이 새 ID를 건드리지 않게 한다. */
+    @Test
+    fun hDeleteAndSaveRealLockOrder() {
+        for (deleteFirst in listOf(true, false)) {
+            val user = member()
+            val article = story(user.second)
+            val id = UUID.fromString(body(highlight(user.first, highlightInput(article, 0)))["current"]["value"]["item"]["id"].asText())
+            val deleted = UUID.randomUUID()
+            val added = highlightInput(article, 1)
+            val result = if (deleteFirst) ordered("command_receipt", "INSERT", "WHEN (NEW.command_kind='library.highlight.delete')", { deleteHighlight(user.first, id, 1, 1, deleted) }, { highlight(user.first, added) }) else ordered("command_receipt", "INSERT", "WHEN (NEW.command_kind='library.highlight.add')", { highlight(user.first, added) }, { deleteHighlight(user.first, id, 1, 1, deleted) })
+            body(result.first)
+            error(result.second, 409, "VERSION_CONFLICT")
+            assertEquals(if (deleteFirst) 0 else 1, count("app.highlight", "owner_id", user.second))
+            if (deleteFirst) {
+                val fresh = body(highlight(user.first, highlightInput(article, 2)))["current"]["value"]["item"]["id"].asText()
+                assertNotEquals(id.toString(), fresh)
+                assertTrue(body(deleteHighlight(user.first, id, 1, 1, deleted))["replayed"].asBoolean())
+                assertEquals(fresh, body(call(user.first, "/v1/me/highlights"))["items"][0]["id"].asText())
+            }
+        }
+    }
+
+    /** 같은 operation 문자열은 actor와 명령 종류마다 격리하며 대상 변경은 충돌한다. */
+    @Test
+    fun hHighlightReceiptActorAndKindIsolation() {
+        val first = member()
+        val second = member()
+        val article = story(first.second)
+        val operation = UUID.randomUUID()
+        val a = body(highlight(first.first, highlightInput(article, 0, operation = operation)))["current"]["value"]["item"]
+        body(highlight(second.first, highlightInput(article, 0, operation = operation)))
+        body(deleteHighlight(first.first, UUID.fromString(a["id"].asText()), 1, 1, operation))
+        assertEquals(1, count("app.highlight", "owner_id", second.second))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, first.second, operation))
+        error(highlight(first.first, highlightInput(story(first.second), 0, operation = operation)), 409, "OPERATION_CONFLICT")
+    }
+
+    /** 삭제는 JSON 본문 대신 기존 명령 헤더만 전송한다. */
+    private fun deleteHighlight(subject: UUID, id: UUID, version: Long, collection: Long, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/me/highlights/$id", method = "DELETE", headers = mapOf("Idempotency-Key" to operation.toString(), "X-Expected-Version" to version.toString(), "X-Expected-Collection-Version" to collection.toString()))
+
+    /** 작성 사진의 참조 무결성과 비선택 placeholder를 기존 본문 조회와 동일하게 검사한다. */
+    @Test
+    fun hSaveImageReferenceAndWrittenPlaceholder() {
+        val user = member()
+        val asset = UUID.randomUUID()
+        sql.update("INSERT INTO app.asset(id,uploader_id,purpose,origin,state,storage_bucket,storage_key,mime_type,byte_size,width,height,sha256,ready_at) VALUES(?,?,'editor','library','ready','synthetic',?,'image/png',1,10,20,decode(repeat('00',32),'hex'),CURRENT_TIMESTAMP)", asset, user.second, asset.toString())
+        val document = """{"schemaVersion":3,"version":1,"title":"제목","body":"앞\n￼\n뒤","blocks":["paragraph","paragraph","paragraph"],"marks":[],"images":[{"id":"photo","offset":2,"assetId":"$asset","source":"library","description":"사진","credit":"","width":10,"height":20}],"mentions":[]}"""
+        val article = story(user.second, "written", document, "{}")
+        error(highlight(user.first, highlightInput(article, 0, "앞")), 500, "INTERNAL_ERROR")
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        sql.update("INSERT INTO app.document_reference(id,revision_id,occurrence_key,kind,asset_id,start_offset) VALUES(?,?,'image:photo','image',?,2)", UUID.randomUUID(), article.second, asset)
+        val selection = body(call(user.first, "/v1/stories/${article.first}"))["selection"]
+        assertEquals("앞\n\n￼\n\n뒤", selection["text"].asText())
+        error(highlight(user.first, highlightInput(article, 0, selection["text"].asText())), 409, "PASSAGE_CHANGED")
+        error(highlight(user.first, highlightInput(article, 0, "￼", 3)), 409, "PASSAGE_CHANGED")
+        body(highlight(user.first, highlightInput(article, 0, "뒤", 6)))
+        val badCoverage = story(user.second, "leveled", """{"facts":["사실"],"interpretation":[]}""", """{"bodyCoverage":"captured"}""")
+        error(highlight(user.first, highlightInput(badCoverage, 1, "사실")), 500, "INTERNAL_ERROR")
+    }
+
+    /** 현재 revision 변경이 먼저 잠그면 대기한 저장은 새 원문에서 옛 선택을 거절한다. */
+    @Test
+    fun hSaveWaitsForRevisionCommit() {
+        val user = member()
+        val article = story(user.second)
+        val replacement = UUID.randomUUID()
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { statement ->
+                        statement.execute("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) VALUES('$replacement','${article.first}',2,'reference','새 제목','{\"blocks\":[{\"kind\":\"text\",\"text\":\"새 본문\",\"bold\":false,\"highlight\":null}]}','{\"bodyCoverage\":\"captured\"}',decode(repeat('00',32),'hex'),1)")
+                        statement.execute("UPDATE app.story SET current_revision_id='$replacement' WHERE id='${article.first}'")
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { highlight(user.first, highlightInput(article, 0)) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    error(pending.get(15, TimeUnit.SECONDS), 409, "PASSAGE_CHANGED")
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        body(highlight(user.first, highlightInput(article.first to replacement, 0, "새 본문")))
+    }
+
+    /** 서버 표시 snapshot과 동일 범위의 ID·시각 및 승인 집합 버전을 각각 보존한다. */
+    @Test
+    fun hSaveSnapshotSameRangeAndReplay() {
+        val user = member()
+        val writer = member()
+        val article = story(writer.second)
+        val input = highlightInput(article, 0)
+        val first = body(highlight(user.first, input))
+        val item = first["current"]["value"]["item"]
+        assertEquals("제목", item["title"].asText())
+        assertEquals("초기 이름", item["authorName"].asText())
+        assertEquals(1, item["version"].asInt())
+        sql.update("UPDATE app.profile SET name='이후 이름',version=version+1 WHERE user_id=?", writer.second)
+        val second = body(highlight(user.first, highlightInput(article, 1)))
+        assertEquals(item, second["current"]["value"]["item"])
+        assertEquals(2, second["appliedVersion"].asInt())
+        val replay = body(highlight(user.first, input))
+        assertEquals(1, replay["appliedVersion"].asInt())
+        assertEquals(2, replay["current"]["value"]["version"].asInt())
+        assertTrue(replay["replayed"].asBoolean())
+        error(highlight(user.first, input.replace("본문", "변조")), 409, "OPERATION_CONFLICT")
+        error(highlight(user.first, highlightInput(article, 0)), 409, "VERSION_CONFLICT")
+        assertEquals(1, count("app.highlight", "owner_id", user.second))
+        assertEquals(item, body(call(user.first, "/v1/me/highlights"))["items"][0])
+    }
+
+    /** 조합형 한글과 이모지 및 문단 사이 두 LF를 정확하게 저장하고 정규화된 다른 원문은 거절한다. */
+    @Test
+    fun hSaveUnicodeAndParagraphBoundaries() {
+        val user = member()
+        val article = story(user.second, payload = """{"blocks":[{"kind":"text","text":"가 😀","bold":false,"highlight":null},{"kind":"text","text":"끝","bold":false,"highlight":null}]}""")
+        val text = "가 😀\n\n끝"
+        val value = body(highlight(user.first, highlightInput(article, 0, text)))
+        assertEquals(text, value["current"]["value"]["item"]["passage"]["text"].asText())
+        assertEquals(text.length, value["current"]["value"]["item"]["passage"]["end"].asInt())
+        error(highlight(user.first, highlightInput(article, 1, "가 😀\n\n끝")), 409, "PASSAGE_CHANGED")
+        error(highlight(user.first, highlightInput(article, 1, "x", 4, 5)), 409, "PASSAGE_CHANGED")
+        error(highlight(user.first, highlightInput(article, 1, "\n\n끝", 5)), 409, "PASSAGE_CHANGED")
+        error(highlight(user.first, highlightInput(article, 1, "가 😀\n", 0)), 409, "PASSAGE_CHANGED")
+        error(highlight(user.first, highlightInput(article, 1, "본문", 4294967296)), 409, "PASSAGE_CHANGED")
+        body(highlight(user.first, highlightInput(article, 1, "😀", 3)))
+    }
+
+    /** 이미지·구분선·미수록 안내를 가로지르는 선택과 정책 본문 저장을 거절한다. */
+    @Test
+    fun hSaveNonSelectableBlocksAndPolicy() {
+        val user = member()
+        for (block in listOf("""{"kind":"divider"}""", """{"kind":"missing"}""", """{"kind":"image","assetId":null,"bundleKey":"synthetic/cover","description":"사진","caption":"설명","width":10,"height":20}""")) {
+            val article = story(user.second, payload = """{"blocks":[{"kind":"text","text":"앞","bold":false,"highlight":null},$block,{"kind":"text","text":"뒤","bold":false,"highlight":null}]}""")
+            val selection = body(call(user.first, "/v1/stories/${article.first}"))["selection"]
+            error(highlight(user.first, highlightInput(article, 0, selection["text"].asText())), 409, "PASSAGE_CHANGED")
+            val middle = selection["blocks"][1]
+            error(highlight(user.first, highlightInput(article, 0, middle["text"].asText(), middle["start"].asLong())), 409, "PASSAGE_CHANGED")
+        }
+        error(highlight(user.first, highlightInput(story(user.second, personal = false), 0)), 403, "ACTION_NOT_ALLOWED")
+        val empty = story(user.second, payload = """{"blocks":[]}""")
+        error(highlight(user.first, highlightInput(empty, 0, "제목")), 409, "PASSAGE_CHANGED")
+        val summary = story(user.second, payload = """{"blocks":[]}""", presentation = """{"bodyCoverage":"summaryOnly","subtitle":"요약"}""")
+        body(highlight(user.first, highlightInput(summary, 0, "요약")))
+    }
+
+    /** 작성 문서의 번호·불릿 표현과 수준별 설명은 실제 본문 조회의 선택 좌표와 일치한다. */
+    @Test
+    fun hSaveWrittenAndFourExplanationLevels() {
+        val user = member()
+        val written = story(user.second, "written", """{"schemaVersion":3,"version":0,"title":"제목","body":"8. 첫 😀\n99. 둘째\n• 항목","blocks":["numbered","numbered","bullet"],"marks":[],"images":[],"mentions":[]}""", "{}")
+        val writtenText = "1. 첫 😀\n\n2. 둘째\n\n• 항목"
+        assertEquals(writtenText, body(call(user.first, "/v1/stories/${written.first}"))["selection"]["text"].asText())
+        body(highlight(user.first, highlightInput(written, 0, writtenText)))
+        val leveled = story(user.second, "leveled", """{"facts":["사실 😀",""],"interpretation":["해석"]}""", "{}")
+        body(highlight(user.first, highlightInput(leveled, 1, "사실 😀")))
+        val preference = sql.queryForList("SELECT * FROM app.reading_preference WHERE user_id=?", user.second)
+        for ((index, level) in listOf("elementary", "middle", "high", "adult").withIndex()) {
+            sql.update("INSERT INTO app.level_content(revision_id,level,paragraphs,example,content_hash) VALUES(?,?,ARRAY['설명 😀','둘째'],?,decode(repeat('00',32),'hex'))", leveled.second, level, if (level == "adult") "" else "예시")
+            val text = if (level == "adult") "설명 😀\n\n둘째" else "설명 😀\n\n둘째\n\n예시"
+            val explanation = body(call(user.first, "/v1/stories/${leveled.first}/explanations/$level?revisionId=${leveled.second}"))
+            assertEquals(text, explanation["selection"]["text"].asText())
+            val result = body(highlight(user.first, highlightInput(leveled, index.toLong() + 2, text, representation = level)))
+            assertEquals(explanation["contentVersion"], result["current"]["value"]["item"]["passage"]["contentVersion"])
+        }
+        assertEquals(preference, sql.queryForList("SELECT * FROM app.reading_preference WHERE user_id=?", user.second))
+        error(highlight(user.first, highlightInput(story(user.second, "leveled", """{"facts":[],"interpretation":[]}""", "{}"), 6, "설명", representation = "adult")), 409, "PASSAGE_CHANGED")
+    }
+
+    /** 현재 revision과 Block만 새 저장을 제한하며 성공 replay는 개인 snapshot을 계속 확인한다. */
+    @Test
+    fun hSaveCurrentRevisionAccessAndReplay() {
+        val user = member()
+        val writer = member()
+        val article = story(writer.second, visibility = "unlisted", memberOnly = true)
+        val input = highlightInput(article, 0)
+        body(highlight(user.first, input))
+        val replacement = UUID.randomUUID()
+        sql.update("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) VALUES(?,?,2,'reference','새 제목','{\"blocks\":[{\"kind\":\"text\",\"text\":\"새 본문\",\"bold\":false,\"highlight\":null}]}','{\"bodyCoverage\":\"captured\"}',decode(repeat('00',32),'hex'),1)", replacement, article.first)
+        sql.update("UPDATE app.story SET current_revision_id=? WHERE id=?", replacement, article.first)
+        error(highlight(user.first, highlightInput(article, 1)), 409, "PASSAGE_CHANGED")
+        error(highlight(user.first, highlightInput(article.first to story(writer.second).second, 1)), 409, "PASSAGE_CHANGED")
+        body(block(user.first, writer.second, 0, true))
+        error(highlight(user.first, highlightInput(article.first to replacement, 1, "새 본문")), 404, "RESOURCE_UNAVAILABLE")
+        val replay = body(highlight(user.first, input))
+        assertTrue(replay["replayed"].asBoolean())
+        assertFalse(replay["current"]["value"]["item"]["canOpen"].asBoolean())
+        error(highlight(user.first, highlightInput(UUID.randomUUID() to UUID.randomUUID(), 1)), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 저장 요청은 신원 주입과 잘못된 타입·정수·Unicode를 정규화 없이 거절한다. */
+    @Test
+    fun hSaveStrictTransportAndIdentity() {
+        val user = member()
+        val input = highlightInput(story(user.second), 0)
+        val path = "/v1/me/highlights"
+        error(highlight(null, input), 401, "AUTH_REQUIRED")
+        error(call(user.first, path, input, "POST", signed = "bad"), 401, "AUTH_INVALID")
+        error(highlight(authUser(), input), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (kind in listOf("service", "anonymous")) assertTrue(call(user.first, path, input, "POST", signed = token(user.first, kind)).statusCode() in setOf(401, 403))
+        for (field in listOf("operationId", "expectedCollectionVersion", "passage")) {
+            val node = mapper.readTree(input) as com.fasterxml.jackson.databind.node.ObjectNode
+            node.remove(field)
+            error(highlight(user.first, node.toString()), 400, "VALIDATION_FAILED")
+            node.putNull(field)
+            error(highlight(user.first, node.toString()), 400, "VALIDATION_FAILED")
+        }
+        for (field in listOf("storyId", "contentVersion", "start", "end", "text")) {
+            val node = mapper.readTree(input) as com.fasterxml.jackson.databind.node.ObjectNode
+            val passage = node["passage"] as com.fasterxml.jackson.databind.node.ObjectNode
+            passage.remove(field)
+            error(highlight(user.first, node.toString()), 400, "VALIDATION_FAILED")
+            passage.putNull(field)
+            error(highlight(user.first, node.toString()), 400, "VALIDATION_FAILED")
+        }
+        for (bad in listOf(input.replace("\"start\":0", "\"start\":-1"), input.replace("\"end\":2", "\"end\":0"), input.replace("\"end\":2", "\"end\":1.5"), input.replace("\"end\":2", "\"end\":9007199254740992"), input.replace("본문", "\\uD800"), input.replace("본문", "\\u0000"), input.replace("본문", ""), input.replace("본문", "\\u00a0\\ufeff"), input.dropLast(1) + ",\"actor\":\"${user.second}\"}", input.dropLast(1) + ",\"expectedCollectionVersion\":0}")) error(highlight(user.first, bad), 400, "VALIDATION_FAILED")
+        error(call(user.first, "$path?userId=${user.second}", input, "POST"), 400, "VALIDATION_FAILED")
+        error(highlight(user.first, input.replace("본문", "x".repeat(65536))), 413, "PAYLOAD_TOO_LARGE")
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString(input)).build()
+        error(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+    }
+
+    /** 저장 표식 실패는 최초 집합 생성과 강조 snapshot까지 함께 rollback한다. */
+    @Test
+    fun hSaveReceiptFailureAndHistoryIsolation() {
+        val user = member()
+        val input = highlightInput(story(user.second), 0)
+        failReceipt { highlight(user.first, input) }
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+        sql.update("INSERT INTO app.library_user_state(user_id,history_collection_version,history_clear_generation) VALUES(?,12,4)", user.second)
+        body(highlight(user.first, input))
+        val state = sql.queryForMap("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+        assertEquals(1L, state["highlight_collection_version"])
+        assertEquals(12L, state["history_collection_version"])
+        assertEquals(4L, state["history_clear_generation"])
+    }
+
+    /** 동일 범위와 operation 경쟁은 실제 actor 잠금 대기 후 중복 없이 한 승인에 수렴한다. */
+    @Test
+    fun hSaveConcurrentRangeOperationAndVersion() {
+        for (mode in listOf("same", "payload", "version")) {
+            val user = member()
+            val article = story(user.second)
+            val operation = UUID.randomUUID()
+            val first = highlightInput(article, 0, operation = operation)
+            val second = if (mode == "payload") highlightInput(article, 0, "본", operation = operation) else highlightInput(article, 0, operation = if (mode == "same") operation else UUID.randomUUID())
+            val results = concurrent(user.second, listOf({ highlight(user.first, first) }, { highlight(user.first, second) }))
+            assertEquals(if (mode == "same") listOf(200, 200) else listOf(200, 409), results.map { it.statusCode() }.sorted())
+            if (mode != "same") error(results.first { it.statusCode() == 409 }, 409, if (mode == "payload") "OPERATION_CONFLICT" else "VERSION_CONFLICT")
+            assertEquals(1, count("app.highlight", "owner_id", user.second))
+            assertEquals(1, body(call(user.first, "/v1/me/highlights"))["version"].asInt())
+        }
+    }
+
+    /** Block 선행 잠금 대기 뒤의 새 저장은 거절하며 반대 순서의 이미 확정된 snapshot은 보존한다. */
+    @Test
+    fun hSaveAndBlockRealLockOrder() {
+        val user = member()
+        val author = member()
+        val input = highlightInput(story(author.second), 0)
+        val results = ordered("block", "INSERT", "", { block(user.first, author.second, 0, true) }, { highlight(user.first, input) })
+        body(results.first)
+        error(results.second, 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+        body(block(user.first, author.second, 1, false))
+        val reversed = ordered("highlight", "INSERT", "", { highlight(user.first, input) }, { block(user.first, author.second, 2, true) })
+        body(reversed.first)
+        body(reversed.second)
+        assertFalse(body(call(user.first, "/v1/me/highlights"))["items"][0]["canOpen"].asBoolean())
+    }
+
+    /** 집합 상한 직전 승인은 가능하고 상한의 새 저장은 거절하되 기존 성공 확인은 가능하다. */
+    @Test
+    fun hSaveVersionMaximumAndReplay() {
+        val user = member()
+        val article = story(user.second)
+        val maximum = 9007199254740991L
+        sql.update("INSERT INTO app.library_user_state(user_id,highlight_collection_version) VALUES(?,?)", user.second, maximum - 1)
+        val input = highlightInput(article, maximum - 1)
+        assertEquals(maximum, body(highlight(user.first, input))["appliedVersion"].asLong())
+        error(highlight(user.first, highlightInput(article, maximum)), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(highlight(user.first, input))["replayed"].asBoolean())
+    }
+
+    /** 합성 구절 요청은 본문 표현을 명시하며 서버 표시 필드는 전송하지 않는다. */
+    private fun highlightInput(article: Pair<UUID, UUID>, expected: Long, text: String = "본문", start: Long = 0, end: Long = start + text.length, representation: String = "body", operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedCollectionVersion" to expected, "passage" to mapOf("storyId" to article.first, "contentVersion" to "cv1:${article.second}:$representation", "start" to start, "end" to end, "text" to text)))
+
+    /** 실제 저장 endpoint를 통과하며 직접 repository를 명령 대역으로 사용하지 않는다. */
+    private fun highlight(subject: UUID?, input: String): HttpResponse<String> = call(subject, "/v1/me/highlights", input, "POST")
+
+    /** 무행 강조 조회는 가상 집합 버전만 반환하고 다른 사용자 자료나 저장 행을 만들지 않는다. */
+    @Test
+    fun hQueryVirtualVersionAndIsolation() {
+        val user = member()
+        val other = member()
+        fixtureHighlight(other.second, story(other.second))
+        val receipts = count("app.command_receipt", "actor_id", user.second)
+        val result = body(call(user.first, "/v1/me/highlights"))
+        assertEquals(0, result["version"].asLong())
+        assertEquals(0, result["total"].asInt())
+        assertTrue(result["items"].isEmpty)
+        assertTrue(result["nextCursor"].isNull)
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+        assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+    }
+
+    /** 개인 snapshot은 현재 제목과 차단에 지워지지 않고 원문 열기 가능 여부만 달라진다. */
+    @Test
+    fun hQuerySnapshotAndCurrentAccess() {
+        val user = member()
+        val author = member()
+        val article = story(author.second, visibility = "unlisted", memberOnly = true)
+        val id = fixtureHighlight(user.second, article)
+        sql.update("UPDATE app.published_revision SET title='현재 제목' WHERE id=?", article.second)
+        sql.update("UPDATE app.profile SET name='현재 이름',version=version+1 WHERE user_id=?", author.second)
+        val initial = body(call(user.first, "/v1/me/highlights"))["items"][0]
+        assertEquals(id.toString(), initial["id"].asText())
+        assertEquals("저장 당시 제목", initial["title"].asText())
+        assertEquals("저장 당시 작가", initial["authorName"].asText())
+        assertEquals("본문", initial["passage"]["text"].asText())
+        assertTrue(initial["canOpen"].asBoolean())
+        body(block(user.first, author.second, 0, true))
+        val blocked = body(call(user.first, "/v1/me/highlights"))["items"][0]
+        assertFalse(blocked["canOpen"].asBoolean())
+        assertEquals(initial["passage"], blocked["passage"])
+        body(block(user.first, author.second, 1, false))
+        assertTrue(body(call(user.first, "/v1/me/highlights"))["items"][0]["canOpen"].asBoolean())
+    }
+
+    /** 강조 페이지는 생성 역순과 동률 ID 순서 및 글별 필터에도 전체 집합 버전을 유지한다. */
+    @Test
+    fun hQueryOrderingFiltersAndCursor() {
+        val user = member()
+        val first = story(user.second)
+        val second = story(user.second)
+        val ids = listOf(fixtureHighlight(user.second, first), fixtureHighlight(user.second, second)).sortedBy { it.toString() }
+        sql.update("UPDATE app.highlight SET created_at='2026-12-01T00:00:00Z' WHERE owner_id=?", user.second)
+        sql.update("INSERT INTO app.library_user_state(user_id,highlight_collection_version) VALUES(?,7)", user.second)
+        val page = body(call(user.first, "/v1/me/highlights?limit=1"))
+        assertEquals(ids[0].toString(), page["items"][0]["id"].asText())
+        assertEquals(7, page["version"].asInt())
+        assertEquals(2, page["total"].asInt())
+        val cursor = page["nextCursor"].asText()
+        val end = body(call(user.first, "/v1/me/highlights?limit=1&cursor=$cursor"))
+        assertEquals(ids[1].toString(), end["items"][0]["id"].asText())
+        assertTrue(end["nextCursor"].isNull)
+        assertEquals(page["snapshot"], end["snapshot"])
+        val filtered = body(call(user.first, "/v1/me/highlights?storyId=${first.first}&contentVersion=cv1:${first.second}:body"))
+        assertEquals(1, filtered["total"].asInt())
+        assertEquals(7, filtered["version"].asInt())
+        assertEquals(0, body(call(user.first, "/v1/me/highlights?storyId=${first.first}&contentVersion=unknown"))["total"].asInt())
+        for (query in listOf("limit=2&cursor=$cursor", "storyId=${first.first}&limit=1&cursor=$cursor", "limit=1&cursor=${cursor}x")) {
+            error(call(user.first, "/v1/me/highlights?$query"), 400, "INVALID_CURSOR")
+        }
+        error(call(member().first, "/v1/me/highlights?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        sql.update("UPDATE app.library_user_state SET highlight_collection_version=8 WHERE user_id=?", user.second)
+        error(call(user.first, "/v1/me/highlights?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+    }
+
+    /** 현재 열기 권한 변경은 개인 구절을 보존하면서 과거 페이지 혼합을 차단한다. */
+    @Test
+    fun hQueryBlockInvalidatesCursor() {
+        val user = member()
+        val author = member()
+        repeat(2) { fixtureHighlight(user.second, story(author.second)) }
+        val cursor = body(call(user.first, "/v1/me/highlights?limit=1"))["nextCursor"].asText()
+        body(block(user.first, author.second, 0, true))
+        error(call(user.first, "/v1/me/highlights?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        assertEquals(2, body(call(user.first, "/v1/me/highlights"))["total"].asInt())
+    }
+
+    /** 조회의 인증과 엄격한 필터 입력은 정상 빈 집합과 구분한다. */
+    @Test
+    fun hQueryRejectsInvalidIdentityAndInput() {
+        val user = member()
+        val path = "/v1/me/highlights"
+        error(call(null, path), 401, "AUTH_REQUIRED")
+        error(call(user.first, path, signed = "bad"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (query in listOf("actor=${user.second}", "storyId=bad", "storyId=null", "storyId=", "contentVersion=body", "limit=0", "limit=101", "limit=1&limit=2", "cursor=", "contentVersion=")) {
+            error(call(user.first, "$path?$query"), 400, "VALIDATION_FAILED")
+        }
+        error(call(user.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+    }
+
+    /** 강조와 집합 및 개인 필터의 DB 장애는 빈 성공이나 열기 허용으로 바꾸지 않는다. */
+    @Test
+    fun hQueryFailsClosedForDatabaseErrors() {
+        val user = member()
+        fixtureHighlight(user.second, story(user.second))
+        for (table in listOf("highlight", "library_user_state", "block", "story")) {
+            try {
+                admin("REVOKE SELECT ON app.$table FROM foundation_runtime")
+                error(call(user.first, "/v1/me/highlights"), 503, if (table == "block") "FILTER_UNAVAILABLE" else "WRITE_RETRY_REQUIRED")
+            } finally {
+                admin("GRANT SELECT ON app.$table TO foundation_runtime")
+            }
+        }
+    }
+
+    /** 아직 쓰기 API를 사용하지 않는 조회 단위에만 합성 개인 snapshot을 준비한다. */
+    private fun fixtureHighlight(actor: UUID, article: Pair<UUID, UUID>): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.highlight(id,owner_id,story_id,revision_id,representation,start_utf16,end_utf16,quote,title_snapshot,author_name_snapshot) VALUES(?,?,?,?,'body',0,2,'본문','저장 당시 제목','저장 당시 작가')", id, actor, article.first, article.second)
+        return id
+    }
+
     /** 타인 저장의 집계 변경도 페이지를 무효화하며 본인 관계 버전과 Block의 표시 범위를 보존한다. */
     @Test
     fun rSavedOtherSaverChangesCountAndSnapshot() {
@@ -3289,7 +4154,7 @@ class LibraryApiIntegrationTest {
         assertEquals(status, response.statusCode(), response.body())
         val value = mapper.readTree(response.body())
         assertEquals(code, value["code"].asText())
-        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT", "PUBLIC_SCOPE_CHANGED")) assertEquals("reload", value["retry"].asText())
+        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT", "PUBLIC_SCOPE_CHANGED", "PASSAGE_CHANGED")) assertEquals("reload", value["retry"].asText())
         assertEquals(response.headers().firstValue("X-Request-Id").orElse(""), value["requestId"].asText())
         assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
         assertTrue(value["fieldErrors"].isArray)
@@ -3317,7 +4182,7 @@ class LibraryApiIntegrationTest {
         if (input != null) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        observations.add(mapOf("path" to path.substringBefore('?'), "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.let { runCatching { mapper.readTree(it) }.getOrNull() }, "response" to mapper.readTree(response.body())))
+        observations.add(mapOf("path" to path.substringBefore('?'), "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.let { runCatching { mapper.readTree(it) }.getOrNull() }, "commandHeaders" to headers.filterKeys { it in setOf("Idempotency-Key", "X-Expected-Version", "X-Expected-Collection-Version") }, "response" to mapper.readTree(response.body())))
         return response
     }
 }

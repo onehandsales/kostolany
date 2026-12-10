@@ -566,3 +566,8 @@ HEAD3699379, 기존 미커밋19파일과12절의 변경을 보존하고 시작1,
 서비스7 열 번째 묶음 인계 소비 — 2026-12-10: [S7-L09 LIB013/015 제품 구현·격리 검증](BACKEND_LIBRARY_RESULT.md#library-saved-20261210). 기존 DB-LIB-01/03·DB-SYS-01과 공개 epoch 계약을 실제 저장/해제·페이지·경합에 연결했다. 서비스6 원본 DDL/OpenAPI·과거 실행 근거·조건부9행/6사안은 변경하지 않으며 실제 연결 잔여는 해당 구현 기록을 따른다.
 
 서비스7 열 번째 묶음 추가 재검토 — 2026-12-10: [S7-L10 저장 집계·replay·commit 실패·숨김 연결](BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/DDL/OpenAPI 불변이며 일반PG 시험4개를 보강했다. 이번 실행과 과거 Supabase 근거·실제 연결 잔여를 분리했고 서비스6 계약/조건부 판정은 유지한다.
+
+
+서비스7 열한 번째 묶음 인계 소비 — 2026-12-10: [S7-L11 LIB016~018 개인 강조 구현·검증](BACKEND_LIBRARY_RESULT.md#highlights-20261210). DB-LIB-05/07·DB-SYS-01과 기존 SelectionDocument/현재 접근 계약을 실제 HTTP/일반PG에서 소비했다. Story 참조의 잠금 대기 후 revision 재조회 결함을 수정하고 기존 Add/Hide도 회귀했다. 원본 DDL/OpenAPI·V1~V4·S6-R01~06·조건부9행/6사안·실제 프로젝트/FE 잔여는 보존한다. 이번 실행과 과거 Supabase 근거는 결과 원본에서 구분한다.
+
+서비스7 하이라이트 추가 재검토 — 2026-12-10: [S7-L12 실제 HTTP/PG 실패 복구·페이지 검증](BACKEND_LIBRARY_RESULT.md#highlights-rereview-20261210). 시험3개 보강·전체check369개 성공, 제품/DDL/OpenAPI 불변·bootJar UP-TO-DATE다. 기존 S6 조건부 인계와 실제 연결 잔여는 유지한다.

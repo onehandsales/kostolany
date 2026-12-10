@@ -38,6 +38,10 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 개인 하이라이트 `S7-L11` — 2026-12-10: [LIB016~018 제품 구현·실제 HTTP/PG 검증과 adapter 인계](BACKEND_LIBRARY_RESULT.md#highlights-20261210). 기존 강조 UI/계정 수명 구현은 유지한다. 서버 UUID/contentVersion·생성 Highlight ID·item/collection version·DELETE 헤더, 부분 페이지와 전체 집합, canOpen과 원문 선택 재검증·늦은 응답 폐기의 실제 연결은 후속이다. FE/medium은 변경하지 않았으며 기존 간헐 경고/timeout·실제 기기 잔여를 해결 처리하지 않는다.
+
+추가 재검토 `S7-L12` — 2026-12-10: [응답 조회 실패·잠금 timeout 복구·필터 페이지 집합 버전 검증](BACKEND_LIBRARY_RESULT.md#highlights-rereview-20261210)을 보강했다. 제품/FE 계약은 불변이며 기존 adapter·실제 연결 후속 조건을 유지한다.
+
 서비스7 타인 공개 목록 저장 추가 재검토 `S7-L10` — 2026-12-10: [실제 HTTP/PG 시험4개 보강](BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/FE 불변이며 타인 집계 변경·옛 해제 replay·commit 실패·실제 숨김의 독립성을 확인했다. 아래 FE adapter·계정 전환/늦은 응답·실제 기기 후속은 그대로 남는다.
 
 서비스7 타인 공개 목록 저장 `S7-L09` — 2026-12-10: [LIB013/015 구현·검증 및 FE adapter 인계](BACKEND_LIBRARY_RESULT.md#library-saved-20261210). 이미 구현된 저장 UI는 유지하며 SavedList 대상 version/publicEpoch/operationId·Page snapshot·현재 접근 철회·계정 전환/늦은 응답 변환이 실제 연결 후속이다. 합성 일반PG 성공을 실제 프로젝트/기기 성공으로 확대하지 않는다.

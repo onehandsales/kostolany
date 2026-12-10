@@ -24,8 +24,20 @@ function operation(sample) {
   if (!key || !document.paths[key][sample.method]) throw new Error('Unknown HTTP sample');
   return document.paths[key][sample.method];
 }
+// 실전송된 명령 헤더를 매핑하여 body 없는 DELETE 입력도 원본 스키마와 대조한다.
+function validateHighlightHeaders(op, headers) {
+  const command = {};
+  for (const parameter of op.parameters.filter(p => p['x-command-field'])) {
+    const raw = headers[parameter.name];
+    if (typeof raw !== 'string' || !raw.length) throw new Error('Invalid command header');
+    const numeric = parameter['x-command-field'] !== 'operationId';
+    if (numeric && !/^(0|[1-9][0-9]*)$/.test(raw)) throw new Error('Invalid integer header');
+    command[parameter['x-command-field']] = numeric ? Number(raw) : raw;
+  }
+  validate(op['x-command-schema'], command, 'highlight DELETE command');
+}
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015'].map(id => 'API-LIB-' + id);
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018'].map(id => 'API-LIB-' + id);
 const observed = new Set();
 for (const sample of samples) {
   const op = operation(sample);
@@ -35,6 +47,7 @@ for (const sample of samples) {
   if (sample.status === 200) {
     observed.add(op['x-api-id']);
     if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
+    if (op['x-api-id'] === 'API-LIB-018') validateHighlightHeaders(op, sample.commandHeaders);
   }
 }
 let rejected = 0;
@@ -107,4 +120,24 @@ const missingEpoch = {...saved.request};
 delete missingEpoch.expectedPublicEpoch;
 rejectInput('API-LIB-015', missingEpoch);
 rejectInput('API-LIB-015', {...saved.request, expectedVersion:9007199254740992});
+const highlights = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-016' && s.response.items.length);
+reject(highlights, v => { v.version = null; });
+reject(highlights, v => { v.items[0].canOpen = null; });
+reject(highlights, v => { v.items[0].passage.start = -1; });
+reject(highlights, v => { v.items[0].authorName = null; });
+const highlightSave = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-017');
+reject(highlightSave, v => { v.current.value.version = null; });
+reject(highlightSave, v => { v.current.value.item.canOpen = 'true'; });
+rejectInput('API-LIB-017', {...highlightSave.request, passage:null});
+rejectInput('API-LIB-017', {...highlightSave.request, expectedCollectionVersion:9007199254740992});
+rejectInput('API-LIB-017', {...highlightSave.request, passage:{...highlightSave.request.passage, title:'untrusted'}});
+const highlightDelete = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-018');
+reject(highlightDelete, v => { delete v.current.value.item; });
+reject(highlightDelete, v => { v.current.value.item = {}; });
+reject(highlightDelete, v => { v.current = {status:'unavailable', value:v.current.value}; });
+for (const headers of [{...highlightDelete.commandHeaders, 'X-Expected-Version':'9007199254740992'}, {...highlightDelete.commandHeaders, 'X-Expected-Collection-Version':'01'}, {...highlightDelete.commandHeaders, 'Idempotency-Key':null}]) {
+  let failed = false;
+  try { validateHighlightHeaders(operation(highlightDelete), headers); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('DELETE header counterexample accepted');
+}
 console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));
