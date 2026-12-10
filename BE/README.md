@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**최신 추가 재검토 — 2026-12-10:** [S7-L10 저장 집계·replay·commit 실패·숨김 연결 시험4개 보강](../TODO/BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/DDL 불변·전체check332개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·기존 해시/main272개 byte 일치. 제품38개와 실제 연결/조건부 잔여는 유지한다. 아래328개는 최초 구현 실행이다.
+
+**최신 서비스7 열 번째 묶음 — 2026-12-10:** [S7-L09 타인 공개 목록 저장 조회·저장/해제](../TODO/BACKEND_LIBRARY_RESULT.md#library-saved-20261210). 두 제품 API를 추가해 누적38개이며 전체check328개 성공·실패/오류/JUnit skip0, bootJar 재생성·main272개 byte 일치를 확인했다. 실제 FE/프로젝트/기기·조건부9행/6사안은 남는다. 아래36개/304개 등은 과거 실행이며 다음 개인 하이라이트 후보는 이번에 시작하지 않는다.
+
 **최신 추가 재검토 — 2026-12-10:** [S7-L08 메모/순서 replay·정규 지문·결과 조회 장애 검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-editing-rereview-20261210). 제품 코드 불변, 실제 HTTP/PG 시험3개 보강·전체check304개 성공(실패/오류/JUnit skip0), bootJar UP-TO-DATE·기존 해시/main267개 byte 일치. 아래301개는 S7-L07 실행 근거다. 실제 FE/공급자/기기·조건부 잔여와 LIB-013/015 미착수는 유지한다.
 
 **아홉 번째 묶음 — 2026-12-10:** [S7-L07 메모·전체 순서 구현/검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-editing-20261210). LIB-011 `PUT /v1/lists/{listId}/items/{storyId}/note`와 LIB-012 `PUT /v1/lists/{listId}/item-order`를 추가했다. 제품36개·전체check301개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·이번 생성본/main267개 byte 일치. 실제 FE/프로젝트/기기·조건부9행/6사안은 잔여다. 다음 LIB-013/015는 미착수이며 커밋/push하지 않았다. Docker/Supabase 현재 자원과 과거 기록의 차이는 결과 원본을 따른다.

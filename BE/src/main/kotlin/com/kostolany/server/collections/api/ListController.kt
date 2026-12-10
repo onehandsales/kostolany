@@ -7,6 +7,7 @@ import com.kostolany.server.collections.application.MembershipsView
 import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.api.queryInvalid
+import com.kostolany.server.shared.application.PageResult
 import com.kostolany.server.shared.application.VerifiedIdentity
 import com.kostolany.server.shared.application.database
 import jakarta.servlet.http.HttpServletRequest
@@ -25,6 +26,13 @@ data class MembershipRequest(val storyIds: List<UUID>)
 /** 승인된 목록 읽기 경로만 공개하고 전송 입력을 application 호출 전에 검사한다. */
 @RestController
 class ListController(private val queries: ListQueries) {
+    /** 본인의 유효한 타인 목록 저장을 조회하며 알 수 없는 개인 선택 query를 거절한다. */
+    @GetMapping("/v1/me/saved-lists")
+    fun saved(@AuthenticationPrincipal identity: VerifiedIdentity, request: HttpServletRequest): PageResult<ListView> {
+        val query = PageParameters(request, setOf("cursor", "limit"))
+        return database(false) { queries.saved(identity.authSubject, query.page()) }
+    }
+
     /** 본인 목록 페이지와 해당 페이지의 선택적 소속 정보를 조회한다. */
     @GetMapping("/v1/me/lists")
     fun owned(@AuthenticationPrincipal identity: VerifiedIdentity, request: HttpServletRequest): ListsPage {
@@ -70,6 +78,10 @@ fun listUuid(value: String, path: String): UUID {
 /** 목록 읽기와 조회 전용 POST의 실제 보안·전송 경계를 등록한다. */
 @Configuration(proxyBeanMethods = false)
 class ListEndpoints {
+    /** 타인 공개 목록을 저장한 개인 관계 조회는 인증된 본인에게만 제공한다. */
+    @Bean
+    fun savedListsPolicy() = AppEndpointPolicy("GET", "/v1/me/saved-lists")
+
     /** 본인 목록은 초기화된 회원에게만 제공한다. */
     @Bean
     fun ownedListsPolicy() = AppEndpointPolicy("GET", "/v1/me/lists")

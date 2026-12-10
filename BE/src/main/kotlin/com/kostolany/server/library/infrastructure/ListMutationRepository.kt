@@ -2,6 +2,7 @@ package com.kostolany.server.library.infrastructure
 import com.kostolany.server.library.application.ItemRecord
 import com.kostolany.server.library.application.ListReceipt
 import com.kostolany.server.library.application.RemovalRecord
+import com.kostolany.server.library.application.SavedListRecord
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.Timestamp
@@ -10,6 +11,29 @@ import java.util.UUID
 /** 목록 명령의 실제 저장과 최소 성공 기록만 수행한다. */
 @Repository
 class ListMutationRepository(private val jdbc: JdbcTemplate) {
+    /** 잠근 목록 아래 본인 저장 관계만 조회하고 무행을 가상 버전과 구별한다. */
+    fun savedRelation(actor: UUID, list: UUID, lock: Boolean): SavedListRecord? = jdbc.query("SELECT active,saved_public_epoch,saved_at,version,updated_at FROM app.saved_list WHERE saver_id=? AND list_id=?${if (lock) " FOR NO KEY UPDATE" else ""}", { r, _ -> SavedListRecord(r.getBoolean(1), r.getObject(2, java.lang.Long::class.java)?.toLong(), r.getTimestamp(3)?.toInstant(), r.getLong(4), r.getTimestamp(5).toInstant()) }, actor, list).singleOrNull()
+
+    /** 새 승인마다 버전은 증가하되 같은 유효 저장은 최초 저장 시각과 표시 시각을 유지한다. */
+    fun saveRelation(actor: UUID, list: UUID, before: SavedListRecord?, active: Boolean, epoch: Long?, at: Instant): SavedListRecord {
+        val same = before != null && before.active == active && before.publicEpoch == epoch
+        val savedAt = if (!active) {
+            null
+        } else if (same) {
+            before?.savedAt
+        } else {
+            at
+        }
+        val updatedAt = if (same) checkNotNull(before).updatedAt else at
+        val version = (before?.version ?: 0) + 1
+        if (before == null) {
+            jdbc.update("INSERT INTO app.saved_list(saver_id,list_id,active,saved_public_epoch,saved_at,version,updated_at) VALUES(?,?,?,?,?,?,?)", actor, list, active, epoch, savedAt?.let(Timestamp::from), version, Timestamp.from(updatedAt))
+        } else {
+            check(jdbc.update("UPDATE app.saved_list SET active=?,saved_public_epoch=?,saved_at=?,version=?,updated_at=? WHERE saver_id=? AND list_id=? AND version=?", active, epoch, savedAt?.let(Timestamp::from), version, Timestamp.from(updatedAt), actor, list, before.version) == 1)
+        }
+        return SavedListRecord(active, epoch, savedAt, version, updatedAt)
+    }
+
     /** 메모 CAS는 SQL 조건에서도 확인하고 같은 내용의 승인에는 표시 시각을 유지한다. */
     fun note(list: UUID, story: UUID, incarnation: UUID, expected: Long, text: String?, changed: Boolean, at: Instant) {
         check(jdbc.update("UPDATE app.list_item SET note=?,version=version+1,updated_at=CASE WHEN ? THEN ? ELSE updated_at END WHERE list_id=? AND story_id=? AND incarnation=? AND version=?", text, changed, Timestamp.from(at), list, story, incarnation, expected) == 1)

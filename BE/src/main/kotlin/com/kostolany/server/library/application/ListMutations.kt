@@ -17,6 +17,12 @@ data class ListReceipt(val fingerprint: ByteArray, val version: Long, val target
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 class ListMutations(private val repository: ListMutationRepository) {
+    /** 본인의 저장 관계만 조회하고 명령에서는 목록 다음 순서로 잠근다. */
+    fun savedRelation(actor: UUID, list: UUID, lock: Boolean = false): SavedListRecord? = repository.savedRelation(actor, list, lock)
+
+    /** 목록 공개 세대와 관계 기대 버전 확인 후 같은 거래에서 저장 표식을 갱신한다. */
+    fun saveRelation(actor: UUID, list: UUID, before: SavedListRecord?, active: Boolean, epoch: Long?, at: Instant): SavedListRecord = repository.saveRelation(actor, list, before, active, epoch, at)
+
     /** 정규 메모는 바이트 한도 검사 후 공백만 비우고 나머지 공백과 줄바꿈을 보존한다. */
     fun normalizeNote(rawText: String): String? {
         if (!ListNames.validText(rawText)) queryInvalid("/text")

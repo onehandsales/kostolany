@@ -561,3 +561,8 @@ HEAD3699379, 기존 미커밋19파일과12절의 변경을 보존하고 시작1,
 
 
 서비스7 추가 재검토(2026-12-10): [S7-L08 메모/순서 회귀3개](BACKEND_LIBRARY_RESULT.md#library-editing-rereview-20261210), 전체check304개 성공·실패/오류/JUnit skip0. 이번 재검토에서 제품·DDL·OpenAPI·검사기는 불변이며 원본/receipt rollback과 과거 성공의 현재 결과를 추가 검증했다. S6-R01~06·조건부9행/6사안과 실제 프로젝트/FE 잔여를 유지한다.
+
+
+서비스7 열 번째 묶음 인계 소비 — 2026-12-10: [S7-L09 LIB013/015 제품 구현·격리 검증](BACKEND_LIBRARY_RESULT.md#library-saved-20261210). 기존 DB-LIB-01/03·DB-SYS-01과 공개 epoch 계약을 실제 저장/해제·페이지·경합에 연결했다. 서비스6 원본 DDL/OpenAPI·과거 실행 근거·조건부9행/6사안은 변경하지 않으며 실제 연결 잔여는 해당 구현 기록을 따른다.
+
+서비스7 열 번째 묶음 추가 재검토 — 2026-12-10: [S7-L10 저장 집계·replay·commit 실패·숨김 연결](BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/DDL/OpenAPI 불변이며 일반PG 시험4개를 보강했다. 이번 실행과 과거 Supabase 근거·실제 연결 잔여를 분리했고 서비스6 계약/조건부 판정은 유지한다.

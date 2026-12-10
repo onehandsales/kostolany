@@ -38,6 +38,10 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 타인 공개 목록 저장 추가 재검토 `S7-L10` — 2026-12-10: [실제 HTTP/PG 시험4개 보강](BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/FE 불변이며 타인 집계 변경·옛 해제 replay·commit 실패·실제 숨김의 독립성을 확인했다. 아래 FE adapter·계정 전환/늦은 응답·실제 기기 후속은 그대로 남는다.
+
+서비스7 타인 공개 목록 저장 `S7-L09` — 2026-12-10: [LIB013/015 구현·검증 및 FE adapter 인계](BACKEND_LIBRARY_RESULT.md#library-saved-20261210). 이미 구현된 저장 UI는 유지하며 SavedList 대상 version/publicEpoch/operationId·Page snapshot·현재 접근 철회·계정 전환/늦은 응답 변환이 실제 연결 후속이다. 합성 일반PG 성공을 실제 프로젝트/기기 성공으로 확대하지 않는다.
+
 서비스7 목록 편집 추가 재검토 `S7-L08` — 2026-12-10: [실제 HTTP/PG 시험3개 보강·전체check304개](BACKEND_LIBRARY_RESULT.md#library-editing-rereview-20261210). 제품/FE 불변, 항목 집합 변경 후 현재 결과와 공백 정규 지문·DB 조회 실패 복구를 검증했다. 아래 adapter·수명·실제 기기 후속은 그대로 남는다.
 
 서비스7 목록 편집 `S7-L07` — 2026-12-10: [메모/순서 제품 API와 실제 HTTP·PG 검증](BACKEND_LIBRARY_RESULT.md#library-editing-20261210). 기존 FE UI는 구현된 상태로 유지하며 itemVersion/incarnation·전체 ids/compositionVersion·NFC UTF-8 한도·operation 재시도·늦은 응답 폐기의 실제 adapter 연결은 후속이다. 제품36개·전체check301개이며 실제 FE/기기·LIB-013/015·조건부9행/6사안은 남았다.

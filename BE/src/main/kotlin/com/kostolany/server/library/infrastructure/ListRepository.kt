@@ -3,6 +3,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.library.application.ItemRecord
 import com.kostolany.server.library.application.ListRecord
 import com.kostolany.server.library.application.ListSavedState
+import com.kostolany.server.library.application.SavedListCandidate
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
@@ -15,6 +16,15 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
 
     /** 기본 목록을 먼저 두고 생성 시각과 식별자로 소유 목록 순서를 고정한다. */
     fun owned(actor: UUID): List<ListRecord> = jdbc.query("SELECT * FROM app.story_list WHERE owner_user_id=? AND deleted_at IS NULL ORDER BY CASE kind WHEN 'reading' THEN 0 ELSE 1 END,created_at,id", { r, _ -> list(r) }, actor)
+
+    /** 현재 공개 수명과 일치하는 본인 저장 후보만 저장 시각과 ID 순서로 읽는다. */
+    fun savedCandidates(actor: UUID): List<SavedListCandidate> = jdbc.query("SELECT l.*,s.saved_at,s.version AS saved_version,s.updated_at AS saved_updated_at FROM app.saved_list s JOIN app.story_list l ON l.id=s.list_id WHERE s.saver_id=? AND s.active AND s.saved_public_epoch=l.public_epoch AND l.visibility='public' AND l.deleted_at IS NULL ORDER BY s.saved_at,l.id", { r, _ -> SavedListCandidate(list(r), r.getTimestamp("saved_at").toInstant(), r.getLong("saved_version"), r.getTimestamp("saved_updated_at").toInstant()) }, actor)
+
+    /** 목록 표시 집계에 필요한 글 식별자만 읽고 저장 메모 전문은 불러오지 않는다. */
+    fun itemReferences(ids: Set<UUID>): Map<UUID, List<UUID>> {
+        if (ids.isEmpty()) return emptyMap()
+        return jdbc.query("SELECT list_id,story_id FROM app.list_item WHERE list_id IN (${ids.joinToString { "?" }}) ORDER BY list_id,position,story_id", { r, _ -> r.getObject(1, UUID::class.java) to r.getObject(2, UUID::class.java) }, *ids.toTypedArray()).groupBy({ it.first }, { it.second })
+    }
 
     /** 단건 명령의 현재 항목은 다른 항목의 메모 전문을 읽지 않고 조회한다. */
     fun item(list: UUID, story: UUID): ItemRecord? = jdbc.query("SELECT list_id,story_id,incarnation,position,note,version FROM app.list_item WHERE list_id=? AND story_id=?", { r, _ -> item(r) }, list, story).singleOrNull()

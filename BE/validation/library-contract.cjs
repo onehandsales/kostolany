@@ -25,7 +25,7 @@ function operation(sample) {
   return document.paths[key][sample.method];
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','014'].map(id => 'API-LIB-' + id);
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015'].map(id => 'API-LIB-' + id);
 const observed = new Set();
 for (const sample of samples) {
   const op = operation(sample);
@@ -58,6 +58,10 @@ reject(mutation, v => { v.current = {status:'available', id:'00000000-0000-4000-
 reject(mutation, v => { v.current.value.item.story = null; });
 reject(mutation, v => { v.current.value.item.incarnation = null; });
 const page = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-003');
+const savedPage = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-013' && s.response.items.length);
+reject(savedPage, v => { v.items[0].savedVersion = null; });
+reject(savedPage, v => { v.items[0].referenceDisplay = 4; });
+reject(savedPage, v => { v.snapshot = null; });
 reject(page, v => { v.nextCursor = 4; });
 reject(page, v => { v.compositionVersion = 0; });
 const edit = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-005');
@@ -91,4 +95,16 @@ reject(order, v => { v.current.value.compositionVersion = 0; });
 rejectInput('API-LIB-012', {...order.request, storyIds:null});
 rejectInput('API-LIB-012', {...order.request, storyIds:['00000000-0000-4000-8000-000000000000','00000000-0000-4000-8000-000000000000']});
 rejectInput('API-LIB-012', {...order.request, expectedCompositionVersion:1.5});
+const saved = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-015' && s.request.saved);
+reject(saved, v => { v.current.value.version = 0; });
+reject(saved, v => { delete v.current.value.publicEpoch; });
+reject(saved, v => { v.current = {status:'unavailable', value:v.current.value}; });
+rejectInput('API-LIB-015', {...saved.request, expectedPublicEpoch:null});
+rejectInput('API-LIB-015', {...saved.request, expectedPublicEpoch:0});
+rejectInput('API-LIB-015', {...saved.request, saved:false});
+rejectInput('API-LIB-015', {...saved.request, saved:null});
+const missingEpoch = {...saved.request};
+delete missingEpoch.expectedPublicEpoch;
+rejectInput('API-LIB-015', missingEpoch);
+rejectInput('API-LIB-015', {...saved.request, expectedVersion:9007199254740992});
 console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));

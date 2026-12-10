@@ -19,6 +19,7 @@ import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
 import com.kostolany.server.shared.application.PageCandidate
 import com.kostolany.server.shared.application.PageInput
+import com.kostolany.server.shared.application.PageResult
 import com.kostolany.server.shared.infrastructure.SnapshotPages
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -44,6 +45,18 @@ data class MembershipsView(val items: List<MembershipSummary>)
 /** 목록 조회는 모듈 공개 계약만 조율하고 추천 제외와 직접 읽기 접근을 구분한다. */
 @Service
 class ListQueries(private val accounts: AccountAccess, private val lists: Lists, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val contents: PublishedContents, private val cards: StoryCards, private val presentation: ReadingPresentation, private val pages: SnapshotPages, private val mapper: ObjectMapper) {
+    /** 개인 차단과 공개 수명을 같은 snapshot에서 적용하고 저장 순서와 현재 표시를 커서에 묶는다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun saved(subject: UUID, input: PageInput): PageResult<ListView> {
+        val actor = accounts.require(subject).id
+        val relations = relationships.read(actor)
+        val candidates = lists.savedCandidates(actor).filter { it.list.ownerUser !in relations.blocked }
+        val rows = candidates.map { it.list }
+        val references = lists.itemReferences(rows.map { it.id }.toSet())
+        val values = project(rows, references, actor, "public")
+        return bounded(pages.page(input, "saved-lists:$actor:savedAt-asc-listId-asc", candidates.map { PageCandidate(it.list.id.toString(), values.getValue(it.list.id), it) }, listOf(relations.evidence, references)))
+    }
+
     /** 소유 목록의 전체 후보를 같은 snapshot에서 정렬하고 페이지별 소속을 결합한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun owned(subject: UUID, story: UUID?, input: PageInput): ListsPage {
@@ -107,12 +120,15 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
     }
 
     /** 명령 결과에도 현재 소유 원본의 공개 표시를 사용한다. */
-    fun project(rows: List<ListRecord>, items: List<ItemRecord>, actor: UUID?, view: String): Map<UUID, ListView> {
+    fun project(rows: List<ListRecord>, items: List<ItemRecord>, actor: UUID?, view: String): Map<UUID, ListView> = project(rows, items.groupBy({ it.listId }, { it.storyId }), actor, view)
+
+    /** 목록 집계 투영은 최소 항목 참조를 사용하며 저장 목록에도 기존 공개 표시 계약을 적용한다. */
+    fun project(rows: List<ListRecord>, items: Map<UUID, List<UUID>>, actor: UUID?, view: String): Map<UUID, ListView> {
         val authors = profiles.read(rows.mapNotNull { it.ownerUser }.toSet())
         val publications = catalog.publications(rows.mapNotNull { it.ownerPublication }.toSet())
         val states = lists.saved(rows.map { it.id }.toSet(), actor)
         val blocked = relationships.read(actor).blocked
-        val sources = if (view == "public") contents.cards(items.map { it.storyId }.toSet()) else emptyMap()
+        val sources = if (view == "public") contents.cards(items.values.flatten().toSet()) else emptyMap()
         return rows.associate { row ->
             val owner = row.ownerUser?.let { id ->
                 val p = checkNotNull(authors[id])
@@ -123,7 +139,7 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
                 presentation.bundle(p.avatarBundleKey)
                 StoryIdentity("publication", p.id, p.name, p.handle, null, p.avatarBundleKey, p.verified)
             }
-            val count = items.count { i -> i.listId == row.id && (view == "library" || sources[i.storyId]?.let { it.authorId !in blocked && (it.visibility == "public" || it.authorId == actor) } == true) }
+            val count = items[row.id].orEmpty().count { id -> view == "library" || sources[id]?.let { it.authorId !in blocked && (it.visibility == "public" || it.authorId == actor) } == true }
             val state = states.getValue(row.id)
             if (state.count !in 0..9007199254740991) throw ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "COUNT_UNAVAILABLE", "집계를 확인할 수 없어요.", RetryHint.LATER)
             row.id to ListView(row.id, owner, row.kind, checkNotNull(row.name), checkNotNull(row.description), row.visibility, row.version, row.metadataVersion, row.compositionVersion, row.publicEpoch, count, row.updatedAt, owns(row, actor), state.saved, state.version, state.count, row.reference.takeUnless { it.isEmpty })

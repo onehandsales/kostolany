@@ -1,5 +1,9 @@
 # 현재 상태와 다음 작업
 
+**최신 추가 재검토 — 2026-12-10:** [S7-L10 타인 공개 목록 저장 추가 검증](../../../TODO/BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/DDL 불변·시험4개 보강·전체check332개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·기존 해시/main272개 byte 일치. 제품38개와 실제 FE/프로젝트/기기·조건부 잔여는 유지하며 아래328개는 최초 구현 실행이다.
+
+**최신 서비스7 열 번째 묶음 — 2026-12-10:** [S7-L09 타인 공개 목록 저장 조회·저장/해제](../../../TODO/BACKEND_LIBRARY_RESULT.md#library-saved-20261210). 두 제품 API를 추가해 누적38개이며 전체check328개 성공·실패/오류/JUnit skip0, bootJar 재생성·main272개 byte 일치를 확인했다. 실제 FE/프로젝트/기기·조건부9행/6사안은 남는다. 아래36개/304개 등은 과거 실행이며 다음 개인 하이라이트 후보는 이번에 시작하지 않는다.
+
 **최신 서비스7 추가 재검토 — 2026-12-10:** [S7-L08 메모·순서 시험3개 보강](../../../TODO/BACKEND_LIBRARY_RESULT.md#library-editing-rereview-20261210). 제품 코드/DDL 불변·전체check304개 성공·실패/오류/JUnit skip0. bootJar UP-TO-DATE·기존 해시/main267개 일치. 제품36개와 실제 FE/프로젝트/기기·조건부 잔여를 유지한다.
 
 **서비스7 아홉 번째 묶음 — 2026-12-10:** [S7-L07 LIB-011/012 구현·검증](../../../TODO/BACKEND_LIBRARY_RESULT.md#library-editing-20261210). 제품36/115·전체check301개 성공·실패/오류/JUnit skip0, 메모/순서·incarnation/receipt와 기존 목록 연결까지 일반PG/Spring에서 검증했다. 실제 FE/프로젝트/기기·조건부9행/6사안은 유지하고 다음 LIB-013/015는 미착수다.

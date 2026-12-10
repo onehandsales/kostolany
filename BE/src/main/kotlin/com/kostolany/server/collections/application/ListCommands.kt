@@ -152,4 +152,4 @@ fun listFingerprintMatches(receipt: ListReceipt, fingerprint: ByteArray) {
 }
 
 /** 안정된 업무 충돌 코드를 사용하고 원문이나 DB 오류를 공개하지 않는다. */
-fun listConflict(code: String): Nothing = throw ApiFailure(HttpStatus.CONFLICT, code, "현재 상태를 다시 확인해 주세요.", if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT")) RetryHint.RELOAD else RetryHint.NONE)
+fun listConflict(code: String): Nothing = throw ApiFailure(HttpStatus.CONFLICT, code, "현재 상태를 다시 확인해 주세요.", if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT", "PUBLIC_SCOPE_CHANGED")) RetryHint.RELOAD else RetryHint.NONE)

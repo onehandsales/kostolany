@@ -3,6 +3,7 @@ import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.kostolany.server.collections.application.ListCommands
 import com.kostolany.server.collections.application.ListMutation
+import com.kostolany.server.collections.application.SavedListCommands
 import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.api.queryInvalid
@@ -29,9 +30,25 @@ data class EditListRequest(val operationId: UUID, val expectedVersion: Long, @pa
 /** 공개 선택과 메타 기대 버전만 받고 공개 epoch는 서버가 결정한다. */
 data class ListVisibilityRequest(val operationId: UUID, val expectedVersion: Long, val visibility: String)
 
+/** 저장할 때만 공개 세대를 요구하며 생략과 명시 null을 구분한다. */
+data class SaveListRequest(val operationId: UUID, val expectedVersion: Long, val saved: Boolean, @param:JsonSetter(nulls = Nulls.FAIL) val expectedPublicEpoch: Long? = null)
+
 /** 목록 생성·메타 수정·공개 변경·삭제의 전송 검사와 application 호출을 담당한다. */
 @RestController
-class ListCommandController(private val commands: ListCommands) {
+class ListCommandController(private val commands: ListCommands, private val savedLists: SavedListCommands) {
+    /** 타인 목록 참조 변경은 목록 전체 버전과 별개인 본인 저장 버전을 소비한다. */
+    @PutMapping("/v1/me/saved-lists/{listId}")
+    fun saved(@PathVariable listId: UUID, @AuthenticationPrincipal identity: VerifiedIdentity, @RequestBody body: SaveListRequest, request: HttpServletRequest): ListMutation {
+        PageParameters(request, emptySet())
+        listVersion(body.expectedVersion, "/expectedVersion")
+        if (body.saved != (body.expectedPublicEpoch != null)) queryInvalid("/expectedPublicEpoch")
+        body.expectedPublicEpoch?.let {
+            listVersion(it, "/expectedPublicEpoch")
+            if (it == 0L) queryInvalid("/expectedPublicEpoch")
+        }
+        return database(true) { savedLists.set(identity, listId, body.operationId, body.expectedVersion, body.saved, body.expectedPublicEpoch) }
+    }
+
     /** 전체 삭제는 본문 없이 명령 ID와 목록 전체 기대 버전 헤더만 소비한다. */
     @DeleteMapping("/v1/lists/{listId}")
     fun delete(@PathVariable listId: UUID, @AuthenticationPrincipal identity: VerifiedIdentity, request: HttpServletRequest): ListMutation {
@@ -70,6 +87,10 @@ class ListCommandController(private val commands: ListCommands) {
 /** 승인한 목록 관리 경로의 본문 허용 여부와 한도를 명시한다. */
 @Configuration(proxyBeanMethods = false)
 class ListCommandEndpoints {
+    /** 저장 참조 변경에는 일반 JSON 한도와 엄격한 회원 인증을 적용한다. */
+    @Bean
+    fun saveListPolicy() = AppEndpointPolicy("PUT", "/v1/me/saved-lists/{listId}", maxBodyBytes = 65536)
+
     /** 전체 삭제는 항목 제거와 마찬가지로 body를 허용하지 않는다. */
     @Bean
     fun deleteListPolicy() = AppEndpointPolicy("DELETE", "/v1/lists/{listId}")

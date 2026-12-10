@@ -62,6 +62,740 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 타인 저장의 집계 변경도 페이지를 무효화하며 본인 관계 버전과 Block의 표시 범위를 보존한다. */
+    @Test
+    fun rSavedOtherSaverChangesCountAndSnapshot() {
+        val saver = member()
+        val other = member()
+        val owner = member()
+        val lists = (1..2).map { fixtureList(owner.second).also { body(save(saver.first, it, 0, true)) } }
+        val before = sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=? ORDER BY list_id", saver.second)
+        val cursor = body(call(saver.first, "/v1/me/saved-lists?limit=1"))["nextCursor"].asText()
+        body(save(other.first, lists[0], 0, true))
+        error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        val detail = body(call(saver.first, "/v1/lists/${lists[0]}"))
+        assertEquals(2, detail["saveCount"].asInt())
+        assertEquals(1, detail["savedVersion"].asInt())
+        body(block(other.first, owner.second, 0, true))
+        assertEquals(0, body(call(other.first, "/v1/me/saved-lists"))["total"].asInt())
+        assertEquals(2, body(call(saver.first, "/v1/lists/${lists[0]}"))["saveCount"].asInt())
+        val next = body(call(saver.first, "/v1/me/saved-lists?limit=1"))["nextCursor"].asText()
+        body(save(other.first, lists[0], 1, false))
+        error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=$next"), 409, "COLLECTION_CHANGED")
+        assertEquals(1, body(call(saver.first, "/v1/lists/${lists[0]}"))["saveCount"].asInt())
+        assertEquals(before, sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=? ORDER BY list_id", saver.second))
+    }
+
+    /** 새 공개 세대에 다시 저장한 뒤 옛 저장과 해제의 replay는 최신 의도를 되돌리지 않는다. */
+    @Test
+    fun rSavedOldUnsaveReplayAfterNewEpochSave() {
+        val saver = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val oldSave = UUID.randomUUID()
+        val oldUnsave = UUID.randomUUID()
+        body(save(saver.first, list, 0, true, operation = oldSave))
+        body(save(saver.first, list, 1, false, operation = oldUnsave))
+        body(visibility(owner.first, list, 1, "private"))
+        body(visibility(owner.first, list, 2, "public"))
+        body(save(saver.first, list, 2, true, epoch = 2))
+        val before = sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second)
+        val receipts = count("app.command_receipt", "actor_id", saver.second)
+        val unsave = body(save(saver.first, list, 1, false, operation = oldUnsave))
+        val saved = body(save(saver.first, list, 0, true, operation = oldSave))
+        assertEquals(2, unsave["appliedVersion"].asInt())
+        assertEquals(1, saved["appliedVersion"].asInt())
+        for (result in listOf(unsave, saved)) {
+            assertTrue(result["replayed"].asBoolean())
+            assertEquals(3, result["current"]["value"]["version"].asInt())
+            assertEquals(2, result["current"]["value"]["publicEpoch"].asInt())
+            assertTrue(result["current"]["value"]["saved"].asBoolean())
+        }
+        error(save(saver.first, list, 0, true, epoch = 2, operation = oldSave), 409, "OPERATION_CONFLICT")
+        assertEquals(before, sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second))
+        assertEquals(receipts, count("app.command_receipt", "actor_id", saver.second))
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+    }
+
+    /** 지연 제약의 commit 실패도 저장과 receipt를 함께 취소하고 같은 명령의 안전한 재시도를 허용한다. */
+    @Test
+    fun rSavedDeferredCommitFailureRollsBackAndRetries() {
+        for (initial in listOf(true, false)) {
+            val saver = member()
+            val list = fixtureList(member().second)
+            if (!initial) body(save(saver.first, list, 0, true))
+            val expected = if (initial) 0L else 1L
+            val operation = UUID.randomUUID()
+            val before = sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second)
+            val original = sql.queryForList("SELECT * FROM app.story_list WHERE id=?", list)
+            val receipts = count("app.command_receipt", "actor_id", saver.second)
+            admin("CREATE FUNCTION app.saved_commit_reject() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic deferred failure''; END'; CREATE CONSTRAINT TRIGGER saved_commit_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.command_kind='library.saved.set') EXECUTE FUNCTION app.saved_commit_reject()")
+            try {
+                assertTrue(sql.queryForObject("SELECT tgdeferrable AND tginitdeferred FROM pg_trigger WHERE tgname='saved_commit_reject'", Boolean::class.java)!!)
+                error(save(saver.first, list, expected, initial, operation = operation), 500, "INTERNAL_ERROR")
+            } finally {
+                admin("DROP TRIGGER saved_commit_reject ON app.command_receipt; DROP FUNCTION app.saved_commit_reject()")
+            }
+            assertEquals(before, sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second))
+            assertEquals(receipts, count("app.command_receipt", "actor_id", saver.second))
+            val recovered = body(save(saver.first, list, expected, initial, operation = operation))
+            assertFalse(recovered["replayed"].asBoolean())
+            assertEquals(expected + 1, recovered["appliedVersion"].asLong())
+            assertTrue(sql.queryForObject("SELECT s.updated_at=r.completed_at AND (NOT s.active OR s.saved_at=r.completed_at) FROM app.saved_list s JOIN app.command_receipt r ON r.actor_id=s.saver_id AND r.target_id=s.list_id WHERE s.saver_id=? AND r.command_kind='library.saved.set' AND r.operation_id=?", Boolean::class.java, saver.second, operation)!!)
+            assertTrue(body(save(saver.first, list, expected, initial, operation = operation))["replayed"].asBoolean())
+            assertEquals(original, sql.queryForList("SELECT * FROM app.story_list WHERE id=?", list))
+        }
+    }
+
+    /** 실제 글 숨김은 저장 목록·공개 항목·메모를 숨기지 않고 목록 해제도 숨김 원본을 지우지 않는다. */
+    @Test
+    fun rSavedListAndHiddenStoryRemainIndependent() {
+        val saver = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val item = story(owner.second).first
+        fixtureItem(list, item, 0, "공개 목록 메모")
+        body(save(saver.first, list, 0, true))
+        val before = body(call(saver.first, "/v1/me/saved-lists"))
+        val scope = scope(saver.first)
+        val hide = UUID.randomUUID()
+        body(call(saver.first, "/v1/me/hidden-stories/$item", """{"operationId":"$hide","expectedVersion":0,"hidden":true,"scopeId":"$scope"}"""))
+        assertEquals(before, body(call(saver.first, "/v1/me/saved-lists")))
+        val items = body(call(saver.first, "/v1/lists/$list/items"))["items"]
+        assertEquals(1, items.size())
+        assertEquals("공개 목록 메모", items[0]["note"].asText())
+        assertEquals(item.toString(), items[0]["story"]["id"].asText())
+        assertFalse(items[0]["story"]["bookmarked"].asBoolean())
+        val hidden = body(call(saver.first, "/v1/me/moderation-preferences?kind=hiddenStories&targetKind=story&targetIds=$item"))
+        assertTrue(hidden["items"][0]["active"].asBoolean())
+        body(save(saver.first, list, 1, false))
+        assertEquals(hidden, body(call(saver.first, "/v1/me/moderation-preferences?kind=hiddenStories&targetKind=story&targetIds=$item")))
+        body(save(saver.first, list, 2, true))
+        assertEquals(hidden, body(call(saver.first, "/v1/me/moderation-preferences?kind=hiddenStories&targetKind=story&targetIds=$item")))
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["items"][0]["itemCount"].asInt())
+    }
+
+    /** 실제 저장·같은 값 승인·해제·재저장은 관계 버전만 진행하며 원본 목록과 글 소속을 보존한다. */
+    @Test
+    fun savedCommandLifecycleAndReceiptRecovery() {
+        val saver = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val item = story(owner.second).first
+        fixtureItem(list, item, 0, "원본 메모")
+        val original = sql.queryForList("SELECT * FROM app.story_list WHERE id=?", list)
+        val operation = UUID.randomUUID()
+        save(saver.first, list, 0, true, operation = operation)
+        val stored = sql.queryForMap("SELECT * FROM app.saved_list WHERE saver_id=? AND list_id=?", saver.second, list)
+        val replay = body(save(saver.first, list, 0, true, operation = operation))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(1, replay["appliedVersion"].asInt())
+        assertEquals(2, body(save(saver.first, list, 1, true))["appliedVersion"].asInt())
+        val same = sql.queryForMap("SELECT * FROM app.saved_list WHERE saver_id=? AND list_id=?", saver.second, list)
+        assertEquals(stored["saved_at"], same["saved_at"])
+        assertEquals(stored["updated_at"], same["updated_at"])
+        assertEquals(1, body(call(saver.first, "/v1/lists/$list"))["saveCount"].asInt())
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        assertFalse(body(call(saver.first, "/v1/me/story-memberships/query", """{"storyIds":["$item"]}""", "POST"))["items"][0]["bookmarked"].asBoolean())
+        val removed = body(save(saver.first, list, 2, false))
+        assertFalse(removed["current"]["value"]["saved"].asBoolean())
+        assertEquals(3, removed["appliedVersion"].asInt())
+        val old = body(save(saver.first, list, 0, true, operation = operation))
+        assertEquals(1, old["appliedVersion"].asInt())
+        assertEquals(3, old["current"]["value"]["version"].asInt())
+        assertFalse(old["current"]["value"]["saved"].asBoolean())
+        val inactive = sql.queryForMap("SELECT * FROM app.saved_list WHERE saver_id=? AND list_id=?", saver.second, list)
+        assertEquals(null, inactive["saved_at"])
+        assertEquals(null, inactive["saved_public_epoch"])
+        body(save(saver.first, list, 3, false))
+        assertEquals(inactive["updated_at"], sql.queryForMap("SELECT * FROM app.saved_list WHERE saver_id=? AND list_id=?", saver.second, list)["updated_at"])
+        assertTrue(body(save(saver.first, list, 4, true))["current"]["value"]["saved"].asBoolean())
+        assertEquals(original, sql.queryForList("SELECT * FROM app.story_list WHERE id=?", list))
+        assertEquals("원본 메모", sql.queryForObject("SELECT note FROM app.list_item WHERE list_id=?", String::class.java, list))
+        assertEquals(0, count("app.list_item", "list_id", UUID.fromString(body(call(saver.first, "/v1/me/lists"))["items"][0]["id"].asText())))
+    }
+
+    /** 공개 세대가 끝나면 옛 active 행은 남아도 재공개만으로 살아나지 않고 새 저장만 새 시각을 갖는다. */
+    @Test
+    fun savedCommandRequiresNewEpochAfterRepublication() {
+        val saver = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val operation = UUID.randomUUID()
+        body(save(saver.first, list, 0, true, operation = operation))
+        sql.update("UPDATE app.saved_list SET saved_at='2026-12-01T00:00:00Z',updated_at='2026-12-01T00:00:00Z' WHERE saver_id=? AND list_id=?", saver.second, list)
+        body(visibility(owner.first, list, 1, "private"))
+        val revoked = body(save(saver.first, list, 0, true, operation = operation))
+        assertEquals("unavailable", revoked["current"]["status"].asText())
+        assertFalse(revoked["current"].has("value"))
+        body(visibility(owner.first, list, 2, "public"))
+        val detail = body(call(saver.first, "/v1/lists/$list"))
+        assertFalse(detail["saved"].asBoolean())
+        assertEquals(1, detail["savedVersion"].asInt())
+        assertEquals(0, detail["saveCount"].asInt())
+        error(save(saver.first, list, 1, true), 409, "PUBLIC_SCOPE_CHANGED")
+        error(save(saver.first, list, 0, true, 2), 409, "VERSION_CONFLICT")
+        val refreshed = body(save(saver.first, list, 1, true, 2))
+        assertEquals(2, refreshed["current"]["value"]["publicEpoch"].asInt())
+        assertEquals(2, refreshed["appliedVersion"].asInt())
+        assertTrue(sql.queryForObject("SELECT saved_at>'2026-12-01T00:00:00Z' FROM app.saved_list WHERE saver_id=? AND list_id=?", Boolean::class.java, saver.second, list)!!)
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+    }
+
+    /** 비공개·삭제·차단 이후 본인 참조 해제는 허용하지만 현재 세대와 목록 원문은 노출하지 않는다. */
+    @Test
+    fun savedCommandUnsaveAfterAccessWithdrawal() {
+        for (mode in listOf("private", "deleted", "blocked")) {
+            val saver = member()
+            val owner = member()
+            val list = fixtureList(owner.second)
+            val operation = UUID.randomUUID()
+            body(save(saver.first, list, 0, true, operation = operation))
+            when (mode) {
+                "private" -> body(visibility(owner.first, list, 1, "private"))
+                "deleted" -> body(deleteList(owner.first, list, 1))
+                else -> body(block(saver.first, owner.second, 0, true))
+            }
+            error(save(saver.first, list, 1, true), 404, "RESOURCE_UNAVAILABLE")
+            val undo = UUID.randomUUID()
+            val result = body(save(saver.first, list, 1, false, operation = undo))
+            assertFalse(result["current"]["value"]["saved"].asBoolean())
+            assertTrue(result["current"]["value"]["publicEpoch"].isNull)
+            assertEquals(2, result["appliedVersion"].asInt())
+            for ((op, expected, value) in listOf(Triple(operation, 0L, true), Triple(undo, 1L, false))) {
+                val replay = body(save(saver.first, list, expected, value, operation = op))
+                assertTrue(replay["replayed"].asBoolean())
+                assertEquals("unavailable", replay["current"]["status"].asText())
+                assertFalse(replay["current"].has("value"))
+            }
+            assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+            assertEquals(2, sql.queryForObject("SELECT version FROM app.saved_list WHERE saver_id=? AND list_id=?", Int::class.java, saver.second, list))
+        }
+    }
+
+    /** 차단은 저장 원본을 보존하며 해제 뒤 현재 세대의 저장만 다시 표시한다. */
+    @Test
+    fun savedCommandBlockAndMuteHaveDifferentEffects() {
+        val saver = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        body(call(saver.first, "/v1/me/mutes/writer/${owner.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        body(save(saver.first, list, 0, true))
+        val before = sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second)
+        body(block(saver.first, owner.second, 0, true))
+        assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        body(block(saver.first, owner.second, 1, false))
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        assertEquals(before, sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second))
+    }
+
+    /** 자기 목록과 Reading 보호를 유지하고 Publication 목록의 저장은 관리권을 부여하지 않는다. */
+    @Test
+    fun savedCommandOwnershipPublicationAndZeroMarkers() {
+        val saver = member()
+        val owner = member()
+        error(save(saver.first, fixtureList(saver.second), 0, true), 403, "FORBIDDEN")
+        val reading = UUID.fromString(body(call(owner.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        error(save(saver.first, reading, 0, true), 404, "RESOURCE_UNAVAILABLE")
+        error(save(saver.first, reading, 0, false), 404, "RESOURCE_UNAVAILABLE")
+        error(save(saver.first, UUID.randomUUID(), 0, false), 404, "RESOURCE_UNAVAILABLE")
+        val publication = UUID.randomUUID()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'출판물',?)", publication, "publication-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판물 목록','출판물 목록','','public')", list, publication)
+        assertEquals(1, body(save(saver.first, list, 0, false))["appliedVersion"].asInt())
+        body(save(saver.first, list, 1, true))
+        val value = body(call(saver.first, "/v1/me/saved-lists"))["items"][0]
+        assertFalse(value["canManage"].asBoolean())
+        assertEquals("publication", value["owner"]["kind"].asText())
+        assertEquals(2, value["savedVersion"].asInt())
+    }
+
+    /** 동일 명령은 대상과 정규 입력에 결속하며 다른 계정·명령 종류에는 독립적으로 사용할 수 있다. */
+    @Test
+    fun savedCommandOperationAndAccountIsolation() {
+        val saver = member()
+        val other = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val operation = UUID.randomUUID()
+        body(save(saver.first, list, 0, true, operation = operation))
+        error(save(saver.first, list, 0, false, operation = operation), 409, "OPERATION_CONFLICT")
+        error(save(saver.first, fixtureList(owner.second), 0, true, operation = operation), 409, "OPERATION_CONFLICT")
+        assertFalse(body(save(other.first, list, 0, true, operation = operation))["replayed"].asBoolean())
+        body(call(saver.first, "/v1/me/lists", """{"operationId":"$operation","name":"독립 명령"}""", "POST"))
+        assertEquals(2, body(call(saver.first, "/v1/lists/$list"))["saveCount"].asInt())
+        body(save(saver.first, list, 1, false))
+        assertTrue(body(call(other.first, "/v1/lists/$list"))["saved"].asBoolean())
+        assertEquals(1, body(call(other.first, "/v1/lists/$list"))["saveCount"].asInt())
+    }
+
+    /** 버전 상한에서도 과거 성공은 확인하며 실패한 receipt는 관계 변경을 함께 되돌린다. */
+    @Test
+    fun savedCommandVersionCeilingAndAtomicRollback() {
+        val saver = member()
+        val list = fixtureList(member().second)
+        val operation = UUID.randomUUID()
+        failReceipt { save(saver.first, list, 0, true, operation = operation) }
+        assertEquals(0, count("app.saved_list", "saver_id", saver.second))
+        body(save(saver.first, list, 0, true, operation = operation))
+        val before = sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second)
+        val receipts = count("app.command_receipt", "actor_id", saver.second)
+        failReceipt { save(saver.first, list, 1, false) }
+        assertEquals(before, sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=?", saver.second))
+        assertEquals(receipts, count("app.command_receipt", "actor_id", saver.second))
+        val maximum = 9007199254740991L
+        sql.update("UPDATE app.saved_list SET version=? WHERE saver_id=? AND list_id=?", maximum - 1, saver.second, list)
+        val last = UUID.randomUUID()
+        assertEquals(maximum, body(save(saver.first, list, maximum - 1, false, operation = last))["appliedVersion"].asLong())
+        error(save(saver.first, list, maximum, true), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(save(saver.first, list, maximum - 1, false, operation = last))["replayed"].asBoolean())
+        assertEquals(maximum, body(save(saver.first, list, 0, true, operation = operation))["current"]["value"]["version"].asLong())
+    }
+
+    /** 저장 요청은 null·생략·타입·권한 필드·공개 세대의 조건부 필수를 엄격하게 구분한다. */
+    @Test
+    fun savedCommandStrictInputAndAuthentication() {
+        val saver = member()
+        val list = fixtureList(member().second)
+        val path = "/v1/me/saved-lists/$list"
+        val base = linkedMapOf<String, Any?>("operationId" to UUID.randomUUID().toString(), "expectedVersion" to 0, "saved" to true, "expectedPublicEpoch" to 1)
+        val inputs = mutableListOf<Map<String, Any?>>()
+        for (key in base.keys) {
+            inputs.add(base - key)
+            inputs.add(base + (key to null))
+        }
+        for (key in listOf("actor", "owner", "userId", "role", "sessionId")) inputs.add(base + (key to "injected"))
+        for (bad in listOf(-1, 1.5, 9007199254740992L, "0", "", true)) inputs.add(base + ("expectedVersion" to bad))
+        for (bad in listOf(0, -1, 1.5, 9007199254740992L, "1")) inputs.add(base + ("expectedPublicEpoch" to bad))
+        for (bad in listOf("true", 1, "", "null")) inputs.add(base + ("saved" to bad))
+        for (bad in listOf("", "null", "bad", 1)) inputs.add(base + ("operationId" to bad))
+        inputs.add(base + ("saved" to false))
+        inputs.forEach { error(call(saver.first, path, mapper.writeValueAsString(it)), 400, "VALIDATION_FAILED") }
+        val valid = mapper.writeValueAsString(base)
+        error(call(saver.first, path, valid.dropLast(1) + ",\"saved\":true}"), 400, "VALIDATION_FAILED")
+        error(call(saver.first, "$path?actor=${saver.second}", valid), 400, "VALIDATION_FAILED")
+        error(call(saver.first, "$path?limit=1&limit=1", valid), 400, "VALIDATION_FAILED")
+        error(call(null, path, valid), 401, "AUTH_REQUIRED")
+        assertEquals(401, call(saver.first, path, valid, signed = "invalid").statusCode())
+        assertEquals(409, call(authUser(), path, valid).statusCode())
+        for (kind in listOf("service", "anonymous")) assertTrue(call(saver.first, path, valid, signed = token(saver.first, kind)).statusCode() in setOf(401, 403))
+        error(call(saver.first, "/v1/me/saved-lists/not-uuid", valid), 400, "VALIDATION_FAILED")
+        assertEquals(0, count("app.saved_list", "saver_id", saver.second))
+        body(call(saver.first, path, valid))
+    }
+
+    /** 개인 필터의 실패는 저장이나 공개 결과의 성공으로 낮추지 않으며 승인 원본을 보존한다. */
+    @Test
+    fun savedCommandFilterFailureIsClosed() {
+        val saver = member()
+        val list = fixtureList(member().second)
+        try {
+            admin("REVOKE SELECT ON app.block FROM foundation_runtime")
+            error(save(saver.first, list, 0, true), 503, "FILTER_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.block TO foundation_runtime")
+        }
+        assertEquals(0, count("app.saved_list", "saver_id", saver.second))
+        body(save(saver.first, list, 0, true))
+    }
+
+    /** 최초 저장 경합은 하나의 관계를 만들고 동일 명령과 서로 다른 본문·CAS 충돌을 구분한다. */
+    @Test
+    fun savedConcurrentFirstCommandsAndConflictingIntent() {
+        for (mode in listOf("same", "payload", "version", "unsave")) {
+            val saver = member()
+            val list = fixtureList(member().second)
+            val operation = UUID.randomUUID()
+            val expected = if (mode == "unsave") {
+                body(save(saver.first, list, 0, true))
+                1L
+            } else {
+                0L
+            }
+            val results = concurrent(saver.second, listOf({ save(saver.first, list, expected, true, operation = operation) }, { save(saver.first, list, expected, mode !in setOf("payload", "unsave"), operation = if (mode in setOf("version", "unsave")) UUID.randomUUID() else operation) }))
+            assertEquals(if (mode == "same") listOf(200, 200) else listOf(200, 409), results.map { it.statusCode() }.sorted())
+            if (mode == "same") {
+                assertEquals(listOf(false, true), results.map { body(it)["replayed"].asBoolean() }.sorted())
+            } else {
+                error(results.first { it.statusCode() == 409 }, 409, if (mode == "payload") "OPERATION_CONFLICT" else "VERSION_CONFLICT")
+            }
+            val state = sql.queryForMap("SELECT * FROM app.saved_list WHERE saver_id=? AND list_id=?", saver.second, list)
+            assertEquals(expected + 1, (state["version"] as Number).toLong())
+            assertEquals(mapper.readTree(results.first { it.statusCode() == 200 }.body())["current"]["value"]["saved"].asBoolean(), state["active"])
+            assertEquals(1, count("app.saved_list", "saver_id", saver.second))
+        }
+    }
+
+    /** 서로 다른 저장자는 같은 목록 잠금에서 겹쳐 대기하고 각 관계와 집계를 정확히 확정한다. */
+    @Test
+    fun savedConcurrentMultipleActorsAndOwnerLockIndependence() {
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val savers = (1..3).map { member() }
+        val pool = Executors.newFixedThreadPool(3)
+        val ready = java.util.concurrent.CountDownLatch(3)
+        val start = java.util.concurrent.CountDownLatch(1)
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                guard.prepareStatement("SELECT id FROM app.story_list WHERE id=? FOR NO KEY UPDATE").use {
+                    it.setObject(1, list)
+                    it.executeQuery().close()
+                }
+                val futures = savers.map { saver ->
+                    pool.submit<HttpResponse<String>> {
+                        ready.countDown()
+                        check(start.await(5, TimeUnit.SECONDS))
+                        save(saver.first, list, 0, true)
+                    }
+                }
+                try {
+                    assertTrue(ready.await(5, TimeUnit.SECONDS))
+                    start.countDown()
+                    awaitLocks(guard, 3)
+                    assertTrue(futures.none { it.isDone })
+                    guard.commit()
+                    futures.forEach { body(it.get(15, TimeUnit.SECONDS)) }
+                } finally {
+                    guard.rollback()
+                    start.countDown()
+                }
+            }
+            assertEquals(3, body(call(owner.first, "/v1/lists/$list"))["saveCount"].asInt())
+            assertEquals(3, count("app.saved_list", "list_id", list))
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                guard.prepareStatement("SELECT id FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use {
+                    it.setObject(1, owner.second)
+                    it.executeQuery().close()
+                }
+                try {
+                    body(pool.submit<HttpResponse<String>> { save(savers[0].first, list, 1, false) }.get(1, TimeUnit.SECONDS))
+                } finally {
+                    guard.rollback()
+                }
+            }
+            assertEquals(2, body(call(owner.first, "/v1/lists/$list"))["saveCount"].asInt())
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 공개 철회·재공개와 저장의 실제 잠금 순서를 확인하고 옛 epoch를 재활성화하지 않는다. */
+    @Test
+    fun savedRacesVisibilityInBothCommitOrders() {
+        for (mode in listOf("privateFirst", "saveFirst", "publicFirst")) {
+            val saver = member()
+            val owner = member()
+            val list = fixtureList(owner.second)
+            val result = when (mode) {
+                "privateFirst" -> ordered("story_list", "UPDATE", "WHEN (NEW.visibility='private')", { visibility(owner.first, list, 1, "private") }, { save(saver.first, list, 0, true) })
+                "saveFirst" -> ordered("saved_list", "INSERT", "", { save(saver.first, list, 0, true) }, { visibility(owner.first, list, 1, "private") })
+                else -> {
+                    body(visibility(owner.first, list, 1, "private"))
+                    ordered("story_list", "UPDATE", "WHEN (NEW.visibility='public')", { visibility(owner.first, list, 2, "public") }, { save(saver.first, list, 0, true) })
+                }
+            }
+            body(result.first)
+            when (mode) {
+                "saveFirst" -> body(result.second)
+                "privateFirst" -> error(result.second, 404, "RESOURCE_UNAVAILABLE")
+                else -> error(result.second, 409, "PUBLIC_SCOPE_CHANGED")
+            }
+            assertEquals(if (mode == "saveFirst") 1 else 0, count("app.saved_list", "saver_id", saver.second))
+            assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        }
+    }
+
+    /** 삭제와 저장·해제는 목록 잠금에서 직렬화하고 삭제 뒤 본인 해제만 허용한다. */
+    @Test
+    fun savedRacesDeleteInBothCommitOrders() {
+        for (mode in listOf("save", "unsave", "saveFirst")) {
+            val saver = member()
+            val owner = member()
+            val list = fixtureList(owner.second)
+            if (mode == "unsave") body(save(saver.first, list, 0, true))
+            val result = if (mode == "saveFirst") ordered("saved_list", "INSERT", "", { save(saver.first, list, 0, true) }, { deleteList(owner.first, list, 1) }) else ordered("story_list", "UPDATE", "WHEN (NEW.deleted_at IS NOT NULL)", { deleteList(owner.first, list, 1) }, { save(saver.first, list, if (mode == "unsave") 1 else 0, mode != "unsave") })
+            body(result.first)
+            if (mode == "save") {
+                error(result.second, 404, "RESOURCE_UNAVAILABLE")
+            } else {
+                val resultBody = body(result.second)
+                if (mode == "unsave") assertTrue(resultBody["current"]["value"]["publicEpoch"].isNull)
+            }
+            assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+            assertEquals(if (mode == "save") 0 else 1, count("app.saved_list", "saver_id", saver.second))
+        }
+    }
+
+    /** Block 선행이면 대기한 저장을 거절하고 저장 선행이면 관계를 남긴 채 표시만 제외한다. */
+    @Test
+    fun savedRacesBlockInBothCommitOrders() {
+        for (blockFirst in listOf(true, false)) {
+            val saver = member()
+            val owner = member()
+            val list = fixtureList(owner.second)
+            val results = if (blockFirst) ordered("block", "INSERT", "", { block(saver.first, owner.second, 0, true) }, { save(saver.first, list, 0, true) }) else ordered("saved_list", "INSERT", "", { save(saver.first, list, 0, true) }, { block(saver.first, owner.second, 0, true) })
+            body(results.first)
+            if (blockFirst) error(results.second, 404, "RESOURCE_UNAVAILABLE") else body(results.second)
+            assertEquals(if (blockFirst) 0 else 1, count("app.saved_list", "saver_id", saver.second))
+            assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        }
+    }
+
+    /** 저장·철회·삭제·차단·표시 변경 뒤 후속 페이지는 과거 snapshot을 섞지 않는다. */
+    @Test
+    fun savedPagesInvalidateAfterProductCommands() {
+        for (mode in listOf("save", "unsave", "private", "delete", "block", "name")) {
+            val saver = member()
+            val owner = member()
+            val lists = (1..2).map { fixtureList(owner.second).also { body(save(saver.first, it, 0, true)) } }
+            val cursor = body(call(saver.first, "/v1/me/saved-lists?limit=1"))["nextCursor"].asText()
+            when (mode) {
+                "save" -> body(save(saver.first, fixtureList(owner.second), 0, true))
+                "unsave" -> body(save(saver.first, lists[0], 1, false))
+                "private" -> body(visibility(owner.first, lists[0], 1, "private"))
+                "delete" -> body(deleteList(owner.first, lists[0], 1))
+                "block" -> body(block(saver.first, owner.second, 0, true))
+                else -> body(call(owner.first, "/v1/lists/${lists[0]}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"name":"새 제목"}""", "PATCH"))
+            }
+            error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        }
+    }
+
+    /** 조회와 해제를 겹쳐 실행해 첫 snapshot은 일관된 과거 상태이고 다음 요청은 변경을 감지한다. */
+    @Test
+    fun savedReadOverlapsUnsaveCommit() {
+        val saver = member()
+        val owner = member()
+        val lists = (1..2).map { fixtureList(owner.second).also { body(save(saver.first, it, 0, true)) } }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                guard.createStatement().use { it.execute("LOCK TABLE app.list_item IN ACCESS EXCLUSIVE MODE") }
+                val read = pool.submit<HttpResponse<String>> { call(saver.first, "/v1/me/saved-lists?limit=1") }
+                try {
+                    awaitLocks(guard, 1)
+                    assertFalse(read.isDone)
+                    body(save(saver.first, lists[0], 1, false))
+                    guard.commit()
+                    val old = body(read.get(15, TimeUnit.SECONDS))
+                    assertEquals(2, old["total"].asInt())
+                    assertTrue(old["items"][0]["saved"].asBoolean())
+                    error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=${old["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                    assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 저장 관계 원본 장애는 빈 성공으로 바꾸지 않으며 명령의 전송 한도를 따로 검증한다. */
+    @Test
+    fun savedReadFailureAndWriteTransportLimits() {
+        val saver = member()
+        val list = fixtureList(member().second)
+        body(save(saver.first, list, 0, true))
+        try {
+            admin("REVOKE SELECT ON app.saved_list FROM foundation_runtime")
+            val response = call(saver.first, "/v1/me/saved-lists")
+            error(response, 503, "WRITE_RETRY_REQUIRED")
+            assertEquals("later", mapper.readTree(response.body())["retry"].asText())
+        } finally {
+            admin("GRANT SELECT ON app.saved_list TO foundation_runtime")
+        }
+        val path = "/v1/me/saved-lists/$list"
+        error(call(saver.first, path, """{"unused":"${"x".repeat(65536)}"}"""), 413, "PAYLOAD_TOO_LARGE")
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(saver.first)}").header("Content-Type", "text/plain").PUT(HttpRequest.BodyPublishers.ofString("{}")).build()
+        error(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+    }
+
+    /** 목록 수 증가에도 SQL 호출 수는 일정하며 작은 합성 실행 계획을 운영 성능과 구분한다. */
+    @Test
+    fun savedHundredListsUseBatchedReferences() {
+        val saver = member()
+        val owner = member()
+        val item = story(owner.second).first
+        repeat(2) {
+            val list = fixtureList(owner.second)
+            fixtureItem(list, item, 0)
+            body(save(saver.first, list, 0, true))
+        }
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        body(call(saver.first, "/v1/me/saved-lists?limit=100"))
+        val small = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        repeat(98) {
+            val list = fixtureList(owner.second)
+            fixtureItem(list, item, 0)
+            fixtureSave(saver.second, list)
+        }
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        assertEquals(100, body(call(saver.first, "/v1/me/saved-lists?limit=100"))["items"].size())
+        val large = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        assertEquals(small, large)
+        assertTrue(large in 1..25)
+        println("Saved lists SQL calls: two=$small hundred=$large")
+        db.admin().use { c ->
+            c.createStatement().use { q ->
+                q.executeQuery("EXPLAIN (FORMAT JSON) SELECT l.id FROM app.saved_list s JOIN app.story_list l ON l.id=s.list_id WHERE s.saver_id='${saver.second}' AND s.active AND s.saved_public_epoch=l.public_epoch AND l.visibility='public' AND l.deleted_at IS NULL ORDER BY s.saved_at,l.id").use { r ->
+                    r.next()
+                    java.io.File("build/reports/library-saved-explain.json").writeText(r.getString(1))
+                }
+            }
+        }
+    }
+
+    /** 테스트 명령은 공개 세대를 저장 요청에만 넣고 실제 제품 HTTP로 전송한다. */
+    private fun save(subject: UUID, list: UUID, expected: Long, value: Boolean, epoch: Long = 1, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/me/saved-lists/$list", mapper.writeValueAsString(mapOf("operationId" to operation, "expectedVersion" to expected, "saved" to value) + if (value) mapOf("expectedPublicEpoch" to epoch) else emptyMap()))
+
+    /** 현재 viewer의 차단 변경도 기존 제품 명령으로만 수행한다. */
+    private fun block(subject: UUID, writer: UUID, expected: Long, value: Boolean): HttpResponse<String> = call(subject, "/v1/me/blocks/$writer", """{"operationId":"${UUID.randomUUID()}","expectedVersion":$expected,"blocked":$value}""")
+
+    /** 저장 시각 동률은 ID로 정렬하고 공개 수명·실제 집계와 원본 보관 숫자를 구분한다. */
+    @Test
+    fun savedQueryReadsCurrentEpochAndStablePagesWithoutWrites() {
+        val saver = member()
+        val owner = member()
+        val other = member()
+        val ids = (0..2).map { fixtureList(owner.second) }.sortedBy { it.toString() }
+        ids.forEach { fixtureSave(saver.second, it) }
+        fixtureSave(other.second, ids[0])
+        sql.update("UPDATE app.story_list SET reference_display='{\"publishedLabel\":\"보관 날짜\",\"capturedStoryCount\":8,\"baselineSaves\":108,\"baselineClaps\":98,\"evidenceRef\":\"synthetic\"}'::jsonb WHERE id=?", ids[0])
+        val invalid = fixtureList(owner.second)
+        fixtureSave(saver.second, invalid)
+        sql.update("UPDATE app.story_list SET public_epoch=2 WHERE id=?", invalid)
+        val inactive = fixtureList(owner.second)
+        sql.update("INSERT INTO app.saved_list(saver_id,list_id,version) VALUES(?,?,7)", saver.second, inactive)
+        val before = sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=? ORDER BY list_id", saver.second)
+        val receipts = count("app.command_receipt", "actor_id", saver.second)
+        val page = body(call(saver.first, "/v1/me/saved-lists?limit=1"))
+        assertEquals(3, page["total"].asInt())
+        assertTrue(page["showTotal"].asBoolean())
+        assertEquals(ids[0].toString(), page["items"][0]["id"].asText())
+        assertEquals(2, page["items"][0]["saveCount"].asInt())
+        assertEquals(108, page["items"][0]["referenceDisplay"]["baselineSaves"].asInt())
+        assertTrue(page["items"][0]["saved"].asBoolean())
+        assertEquals(1, page["items"][0]["savedVersion"].asInt())
+        assertFalse(page["items"][0]["canManage"].asBoolean())
+        val second = body(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=${page["nextCursor"].asText()}"))
+        val last = body(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=${second["nextCursor"].asText()}"))
+        assertEquals(ids[1].toString(), second["items"][0]["id"].asText())
+        assertEquals(ids[2].toString(), last["items"][0]["id"].asText())
+        assertEquals(page["snapshot"], last["snapshot"])
+        assertTrue(last["nextCursor"].isNull)
+        assertEquals(before, sql.queryForList("SELECT * FROM app.saved_list WHERE saver_id=? ORDER BY list_id", saver.second))
+        assertEquals(receipts, count("app.command_receipt", "actor_id", saver.second))
+        assertEquals(0, body(call(owner.first, "/v1/me/saved-lists"))["total"].asInt())
+        assertFalse(body(call(saver.first, "/v1/lists/$inactive"))["saved"].asBoolean())
+        assertEquals(7, body(call(saver.first, "/v1/lists/$inactive"))["savedVersion"].asInt())
+    }
+
+    /** 차단은 유효 저장의 표시만 숨기며 음소거와 글 숨김은 목록 참조나 소속을 지우지 않는다. */
+    @Test
+    fun savedQueryBlockAndPrivateHaveDifferentLifetimes() {
+        val saver = member()
+        val owner = member()
+        val list = fixtureList(owner.second)
+        val item = story(owner.second).first
+        fixtureItem(list, item, 0, "다른 소유자의 메모")
+        fixtureSave(saver.second, list)
+        body(call(saver.first, "/v1/me/mutes/writer/${owner.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        body(call(saver.first, "/v1/me/blocks/${owner.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"blocked":true}"""))
+        assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        assertTrue(sql.queryForObject("SELECT active FROM app.saved_list WHERE saver_id=? AND list_id=?", Boolean::class.java, saver.second, list)!!)
+        body(call(saver.first, "/v1/me/blocks/${owner.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"blocked":false}"""))
+        assertEquals(1, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        body(visibility(owner.first, list, 1, "private"))
+        assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        body(visibility(owner.first, list, 2, "public"))
+        assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+        assertEquals(1, count("app.saved_list", "saver_id", saver.second))
+        assertEquals(1, count("app.list_item", "list_id", list))
+        assertFalse(body(call(saver.first, "/v1/me/story-memberships/query", """{"storyIds":["$item"]}""", "POST"))["items"][0]["bookmarked"].asBoolean())
+    }
+
+    /** Publication 저장도 관리권 없이 읽으며 공개 목록의 Unlisted 수는 글 저자에게만 포함한다. */
+    @Test
+    fun savedQueryPublicationAndUnlistedCounts() {
+        val saver = member()
+        val other = member()
+        val publication = UUID.randomUUID()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'출판물',?)", publication, "publication-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판물 목록','출판물 목록','','public')", list, publication)
+        fixtureSave(saver.second, list)
+        fixtureItem(list, story(saver.second, visibility = "unlisted").first, 0)
+        fixtureItem(list, story(other.second, visibility = "unlisted").first, 1)
+        fixtureItem(list, story(other.second).first, 2)
+        val value = body(call(saver.first, "/v1/me/saved-lists"))["items"][0]
+        assertEquals("publication", value["owner"]["kind"].asText())
+        assertEquals(2, value["itemCount"].asInt())
+        assertFalse(value["canManage"].asBoolean())
+        assertEquals(value, body(call(saver.first, "/v1/lists/$list")))
+    }
+
+    /** 페이지는 계정·limit·현재 표시와 저장 원본 변경에 결속하여 다른 상태의 결과를 섞지 않는다. */
+    @Test
+    fun savedQueryCursorRejectsChangedContextAndSnapshot() {
+        val saver = member()
+        val owner = member()
+        val ids = (0..1).map { fixtureList(owner.second) }
+        ids.forEach { fixtureSave(saver.second, it) }
+        val first = body(call(saver.first, "/v1/me/saved-lists?limit=1"))
+        val cursor = first["nextCursor"].asText()
+        error(call(member().first, "/v1/me/saved-lists?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(saver.first, "/v1/me/saved-lists?limit=2&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=${cursor.dropLast(5)}xxxxx"), 400, "INVALID_CURSOR")
+        sql.update("UPDATE app.profile SET name='새 공개 이름',version=version+1 WHERE user_id=?", owner.second)
+        error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        val refreshed = body(call(saver.first, "/v1/me/saved-lists?limit=1"))["nextCursor"].asText()
+        sql.update("UPDATE app.saved_list SET active=false,saved_at=null,saved_public_epoch=null,version=version+1 WHERE saver_id=? AND list_id=?", saver.second, ids[0])
+        error(call(saver.first, "/v1/me/saved-lists?limit=1&cursor=$refreshed"), 409, "COLLECTION_CHANGED")
+    }
+
+    /** 저장 조회는 엄격한 인증·query·본문 경계를 유지하고 초기화나 관계 생성을 하지 않는다. */
+    @Test
+    fun savedQueryStrictInputsAndAuthentication() {
+        val saver = member()
+        val path = "/v1/me/saved-lists"
+        error(call(null, path), 401, "AUTH_REQUIRED")
+        assertEquals(401, call(saver.first, path, signed = "invalid").statusCode())
+        assertEquals(409, call(authUser(), path).statusCode())
+        for (kind in listOf("service", "anonymous")) assertTrue(call(saver.first, path, signed = token(saver.first, kind)).statusCode() in setOf(401, 403))
+        for (query in listOf("limit=0", "limit=101", "limit=1.5", "limit=null", "cursor=", "limit=1&limit=1", "actor=${saver.second}", "userId=${saver.second}")) error(call(saver.first, "$path?$query"), 400, "VALIDATION_FAILED")
+        error(call(saver.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        assertEquals(0, body(call(saver.first, "$path?limit=100"))["total"].asInt())
+        assertEquals(0, count("app.saved_list", "saver_id", saver.second))
+    }
+
+    /** 개인 차단 조회 장애를 빈 저장 목록 성공으로 낮추지 않고 권한 복구 후 재조회한다. */
+    @Test
+    fun savedQueryFilterFailureIsNotEmptySuccess() {
+        val saver = member()
+        val role = db.runtimeProperties().username
+        try {
+            admin("REVOKE SELECT ON app.block FROM $role")
+            error(call(saver.first, "/v1/me/saved-lists"), 503, "FILTER_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.block TO $role")
+        }
+        assertEquals(0, body(call(saver.first, "/v1/me/saved-lists"))["total"].asInt())
+    }
+
+    /** 합성 저장은 시험 DB에만 준비하고 제품 조회 경로에는 자동 삽입을 두지 않는다. */
+    private fun fixtureSave(actor: UUID, list: UUID) {
+        sql.update("INSERT INTO app.saved_list(saver_id,list_id,active,saved_public_epoch,saved_at,updated_at) VALUES(?,?,true,1,'2026-12-01T00:00:00Z','2026-12-01T00:00:00Z')", actor, list)
+    }
+
     /** 항목 집합이 바뀐 뒤 과거 메모와 순서를 확인해도 제거한 항목이나 옛 순서를 되살리지 않는다. */
     @Test
     fun editingReplayAfterMembershipChangeKeepsCurrentAbsenceAndOrder() {
@@ -2555,7 +3289,7 @@ class LibraryApiIntegrationTest {
         assertEquals(status, response.statusCode(), response.body())
         val value = mapper.readTree(response.body())
         assertEquals(code, value["code"].asText())
-        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT")) assertEquals("reload", value["retry"].asText())
+        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT", "PUBLIC_SCOPE_CHANGED")) assertEquals("reload", value["retry"].asText())
         assertEquals(response.headers().firstValue("X-Request-Id").orElse(""), value["requestId"].asText())
         assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
         assertTrue(value["fieldErrors"].isArray)

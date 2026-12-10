@@ -11,6 +11,12 @@ data class ItemRecord(val listId: UUID, val storyId: UUID, val incarnation: UUID
 /** 개인 저장 표식 버전과 현재 공개 epoch에서 효력이 있는 집계를 구분한다. */
 data class ListSavedState(val saved: Boolean, val version: Long, val count: Long)
 
+/** 저장 목록 페이지의 순서와 표식 변경을 현재 목록 원본에 결속한다. */
+data class SavedListCandidate(val list: ListRecord, val savedAt: Instant, val version: Long, val updatedAt: Instant)
+
+/** 저장 의도와 공개 세대 및 최소 관계 버전의 실제 원본을 구별한다. */
+data class SavedListRecord(val active: Boolean, val publicEpoch: Long?, val savedAt: Instant?, val version: Long, val updatedAt: Instant)
+
 /** 무행 소속에도 목록 구성 버전을 전달하여 부분 페이지를 전체 union으로 오해하지 않게 한다. */
 data class ListMembership(val listId: UUID, val compositionVersion: Long, val incarnation: UUID?, val itemVersion: Long)
 
