@@ -25,7 +25,7 @@ function operation(sample) {
   return document.paths[key][sample.method];
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','014'].map(id => 'API-LIB-' + id);
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','014'].map(id => 'API-LIB-' + id);
 const observed = new Set();
 for (const sample of samples) {
   const op = operation(sample);
@@ -78,4 +78,17 @@ rejectInput('API-LIB-005', {...edit.request, name:null});
 rejectInput('API-LIB-005', {...edit.request, description:null});
 rejectInput('API-LIB-005', {...edit.request, owner:'00000000-0000-4000-8000-000000000000'});
 rejectInput('API-LIB-007', {...visibility.request, visibility:'unlisted'});
+
+const note = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-011');
+rejectInput('API-LIB-011', {...note.request, text:null});
+rejectInput('API-LIB-011', {...note.request, text:'가'.repeat(10923)});
+rejectInput('API-LIB-011', {...note.request, text:'가'.repeat(10923)});
+rejectInput('API-LIB-011', {...note.request, expectedItemVersion:9007199254740992});
+validate(operation(note).requestBody.content['application/json'].schema, {...note.request, text:'가'.repeat(10922)+'ab'}, 'NFC byte boundary');
+const order = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-012');
+reject(order, v => { v.current.value.storyIds = null; });
+reject(order, v => { v.current.value.compositionVersion = 0; });
+rejectInput('API-LIB-012', {...order.request, storyIds:null});
+rejectInput('API-LIB-012', {...order.request, storyIds:['00000000-0000-4000-8000-000000000000','00000000-0000-4000-8000-000000000000']});
+rejectInput('API-LIB-012', {...order.request, expectedCompositionVersion:1.5});
 console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));

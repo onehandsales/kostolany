@@ -14,9 +14,73 @@ import java.util.UUID
 /** 항목 명령의 승인 버전은 전체 목록 버전이며 구성 CAS와 분리한다. */
 data class ItemChange(val version: Long, val listId: UUID, val compositionVersion: Long, val item: ListItemView?, val removalId: UUID?)
 
+/** 순서 결과는 전체 목록 승인 버전과 구성 버전 및 전체 ID를 구분한다. */
+data class OrderChange(val version: Long, val compositionVersion: Long, val storyIds: List<UUID>)
+
 /** 목록 소속과 원문 접근·인증 수명·성공 표식을 동일 거래에서 조율한다. */
 @Service
 class ItemCommands(private val accounts: AccountAccess, private val lists: Lists, private val mutations: ListMutations, private val scopes: ScopeAccess, private val stories: StoryReferences, private val relationships: Relationships, private val queries: ListQueries) {
+    /** 전체 순열만 잠근 목록에 적용하고 메모와 항목별 수명·버전은 보존한다. */
+    @Transactional(rollbackFor = [Exception::class])
+    fun order(identity: VerifiedIdentity, list: UUID, operation: UUID, expected: Long, ids: List<UUID>): ListMutation {
+        val actor = accounts.require(identity.authSubject).id
+        val kind = "library.item.order"
+        val fingerprint = listFingerprint(mapOf("actor" to actor, "commandKind" to kind, "list" to list, "expectedCompositionVersion" to expected, "storyIds" to ids))
+        mutations.receipt(actor, kind, operation)?.let { listFingerprintMatches(it, fingerprint) }
+        accounts.require(identity.authSubject, true)
+        val row = lists.find(list, true)
+        mutations.receipt(actor, kind, operation)?.let {
+            listFingerprintMatches(it, fingerprint)
+            return ListMutation(operation, it.version, true, currentOrder(actor, list))
+        }
+        val owned = owned(actor, row)
+        if (owned.compositionVersion != expected) listConflict("COMPOSITION_CHANGED")
+        val before = lists.itemIds(list)
+        if (before.size != ids.size || before.toSet() != ids.toSet()) listConflict("COMPOSITION_CHANGED")
+        val changed = before != ids
+        capacity(owned, changed)
+        val at = mutations.time(owned.updatedAt)
+        if (changed) mutations.positions(list, ids)
+        mutations.advance(list, changed, at)
+        mutations.receipt(actor, kind, operation, list, fingerprint, owned.version + 1, list, "list", at)
+        return ListMutation(operation, owned.version + 1, false, currentOrder(actor, list))
+    }
+
+    /** 과거 순서를 복원하지 않고 현재 소유권 아래 전체 ID 또는 삭제 표식을 반환한다. */
+    private fun currentOrder(actor: UUID, list: UUID): ListCurrent {
+        val row = lists.find(list) ?: return MissingListResult(list, "unavailable")
+        if (row.ownerUser != actor) return MissingListResult(list, "unavailable")
+        if (row.deletedAt != null) return MissingListResult(list, "deleted")
+        return AvailableListResult(OrderChange(row.version, row.compositionVersion, lists.itemIds(list)))
+    }
+
+    /** 메모는 원문 접근과 별개인 본인 항목 관리이며 교체된 incarnation을 덮어쓰지 않는다. */
+    @Transactional(rollbackFor = [Exception::class])
+    fun note(identity: VerifiedIdentity, list: UUID, story: UUID, operation: UUID, incarnation: UUID, expected: Long, rawText: String): ListMutation {
+        val actor = accounts.require(identity.authSubject).id
+        val text = mutations.normalizeNote(rawText)
+        val kind = "library.item.note"
+        val fingerprint = listFingerprint(mapOf("actor" to actor, "commandKind" to kind, "list" to list, "story" to story, "incarnation" to incarnation, "expectedItemVersion" to expected, "text" to text))
+        mutations.receipt(actor, kind, operation)?.let { listFingerprintMatches(it, fingerprint) }
+        accounts.require(identity.authSubject, true)
+        val row = lists.find(list, true)
+        mutations.receipt(actor, kind, operation)?.let {
+            listFingerprintMatches(it, fingerprint)
+            return ListMutation(operation, it.version, true, current(actor, list, story, null))
+        }
+        val owned = owned(actor, row)
+        val item = lists.item(list, story) ?: listConflict("ITEM_CHANGED")
+        if (item.incarnation != incarnation || item.version != expected) listConflict("ITEM_CHANGED")
+        capacity(owned, false)
+        if (item.version >= 9007199254740991) listConflict("VERSION_EXHAUSTED")
+        val changed = item.note != text
+        val at = mutations.time(owned.updatedAt)
+        mutations.note(list, story, incarnation, expected, text, changed, at)
+        mutations.advance(list, false, at, changed)
+        mutations.receipt(actor, kind, operation, list, fingerprint, owned.version + 1, incarnation, "item", at)
+        return ListMutation(operation, owned.version + 1, false, current(actor, list, story, null))
+    }
+
     /** 새로운 추가는 현재 원문 접근을 검사하고 같은 활성 소속의 메모와 incarnation을 유지한다. */
     @Transactional(rollbackFor = [Exception::class])
     fun add(identity: VerifiedIdentity, list: UUID, story: UUID, operation: UUID, expected: Long): ListMutation {
@@ -132,7 +196,7 @@ class ItemCommands(private val accounts: AccountAccess, private val lists: Lists
         val row = lists.find(list) ?: return MissingListResult(list, "unavailable")
         if (row.ownerUser != actor) return MissingListResult(list, "unavailable")
         if (row.deletedAt != null) return MissingListResult(list, "deleted")
-        val item = lists.items(setOf(list)).find { it.storyId == story }?.let { queries.currentItem(actor, it) }
+        val item = lists.item(list, story)?.let { queries.currentItem(actor, it) }
         return AvailableListResult(ItemChange(row.version, list, row.compositionVersion, item, removal))
     }
 

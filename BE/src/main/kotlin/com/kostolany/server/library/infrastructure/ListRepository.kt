@@ -16,10 +16,19 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
     /** 기본 목록을 먼저 두고 생성 시각과 식별자로 소유 목록 순서를 고정한다. */
     fun owned(actor: UUID): List<ListRecord> = jdbc.query("SELECT * FROM app.story_list WHERE owner_user_id=? AND deleted_at IS NULL ORDER BY CASE kind WHEN 'reading' THEN 0 ELSE 1 END,created_at,id", { r, _ -> list(r) }, actor)
 
+    /** 단건 명령의 현재 항목은 다른 항목의 메모 전문을 읽지 않고 조회한다. */
+    fun item(list: UUID, story: UUID): ItemRecord? = jdbc.query("SELECT list_id,story_id,incarnation,position,note,version FROM app.list_item WHERE list_id=? AND story_id=?", { r, _ -> item(r) }, list, story).singleOrNull()
+
+    /** 전체 순열 확인에는 본문이나 메모 없이 위치순 식별자만 읽는다. */
+    fun itemIds(list: UUID): List<UUID> = jdbc.queryForList("SELECT story_id FROM app.list_item WHERE list_id=? ORDER BY position,story_id", UUID::class.java, list)
+
+    /** 항목 원본의 nullable 메모와 독립 수명을 공개 내부 값에 보존한다. */
+    private fun item(r: ResultSet): ItemRecord = ItemRecord(r.getObject(1, UUID::class.java), r.getObject(2, UUID::class.java), r.getObject(3, UUID::class.java), r.getInt(4), r.getString(5), r.getLong(6))
+
     /** 여러 목록의 항목을 한 쿼리로 읽고 현재 위치 순서를 유지한다. */
     fun items(ids: Set<UUID>): List<ItemRecord> {
         if (ids.isEmpty()) return emptyList()
-        return jdbc.query("SELECT list_id,story_id,incarnation,position,note,version FROM app.list_item WHERE list_id IN (${ids.joinToString { "?" }}) ORDER BY list_id,position,story_id", { r, _ -> ItemRecord(r.getObject(1, UUID::class.java), r.getObject(2, UUID::class.java), r.getObject(3, UUID::class.java), r.getInt(4), r.getString(5), r.getLong(6)) }, *ids.toTypedArray())
+        return jdbc.query("SELECT list_id,story_id,incarnation,position,note,version FROM app.list_item WHERE list_id IN (${ids.joinToString { "?" }}) ORDER BY list_id,position,story_id", { r, _ -> item(r) }, *ids.toTypedArray())
     }
 
     /** 만료된 공개 epoch의 저장 의도는 집계에서 제외하되 개인 버전 표식은 보존한다. */

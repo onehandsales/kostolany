@@ -44132,10 +44132,10 @@
           },
           "text": {
             "type": "string",
-            "maxLength": 32768,
             "minLength": 0,
-            "x-length-unit": "UTF-8 bytes",
-            "description": "서버와 FE는 UTF-8 bytes 한도를 추가 검사한다. maxLength는 코드 포인트 상한의 보조 제약이다."
+            "description": "NFC 정규화 후 최대 32768 UTF-8 bytes다. 공백뿐인 입력도 정규 바이트 한도 검사 후 null로 저장한다. 요청 JSON 원문은 2MiB 상한으로 별도 제한한다.",
+            "x-normalized-maxLength": 32768,
+            "x-normalization": "note-utf8"
           }
         },
         "required": [

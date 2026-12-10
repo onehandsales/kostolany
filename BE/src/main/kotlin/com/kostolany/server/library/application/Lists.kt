@@ -14,6 +14,12 @@ class Lists(private val repository: ListRepository) {
     /** 활성 소유 목록 전체를 반환하여 페이지와 전체 소속 union이 다른 범위임을 유지한다. */
     fun owned(actor: UUID): List<ListRecord> = repository.owned(actor)
 
+    /** 단건 항목 명령은 해당 원본만 읽고 다른 메모를 불러오지 않는다. */
+    fun item(list: UUID, story: UUID): ItemRecord? = repository.item(list, story)
+
+    /** 순서 명령의 전체집합은 카드 필터 없이 식별자만 조회한다. */
+    fun itemIds(list: UUID): List<UUID> = repository.itemIds(list)
+
     /** 목록별 호출을 반복하지 않고 현재 항목 전체를 일괄 조회한다. */
     fun items(ids: Set<UUID>): List<ItemRecord> = repository.items(ids)
 

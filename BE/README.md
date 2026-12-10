@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**최신 추가 재검토 — 2026-12-10:** [S7-L08 메모/순서 replay·정규 지문·결과 조회 장애 검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-editing-rereview-20261210). 제품 코드 불변, 실제 HTTP/PG 시험3개 보강·전체check304개 성공(실패/오류/JUnit skip0), bootJar UP-TO-DATE·기존 해시/main267개 byte 일치. 아래301개는 S7-L07 실행 근거다. 실제 FE/공급자/기기·조건부 잔여와 LIB-013/015 미착수는 유지한다.
+
+**아홉 번째 묶음 — 2026-12-10:** [S7-L07 메모·전체 순서 구현/검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-editing-20261210). LIB-011 `PUT /v1/lists/{listId}/items/{storyId}/note`와 LIB-012 `PUT /v1/lists/{listId}/item-order`를 추가했다. 제품36개·전체check301개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·이번 생성본/main267개 byte 일치. 실제 FE/프로젝트/기기·조건부9행/6사안은 잔여다. 다음 LIB-013/015는 미착수이며 커밋/push하지 않았다. Docker/Supabase 현재 자원과 과거 기록의 차이는 결과 원본을 따른다.
+
 **여덟 번째 묶음 추가 재검토 — 2026-12-09:** [S7-L06 기능 간 회귀3개 보강](../TODO/BACKEND_LIBRARY_RESULT.md#library-management-rereview-20261209). 생성/이름 수정 경쟁·삭제한 이름 재사용 뒤 옛 receipt·공개 철회 rollback을 실제 HTTP/PG로 검증했다. 제품 불변·전체check276개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·기존 해시/main264개 일치. 제품34개와 실제 연결/조건부 잔여는 유지한다. 아래273개는 최초 구현 이력이다.
 
 **여덟 번째 묶음 — 2026-12-09:** [목록 메타 수정·공개 범위·전체 삭제 구현과 S7-L05 검증](../TODO/BACKEND_LIBRARY_RESULT.md#library-management-20261209). LIB-005/007/006을 추가하여 제품 HTTP34개다. 전체check273개 성공·실패/오류/JUnit skip0, 최종 bootJar는 UP-TO-DATE·이번 생성본/main264개 byte 일치. metadata CAS와 전체 CAS·publicEpoch·삭제 payload/receipt·기존 목록 경합을 검증했다. DDL/migration·FE·보존 Supabase는 불변이며 다음 메모/재정렬과 실제 연결은 후속이다. 아래31개/251개는 이전 이력이다.

@@ -254,12 +254,19 @@ def run_review():
         item["x-normalized-maxLength"] = maximum
         item["x-normalization"] = "profile-" + field
         item["description"] = f"NFC 및 ACCOUNT의 공백/줄바꿈 정규화 후 최대 {maximum} Unicode 코드 포인트다. 요청 원문은 공통 UTF-8 JSON 64KiB 본문 상한으로 제한하며 정규화 전 코드 포인트 수를 표시 길이로 사용하지 않는다."
+    # 서비스7 메모는 NFC 이후 UTF-8 한도이며 원문 길이를 저장 길이로 대체하지 않는다.
+    note = reviewed_before["components"]["schemas"]["LIB011Request"]["properties"]["text"]
+    note.pop("maxLength")
+    note.pop("x-length-unit")
+    note["x-normalized-maxLength"] = 32768
+    note["x-normalization"] = "note-utf8"
+    note["description"] = "NFC 정규화 후 최대 32768 UTF-8 bytes다. 공백뿐인 입력도 정규 바이트 한도 검사 후 null로 저장한다. 요청 JSON 원문은 2MiB 상한으로 별도 제한한다."
     for api, op in reviewed_ops.items():
         for status, response in op["responses"].items():
             additions = expected_error_headers(api, status)
             if additions:
                 response.setdefault("headers", {}).update(additions)
-    check(wire_contract(current) == wire_contract(reviewed_before), "wire contract changed beyond reviewed metadata, two errors, app error headers, UUID input case and profile normalized length")
+    check(wire_contract(current) == wire_contract(reviewed_before), "wire contract changed beyond reviewed metadata, two errors, app error headers, UUID input case and profile/note normalized length")
     controls = [
         must_fail("baseline document/field tokens", lambda: error_metadata(before)),
         must_fail("baseline missing three data-scenario tables", lambda: execution_coverage(old_trace, execution)),
@@ -269,6 +276,9 @@ def run_review():
     mutated = deepcopy(current)
     mutated["components"]["schemas"]["ACC004Request"]["properties"]["name"]["x-normalized-maxLength"] = 51
     controls.append(must_fail("profile normalized limit expanded", lambda: check(wire_contract(mutated) == wire_contract(reviewed_before), "normalized contract differs")))
+    mutated = deepcopy(current)
+    mutated["components"]["schemas"]["LIB011Request"]["properties"]["text"]["x-normalized-maxLength"] = 32769
+    controls.append(must_fail("note normalized byte limit expanded", lambda: check(wire_contract(mutated) == wire_contract(reviewed_before), "note contract differs")))
     for code in ["FUNCTIONAL_SPEC", "INVALID_FORMAT"]:
         mutated = deepcopy(current)
         operations(mutated)["API-ACC-002"]["x-error-codes"].append(code)

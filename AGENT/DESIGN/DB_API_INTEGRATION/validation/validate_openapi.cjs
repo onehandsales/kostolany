@@ -102,6 +102,13 @@ reject('Decimal', '1e3', 'floating monetary exponent');
 reject('StoreProof', {provider: 'google', purchaseToken: 'x', signedTransaction: 'y'}, 'mixed store proof');
 assert(!compile({type: 'string', maxLength: 3, 'x-length-unit': 'UTF-16'})('😀😀'), 'UTF16 supplementary-plane limit'); negative++;
 assert(!compile({type: 'string', maxLength: 5, 'x-length-unit': 'UTF-8 bytes'})('가나'), 'UTF8 byte limit'); negative++;
+// 정규화 이후 메모 한도는 원문 코드 포인트나 바이트 수로 대체하지 않는다.
+const noteInput = compile(document.components.schemas.LIB011Request.properties.text);
+assert(noteInput('가'.repeat(10922) + 'ab'), 'NFC note at byte limit');
+assert(noteInput('😀'.repeat(8192)), 'UTF8 note at byte limit');
+assert(!noteInput('가'.repeat(10922) + 'abc'), 'NFC note over byte limit'); negative++;
+assert(!noteInput('😀'.repeat(8192) + 'x'), 'UTF8 note over byte limit'); negative++;
+assert(!noteInput(null), 'note null must be rejected'); negative++;
 const providerDate = compile(document.components.schemas.PubSubMessage);
 assert(providerDate({messageId: 'fixture', data: 'e30=', publishTime: '2026-12-04T00:00:00Z'}), 'provider RFC3339 date');
 const storyExample = examples.find(e => e.api === 'CNT-001' && e.role === 'success');

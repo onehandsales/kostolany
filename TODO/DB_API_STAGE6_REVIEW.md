@@ -553,3 +553,11 @@ HEAD3699379, 기존 미커밋19파일과12절의 변경을 보존하고 시작1,
 ## 서비스7 목록 관리 소비 인계 — 2026-12-09
 
 [여덟 번째 묶음 LIB-005/007/006 구현·S7-L05 검증](BACKEND_LIBRARY_RESULT.md#library-management-20261209)으로 기존 목록 관리 계약을 실제 Spring HTTP/일반PG에서 소비했다. 누적 제품34개·전체check273개는 이번 서비스7 근거이며 위 서비스6 문서 검토·과거 Supabase 실행을 대체하지 않는다. 통합 DDL/OpenAPI·V1~V4·S6-R01~06·조건부9행/6사안은 보존했다. 삭제 payload 정리는 NS-U03 전체 정책 완료가 아니며 실제 프로젝트/FE/기기와 메모/재정렬 등 미구현 API는 후속이다.
+
+
+### 서비스7 아홉 번째 묶음 후속 — 2026-12-10
+
+[S7-L07 LIB-011/012 메모·순서 구현과 검증](BACKEND_LIBRARY_RESULT.md#library-editing-20261210)을 연결했다. 전체check301개·제품36개는 이번 일반PG/Spring 실행이며 과거 Supabase 근거와 구분한다. LIB011Request의 NFC 이후 UTF-8 길이를 기존 정규화 확장으로 명확히 하고 정적/실제 HTTP 검사 및 전체 wire 보존 비교에 연결했다. 필드·DTO·DDL/V1~V4·S6-R01~06·조건부9행/6사안은 유지한다. 실패·수정·재실행·현재 자원/실제 FE 잔여는 결과 원본을 따른다.
+
+
+서비스7 추가 재검토(2026-12-10): [S7-L08 메모/순서 회귀3개](BACKEND_LIBRARY_RESULT.md#library-editing-rereview-20261210), 전체check304개 성공·실패/오류/JUnit skip0. 이번 재검토에서 제품·DDL·OpenAPI·검사기는 불변이며 원본/receipt rollback과 과거 성공의 현재 결과를 추가 검증했다. S6-R01~06·조건부9행/6사안과 실제 프로젝트/FE 잔여를 유지한다.

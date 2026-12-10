@@ -10,6 +10,11 @@ import java.util.UUID
 /** 목록 명령의 실제 저장과 최소 성공 기록만 수행한다. */
 @Repository
 class ListMutationRepository(private val jdbc: JdbcTemplate) {
+    /** 메모 CAS는 SQL 조건에서도 확인하고 같은 내용의 승인에는 표시 시각을 유지한다. */
+    fun note(list: UUID, story: UUID, incarnation: UUID, expected: Long, text: String?, changed: Boolean, at: Instant) {
+        check(jdbc.update("UPDATE app.list_item SET note=?,version=version+1,updated_at=CASE WHEN ? THEN ? ELSE updated_at END WHERE list_id=? AND story_id=? AND incarnation=? AND version=?", text, changed, Timestamp.from(at), list, story, incarnation, expected) == 1)
+    }
+
     /** 목록 원문과 활성 Undo를 종결하되 이미 소비된 결과·타인 저장·discussion 참조는 보존한다. */
     fun delete(list: UUID, at: Instant) {
         check(jdbc.update("UPDATE app.story_list SET name=NULL,name_key=NULL,description=NULL,reference_display='{}'::jsonb,deleted_at=?,updated_at=?,version=version+1,metadata_version=metadata_version+1,composition_version=composition_version+1,public_epoch=public_epoch+1 WHERE id=?", Timestamp.from(at), Timestamp.from(at), list) == 1)
@@ -55,9 +60,9 @@ class ListMutationRepository(private val jdbc: JdbcTemplate) {
         jdbc.batchUpdate("UPDATE app.list_item SET position=? WHERE list_id=? AND story_id=?", ids.mapIndexed { index, id -> arrayOf<Any>(index, list, id) })
     }
 
-    /** 같은 활성 add는 전체 승인 버전만 늘리고 실제 변경 시각과 구성 버전은 유지한다. */
-    fun advance(list: UUID, composition: Boolean, at: Instant) {
-        check(jdbc.update("UPDATE app.story_list SET version=version+1,composition_version=composition_version+?,updated_at=CASE WHEN ? THEN ? ELSE updated_at END WHERE id=?", if (composition) 1 else 0, composition, Timestamp.from(at), list) == 1)
+    /** 승인 버전과 구성 변경 및 실제 내용 변경 시각을 각각 분리하여 확정한다. */
+    fun advance(list: UUID, composition: Boolean, at: Instant, changed: Boolean) {
+        check(jdbc.update("UPDATE app.story_list SET version=version+1,composition_version=composition_version+?,updated_at=CASE WHEN ? THEN ? ELSE updated_at END WHERE id=?", if (composition) 1 else 0, changed, Timestamp.from(at), list) == 1)
     }
 
     /** 현재 pair의 활성 제거 원문만 무효화하고 최소 결과 표식은 남긴다. */

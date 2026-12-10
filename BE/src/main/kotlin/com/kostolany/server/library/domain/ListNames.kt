@@ -5,6 +5,9 @@ import java.util.Locale
 object ListNames {
     private val spaces = Regex("[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
 
+    /** 메모의 빈 여부는 ECMAScript 공백으로만 판정하고 원문을 잘라내지 않는다. */
+    fun blank(value: String): Boolean = value.isEmpty() || spaces.matches(value)
+
     /** ECMAScript 공백만 통합하고 이름의 나머지 문자를 보존한다. */
     fun name(raw: String): String = spaces.replace(Normalizer.normalize(raw, Normalizer.Form.NFC), " ").trim(' ')
 

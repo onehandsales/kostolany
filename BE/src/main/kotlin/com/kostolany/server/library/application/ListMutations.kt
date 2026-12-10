@@ -17,6 +17,17 @@ data class ListReceipt(val fingerprint: ByteArray, val version: Long, val target
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 class ListMutations(private val repository: ListMutationRepository) {
+    /** 정규 메모는 바이트 한도 검사 후 공백만 비우고 나머지 공백과 줄바꿈을 보존한다. */
+    fun normalizeNote(rawText: String): String? {
+        if (!ListNames.validText(rawText)) queryInvalid("/text")
+        val text = ListNames.description(rawText)
+        if (text.toByteArray(Charsets.UTF_8).size > 32768) queryInvalid("/text")
+        return text.takeUnless { ListNames.blank(it) }
+    }
+
+    /** 항목 메모와 독립 버전을 갱신하며 구성과 수명은 유지한다. */
+    fun note(list: UUID, story: UUID, incarnation: UUID, expected: Long, text: String?, changed: Boolean, at: Instant) = repository.note(list, story, incarnation, expected, text, changed, at)
+
     /** 목록 이름의 예약어와 길이를 검사하고 정규 입력을 공개 계약으로 제공한다. */
     fun normalize(rawName: String, rawDescription: String): NewListName {
         val name = normalizeName(rawName)
@@ -71,7 +82,7 @@ class ListMutations(private val repository: ListMutationRepository) {
     fun positions(list: UUID, ids: List<UUID>) = repository.positions(list, ids)
 
     /** 메타 버전과 공개 세대는 항목 변경으로 갱신하지 않는다. */
-    fun advance(list: UUID, composition: Boolean, at: Instant) = repository.advance(list, composition, at)
+    fun advance(list: UUID, composition: Boolean, at: Instant, changed: Boolean = composition) = repository.advance(list, composition, at, changed)
 
     /** 새 소속 명령은 이전 제거의 원문을 지우되 복구 완료 표식은 보존한다. */
     fun invalidate(list: UUID, story: UUID) = repository.invalidate(list, story)
