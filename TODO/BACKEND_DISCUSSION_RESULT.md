@@ -1,5 +1,43 @@
 # 서비스7 토론·응답 조회 구현 기록
 
+<a id="discussion-rereview-20261210"></a>
+
+## S7-D02 — 추가 재검토·커밋 인계 (2026-12-10, 승인 범위 완료)
+
+**최신 판정:** 제품51개·제품 코드/DDL/OpenAPI 불변, 실제 HTTP/PostgreSQL 시험3개 보강. 이번 최종 전체check466개 통과·실패/오류/JUnit skip0이며 검토 범위에서 미해결 오류를 발견하지 못했다. 사용자 요청에 따라 아래 검증본5개 파일을 로컬 커밋에 인계한다. push·다음 기능·실제 공급자/FE/기기 연결은 수행하지 않는다.
+
+- 사용자 요청으로 COM010~013의 추가 검토와 필요한 보완·로컬 커밋을 수행한다. 착수 HEAD `766d0cdfd2dfec05669bb5193a87e1acbe819ee0`, 작업 트리는 clean이었다. S7-D01의463개는 과거 실행이며 이번 결과는 아래에 구분한다.
+- 최종 제품6개 파일과 공개 의존, FE responseRows/responseVisibility·상세 DTO/COM010~013·DB COM06~09의 제약을 다시 대조했다. 소유자와 일반 독자의 Block 차이, 삭제 자리 직접 자식 규칙, closed의 읽기/삭제와 작성/편집 권한 구분, 전체 hidden의 조회 경계, guest·미초기화 신원, quote/반응/프로필의 snapshot을 검토했다. 제품 코드·DDL·OpenAPI의 수정이 필요한 오류는 발견하지 않았다.
+- 보관 응답 metadata의 타입/null/안전 정수는 기존 `app.reference_metadata_valid(...,'response')` CHECK가 보장한다. 없는 선택 필드의 기본값을 잘못된 저장 타입의 허용으로 확대하지 않는다. quote의 Story 결속·UTF-16 길이 무결성 오류는 일부 결과나 빈 성공으로 바꾸지 않는다. 정확한 본문 substring 저장 검증과 응답 작성 API는 다음 묶음의 책임을 유지한다.
+- 검증 누락을 보강하여 아래 실제 HTTP/PostgreSQL 시험3개를 추가했다. 제품 정책이나 API는 변경하지 않는다.
+
+| 추가 시험 | 확인할 계약·관측 |
+| --- | --- |
+| discussionTypedPagesAndIndependentVersions | 같은 UUID의 story/list 실제 토론·응답과 cursor 격리, 상태 version만 또는 responsesVersion만 변경해도 루트/답글의 과거 cursor409, 다른 typed target의 페이지는 유지 |
+| discussionStateTransitionsOverlapAllReads | open→closed/hidden을 네 GET의 진행 중에 별도 연결에서 commit, latch로 실제 query overlap 확인, 이전 RR snapshot과 후속 권한/집계/404 분리, worker/finally 정리 |
+| discussionQuoteIntegrityAndRecovery | 조합형 한글·이모지·LF의 UTF-16 quote, 다른 Story/revision 또는 길이 손상에서 루트/답글/직접 조회500·원문 비노출·GET 무변경, 원본 복구 후 동일 조회 |
+
+- 규칙 연결: API-SEC-001/API-LIST-001의 현재 공개·cursor 분리, BE-TX-001/003/004의 실제 거래 snapshot, BE-QUERY-001의 페이지 일관성·원문 크기, BE-DOC-001의 신규 시험 KDoc, QLT-LOOP-001/QLT-TEST-002의 검토→보강→실제 검증을 적용했다. 기존 아키텍처·기능별 추적은 S7-D01을 재사용한다.
+- 환경 재확인: Docker Client/Engine28.5.1, socket `/Users/jaegeunsong/.docker/run/docker.sock`, 고정 `postgres:17.12-bookworm` 이미지 `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7`, Corretto21.0.5/Wrapper8.14.3. 시작 시 컨테이너/볼륨0·Supabase 디렉터리 존재. 기존 harness가 대상/DB/UTF8/역할과 loopback 임시 포트를 검사하며 자기 컨테이너/익명 볼륨만 정리한다. Supabase 복원·실제 공급자 접속·새 환경 설정은 없다.
+- 산출물은 `BE/build/reports/discussions-rereview-20261210/`에 보존한다. 전체 필수 gate의 이번 실행 결과·소스 일치·자원 종료 확인은 아래에 기록했다. 응답 변경 API·FE 연결·조건부9행/6사안은 잔여다.
+
+### 추가 검토의 실패·수정 이력
+
+`full-01`: 2026-12-10T08:27:43Z~08:31:04Z, `BE`에서 고정 환경으로 `./gradlew --no-daemon formatApply formatCheck koreanDocCheck architectureTest test integrationTest migrationTest schemaCommentTest check bootJar`, exit1. 추가 시험 중2개가 합성 토론의 responses_version 기본값을1로 잘못 가정하여 각각 기대2/실제1, 기대1/실제0으로 실패했다. 상세 DATABASE DB-COM-06과 원본010 DDL의 기본값0을 재확인하고 시험 기대값만 수정했으며, 무행이 아닌 실제 토론의 stateVersion1/responsesVersion0도 직접 assert했다. SQL fixture 삽입을 아직 없는 제품 응답 쓰기 명령으로 간주하지 않는다. 이번 제품 코드·DDL에 오류를 수정한 것으로 기록하지 않는다.
+
+첫 실행의 실패/입력 해시/XML을 보존했다. integrationTest 실패로 뒤의 migrationTest/schemaCommentTest/check는 실행되지 않았으며 사본에 남은 과거 XML을 이번 성공으로 집계하지 않는다. 수정 후 전체 gate는 별도 `full-02`에 재실행하여 결과를 분리한다.
+
+### 수정 후 전체 검사·최종 검토·인계
+
+- `full-02`: 2026-12-10T08:31:19Z~08:37:31Z(KST17:31:19~17:37:31), `BE`에서 첫 실행과 같은 명령·고정 환경으로 exit0. formatCheck·koreanDocCheck·architectureTest·test·integrationTest·migrationTest·schemaCommentTest·check·bootJar 모두 통과했다. JUnit은 test70+문서2+아키텍처3+통합386+migration4+schema1=**466개**, 실패/오류/skip0. LibraryApiIntegrationTest는248개이며 새3개 모두 실제 실행·통과했다.
+- 이번 HTTP3221표본·28개 기존 operation의 OpenAPI 대조와176개 위반 반례 거절을 확인했다. 검사기 코드 자체는 변경하지 않았다. 추가 시험의 본문·조상·권한·버전·실제 DB 저장 상태 assertion은 스키마 검사와 별개로 수행했다.
+- 최종 별도 검토에서 새 테스트의 초기 version1/responsesVersion0, typed target별 cursor, 네 GET의 snapshot 시작/commit 관측, closed의 canDelete 보존과 hidden 직접 이동404, quote 복구/finally 및 worker 종료를 재확인했다. 제품 동작을 새 정책으로 바꾸지 않았고 이번 검사에서 미해결 오류를 발견하지 않았다.
+- 여섯 Test task의193개 입력 목록 SHA256은 모두 `4e4a5b36e5f3c3c4fb2489c6af5b8821006ea71ff8713d1d24fde7427a0590bb`, 현재 입력과 불일치0이다. 기존4개 원본 DDL 해시는 S7-D01과 같으며 HEAD와 byte 일치한다. V1~V4/검증 원본 변경·신규 migration은 없다.
+- bootJar는 이번 **UP-TO-DATE**였으며 SHA256 `3284e26808c3f5330fb34685556ff48be201a025e7e6d634e497192ebbd0121f`로 기존 해시와 같다. 현재 main340개와 패키지340개 byte 일치도 다시 확인했다. 새 jar를 생성했다고 기록하지 않는다.
+- 실제 전용 DB15회·loopback 임시 포트33개, PostgreSQL17.12/UTF8·migration/runtime 역할 확인을 포함했다. 종료 audit에서 컨테이너0·볼륨0·관측 포트 listener0이다. Supabase 디렉터리는 존재하며 supabaseTest는 이번 미실행·과거 XML 집계 제외다. 과거 볼륨의 보존/부재 원인은 추측하지 않고 다른 context/원격/실제 공급자에 접속하지 않았다.
+- 변경은 `LibraryApiIntegrationTest.kt`와 이 기록·EXECUTION_PLAN·BE/README·IMPLEMENTATION_STATUS의5개 파일이다. 제품/FE/Web/medium/원본 DDL/OpenAPI는 착수 커밋과 동일하다. 비밀값 패턴 검사는 이번 log/XML/JSON/text에서 JWT·private key·credential URL 노출0이었으며 실제 공급자 자료를 사용하지 않았다.
+- 다음 후보 COM014~016과 실제 FE adapter·카탈로그/프로젝트/기기 선행 조건은 S7-D01 인계를 유지한다. 현재 검토 범위의 판정이며 실제 운영 전체의 무결함이나 Medium 전체 재현 완료를 보장하지 않는다.
+
 <a id="discussion-final-20261210"></a>
 
 ## S7-D01 — 토론·응답 조회 구현·최종 검증 (2026-12-10, 승인 범위 완료)

@@ -63,6 +63,151 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 같은 UUID의 글과 목록 및 상태·응답 버전만 달라지는 페이지도 서로 혼용하지 못한다. */
+    @Test
+    fun discussionTypedPagesAndIndependentVersions() {
+        val owner = member()
+        val id = story(owner.second).first
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','같은 식별자 목록','같은 식별자 목록','','public')", id, owner.second)
+        val storyDiscussion = fixtureDiscussion("story", id)
+        val listDiscussion = fixtureDiscussion("list", id)
+        val root = fixtureResponse(storyDiscussion, owner.second)
+        fixtureResponse(storyDiscussion, owner.second)
+        fixtureResponse(storyDiscussion, owner.second, root)
+        fixtureResponse(storyDiscussion, owner.second, root)
+        val listRoot = fixtureResponse(listDiscussion, owner.second)
+        fixtureResponse(listDiscussion, owner.second)
+        val initial = body(call(owner.first, "/v1/discussions/story/$id"))
+        assertEquals(1, initial["version"].asInt())
+        assertEquals(0, initial["responsesVersion"].asInt())
+        val roots = "/v1/discussions/story/$id/responses?limit=1"
+        val replies = "/v1/responses/$root/replies?limit=1"
+        val listPath = "/v1/discussions/list/$id/responses?limit=1"
+        val storyCursor = body(call(owner.first, roots))["nextCursor"].asText()
+        val listCursor = body(call(owner.first, listPath))["nextCursor"].asText()
+        error(call(owner.first, "$listPath&cursor=$storyCursor"), 400, "INVALID_CURSOR")
+        error(call(owner.first, "$roots&cursor=$listCursor"), 400, "INVALID_CURSOR")
+        assertEquals("list", body(call(owner.first, "/v1/responses/$listRoot"))["target"]["kind"].asText())
+        for (column in listOf("version", "responses_version")) {
+            val previous = listOf(roots, replies).associateWith { body(call(owner.first, it)) }
+            sql.update("UPDATE app.discussion SET $column=$column+1 WHERE id=?", storyDiscussion)
+            for ((path, page) in previous) {
+                error(call(owner.first, "$path&cursor=${page["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                val current = body(call(owner.first, path))
+                assertEquals(page["items"], current["items"])
+                assertNotEquals(page["snapshot"], current["snapshot"])
+            }
+            body(call(owner.first, "$listPath&cursor=$listCursor"))
+        }
+        val state = body(call(owner.first, "/v1/discussions/story/$id"))
+        assertEquals(2, state["version"].asInt())
+        assertEquals(1, state["responsesVersion"].asInt())
+        assertEquals(1, body(call(owner.first, "/v1/discussions/list/$id"))["version"].asInt())
+    }
+
+    /** 토론 닫기와 숨김이 조회 중 확정되어도 기존 snapshot과 다음 요청의 권한을 섞지 않는다. */
+    @Test
+    fun discussionStateTransitionsOverlapAllReads() {
+        for (state in listOf("closed", "hidden")) {
+            for (mode in listOf("state", "roots", "replies", "detail")) {
+                val owner = member()
+                val id = story(owner.second).first
+                val discussion = fixtureDiscussion("story", id)
+                val root = fixtureResponse(discussion, owner.second)
+                fixtureResponse(discussion, owner.second, root)
+                val path = when (mode) {
+                    "state" -> "/v1/discussions/story/$id"
+                    "roots" -> "/v1/discussions/story/$id/responses"
+                    "replies" -> "/v1/responses/$root/replies"
+                    else -> "/v1/responses/$root"
+                }
+                val before = body(call(owner.first, path))
+                val ready = java.util.concurrent.CountDownLatch(1)
+                val release = java.util.concurrent.CountDownLatch(1)
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                        "SELECT id,state,version,responses_version" to {
+                            ready.countDown()
+                            check(release.await(15, TimeUnit.SECONDS))
+                        },
+                    )
+                    val pending = pool.submit<HttpResponse<String>> { call(owner.first, path) }
+                    assertTrue(ready.await(5, TimeUnit.SECONDS))
+                    assertFalse(pending.isDone)
+                    sql.update("UPDATE app.discussion SET state=?,version=version+1 WHERE id=?", state, discussion)
+                    release.countDown()
+                    assertEquals(before, body(pending.get(15, TimeUnit.SECONDS)))
+                    if (state == "hidden" && mode in setOf("replies", "detail")) {
+                        error(call(owner.first, path), 404, "RESOURCE_UNAVAILABLE")
+                    } else {
+                        val current = body(call(owner.first, path))
+                        if (mode in setOf("state", "roots")) {
+                            val view = if (mode == "state") current else current["discussion"]
+                            assertEquals(state, view["state"].asText())
+                            assertEquals(2, view["version"].asInt())
+                            assertEquals(0, view["responsesVersion"].asInt())
+                            assertFalse(view["canWrite"].asBoolean())
+                            assertEquals(if (state == "hidden") 0 else 1, view["rootCount"].asInt())
+                        }
+                        if (mode != "state") {
+                            if (state == "hidden") {
+                                assertTrue(current["items"].isEmpty)
+                            } else {
+                                val response = if (mode == "detail") current["response"] else current["items"][0]
+                                assertFalse(response["canReply"].asBoolean())
+                                assertFalse(response["canEdit"].asBoolean())
+                                assertTrue(response["canDelete"].asBoolean())
+                            }
+                        }
+                    }
+                    assertEquals(state, sql.queryForObject("SELECT state FROM app.discussion WHERE id=?", String::class.java, discussion))
+                } finally {
+                    release.countDown()
+                    com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                    pool.shutdownNow()
+                    assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                }
+            }
+        }
+    }
+
+    /** 고정 인용의 대상이나 UTF-16 길이가 손상되면 세 조회 모두 원문 노출 없이 실패하고 복구 후 재조회한다. */
+    @Test
+    fun discussionQuoteIntegrityAndRecovery() {
+        val owner = member()
+        val article = story(owner.second)
+        val other = story(owner.second)
+        val discussion = fixtureDiscussion("story", article.first)
+        val root = fixtureResponse(discussion, owner.second)
+        val child = fixtureResponse(discussion, owner.second, root)
+        val quote = "가😀\n본문"
+        for (id in listOf(root, child)) sql.update("INSERT INTO app.response_quote(response_id,story_id,revision_id,representation,start_utf16,end_utf16,text) VALUES(?,?,?,'body',0,?,?)", id, article.first, article.second, quote.length, quote)
+        val paths = listOf("/v1/discussions/story/${article.first}/responses", "/v1/responses/$root/replies", "/v1/responses/$child")
+        val before = paths.associateWith { body(call(owner.first, it)) }
+        for (mode in listOf("story", "length")) {
+            try {
+                if (mode == "story") {
+                    sql.update("UPDATE app.response_quote SET story_id=?,revision_id=? WHERE response_id IN (?,?)", other.first, other.second, root, child)
+                } else {
+                    sql.update("UPDATE app.response_quote SET end_utf16=end_utf16+1 WHERE response_id IN (?,?)", root, child)
+                }
+                val damaged = discussionRows()
+                for (path in paths) {
+                    val response = call(owner.first, path)
+                    error(response, 500, "INTERNAL_ERROR")
+                    assertFalse(response.body().contains(quote))
+                }
+                assertEquals(damaged, discussionRows())
+            } finally {
+                sql.update("UPDATE app.response_quote SET story_id=?,revision_id=?,end_utf16=? WHERE response_id IN (?,?)", article.first, article.second, quote.length, root, child)
+            }
+            for (path in paths) assertEquals(before.getValue(path), body(call(owner.first, path)))
+        }
+        assertEquals(quote, before.getValue(paths.last())["response"]["quote"]["text"].asText())
+        assertEquals(quote.length, before.getValue(paths.last())["response"]["quote"]["end"].asInt())
+    }
+
     /** 답글과 직접 이동 중 부모 경로가 바뀌어도 한 응답의 조상·본문·페이지가 서로 섞이지 않는다. */
     @Test
     fun discussionReplyAndDetailSnapshotKeepAncestry() {
