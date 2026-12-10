@@ -37,7 +37,7 @@ function validateHighlightHeaders(op, headers) {
   validate(op['x-command-schema'], command, 'highlight DELETE command');
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id);
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009');
 // 고정 clear 경로가 가변 storyId 경로에 가려지는 검사기 회귀를 막는다.
 if (operation({path:'/v1/me/reading-history/clear', method:'post'})['x-api-id'] !== 'API-LIB-022') throw new Error('Static path matching failed');
 const observed = new Set();
@@ -192,4 +192,21 @@ for (const [name, value] of [['limit',101], ['limit',null], ['storyIds',[]], ['s
   try { validate(historyParameters.find(p => p.name === name).schema, value, 'history query counterexample'); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('History query counterexample accepted');
 }
-console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));
+
+// 박수 값은 실제 합계·typed target·본인 상한을 독립 필드로 검사한다.
+const clap = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-008');
+reject(clap, v => { v.mine = 51; });
+reject(clap, v => { v.total = null; });
+reject(clap, v => { v.target.kind = 'article'; });
+reject(clap, v => { v.version = -1; });
+// 명령의 현재 결과 union과 필수 CAS 입력을 실제 표본으로 검사한다.
+const clapCommand = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-009');
+reject(clapCommand, v => { v.current = {status:'available',id:v.operationId}; });
+reject(clapCommand, v => { v.current.value.mine = null; });
+reject(clapCommand, v => { v.appliedVersion = 0; });
+reject(clapCommand, v => { v.current.value.total = 9007199254740992; });
+rejectInput('API-COM-009', {...clapCommand.request,action:'toggle'});
+rejectInput('API-COM-009', {...clapCommand.request,expectedContributionVersion:null});
+rejectInput('API-COM-009', {...clapCommand.request,expectedContributionVersion:1.5});
+rejectInput('API-COM-009', {...clapCommand.request,actor:clapCommand.request.operationId});
+console.log(JSON.stringify({operations:ids,samples:samples.length,counterexamples:rejected,result:'passed'}));

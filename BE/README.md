@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**최신 서비스7 열세 번째 묶음 — 2026-12-10:** [S7-R02 박수 추가 재검토·실행·인계](../TODO/BACKEND_REACTION_RESULT.md#reactions-rereview-20261210). COM008/009의 제품 코드는 유지하고 집계/경합/미확정 쓰기 중 조회 시험3개를 보강했다. 현재 검증 결과와 실제 FE/프로젝트/기기·조건부 잔여는 위 단일 기록을 따르며 아래45개/408개는 이전 묶음의 실행 근거다.
+
 **최신 서비스7 추가 재검토 — 2026-12-10:** [S7-L14 읽기 이력 문맥 페이지·receipt·독립 집합 검증](../TODO/BACKEND_LIBRARY_RESULT.md#history-rereview-20261210). 실제 HTTP/PG 시험3개 보강·전체check408개 성공·실패/오류/JUnit skip0. 제품/DDL 불변·bootJar UP-TO-DATE·기존 해시/main305개 byte 일치이며 제품45개와 실제 프로젝트/FE/기기·조건부 잔여는 유지한다. 아래405개는 최초 구현 실행이다.
 
 **최신 서비스7 열두 번째 묶음 — 2026-12-10:** [S7-L13 읽기 이력·서명 방문·개별/전체 삭제](../TODO/BACKEND_LIBRARY_RESULT.md#history-20261210). 네 제품 API를 추가해 누적45개이며 전체check405개 성공·실패/오류/JUnit skip0이다. bootJar는 이번 작업에서 재생성했고 최종 실행은 UP-TO-DATE·현재 main305개 byte 일치다. 실제 Supabase/FE/기기·측정·조건부9행/6사안은 남으며 아래 결과는 과거 근거다.

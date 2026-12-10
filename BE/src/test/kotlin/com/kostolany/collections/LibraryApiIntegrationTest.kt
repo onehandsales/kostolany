@@ -63,6 +63,805 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 다른 기여자를 차단해도 합계는 보존되고 과거 성공은 다른 사용자의 최신 변경을 투영한다. */
+    @Test
+    fun clapOtherContributorBlockAndReplayTotals() {
+        for (kind in listOf("story", "list")) {
+            val owner = member()
+            val viewer = member()
+            val other = member()
+            val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+            val addOperation = UUID.randomUUID()
+            val resetOperation = UUID.randomUUID()
+            body(clap(viewer.first, kind, id, 0, operation = addOperation))
+            repeat(3) { body(clap(other.first, kind, id, it.toLong())) }
+            body(block(viewer.first, other.second, 0, true))
+            val before = clapRows()
+            for (actor in listOf(null, viewer.first, other.first, owner.first)) assertEquals(4, body(call(actor, clapPath(kind, id)))["total"].asInt())
+            assertEquals(before, clapRows())
+            val reset = body(clap(viewer.first, kind, id, 1, "resetMine", resetOperation))
+            assertEquals(3, reset["current"]["value"]["total"].asInt())
+            val oldAdd = body(clap(viewer.first, kind, id, 0, operation = addOperation))
+            assertTrue(oldAdd["replayed"].asBoolean())
+            assertEquals(1, oldAdd["appliedVersion"].asInt())
+            assertEquals(2, oldAdd["current"]["value"]["version"].asInt())
+            assertEquals(0, oldAdd["current"]["value"]["mine"].asInt())
+            assertEquals(3, oldAdd["current"]["value"]["total"].asInt())
+            body(clap(other.first, kind, id, 3, "resetMine"))
+            val oldReset = body(clap(viewer.first, kind, id, 1, "resetMine", resetOperation))
+            assertTrue(oldReset["replayed"].asBoolean())
+            assertEquals(2, oldReset["appliedVersion"].asInt())
+            assertEquals(0, oldReset["current"]["value"]["total"].asInt())
+            assertEquals(0, sql.queryForObject("SELECT sum(count) FROM app.clap_contribution WHERE ${if (kind == "story") "story_id" else "list_id"}=?", Int::class.java, id))
+            assertEquals(1, count("app.clap_contribution", "actor_id", viewer.second))
+            assertEquals(1, count("app.clap_contribution", "actor_id", other.second))
+        }
+    }
+
+    /** 다른 actor의 초기화와 추가가 같은 대상을 두고 경합해도 각 기여와 현재 합계를 보존한다. */
+    @Test
+    fun clapDifferentActorsResetAndAddSerialize() {
+        for (kind in listOf("story", "list")) {
+            for (resetFirst in listOf(true, false)) {
+                val owner = member()
+                val resetting = member()
+                val adding = member()
+                val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+                fixtureClap(resetting.second, kind, id, 20, 1)
+                fixtureClap(adding.second, kind, id, 4, 1)
+                val resetOperation = UUID.randomUUID()
+                val addOperation = UUID.randomUUID()
+
+                /** 본인 기여 전체 초기화의 동일 명령을 유지한다. */
+                val reset = { clap(resetting.first, kind, id, 1, "resetMine", resetOperation) }
+
+                /** 다른 사용자의 한 번 추가를 독립 명령으로 제출한다. */
+                val add = { clap(adding.first, kind, id, 1, operation = addOperation) }
+                val firstActor = if (resetFirst) resetting.second else adding.second
+                val result = ordered("clap_contribution", "UPDATE", "WHEN (NEW.actor_id='$firstActor')", if (resetFirst) reset else add, if (resetFirst) add else reset)
+                assertEquals(if (resetFirst) 4 else 25, body(result.first)["current"]["value"]["total"].asInt())
+                assertEquals(5, body(result.second)["current"]["value"]["total"].asInt())
+                val rows = sql.queryForList("SELECT actor_id,count,version FROM app.clap_contribution WHERE ${if (kind == "story") "story_id" else "list_id"}=?", id).associateBy { it["actor_id"] }
+                assertEquals(0, (rows.getValue(resetting.second)["count"] as Number).toInt())
+                assertEquals(5, (rows.getValue(adding.second)["count"] as Number).toInt())
+                assertTrue(rows.values.all { (it["version"] as Number).toInt() == 2 })
+                for (replay in listOf(reset(), add())) {
+                    val value = body(replay)
+                    assertTrue(value["replayed"].asBoolean())
+                    assertEquals(2, value["appliedVersion"].asInt())
+                    assertEquals(5, value["current"]["value"]["total"].asInt())
+                }
+            }
+        }
+    }
+
+    /** 먼저 시작한 미확정 쓰기와 겹친 조회는 잠금 없이 이전 확정 상태를 읽고 다음 조회에서 변경을 본다. */
+    @Test
+    fun clapReadWhileCommandIsUncommitted() {
+        for (mode in listOf("add", "reset", "block", "private", "delete")) {
+            val owner = member()
+            val viewer = member()
+            val kind = if (mode in setOf("private", "delete")) "list" else "story"
+            val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+            body(clap(viewer.first, kind, id, 0))
+            val table = when (mode) {
+                "block" -> "block"
+                "private", "delete" -> "story_list"
+                else -> "clap_contribution"
+            }
+            val event = if (mode == "block") "INSERT" else "UPDATE"
+            val condition = if (table == "story_list") "NEW.id='$id'" else "NEW.actor_id='${viewer.second}'"
+            admin("CREATE FUNCTION app.clap_read_pause() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_advisory_xact_lock(71239); RETURN NEW; END'; CREATE TRIGGER clap_read_pause BEFORE $event ON app.$table FOR EACH ROW WHEN ($condition) EXECUTE FUNCTION app.clap_read_pause()")
+            val pool = Executors.newFixedThreadPool(2)
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    try {
+                        guard.createStatement().use { it.execute("SELECT pg_advisory_xact_lock(71239)") }
+                        val pending = pool.submit<HttpResponse<String>> {
+                            when (mode) {
+                                "add" -> clap(viewer.first, kind, id, 1)
+                                "reset" -> clap(viewer.first, kind, id, 1, "resetMine")
+                                "block" -> block(viewer.first, owner.second, 0, true)
+                                "private" -> visibility(owner.first, id, 1, "private")
+                                else -> deleteList(owner.first, id, 1)
+                            }
+                        }
+                        awaitLocks(guard, 1)
+                        val read = pool.submit<HttpResponse<String>> { call(viewer.first, clapPath(kind, id)) }
+                        val old = body(read.get(1, TimeUnit.SECONDS))
+                        assertEquals(listOf(1, 1, 1), listOf("mine", "total", "version").map { old[it].asInt() })
+                        assertFalse(pending.isDone)
+                        assertEquals(1, sql.queryForObject("SELECT count FROM app.clap_contribution WHERE actor_id=?", Int::class.java, viewer.second))
+                        guard.commit()
+                        body(pending.get(15, TimeUnit.SECONDS))
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                admin("DROP TRIGGER clap_read_pause ON app.$table; DROP FUNCTION app.clap_read_pause()")
+            }
+            if (mode in setOf("add", "reset")) {
+                val current = body(call(viewer.first, clapPath(kind, id)))
+                assertEquals(if (mode == "add") 2 else 0, current["mine"].asInt())
+                assertEquals(2, current["version"].asInt())
+            } else {
+                error(call(viewer.first, clapPath(kind, id)), 404, "RESOURCE_UNAVAILABLE")
+            }
+        }
+    }
+
+    /** 서로 다른 actor가 같은 대상을 기다려도 합계는 직렬 승인 결과와 정확히 일치한다. */
+    @Test
+    fun clapMultipleActorsSerializeOnTarget() {
+        for (kind in listOf("story", "list")) {
+            val owner = member()
+            val people = List(3) { member() }
+            val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+            val table = if (kind == "story") "story" else "story_list"
+            val pool = Executors.newFixedThreadPool(3)
+            val start = java.util.concurrent.CountDownLatch(1)
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    try {
+                        guard.createStatement().use { it.execute("SELECT id FROM app.$table WHERE id='$id' FOR NO KEY UPDATE") }
+                        val pending = people.map { user ->
+                            pool.submit<HttpResponse<String>> {
+                                check(start.await(5, TimeUnit.SECONDS))
+                                clap(user.first, kind, id, 0)
+                            }
+                        }
+                        start.countDown()
+                        awaitLocks(guard, 3)
+                        assertTrue(pending.none { it.isDone })
+                        guard.commit()
+                        assertEquals(listOf(1, 2, 3), pending.map { body(it.get(15, TimeUnit.SECONDS))["current"]["value"]["total"].asInt() }.sorted())
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                start.countDown()
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+            assertEquals(3, body(call(null, clapPath(kind, id)))["total"].asInt())
+            assertEquals(3, sql.queryForObject("SELECT sum(count) FROM app.clap_contribution WHERE target_kind=? AND ${if (kind == "story") "story_id" else "list_id"}=?", Int::class.java, kind, id))
+        }
+    }
+
+    /** 상대 소유자의 배타 잠금 없이 자기 actor와 대상 원본만으로 기여를 확정한다. */
+    @Test
+    fun clapDoesNotExclusivelyLockForeignOwner() {
+        val owner = member()
+        val viewer = member()
+        for ((kind, id) in listOf("story" to story(owner.second).first, "list" to fixtureList(owner.second))) {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { it.execute("SELECT id FROM app.app_user WHERE id='${owner.second}' FOR NO KEY UPDATE") }
+                    assertEquals(1, body(clap(viewer.first, kind, id, 0))["current"]["value"]["mine"].asInt())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        }
+    }
+
+    /** Block과 add·reset의 양방향 실제 잠금 대기는 먼저 확정된 현재 접근을 따른다. */
+    @Test
+    fun clapOrderedBlockAndCommand() {
+        for (kind in listOf("story", "list")) {
+            for (action in listOf("addOne", "resetMine")) {
+                for (blockFirst in listOf(true, false)) {
+                    val owner = member()
+                    val user = member()
+                    val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+                    val expected = if (action == "resetMine") {
+                        body(clap(user.first, kind, id, 0))
+                        1L
+                    } else {
+                        0L
+                    }
+                    val operation = UUID.randomUUID()
+
+                    /** 같은 요청의 재전송까지 확인할 반응 명령을 유지한다. */
+                    val change = { clap(user.first, kind, id, expected, action, operation) }
+
+                    /** 같은 actor의 Block을 실제 제품 명령으로 확정한다. */
+                    val deny = { block(user.first, owner.second, 0, true) }
+                    val pair = if (blockFirst) ordered("block", "INSERT", "WHEN (NEW.actor_id='${user.second}')", deny, change) else ordered("clap_contribution", if (expected == 0L) "INSERT" else "UPDATE", "WHEN (NEW.actor_id='${user.second}')", change, deny)
+                    body(pair.first)
+                    if (blockFirst) error(pair.second, 404, "RESOURCE_UNAVAILABLE") else body(pair.second)
+                    val row = sql.queryForList("SELECT count,version FROM app.clap_contribution WHERE actor_id=?", user.second)
+                    if (blockFirst && expected == 0L) {
+                        assertTrue(row.isEmpty())
+                    } else {
+                        assertEquals(if (blockFirst || action == "addOne") 1 else 0, (row.single()["count"] as Number).toInt())
+                        assertEquals(expected + if (blockFirst) 0 else 1, (row.single()["version"] as Number).toLong())
+                    }
+                    if (!blockFirst) assertEquals("unavailable", body(change())["current"]["status"].asText())
+                }
+            }
+        }
+    }
+
+    /** 목록 공개 철회·삭제와 다른 사용자의 반응은 목록 잠금에서 양방향으로 직렬화된다. */
+    @Test
+    fun clapOrderedListWithdrawalAndCommand() {
+        for (deleting in listOf(false, true)) {
+            for (action in listOf("addOne", "resetMine")) {
+                for (withdrawFirst in listOf(true, false)) {
+                    val owner = member()
+                    val user = member()
+                    val id = fixtureList(owner.second)
+                    val expected = if (action == "resetMine") {
+                        body(clap(user.first, "list", id, 0))
+                        1L
+                    } else {
+                        0L
+                    }
+                    val operation = UUID.randomUUID()
+
+                    /** 동일한 반응 입력을 경합과 재전송에서 재사용한다. */
+                    val change = { clap(user.first, "list", id, expected, action, operation) }
+
+                    /** 목록 소유자의 공개 철회 또는 삭제를 확정한다. */
+                    val withdraw = { if (deleting) deleteList(owner.first, id, 1) else visibility(owner.first, id, 1, "private") }
+                    val pair = if (withdrawFirst) ordered("story_list", "UPDATE", "WHEN (NEW.id='$id')", withdraw, change) else ordered("clap_contribution", if (expected == 0L) "INSERT" else "UPDATE", "WHEN (NEW.actor_id='${user.second}')", change, withdraw)
+                    body(pair.first)
+                    if (withdrawFirst) error(pair.second, 404, "RESOURCE_UNAVAILABLE") else body(pair.second)
+                    assertEquals(if (withdrawFirst && expected == 0L) 0 else 1, count("app.clap_contribution", "actor_id", user.second))
+                    if (!withdrawFirst) assertEquals("unavailable", body(change())["current"]["status"].asText())
+                    val list = sql.queryForMap("SELECT visibility,deleted_at FROM app.story_list WHERE id=?", id)
+                    if (deleting) assertTrue(list["deleted_at"] != null) else assertEquals("private", list["visibility"])
+                }
+            }
+        }
+    }
+
+    /** 겹친 조회는 접근과 집계를 한 snapshot으로 반환하고 다음 조회는 확정된 변경을 따른다. */
+    @Test
+    fun clapReadSnapshotOverlapsContributionAndAccess() {
+        for (mode in listOf("contribution", "block", "private", "delete")) {
+            val owner = member()
+            val user = member()
+            val kind = if (mode in setOf("private", "delete")) "list" else "story"
+            val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                    "SELECT coalesce(max(count)" to {
+                        ready.countDown()
+                        check(release.await(15, TimeUnit.SECONDS))
+                    },
+                )
+                val pending = pool.submit<HttpResponse<String>> { call(user.first, clapPath(kind, id)) }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                assertFalse(pending.isDone)
+                body(
+                    when (mode) {
+                        "contribution" -> clap(user.first, kind, id, 0)
+                        "block" -> block(user.first, owner.second, 0, true)
+                        "private" -> visibility(owner.first, id, 1, "private")
+                        else -> deleteList(owner.first, id, 1)
+                    },
+                )
+                release.countDown()
+                val old = body(pending.get(15, TimeUnit.SECONDS))
+                assertEquals(listOf(0, 0, 0), listOf("mine", "total", "version").map { old[it].asInt() })
+                if (mode == "contribution") assertEquals(1, body(call(user.first, clapPath(kind, id)))["mine"].asInt()) else error(call(user.first, clapPath(kind, id)), 404, "RESOURCE_UNAVAILABLE")
+            } finally {
+                release.countDown()
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** revision 변경을 기다린 박수는 새 원본을 재조회하며 옛 JOIN snapshot으로 접근을 오판하지 않는다. */
+    @Test
+    fun clapWaitsForCurrentRevision() {
+        val user = member()
+        val article = story(member().second)
+        val replacement = UUID.randomUUID()
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use {
+                        it.execute("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) SELECT '$replacement',story_id,2,kind,title,payload,presentation,content_hash,reading_minutes FROM app.published_revision WHERE id='${article.second}'")
+                        it.execute("UPDATE app.story SET current_revision_id='$replacement' WHERE id='${article.first}'")
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { clap(user.first, "story", article.first, 0) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    assertEquals(1, body(pending.get(15, TimeUnit.SECONDS))["current"]["value"]["mine"].asInt())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(replacement, sql.queryForObject("SELECT current_revision_id FROM app.story WHERE id=?", UUID::class.java, article.first))
+    }
+
+    /** 카드의 실제 합계와 보관 숫자를 분리하고 변경 후 과거 페이지 혼합을 거절한다. */
+    @Test
+    fun clapConnectsCardsAndInvalidatesPages() {
+        val owner = member()
+        val user = member()
+        val base = story(owner.second).first
+        val articles = List(2) { story(owner.second, presentation = """{"bodyCoverage":"captured","interactionLabels":{"claps":18000,"roots":2,"evidenceRef":"synthetic"}}""").first }
+        val list = fixtureList(owner.second)
+        articles.forEachIndexed { index, id ->
+            body(add(owner.first, list, id, index + 1L))
+            sql.update("INSERT INTO app.discovery_placement(id,context_kind,context_story_id,slot,target_kind,story_id,position) VALUES(?,'story',?,'related','story',?,?)", UUID.randomUUID(), base, id, index)
+        }
+        val related = "/v1/stories/$base/related-stories?section=related&limit=1"
+        val items = "/v1/lists/$list/items?limit=1"
+        val pages = listOf(related, items).associateWith { body(call(user.first, it)) }
+        val before = body(call(user.first, "/v1/stories/${articles[0]}"))
+        body(clap(user.first, "story", articles[0], 0))
+        body(clap(owner.first, "story", articles[0], 0))
+        for ((path, page) in pages) {
+            error(call(user.first, "$path&cursor=${page["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+            val first = body(call(user.first, path))["items"][0]
+            val card = if (path == items) first["story"] else first
+            assertEquals(2, card["claps"].asInt())
+            assertEquals(18000, card["referenceDisplay"]["claps"].asInt())
+        }
+        body(clap(user.first, "story", articles[0], 1, "resetMine"))
+        assertEquals(1, body(call(null, related))["items"][0]["claps"].asInt())
+        assertEquals(before, body(call(user.first, "/v1/stories/${articles[0]}")))
+        assertEquals(3L, sql.queryForObject("SELECT version FROM app.story_list WHERE id=?", Long::class.java, list))
+    }
+
+    /** 같은 UUID의 실제 명령과 Reading·Publication 접근을 분리하고 기존 개인 원본을 보존한다. */
+    @Test
+    fun clapTypedWritesAndBusinessPreservation() {
+        val user = member()
+        val author = member()
+        val article = story(author.second)
+        val id = article.first
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','같은 식별자','같은 식별자','','public')", id, author.second)
+        val reading = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        val item = body(add(user.first, reading, id, 1))["current"]["value"]["item"]
+        body(note(user.first, reading, id, UUID.fromString(item["incarnation"].asText()), 1, "보존 메모"))
+        val operation = UUID.randomUUID()
+        body(highlight(user.first, highlightInput(article, 0, operation = operation)))
+        body(visit(user.first, historyContext(user.first, id)))
+        val lifetime = scope(user.first)
+        body(call(user.first, "/v1/me/hidden-stories/$id", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$lifetime"}"""))
+        body(call(user.first, "/v1/me/mutes/writer/${author.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        val tables = listOf("app_user", "profile", "reading_preference", "display_preference", "onboarding_progress", "story", "published_revision", "story_list", "list_item", "list_item_removal", "saved_list", "library_undo_scope", "follow", "mute", "block", "hidden_story", "highlight", "reading_history", "history_story_boundary", "library_user_state", "measurement_receipt", "recognized_measurement")
+        val before = tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) }
+        body(clap(user.first, "story", id, 0, operation = operation))
+        body(clap(user.first, "story", id, 1))
+        body(clap(user.first, "list", id, 0))
+        assertEquals(2, body(call(user.first, clapPath("story", id)))["mine"].asInt())
+        assertEquals(1, body(call(user.first, clapPath("list", id)))["mine"].asInt())
+        body(clap(user.first, "story", id, 2, "resetMine"))
+        body(clap(user.first, "list", reading, 0))
+        error(clap(author.first, "list", reading, 0), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(before, tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) })
+        val publication = UUID.randomUUID()
+        val publicationList = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'합성 출판',?)", publication, "clap-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 목록','출판 목록','','public')", publicationList, publication)
+        body(clap(user.first, "list", publicationList, 0))
+        assertFalse(body(call(user.first, "/v1/lists/$publicationList"))["canManage"].asBoolean())
+        sql.update("UPDATE app.story_list SET visibility='private' WHERE id=?", publicationList)
+        error(clap(user.first, "list", publicationList, 1, "resetMine"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 교착·직렬화 실패의 제한 재시도는 새 거래에서 실행하고 두 번 실패하면 부분 저장 없이 종료한다. */
+    @Test
+    fun clapDatabaseRetryBudgetAndTimeout() {
+        for (state in listOf("40P01", "40001")) {
+            for (always in listOf(false, true)) {
+                val user = member()
+                val id = story(user.second).first
+                val operation = UUID.randomUUID()
+                admin("CREATE SEQUENCE app.clap_retry_attempt; CREATE FUNCTION app.clap_retry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS 'BEGIN IF nextval(''app.clap_retry_attempt'') <= ${if (always) 2 else 1} THEN RAISE EXCEPTION USING ERRCODE=''$state'', MESSAGE=''synthetic retry''; END IF; RETURN NEW; END'; CREATE TRIGGER clap_retry BEFORE INSERT ON app.clap_contribution FOR EACH ROW EXECUTE FUNCTION app.clap_retry()")
+                try {
+                    val result = clap(user.first, "story", id, 0, operation = operation)
+                    if (always) {
+                        error(result, 503, "WRITE_RETRY_REQUIRED")
+                        assertEquals("sameOperation", mapper.readTree(result.body())["retry"].asText())
+                        assertEquals(0, count("app.clap_contribution", "actor_id", user.second))
+                        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='community.clap.command'", Int::class.java, user.second))
+                    } else {
+                        assertEquals(1, body(result)["current"]["value"]["version"].asInt())
+                    }
+                    db.admin().use { c ->
+                        c.createStatement().use { q ->
+                            q.executeQuery("SELECT last_value FROM app.clap_retry_attempt").use { r ->
+                                assertTrue(r.next())
+                                assertEquals(2, r.getInt(1))
+                            }
+                        }
+                    }
+                } finally {
+                    admin("DROP TRIGGER clap_retry ON app.clap_contribution; DROP FUNCTION app.clap_retry(); DROP SEQUENCE app.clap_retry_attempt")
+                }
+                assertEquals(!always, body(clap(user.first, "story", id, 0, operation = operation))["replayed"].asBoolean())
+            }
+        }
+        val user = member()
+        val id = fixtureList(member().second)
+        db.admin().use { guard ->
+            guard.autoCommit = false
+            try {
+                guard.createStatement().use { it.execute("SELECT id FROM app.story_list WHERE id='$id' FOR NO KEY UPDATE") }
+                error(clap(user.first, "list", id, 0), 503, "WRITE_RETRY_REQUIRED")
+                assertEquals(0, count("app.clap_contribution", "actor_id", user.second))
+            } finally {
+                guard.rollback()
+            }
+        }
+    }
+
+    /** 기여 행 수에 비례한 추가 SQL 없이 단일 합계를 읽고 작은 합성 자료의 실행 계획을 보관한다. */
+    @Test
+    fun clapAggregateQueryCountAndPlan() {
+        val user = member()
+        val id = story(user.second).first
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        body(call(user.first, clapPath("story", id)))
+        val small = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        repeat(10) { fixtureClap(member().second, "story", id, 1, 1) }
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        assertEquals(10, body(call(user.first, clapPath("story", id)))["total"].asInt())
+        val large = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        assertEquals(small, large)
+        val plan = sql.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT coalesce(max(count) FILTER (WHERE actor_id=?),0),coalesce(sum(count),0),coalesce(max(version) FILTER (WHERE actor_id=?),0) FROM app.clap_contribution WHERE target_kind='story' AND story_id=?", String::class.java, user.second, user.second, id)
+        val output = java.nio.file.Path.of("build/reports/clap-query-plan.json")
+        java.nio.file.Files.writeString(output, mapper.writeValueAsString(mapOf("smallQueries" to small, "tenContributorsQueries" to large, "plan" to mapper.readTree(plan))))
+    }
+
+    /** 최초 영 초기화도 버전을 남기고 반복 승인·한도·다른 사용자의 합계를 정확히 구분한다. */
+    @Test
+    fun clapCommandLifecycleAndFiftyLimit() {
+        for (kind in listOf("story", "list")) {
+            val user = member()
+            val other = member()
+            val id = if (kind == "story") story(user.second).first else fixtureList(user.second)
+            for (version in 0L..1L) {
+                val value = body(clap(user.first, kind, id, version, "resetMine"))
+                assertEquals(version + 1, value["appliedVersion"].asLong())
+                assertEquals(0, value["current"]["value"]["mine"].asInt())
+            }
+            body(clap(other.first, kind, id, 0))
+            for (count in 1..50) {
+                val value = body(clap(user.first, kind, id, count + 1L))["current"]["value"]
+                assertEquals(count, value["mine"].asInt())
+                assertEquals(count + 1, value["total"].asInt())
+                assertEquals(count + 2, value["version"].asInt())
+            }
+            val before = clapRows()
+            val receipts = count("app.command_receipt", "actor_id", user.second)
+            error(clap(user.first, kind, id, 52), 409, "CLAP_LIMIT_REACHED")
+            assertEquals(before, clapRows())
+            assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+            val reset = body(clap(user.first, kind, id, 52, "resetMine"))["current"]["value"]
+            assertEquals(0, reset["mine"].asInt())
+            assertEquals(1, reset["total"].asInt())
+            assertEquals(53, reset["version"].asInt())
+            assertEquals(2, body(clap(user.first, kind, id, 53))["current"]["value"]["total"].asInt())
+            assertEquals(1, count("app.clap_contribution", "actor_id", user.second))
+        }
+    }
+
+    /** 백 번의 같은 명령과 과거 add·reset 재전송은 후속 의도를 되돌리지 않는다. */
+    @Test
+    fun clapReplayKeepsCurrentIntentAndFingerprint() {
+        val user = member()
+        val id = story(member().second).first
+        val add = UUID.randomUUID()
+        val reset = UUID.randomUUID()
+        body(clap(user.first, "story", id, 0, operation = add))
+        repeat(100) { assertTrue(body(clap(user.first, "story", id, 0, operation = add))["replayed"].asBoolean()) }
+        body(clap(user.first, "story", id, 1, "resetMine", reset))
+        val oldAdd = body(clap(user.first, "story", id, 0, operation = add))
+        assertEquals(1, oldAdd["appliedVersion"].asInt())
+        assertEquals(0, oldAdd["current"]["value"]["mine"].asInt())
+        body(clap(user.first, "story", id, 2))
+        val oldReset = body(clap(user.first, "story", id, 1, "resetMine", reset))
+        assertEquals(2, oldReset["appliedVersion"].asInt())
+        assertEquals(3, oldReset["current"]["value"]["version"].asInt())
+        assertEquals(1, oldReset["current"]["value"]["mine"].asInt())
+        error(clap(user.first, "story", id, 0, "resetMine", add), 409, "OPERATION_CONFLICT")
+        error(clap(user.first, "story", id, 3, operation = add), 409, "OPERATION_CONFLICT")
+        error(clap(user.first, "story", UUID.randomUUID(), 0, operation = add), 409, "OPERATION_CONFLICT")
+        error(clap(user.first, "list", id, 0, operation = add), 409, "OPERATION_CONFLICT")
+        error(clap(user.first, "story", id, 0), 409, "VERSION_CONFLICT")
+        body(clap(member().first, "story", id, 0, operation = add))
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='community.clap.command'", Int::class.java, user.second))
+        assertEquals(2, body(call(user.first, clapPath("story", id)))["total"].asInt())
+    }
+
+    /** 기여 버전 상한은 새 승인만 막고 성공 표식의 확인은 계속 허용한다. */
+    @Test
+    fun clapContributionCapacityAndRecovery() {
+        val user = member()
+        val id = fixtureList(member().second)
+        fixtureClap(user.second, "list", id, 0, 9007199254740990)
+        val operation = UUID.randomUUID()
+        val saved = body(clap(user.first, "list", id, 9007199254740990, operation = operation))
+        assertEquals(9007199254740991, saved["appliedVersion"].asLong())
+        for (action in listOf("addOne", "resetMine")) error(clap(user.first, "list", id, 9007199254740991, action), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(clap(user.first, "list", id, 9007199254740990, operation = operation))["replayed"].asBoolean())
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='community.clap.command'", Int::class.java, user.second))
+        assertEquals(1, body(call(user.first, clapPath("list", id)))["mine"].asInt())
+    }
+
+    /** 필수 필드·타입·중복·권한 주입과 전송 정책을 제품 명령 경계에서 거절한다. */
+    @Test
+    fun clapCommandStrictInputAndAuthentication() {
+        val user = member()
+        val id = story(user.second).first
+        val path = "/v1/reaction-targets/story/$id/clap-commands"
+        val valid = """{"operationId":"${UUID.randomUUID()}","expectedContributionVersion":0,"action":"addOne"}"""
+        error(call(null, path, valid, "POST"), 401, "AUTH_REQUIRED")
+        error(call(authUser(), path, valid, "POST"), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (kind in listOf("service", "anonymous")) error(call(user.first, path, valid, "POST", signed = token(user.first, kind)), 401, "AUTH_INVALID")
+        error(call(user.first, path, valid, "POST", signed = "invalid"), 401, "AUTH_INVALID")
+        for (field in listOf("operationId", "expectedContributionVersion", "action")) {
+            val missing = mapper.readTree(valid) as com.fasterxml.jackson.databind.node.ObjectNode
+            missing.remove(field)
+            error(call(user.first, path, missing.toString(), "POST"), 400, "VALIDATION_FAILED")
+            error(call(user.first, path, (mapper.readTree(valid) as com.fasterxml.jackson.databind.node.ObjectNode).putNull(field).toString(), "POST"), 400, "VALIDATION_FAILED")
+        }
+        val invalid = listOf("{}", valid.replace("\"action\":\"addOne\"", "\"action\":null"), valid.replace("addOne", "toggle"), valid.replace("addOne", ""), valid.replace("\"action\":\"addOne\"", "\"action\":true"), valid.replace("\"expectedContributionVersion\":0", "\"expectedContributionVersion\":null"), valid.replace("\"expectedContributionVersion\":0", "\"expectedContributionVersion\":\"0\""), valid.replace("\"expectedContributionVersion\":0", "\"expectedContributionVersion\":1.5"), valid.replace("\"expectedContributionVersion\":0", "\"expectedContributionVersion\":-1"), valid.replace("\"expectedContributionVersion\":0", "\"expectedContributionVersion\":9007199254740992"), valid.replace("\"operationId\":\"", "\"operationId\":\"bad"), valid.dropLast(1) + ",\"action\":\"resetMine\"}", valid.dropLast(1) + ",\"actor\":\"${user.second}\"}", valid.dropLast(1) + ",\"mine\":50}", valid.dropLast(1) + ",\"sessionId\":\"${UUID.randomUUID()}\"}")
+        for (input in invalid) error(call(user.first, path, input, "POST"), 400, "VALIDATION_FAILED")
+        for (query in listOf("?userId=${user.second}", "?action=addOne&action=resetMine")) error(call(user.first, path + query, valid, "POST"), 400, "VALIDATION_FAILED")
+        error(call(user.first, path, " ".repeat(65537), "POST"), 413, "PAYLOAD_TOO_LARGE")
+        val raw = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString(valid)).build()
+        error(client.send(raw, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        assertEquals(0, count("app.clap_contribution", "actor_id", user.second))
+        error(call(user.first, path, valid, "POST", signed = token(user.first, "missingSession")), 401, "AUTH_INVALID")
+    }
+
+    /** 정상 상호작용 뒤 접근 철회는 새 reset도 막고 과거 성공의 원문 공개만 제한한다. */
+    @Test
+    fun clapRevokedAccessAndOldSuccess() {
+        for (kind in listOf("story", "list")) {
+            val owner = member()
+            val user = member()
+            val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+            val operation = UUID.randomUUID()
+            body(clap(user.first, kind, id, 0, operation = operation))
+            body(block(user.first, owner.second, 0, true))
+            for (action in listOf("addOne", "resetMine")) error(clap(user.first, kind, id, 1, action), 404, "RESOURCE_UNAVAILABLE")
+            val replay = body(clap(user.first, kind, id, 0, operation = operation))
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals("unavailable", replay["current"]["status"].asText())
+            assertFalse(replay["current"].has("value"))
+            body(block(user.first, owner.second, 1, false))
+            assertEquals(1, body(call(user.first, clapPath(kind, id)))["mine"].asInt())
+            if (kind == "list") {
+                body(visibility(owner.first, id, 1, "private"))
+                error(clap(user.first, kind, id, 1, "resetMine"), 404, "RESOURCE_UNAVAILABLE")
+                assertEquals("unavailable", body(clap(user.first, kind, id, 0, operation = operation))["current"]["status"].asText())
+                body(visibility(owner.first, id, 2, "public"))
+                assertEquals(1, body(call(user.first, clapPath(kind, id)))["mine"].asInt())
+                body(call(owner.first, "/v1/lists/$id", method = "DELETE", headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "3")))
+            } else {
+                body(block(user.first, owner.second, 2, true))
+            }
+            error(clap(user.first, kind, id, 1), 404, "RESOURCE_UNAVAILABLE")
+            assertEquals("unavailable", body(clap(user.first, kind, id, 0, operation = operation))["current"]["status"].asText())
+            assertEquals(1, count("app.clap_contribution", "actor_id", user.second))
+        }
+    }
+
+    /** 원본 쓰기 뒤 receipt·현재 결과·지연 commit 실패는 기여와 성공 표식을 모두 되돌린다. */
+    @Test
+    fun clapFailuresRollbackAndRecover() {
+        for (kind in listOf("story", "list")) {
+            for (phase in listOf("receipt", "projection", "commit")) {
+                val user = member()
+                val id = if (kind == "story") story(user.second).first else fixtureList(user.second)
+                for (action in listOf("addOne", "resetMine")) {
+                    val expected = body(call(user.first, clapPath(kind, id)))["version"].asLong()
+                    val operation = UUID.randomUUID()
+                    val before = clapRows()
+                    val receipts = count("app.command_receipt", "actor_id", user.second)
+                    val effect = if (phase == "projection") "REVOKE SELECT ON app.clap_contribution FROM foundation_runtime; RETURN NEW;" else "RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic failure'';"
+                    admin("CREATE FUNCTION app.clap_reject() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS 'BEGIN $effect END'")
+                    val trigger = if (phase == "commit") "CREATE CONSTRAINT TRIGGER clap_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED" else "CREATE TRIGGER clap_reject ${if (phase == "projection") "AFTER" else "BEFORE"} INSERT ON app.command_receipt"
+                    admin("$trigger FOR EACH ROW WHEN (NEW.command_kind='community.clap.command') EXECUTE FUNCTION app.clap_reject()")
+                    try {
+                        error(clap(user.first, kind, id, expected, action, operation), if (phase == "projection") 503 else 500, if (phase == "projection") "COUNT_UNAVAILABLE" else "INTERNAL_ERROR")
+                        assertTrue(sql.queryForObject("SELECT has_table_privilege('foundation_runtime','app.clap_contribution','SELECT')", Boolean::class.java)!!)
+                    } finally {
+                        admin("DROP TRIGGER clap_reject ON app.command_receipt; DROP FUNCTION app.clap_reject(); GRANT SELECT ON app.clap_contribution TO foundation_runtime")
+                    }
+                    assertEquals(before, clapRows())
+                    assertEquals(receipts, count("app.command_receipt", "actor_id", user.second))
+                    assertFalse(body(clap(user.first, kind, id, expected, action, operation))["replayed"].asBoolean())
+                    assertTrue(body(clap(user.first, kind, id, expected, action, operation))["replayed"].asBoolean())
+                }
+            }
+        }
+    }
+
+    /** 실제 actor 잠금 대기에서 최초 생성·동일 명령·서로 다른 입력·같은 버전의 경합을 검증한다. */
+    @Test
+    fun clapConcurrentFirstAndDuplicateCommands() {
+        for (kind in listOf("story", "list")) {
+            for (mode in listOf("first", "duplicate", "conflict", "reset")) {
+                val user = member()
+                val id = if (kind == "story") story(member().second).first else fixtureList(member().second)
+                val operation = UUID.randomUUID()
+                val results = concurrent(user.second, listOf({ clap(user.first, kind, id, 0, operation = operation) }, { clap(user.first, kind, id, 0, if (mode in setOf("conflict", "reset")) "resetMine" else "addOne", if (mode in setOf("duplicate", "conflict")) operation else UUID.randomUUID()) }))
+                if (mode == "duplicate") {
+                    assertEquals(listOf(false, true), results.map { body(it)["replayed"].asBoolean() }.sorted())
+                } else {
+                    assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+                    error(results.single { it.statusCode() == 409 }, 409, if (mode == "conflict") "OPERATION_CONFLICT" else "VERSION_CONFLICT")
+                }
+                val value = body(call(user.first, clapPath(kind, id)))
+                assertEquals(1, value["version"].asInt())
+                assertEquals(1, count("app.clap_contribution", "actor_id", user.second))
+                assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='community.clap.command'", Int::class.java, user.second))
+            }
+        }
+    }
+
+    /** 마지막 한 번의 경쟁은 한 요청만 승인하며 나머지 요청과 상한 초과는 원본을 보존한다. */
+    @Test
+    fun clapConcurrentFiftyBoundary() {
+        val user = member()
+        val id = story(user.second).first
+        fixtureClap(user.second, "story", id, 49, 49)
+        val results = concurrent(user.second, List(2) { { clap(user.first, "story", id, 49) } })
+        assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+        error(results.single { it.statusCode() == 409 }, 409, "VERSION_CONFLICT")
+        error(clap(user.first, "story", id, 50), 409, "CLAP_LIMIT_REACHED")
+        val current = body(call(user.first, clapPath("story", id)))
+        assertEquals(50, current["mine"].asInt())
+        assertEquals(50, current["version"].asInt())
+    }
+
+    /** 응답 본문을 소비하지 않은 성공은 같은 명령과 현재 조회로 확정 여부를 복구한다. */
+    @Test
+    fun clapDiscardedAcknowledgementAndReplayReadFailure() {
+        val user = member()
+        val id = story(user.second).first
+        val operation = UUID.randomUUID()
+        val input = """{"operationId":"$operation","expectedContributionVersion":0,"action":"addOne"}"""
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/reaction-targets/story/$id/clap-commands")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(input)).build()
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        val rows = clapRows()
+        admin("REVOKE SELECT ON app.clap_contribution FROM foundation_runtime")
+        try {
+            error(clap(user.first, "story", id, 0, operation = operation), 503, "COUNT_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.clap_contribution TO foundation_runtime")
+        }
+        assertEquals(rows, clapRows())
+        assertTrue(body(clap(user.first, "story", id, 0, operation = operation))["replayed"].asBoolean())
+        assertEquals(1, body(call(user.first, clapPath("story", id)))["mine"].asInt())
+    }
+
+    /** 제품 명령의 대상과 기여 기대 버전은 각 요청에 명시한다. */
+    private fun clap(subject: UUID?, kind: String, id: UUID, version: Long, action: String = "addOne", operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/reaction-targets/$kind/$id/clap-commands", """{"operationId":"$operation","expectedContributionVersion":$version,"action":"$action"}""", "POST")
+
+    /** 같은 UUID의 글과 목록 기여를 분리하고 guest·본인·다른 회원의 합계와 버전을 읽는다. */
+    @Test
+    fun clapReadTypedTotalsAndNoWrites() {
+        val owner = member()
+        val viewer = member()
+        val id = story(owner.second).first
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility,reference_display) VALUES(?,?,'custom','반응 목록','반응 목록','','public','{\"baselineClaps\":900,\"baselineSaves\":0,\"publishedLabel\":\"보관 날짜\",\"capturedStoryCount\":0,\"evidenceRef\":\"synthetic\"}')", id, owner.second)
+        fixtureClap(owner.second, "story", id, 7, 9)
+        fixtureClap(viewer.second, "story", id, 3, 4)
+        fixtureClap(viewer.second, "list", id, 2, 5)
+        val before = clapRows()
+        val receipts = sql.queryForObject("SELECT count(*) FROM app.command_receipt", Long::class.java)
+        for ((subject, mine, version) in listOf(Triple(null, 0, 0), Triple(owner.first, 7, 9), Triple(viewer.first, 3, 4))) {
+            val value = body(call(subject, clapPath("story", id)))
+            assertEquals("story", value["target"]["kind"].asText())
+            assertEquals(id.toString(), value["target"]["id"].asText())
+            assertEquals(10, value["total"].asInt())
+            assertEquals(mine, value["mine"].asInt())
+            assertEquals(version, value["version"].asInt())
+        }
+        val list = body(call(viewer.first, clapPath("list", id)))
+        assertEquals(2, list["total"].asInt())
+        assertEquals(5, list["version"].asInt())
+        val empty = body(call(viewer.first, clapPath("story", story(owner.second).first)))
+        assertEquals(listOf(0, 0, 0), listOf("mine", "total", "version").map { empty[it].asInt() })
+        assertEquals(before, clapRows())
+        assertEquals(receipts, sql.queryForObject("SELECT count(*) FROM app.command_receipt", Long::class.java))
+    }
+
+    /** 직접 접근은 Unlisted·memberOnly·자기 글을 허용하고 Block과 비공개 목록은 현재 권한으로 거절한다. */
+    @Test
+    fun clapReadAccessAndPublication() {
+        val owner = member()
+        val viewer = member()
+        val article = story(owner.second, visibility = "unlisted", memberOnly = true).first
+        body(call(null, clapPath("story", article)))
+        body(call(owner.first, clapPath("story", article)))
+        val reading = UUID.fromString(body(call(owner.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        body(call(owner.first, clapPath("list", reading)))
+        for (actor in listOf(null, viewer.first)) error(call(actor, clapPath("list", reading)), 404, "RESOURCE_UNAVAILABLE")
+        val list = fixtureList(owner.second)
+        body(call(viewer.first, clapPath("list", list)))
+        body(call(viewer.first, "/v1/me/mutes/writer/${owner.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        body(call(viewer.first, clapPath("story", article)))
+        body(call(viewer.first, clapPath("list", list)))
+        body(block(viewer.first, owner.second, 0, true))
+        for (target in listOf("story" to article, "list" to list)) error(call(viewer.first, clapPath(target.first, target.second)), 404, "RESOURCE_UNAVAILABLE")
+        val publication = UUID.randomUUID()
+        val publicationList = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'합성 출판',?)", publication, "pub-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 반응','출판 반응','','public')", publicationList, publication)
+        body(call(null, clapPath("list", publicationList)))
+        sql.update("UPDATE app.story_list SET visibility='private' WHERE id=?", publicationList)
+        error(call(null, clapPath("list", publicationList)), 404, "RESOURCE_UNAVAILABLE")
+        error(call(owner.first, clapPath("story", UUID.randomUUID())), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 선택 인증과 엄격한 전송 검증은 조회에서도 우회할 수 없다. */
+    @Test
+    fun clapReadRejectsInvalidIdentityAndInput() {
+        val user = member()
+        val path = clapPath("story", story(user.second).first)
+        error(call(null, path, signed = "malformed"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(user.first, path, signed = token(user.first, "service")), 401, "AUTH_INVALID")
+        for (suffix in listOf("?userId=${user.second}", "?kind=story&kind=list", "?limit=1")) error(call(user.first, path + suffix), 400, "VALIDATION_FAILED")
+        error(call(user.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        error(call(user.first, path.replace("/story/", "/article/")), 400, "VALIDATION_FAILED")
+        error(call(user.first, "/v1/reaction-targets/story/bad/claps"), 400, "VALIDATION_FAILED")
+    }
+
+    /** 실제 집계와 개인 접근 조회의 DB 실패를 영이나 guest 성공으로 숨기지 않는다. */
+    @Test
+    fun clapReadFailuresAreClosed() {
+        val user = member()
+        val id = story(member().second).first
+        admin("REVOKE SELECT ON app.clap_contribution FROM foundation_runtime")
+        try {
+            error(call(user.first, clapPath("story", id)), 503, "COUNT_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.clap_contribution TO foundation_runtime")
+        }
+        admin("REVOKE SELECT ON app.block FROM foundation_runtime")
+        try {
+            error(call(user.first, clapPath("story", id)), 503, "FILTER_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.block TO foundation_runtime")
+        }
+        assertEquals(0, count("app.clap_contribution", "actor_id", user.second))
+    }
+
+    /** 박수 조회와 명령은 동일한 typed target 경로를 사용한다. */
+    private fun clapPath(kind: String, id: UUID): String = "/v1/reaction-targets/$kind/$id/claps"
+
+    /** 합성 기여는 제품 시작이 아닌 전용 DB 시험에서만 준비한다. */
+    private fun fixtureClap(actor: UUID, kind: String, id: UUID, count: Int, version: Long) {
+        sql.update("INSERT INTO app.clap_contribution(id,actor_id,target_kind,story_id,list_id,count,version) VALUES(?,?,?,?,?,?,?)", UUID.randomUUID(), actor, kind, id.takeIf { kind == "story" }, id.takeIf { kind == "list" }, count, version)
+    }
+
+    /** 별도 runtime 연결에서 원본 기여 전체를 안정 순서로 확인한다. */
+    private fun clapRows(): List<Map<String, Any>> = sql.queryForList("SELECT * FROM app.clap_contribution ORDER BY id")
+
     /** 페이지마다 새 문맥을 발급해도 snapshot은 유지하며 기준 글 변경은 cursor를 재사용하지 못한다. */
     @Test
     fun historyContextPagesKeepSnapshotAndBindStory() {

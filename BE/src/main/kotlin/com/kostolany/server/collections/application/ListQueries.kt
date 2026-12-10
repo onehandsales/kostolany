@@ -113,9 +113,12 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
     }
 
     /** 현재 목록 접근은 과거 cursor나 canManage 값으로 대체하지 않는다. */
-    fun accessible(actor: UUID?, id: UUID): ListRecord {
-        val row = lists.find(id) ?: listUnavailable()
-        if (row.deletedAt != null || (row.visibility != "public" && !owns(row, actor)) || row.ownerUser in relationships.read(actor).blocked) listUnavailable()
+    fun accessible(actor: UUID?, id: UUID): ListRecord = available(actor, id) ?: listUnavailable()
+
+    /** 명령 replay는 현재 접근 철회만 미가용으로 투영하고 조회 실패는 그대로 전파한다. */
+    fun available(actor: UUID?, id: UUID, lock: Boolean = false): ListRecord? {
+        val row = lists.find(id, lock) ?: return null
+        if (row.deletedAt != null || (row.visibility != "public" && !owns(row, actor)) || row.ownerUser in relationships.read(actor).blocked) return null
         return row
     }
 

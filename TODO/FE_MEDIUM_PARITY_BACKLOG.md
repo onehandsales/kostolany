@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 박수 `S7-R01~02` — 2026-12-10: [COM008/009 구현·추가 재검토와 FE adapter 인계](BACKEND_REACTION_RESULT.md#reactions-rereview-20261210). 기존 아이콘/연타/Undo UI는 유지한다. article→story UUID, 기여 version·operationId·순차 addOne/resetMine, 결과 불명 재확인·충돌 재조회·계정 전환/늦은 응답 폐기와 보관 baseline의 별도 표시를 실제 연결 단계에서 검증한다. FE/기기·실제 공급자 성공으로 집계하지 않는다.
+
 서비스7 읽기 이력 추가 재검토 `S7-L14` — 2026-12-10: [문맥 페이지·명령 종류별 receipt·독립 집합 상한 시험](BACKEND_LIBRARY_RESULT.md#history-rereview-20261210)을 보강했다. 제품/FE 계약은 불변이며 S7-L13의 서버 문맥/버전 변환·실제 활성 화면·계정 전환/늦은 응답·실제 연결 후속을 유지한다.
 
 서비스7 읽기 이력 `S7-L13` — 2026-12-10: [LIB019~022 구현·검증과 FE adapter 인계](BACKEND_LIBRARY_RESULT.md#history-20261210). 기존 이력/삭제/활성 방문/Viewed UI 구현은 유지한다. 서버 UUID·서명 방문 문맥·인증 session·집합/글별/clear 버전, 동일 token/operation 재확인과 계정/화면 수명이 지난 응답 폐기는 실제 연결 후속이다. 최근500·클라이언트 시각을 서버 보존 정책으로 사용하지 않으며 방문 저장을 실제 읽기 측정으로 집계하지 않는다. FE/medium·기존 timeout/기기 판정은 변경하지 않았다.
