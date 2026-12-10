@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 추가 재검토 — 2026-12-10:** [S7-D04 응답 본문 trim 경계 수정·회귀·커밋 인계](../TODO/BACKEND_DISCUSSION_RESULT.md#response-commands-rereview-20261210). FE와 다른 NEL 앞 공백 처리 오류를 재현·수정했으며 현재 검사 결과와 원본 보존·실제 연결 잔여는 위 기록을 따른다. 아래502개는 S7-D03의 실행 근거다.
+
+**서비스7 열다섯 번째 묶음 — 2026-12-10:** [S7-D03 응답 작성·편집·삭제3개 API](../TODO/BACKEND_DISCUSSION_RESULT.md#response-commands-20261210). 현재 제품 HTTP54개이며 기능별 실행·전체 검사·별도 검토의 최신 판정은 단일 기록을 따른다. FE/실제 공급자·기기 연결과 조건부9행/6사안은 잔여다. 아래51개/466개와 커밋 인계는 이전 실행 이력이다.
+
 **최신 추가 재검토 — 2026-12-10:** [S7-D02 토론 버전·상태 변경 경합·구절 무결성 시험3개 보강](../TODO/BACKEND_DISCUSSION_RESULT.md#discussion-rereview-20261210). 제품51개·제품 코드/DDL/OpenAPI는 불변이며 이번 실행·커밋 인계와 실제 연결 잔여는 위 기록을 따른다. 아래463개는 최초 구현 실행이다.
 
 **최신 서비스7 열네 번째 묶음 — 2026-12-10:** [S7-D01 토론·응답 조회4개 API와 검증·후속 조건](../TODO/BACKEND_DISCUSSION_RESULT.md#discussion-final-20261210). 제품 API51개이며 실행 결과·현재 권한/표시/집계/페이지·실제 연결 잔여는 단일 기록을 따른다. 아래47개/434개와 이전 수치는 당시 실행 근거다.
@@ -52,7 +56,7 @@
 
 `com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/이력·집합/삭제 경계와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율하며 infrastructure는 독립 방문 문맥 서명을 담당한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 담당한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections7개로 **19개, HTTP 연산은51개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
+- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections8개로 **20개, HTTP 연산은54개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.

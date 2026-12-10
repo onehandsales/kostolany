@@ -37,7 +37,7 @@ function validateHighlightHeaders(op, headers) {
   validate(op['x-command-schema'], command, 'highlight DELETE command');
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013');
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-014','API-COM-015','API-COM-016');
 // 고정 clear 경로가 가변 storyId 경로에 가려지는 검사기 회귀를 막는다.
 if (operation({path:'/v1/me/reading-history/clear', method:'post'})['x-api-id'] !== 'API-LIB-022') throw new Error('Static path matching failed');
 const observed = new Set();
@@ -49,7 +49,7 @@ for (const sample of samples) {
   if (sample.status === 200) {
     observed.add(op['x-api-id']);
     if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
-    if (['API-LIB-018','API-LIB-021'].includes(op['x-api-id'])) validateHighlightHeaders(op, sample.commandHeaders);
+    if (['API-LIB-018','API-LIB-021','API-COM-016'].includes(op['x-api-id'])) validateHighlightHeaders(op, sample.commandHeaders);
     if (['API-LIB-019','API-COM-010','API-COM-011','API-COM-012','API-COM-013'].includes(op['x-api-id'])) {
       if (!sample.query || typeof sample.query !== 'object') throw new Error('Missing query sample');
       for (const [name, value] of Object.entries(sample.query)) {
@@ -235,5 +235,40 @@ for (const [name, value] of [['limit',101],['limit',null],['preview','true'],['s
   let failed = false;
   try { validate(parameter.schema, value, 'discussion query counterexample'); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('Discussion query counterexample accepted');
+}
+// 응답 명령의 nullable와 현재 결과 union을 실제 성공 표본의 작은 위반으로 확인한다.
+for (const id of ['API-COM-014','API-COM-015','API-COM-016']) {
+  const sample = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === id && s.response.current.status === 'available');
+  reject(sample, v => { v.appliedVersion = -1; });
+  reject(sample, v => { delete v.current.value.quote; });
+  reject(sample, v => { v.current.value.body = false; });
+  reject(sample, v => { v.current.value.version = 1.5; });
+  reject(sample, v => { v.current.value.author = null; });
+  reject(sample, v => { v.current = {status:'deleted'}; });
+  reject(sample, v => { v.current = {status:'unavailable',id:v.current.value.id,value:v.current.value}; });
+}
+// 입력 스키마는 필수 nullable의 생략과 명시 null 및 UTF-16 한도를 구분한다.
+function rejectResponseRequest(sample, mutate) {
+  const value = JSON.parse(JSON.stringify(sample.request));
+  mutate(value);
+  let failed = false;
+  try { validate(operation(sample).requestBody.content['application/json'].schema, value, 'response request counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Response request counterexample accepted');
+}
+const responseCreate = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-014');
+const responseEdit = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-015');
+for (const field of ['operationId','body','parentId','quote']) rejectResponseRequest(responseCreate, v => { delete v[field]; });
+for (const sample of [responseCreate,responseEdit]) {
+  rejectResponseRequest(sample, v => { v.body = null; });
+  rejectResponseRequest(sample, v => { v.body = '😀'.repeat(2501); });
+  rejectResponseRequest(sample, v => { v.authorId = '00000000-0000-4000-8000-000000000000'; });
+}
+rejectResponseRequest(responseEdit, v => { v.expectedVersion = null; });
+rejectResponseRequest(responseEdit, v => { v.quote = null; });
+const responseDelete = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-016');
+for (const headers of [{...responseDelete.commandHeaders,'X-Expected-Version':'01'},{...responseDelete.commandHeaders,'X-Expected-Version':'9007199254740992'},{...responseDelete.commandHeaders,'Idempotency-Key':null},{...responseDelete.commandHeaders,'Idempotency-Key':['duplicate','duplicate']}]) {
+  let failed = false;
+  try { validateHighlightHeaders(operation(responseDelete), headers); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Response DELETE counterexample accepted');
 }
 console.log(JSON.stringify({operations:ids,samples:samples.length,counterexamples:rejected,result:'passed'}));

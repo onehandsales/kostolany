@@ -63,6 +63,1164 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 실제 작성은 토론을 만들고 재전송은 같은 식별자를 반환하며 다단계 조회에 연결된다. */
+    @Test
+    fun responseCreateAndReplyLifecycle() {
+        val owner = member()
+        val writer = member()
+        val story = story(owner.second).first
+        val path = "/v1/discussions/story/$story/responses"
+        val operation = UUID.randomUUID()
+        val input = responseCreateInput(operation, " \uFEFF가😀\n본문 \u00A0")
+        val root = body(call(writer.first, path, input, "POST"))
+        val value = root["current"]["value"]
+        val id = UUID.fromString(value["id"].asText())
+        assertEquals("가😀\n본문", value["body"].asText())
+        assertEquals(writer.second.toString(), value["author"]["id"].asText())
+        assertEquals(1, root["appliedVersion"].asInt())
+        assertEquals(id.toString(), body(call(writer.first, path, input, "POST"))["current"]["value"]["id"].asText())
+        assertTrue(body(call(writer.first, path, input, "POST"))["replayed"].asBoolean())
+        error(call(writer.first, path, responseCreateInput(operation, "변경"), "POST"), 409, "OPERATION_CONFLICT")
+        val child = body(call(owner.first, path, responseCreateInput(parent = id), "POST"))["current"]["value"]["id"].asText()
+        val grand = body(call(writer.first, path, responseCreateInput(parent = UUID.fromString(child)), "POST"))["current"]["value"]["id"].asText()
+        val detail = body(call(null, "/v1/responses/$grand"))
+        assertEquals(listOf(id.toString(), child), detail["ancestorIds"].map { it.asText() })
+        val discussion = body(call(null, "/v1/discussions/story/$story"))
+        assertEquals(1, discussion["version"].asInt())
+        assertEquals(3, discussion["responsesVersion"].asInt())
+        assertEquals(1, discussion["rootCount"].asInt())
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, writer.second, operation))
+        assertEquals(1, body(call(null, "/v1/responses/$id/replies"))["items"].size())
+    }
+
+    /** 작성 입력은 명시 null과 원시 UTF-16 한도 및 신원 주입을 엄격하게 구분한다. */
+    @Test
+    fun responseCreateInputAndAuthentication() {
+        val owner = member()
+        val story = story(owner.second).first
+        val path = "/v1/discussions/story/$story/responses"
+        val input = responseCreateInput()
+        error(call(null, path, input, "POST"), 401, "AUTH_REQUIRED")
+        error(call(owner.first, path, input, "POST", signed = "broken"), 401, "AUTH_INVALID")
+        for (field in listOf("operationId", "body", "parentId", "quote")) {
+            val node = mapper.readTree(input).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+            node.remove(field)
+            error(call(owner.first, path, node.toString(), "POST"), 400, "VALIDATION_FAILED")
+        }
+        for (text in listOf("", "\uFEFF\u00A0\n", "a".repeat(5001), "😀".repeat(2501), "x\u0000")) {
+            error(call(owner.first, path, responseCreateInput(text = text), "POST"), 400, "VALIDATION_FAILED")
+        }
+        error(call(owner.first, path, input.replace("새 응답", "\\uD800"), "POST"), 400, "VALIDATION_FAILED")
+        for (extra in listOf("author", "actor", "version", "relevance", "reference")) {
+            val node = mapper.readTree(input).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>().put(extra, "injected")
+            error(call(owner.first, path, node.toString(), "POST"), 400, "VALIDATION_FAILED")
+        }
+        error(call(owner.first, "$path?unknown=x", input, "POST"), 400, "VALIDATION_FAILED")
+        error(call(owner.first, path, input.replace("\"body\":", "\"body\":\"duplicate\",\"body\":"), "POST"), 400, "VALIDATION_FAILED")
+        val result = body(call(owner.first, path, responseCreateInput(text = "😀".repeat(2500)), "POST"))
+        assertEquals(5000, result["current"]["value"]["body"].asText().length)
+    }
+
+    /** 부모와 조상 및 소유자 차단을 검증하고 삭제 조상 아래의 정상 부모는 유지한다. */
+    @Test
+    fun responseCreateParentBoundaries() {
+        val owner = member()
+        val writer = member()
+        val story = story(owner.second).first
+        val discussion = fixtureDiscussion("story", story)
+        val deleted = fixtureResponse(discussion, writer.second, deleted = true)
+        val child = fixtureResponse(discussion, writer.second, deleted)
+        val hidden = fixtureResponse(discussion, writer.second, hidden = true)
+        val hiddenChild = fixtureResponse(discussion, writer.second, hidden)
+        val foreign = fixtureResponse(fixtureDiscussion("story", story(owner.second).first), writer.second)
+        val path = "/v1/discussions/story/$story/responses"
+        for (parent in listOf(deleted, hidden, hiddenChild, foreign, UUID.randomUUID())) {
+            error(call(writer.first, path, responseCreateInput(parent = parent), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+        }
+        body(call(writer.first, path, responseCreateInput(parent = child), "POST"))
+        body(block(owner.first, writer.second, 0, true))
+        error(call(owner.first, path, responseCreateInput(parent = child), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+        body(call(writer.first, path, responseCreateInput(parent = child), "POST"))
+        sql.update("UPDATE app.discussion SET state='closed' WHERE id=?", discussion)
+        error(call(writer.first, path, responseCreateInput(), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", discussion)
+        error(call(writer.first, path, responseCreateInput(), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+    }
+
+    /** 구절은 현재 불변 표현의 정확한 범위만 저장하고 개인 강조를 생성하지 않는다. */
+    @Test
+    fun responseCreateQuoteValidation() {
+        val owner = member()
+        val writer = member()
+        val text = "가😀\n본문"
+        val story = story(owner.second, payload = mapper.writeValueAsString(mapOf("blocks" to listOf(mapOf("kind" to "text", "text" to text, "bold" to false, "highlight" to null)))))
+        val quote = mapOf("storyId" to story.first, "contentVersion" to "cv1:${story.second}:body", "start" to 0, "end" to text.length, "text" to text)
+        val path = "/v1/discussions/story/${story.first}/responses"
+        val operation = UUID.randomUUID()
+        val input = responseCreateInput(operation, quote = quote)
+        val result = body(call(writer.first, path, input, "POST"))["current"]["value"]
+        assertEquals(text, result["quote"]["text"].asText())
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.highlight WHERE owner_id=?", Int::class.java, writer.second))
+        for (changed in listOf(quote + ("text" to "변조"), quote + ("start" to 3), quote + ("contentVersion" to "cv1:${UUID.randomUUID()}:body"))) {
+            error(call(writer.first, path, responseCreateInput(quote = changed), "POST"), 409, "PASSAGE_CHANGED")
+        }
+        error(call(writer.first, path, responseCreateInput(quote = quote + ("storyId" to UUID.randomUUID())), "POST"), 400, "VALIDATION_FAILED")
+        error(call(writer.first, path, responseCreateInput(quote = quote + ("text" to " \uFEFF\u00a0")), "POST"), 400, "VALIDATION_FAILED")
+        body(block(writer.first, owner.second, 0, true))
+        assertEquals("unavailable", body(call(writer.first, path, input, "POST"))["current"]["status"].asText())
+    }
+
+    /** 최초 작성 경쟁은 대상 잠금으로 토론 하나와 명령별 응답 하나만 확정한다. */
+    @Test
+    fun responseCreateConcurrentFirstAndReplay() {
+        val owner = member()
+        val writer = member()
+        val story = story(owner.second).first
+        val path = "/v1/discussions/story/$story/responses"
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val input = responseCreateInput()
+            val pending = (0..3).map {
+                pool.submit<HttpResponse<String>> {
+                    assertTrue(gate.await(10, TimeUnit.SECONDS))
+                    call(writer.first, path, input, "POST")
+                }
+            }
+            gate.countDown()
+            val results = pending.map { body(it.get(20, TimeUnit.SECONDS)) }
+            assertEquals(1, results.count { !it["replayed"].asBoolean() })
+            assertEquals(1, results.map { it["current"]["value"]["id"].asText() }.toSet().size)
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.discussion WHERE story_id=?", Int::class.java, story))
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.response r JOIN app.discussion d ON d.id=r.discussion_id WHERE d.story_id=?", Int::class.java, story))
+        } finally {
+            gate.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 실제 쓰기 실패는 최초 토론과 응답 및 인용까지 전부 롤백한다. */
+    @Test
+    fun responseCreateReceiptFailureAndVersionLimit() {
+        val owner = member()
+        val story = story(owner.second).first
+        val path = "/v1/discussions/story/$story/responses"
+        val input = responseCreateInput()
+        val before = discussionRows()
+        admin("REVOKE INSERT ON app.command_receipt FROM foundation_runtime")
+        try {
+            assertEquals(503, call(owner.first, path, input, "POST").statusCode())
+        } finally {
+            admin("GRANT INSERT ON app.command_receipt TO foundation_runtime")
+        }
+        assertEquals(before, discussionRows())
+        val created = body(call(owner.first, path, input, "POST"))
+        val discussion = UUID.fromString(created["current"]["value"]["discussionId"].asText())
+        sql.update("UPDATE app.discussion SET responses_version=9007199254740990 WHERE id=?", discussion)
+        val last = responseCreateInput()
+        body(call(owner.first, path, last, "POST"))
+        error(call(owner.first, path, responseCreateInput(), "POST"), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(call(owner.first, path, last, "POST"))["replayed"].asBoolean())
+        assertEquals(9007199254740991L, sql.queryForObject("SELECT responses_version FROM app.discussion WHERE id=?", Long::class.java, discussion))
+    }
+
+    /** 토론 종료가 먼저 잠근 경우 대기 중인 새 작성은 확정 상태를 재검사한다. */
+    @Test
+    fun responseCreateWaitsForClosedDiscussion() {
+        val owner = member()
+        val writer = member()
+        val story = story(owner.second).first
+        val discussion = fixtureDiscussion("story", story)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { it.execute("UPDATE app.discussion SET state='closed' WHERE id='$discussion'") }
+                    val pending = pool.submit<HttpResponse<String>> { call(writer.first, "/v1/discussions/story/$story/responses", responseCreateInput(), "POST") }
+                    awaitLocks(guard, 1)
+                    guard.commit()
+                    error(pending.get(20, TimeUnit.SECONDS), 409, "RESPONSE_NOT_WRITABLE")
+                } finally {
+                    guard.rollback()
+                }
+            }
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response WHERE discussion_id=?", Int::class.java, discussion))
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 글과 목록의 같은 식별자는 별개이며 Reading과 Publication의 기존 접근을 적용한다. */
+    @Test
+    fun responseCreateTypedTargetAccess() {
+        val owner = member()
+        val writer = member()
+        val id = story(owner.second, visibility = "unlisted").first
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','응답 목록','응답 목록','','public')", id, owner.second)
+        val ids = listOf("story", "list").map { kind -> body(call(writer.first, "/v1/discussions/$kind/$id/responses", responseCreateInput(), "POST"))["current"]["value"]["discussionId"].asText() }
+        assertEquals(2, ids.toSet().size)
+        val reading = sql.queryForObject("SELECT id FROM app.story_list WHERE owner_user_id=? AND kind='reading'", UUID::class.java, owner.second)
+        body(call(owner.first, "/v1/discussions/list/$reading/responses", responseCreateInput(), "POST"))
+        error(call(writer.first, "/v1/discussions/list/$reading/responses", responseCreateInput(), "POST"), 404, "RESOURCE_UNAVAILABLE")
+        body(block(writer.first, owner.second, 0, true))
+        for (kind in listOf("story", "list")) error(call(writer.first, "/v1/discussions/$kind/$id/responses", responseCreateInput(), "POST"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 편집은 고정 인용과 작성 순서를 보존하며 새 승인과 과거 성공을 구분한다. */
+    @Test
+    fun responseEditLifecycleAndQuote() {
+        val owner = member()
+        val story = story(owner.second)
+        val quote = mapOf<String, Any?>("storyId" to story.first, "contentVersion" to "cv1:${story.second}:body", "start" to 0, "end" to 2, "text" to "본문")
+        val input = responseCreateInput(quote = quote)
+        val created = body(call(owner.first, "/v1/discussions/story/${story.first}/responses", input, "POST"))["current"]["value"]
+        val id = created["id"].asText()
+        val path = "/v1/responses/$id"
+        val first = responseEditInput(1, "\uFEFF가 😀\n본문\u00a0")
+        val edited = body(call(owner.first, path, first, "PATCH"))["current"]["value"]
+        assertEquals("가 😀\n본문", edited["body"].asText())
+        assertEquals(created["quote"], edited["quote"])
+        assertEquals(created["createdAt"], edited["createdAt"])
+        assertEquals(created["parentId"], edited["parentId"])
+        assertFalse(edited["editedAt"].isNull)
+        val same = body(call(owner.first, path, responseEditInput(2, edited["body"].asText()), "PATCH"))
+        assertEquals(3, same["appliedVersion"].asInt())
+        assertEquals(edited["editedAt"], same["current"]["value"]["editedAt"])
+        val replay = body(call(owner.first, path, first, "PATCH"))
+        assertEquals(2, replay["appliedVersion"].asInt())
+        assertEquals(3, replay["current"]["value"]["version"].asInt())
+        assertTrue(replay["replayed"].asBoolean())
+        error(call(owner.first, path, first.replace("본문", "다른문장"), "PATCH"), 409, "OPERATION_CONFLICT")
+        error(call(owner.first, path, responseEditInput(1), "PATCH"), 409, "VERSION_CONFLICT")
+        assertEquals(3, body(call(null, "/v1/discussions/story/${story.first}"))["responsesVersion"].asInt())
+        val oldCreate = body(call(owner.first, "/v1/discussions/story/${story.first}/responses", input, "POST"))
+        assertEquals(edited["body"], oldCreate["current"]["value"]["body"])
+    }
+
+    /** 편집 입력은 권한 필드와 null 및 잘못된 버전을 거절하고 타인 원문을 보존한다. */
+    @Test
+    fun responseEditInputAndOwnership() {
+        val owner = member()
+        val other = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        val path = "/v1/responses/$id"
+        val input = responseEditInput(1)
+        error(call(null, path, input, "PATCH"), 401, "AUTH_REQUIRED")
+        error(call(other.first, path, input, "PATCH"), 403, "ACTION_NOT_ALLOWED")
+        for (field in listOf("operationId", "expectedVersion", "body")) {
+            val missing = mapper.readTree(input).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>().also { it.remove(field) }
+            error(call(owner.first, path, missing.toString(), "PATCH"), 400, "VALIDATION_FAILED")
+            missing.putNull(field)
+            error(call(owner.first, path, missing.toString(), "PATCH"), 400, "VALIDATION_FAILED")
+        }
+        for (field in listOf("author", "parentId", "quote", "relevance", "reference")) error(call(owner.first, path, input.dropLast(1) + ",\"$field\":null}", "PATCH"), 400, "VALIDATION_FAILED")
+        for (version in listOf(-1L, 9007199254740992L)) error(call(owner.first, path, responseEditInput(version), "PATCH"), 400, "VALIDATION_FAILED")
+        for (text in listOf(" \u00a0\uFEFF\n", "x".repeat(5001), "😀".repeat(2501))) error(call(owner.first, path, responseEditInput(1, text), "PATCH"), 400, "VALIDATION_FAILED")
+        error(call(owner.first, "$path?unknown=1", input, "PATCH"), 400, "VALIDATION_FAILED")
+        error(call(owner.first, path, input.dropLast(1) + ",\"body\":\"dup\"}", "PATCH"), 400, "VALIDATION_FAILED")
+        assertEquals("합성 응답", sql.queryForObject("SELECT body FROM app.response WHERE id=?", String::class.java, id))
+    }
+
+    /** 전체 상태와 개별 숨김 및 삭제를 구분하고 성공 재전송은 새 편집으로 실행하지 않는다. */
+    @Test
+    fun responseEditStateAndReplay() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        val path = "/v1/responses/$id"
+        val input = responseEditInput(1)
+        body(call(owner.first, path, input, "PATCH"))
+        for (state in listOf("closed", "hidden")) {
+            sql.update("UPDATE app.discussion SET state=? WHERE id=?", state, discussion)
+            error(call(owner.first, path, responseEditInput(2), "PATCH"), 409, "RESPONSE_NOT_WRITABLE")
+            val replay = body(call(owner.first, path, input, "PATCH"))
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals(if (state == "closed") "available" else "unavailable", replay["current"]["status"].asText())
+        }
+        sql.update("UPDATE app.discussion SET state='open' WHERE id=?", discussion)
+        sql.update("UPDATE app.response SET hidden=true WHERE id=?", id)
+        error(call(owner.first, path, responseEditInput(2), "PATCH"), 409, "RESPONSE_NOT_WRITABLE")
+        sql.update("UPDATE app.response SET hidden=false,deleted=true,body=null WHERE id=?", id)
+        error(call(owner.first, path, responseEditInput(2), "PATCH"), 409, "RESPONSE_REMOVED")
+        assertTrue(body(call(owner.first, path, input, "PATCH"))["current"]["value"]["deleted"].asBoolean())
+    }
+
+    /** 응답과 조회 버전의 상한을 각각 검사하고 receipt 실패는 편집 전체를 롤백한다. */
+    @Test
+    fun responseEditRollbackAndCaps() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        val path = "/v1/responses/$id"
+        val input = responseEditInput(1)
+        val before = discussionRows()
+        admin("REVOKE INSERT ON app.command_receipt FROM foundation_runtime")
+        try {
+            assertEquals(503, call(owner.first, path, input, "PATCH").statusCode())
+        } finally {
+            admin("GRANT INSERT ON app.command_receipt TO foundation_runtime")
+        }
+        assertEquals(before, discussionRows())
+        body(call(owner.first, path, input, "PATCH"))
+        sql.update("UPDATE app.response SET version=9007199254740990 WHERE id=?", id)
+        val last = responseEditInput(9007199254740990)
+        body(call(owner.first, path, last, "PATCH"))
+        error(call(owner.first, path, responseEditInput(9007199254740991), "PATCH"), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(call(owner.first, path, last, "PATCH"))["replayed"].asBoolean())
+        sql.update("UPDATE app.response SET version=1 WHERE id=?", id)
+        sql.update("UPDATE app.discussion SET responses_version=9007199254740991 WHERE id=?", discussion)
+        error(call(owner.first, path, responseEditInput(1), "PATCH"), 409, "VERSION_EXHAUSTED")
+    }
+
+    /** 같은 버전의 동시 편집은 하나만 승인하고 독립 연결에서 최종 원문을 확인한다. */
+    @Test
+    fun responseEditConcurrentCas() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        val pool = Executors.newFixedThreadPool(2)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        try {
+            val pending = (1..2).map { n ->
+                pool.submit<HttpResponse<String>> {
+                    assertTrue(gate.await(10, TimeUnit.SECONDS))
+                    call(owner.first, "/v1/responses/$id", responseEditInput(1, "수정$n"), "PATCH")
+                }
+            }
+            gate.countDown()
+            val results = pending.map { it.get(20, TimeUnit.SECONDS) }
+            assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+            error(results.single { it.statusCode() == 409 }, 409, "VERSION_CONFLICT")
+            val accepted = body(results.single { it.statusCode() == 200 })["current"]["value"]
+            assertEquals(accepted["body"].asText(), sql.queryForObject("SELECT body FROM app.response WHERE id=?", String::class.java, id))
+            assertEquals(2, sql.queryForObject("SELECT version FROM app.response WHERE id=?", Int::class.java, id))
+        } finally {
+            gate.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 삭제는 인용과 활성 반응을 정리하고 작성자와 다른 사용자의 자식을 유지한다. */
+    @Test
+    fun responseDeletePayloadReactionAndChildren() {
+        val owner = member()
+        val other = member()
+        val inactive = member()
+        val story = story(owner.second)
+        val quote = mapOf<String, Any?>("storyId" to story.first, "contentVersion" to "cv1:${story.second}:body", "start" to 0, "end" to 2, "text" to "본문")
+        val create = responseCreateInput(quote = quote)
+        val root = body(call(owner.first, "/v1/discussions/story/${story.first}/responses", create, "POST"))["current"]["value"]
+        val id = UUID.fromString(root["id"].asText())
+        val discussion = UUID.fromString(root["discussionId"].asText())
+        val child = fixtureResponse(discussion, other.second, id)
+        sql.update("UPDATE app.response SET reference_display=?::jsonb WHERE id=?", """{"baselineClaps":12,"dateLabel":"보관 날짜","evidenceRef":"synthetic"}""", id)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,true,3),(?,?,false,7)", other.second, id, inactive.second, id)
+        val operation = UUID.randomUUID()
+        val result = body(deleteResponse(owner.first, id, 1, operation))
+        val value = result["current"]["value"]
+        assertTrue(value["deleted"].asBoolean())
+        assertTrue(value["body"].isNull && value["quote"].isNull && value["referenceClaps"].isNull)
+        assertEquals(root["author"], value["author"])
+        assertEquals(1, value["childCount"].asInt())
+        assertEquals("보관 날짜", value["dateLabel"].asText())
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response_quote WHERE response_id=?", Int::class.java, id))
+        assertEquals(4L, sql.queryForObject("SELECT version FROM app.response_reaction WHERE actor_id=? AND response_id=?", Long::class.java, other.second, id))
+        assertEquals(7L, sql.queryForObject("SELECT version FROM app.response_reaction WHERE actor_id=? AND response_id=?", Long::class.java, inactive.second, id))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=? AND active", Int::class.java, id))
+        assertEquals(id.toString(), body(call(other.first, "/v1/responses/$child"))["ancestorIds"][0].asText())
+        assertEquals(0, body(call(null, "/v1/discussions/story/${story.first}"))["rootCount"].asInt())
+        assertEquals(1, body(call(null, "/v1/discussions/story/${story.first}/responses"))["items"].size())
+        assertTrue(body(deleteResponse(owner.first, id, 1, operation))["replayed"].asBoolean())
+        assertTrue(body(call(owner.first, "/v1/discussions/story/${story.first}/responses", create, "POST"))["current"]["value"]["deleted"].asBoolean())
+        error(deleteResponse(owner.first, id, 2), 409, "RESPONSE_REMOVED")
+        error(deleteResponse(owner.first, id, 2, operation), 409, "OPERATION_CONFLICT")
+        error(call(owner.first, "/v1/responses/$id", responseEditInput(2), "PATCH"), 409, "RESPONSE_REMOVED")
+    }
+
+    /** 닫힘과 전체 숨김은 본인 삭제를 막지 않으며 개별 숨김과 상위 접근은 별도로 검사한다. */
+    @Test
+    fun responseDeleteStateAccessAndLeafConfirmation() {
+        val owner = member()
+        val writer = member()
+        for (state in listOf("open", "closed", "hidden")) {
+            val story = story(owner.second).first
+            val discussion = fixtureDiscussion("story", story, state)
+            val id = fixtureResponse(discussion, writer.second)
+            error(deleteResponse(owner.first, id, 1), 403, "ACTION_NOT_ALLOWED")
+            val result = body(deleteResponse(writer.first, id, 1))
+            assertEquals(if (state == "hidden") "deleted" else "available", result["current"]["status"].asText())
+            error(call(writer.first, "/v1/responses/$id"), 404, "RESOURCE_UNAVAILABLE")
+            assertTrue(body(call(writer.first, "/v1/discussions/story/$story/responses"))["items"].isEmpty)
+        }
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val hidden = fixtureResponse(discussion, writer.second, hidden = true)
+        error(deleteResponse(writer.first, hidden, 1), 409, "RESPONSE_NOT_WRITABLE")
+        val id = fixtureResponse(discussion, writer.second)
+        body(block(writer.first, owner.second, 0, true))
+        error(deleteResponse(writer.first, id, 1), 404, "RESOURCE_UNAVAILABLE")
+        assertFalse(sql.queryForObject("SELECT deleted FROM app.response WHERE id=?", Boolean::class.java, id)!!)
+    }
+
+    /** 삭제 헤더는 중복과 비정규 숫자를 거절하며 본문 및 query 주입을 받지 않는다. */
+    @Test
+    fun responseDeleteTransportAndIdentity() {
+        val owner = member()
+        val id = fixtureResponse(fixtureDiscussion("story", story(owner.second).first), owner.second)
+        val path = "/v1/responses/$id"
+        val headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1")
+        error(call(null, path, method = "DELETE", headers = headers), 401, "AUTH_REQUIRED")
+        error(call(owner.first, path, method = "DELETE", headers = headers, signed = "bad"), 401, "AUTH_INVALID")
+        error(call(authUser(), path, method = "DELETE", headers = headers), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (name in headers.keys) {
+            error(call(owner.first, path, method = "DELETE", headers = headers - name), 400, "VALIDATION_FAILED")
+            for (bad in listOf("", "null")) error(call(owner.first, path, method = "DELETE", headers = headers + (name to bad)), 400, "VALIDATION_FAILED")
+            val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(owner.first)}").header("Idempotency-Key", headers.getValue("Idempotency-Key")).header("X-Expected-Version", "1").header(name, headers.getValue(name)).DELETE().build()
+            error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+        }
+        for (bad in listOf("01", "+1", "-1", "1.0", "1e0", "9007199254740992")) error(call(owner.first, path, method = "DELETE", headers = headers + ("X-Expected-Version" to bad)), 400, "VALIDATION_FAILED")
+        error(call(owner.first, path, "{}", "DELETE", headers), 400, "VALIDATION_FAILED")
+        error(call(owner.first, "$path?actor=${owner.second}", method = "DELETE", headers = headers), 400, "VALIDATION_FAILED")
+        error(deleteResponse(owner.first, id, 0), 409, "VERSION_CONFLICT")
+        body(deleteResponse(owner.first, id, 1))
+    }
+
+    /** 응답 및 토론과 활성 반응의 상한 중 하나라도 넘으면 모든 원문을 보존한다. */
+    @Test
+    fun responseDeleteCapsAndRollback() {
+        val owner = member()
+        val reactor = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,true,9007199254740991)", reactor.second, id)
+        var before = discussionRows()
+        error(deleteResponse(owner.first, id, 1), 409, "VERSION_EXHAUSTED")
+        assertEquals(before, discussionRows())
+        sql.update("UPDATE app.response_reaction SET version=9007199254740990 WHERE response_id=?", id)
+        before = discussionRows()
+        admin("REVOKE INSERT ON app.command_receipt FROM foundation_runtime")
+        try {
+            assertEquals(503, deleteResponse(owner.first, id, 1).statusCode())
+        } finally {
+            admin("GRANT INSERT ON app.command_receipt TO foundation_runtime")
+        }
+        assertEquals(before, discussionRows())
+        sql.update("UPDATE app.response SET version=9007199254740990 WHERE id=?", id)
+        sql.update("UPDATE app.discussion SET responses_version=9007199254740990 WHERE id=?", discussion)
+        val operation = UUID.randomUUID()
+        assertEquals(9007199254740991L, body(deleteResponse(owner.first, id, 9007199254740990, operation))["appliedVersion"].asLong())
+        assertEquals(9007199254740991L, sql.queryForObject("SELECT version FROM app.response_reaction WHERE response_id=?", Long::class.java, id))
+        assertTrue(body(deleteResponse(owner.first, id, 9007199254740990, operation))["replayed"].asBoolean())
+        for (column in listOf("response", "discussion")) {
+            val d = fixtureDiscussion("story", story(owner.second).first)
+            val r = fixtureResponse(d, owner.second)
+            if (column == "response") sql.update("UPDATE app.response SET version=9007199254740991 WHERE id=?", r) else sql.update("UPDATE app.discussion SET responses_version=9007199254740991 WHERE id=?", d)
+            error(deleteResponse(owner.first, r, if (column == "response") 9007199254740991 else 1), 409, "VERSION_EXHAUSTED")
+        }
+    }
+
+    /** 삭제 선행은 늦은 답글을 거절하고 답글 선행은 자식을 보존하는 삭제 자리로 확정된다. */
+    @Test
+    fun responseDeleteAndReplyRealLockOrder() {
+        for (deleteFirst in listOf(true, false)) {
+            val owner = member()
+            val writer = member()
+            val story = story(owner.second).first
+            val discussion = fixtureDiscussion("story", story)
+            val id = fixtureResponse(discussion, owner.second)
+            val reply = responseCreateInput(parent = id)
+            val results = if (deleteFirst) ordered("response", "UPDATE", "WHEN (NEW.deleted)", { deleteResponse(owner.first, id, 1) }, { call(writer.first, "/v1/discussions/story/$story/responses", reply, "POST") }) else ordered("response", "INSERT", "", { call(writer.first, "/v1/discussions/story/$story/responses", reply, "POST") }, { deleteResponse(owner.first, id, 1) })
+            body(results.first)
+            if (deleteFirst) error(results.second, 409, "RESPONSE_NOT_WRITABLE") else body(results.second)
+            assertEquals(if (deleteFirst) 0 else 1, sql.queryForObject("SELECT count(*) FROM app.response WHERE parent_id=?", Int::class.java, id))
+            assertTrue(sql.queryForObject("SELECT deleted FROM app.response WHERE id=?", Boolean::class.java, id)!!)
+        }
+    }
+
+    /** 편집과 삭제의 동시 요청은 응답 버전으로 판정하고 동일 삭제는 한 번만 적용한다. */
+    @Test
+    fun responseDeleteEditAndDuplicateConcurrency() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        val results = concurrent(owner.second, listOf({ call(owner.first, "/v1/responses/$id", responseEditInput(1), "PATCH") }, { deleteResponse(owner.first, id, 1) }))
+        assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+        val second = fixtureResponse(discussion, owner.second)
+        val operation = UUID.randomUUID()
+        val repeated = concurrent(owner.second, listOf({ deleteResponse(owner.first, second, 1, operation) }, { deleteResponse(owner.first, second, 1, operation) }))
+        assertEquals(1, repeated.map { body(it) }.count { !it["replayed"].asBoolean() })
+        assertEquals(2, sql.queryForObject("SELECT version FROM app.response WHERE id=?", Int::class.java, second))
+    }
+
+    /** 기존 미래 시각은 편집과 삭제 receipt의 하한이며 같은 내용도 시각을 되돌리지 않는다. */
+    @Test
+    fun responseCommandTimeNeverMovesBackward() {
+        val owner = member()
+        val id = fixtureResponse(fixtureDiscussion("story", story(owner.second).first), owner.second)
+        sql.update("UPDATE app.response SET created_at='2099-01-01T00:00:00Z',edited_at='2100-01-01T00:00:00Z' WHERE id=?", id)
+        val editOperation = UUID.randomUUID()
+        val edited = body(call(owner.first, "/v1/responses/$id", responseEditInput(1, operation = editOperation), "PATCH"))["current"]["value"]
+        val floor = java.time.Instant.parse("2100-01-01T00:00:00Z")
+        assertEquals(floor, java.time.Instant.parse(edited["editedAt"].asText()))
+        val deleteOperation = UUID.randomUUID()
+        body(deleteResponse(owner.first, id, 2, deleteOperation))
+        for (operation in listOf(editOperation, deleteOperation)) assertEquals(floor, sql.queryForObject("SELECT completed_at FROM app.command_receipt WHERE actor_id=? AND operation_id=?", java.sql.Timestamp::class.java, owner.second, operation)!!.toInstant())
+    }
+
+    /** 원본 이후의 receipt와 결과 조립 및 지연 commit 실패는 세 명령 모두 전체 롤백한다. */
+    @Test
+    fun responseCommandFailurePointsRollbackAndRecover() {
+        for (action in listOf("create", "edit", "delete")) {
+            for (phase in listOf("receipt", "projection", "commit")) {
+                val owner = member()
+                val article = story(owner.second)
+                val discussion = if (action == "create") null else fixtureDiscussion("story", article.first)
+                val id = discussion?.let { fixtureResponse(it, owner.second) }
+                if (id != null) sql.update("INSERT INTO app.response_quote(response_id,story_id,revision_id,representation,start_utf16,end_utf16,text) VALUES(?,?,?,'body',0,2,'본문')", id, article.first, article.second)
+                val operation = UUID.randomUUID()
+                val input = if (action == "create") responseCreateInput(operation, quote = mapOf("storyId" to article.first, "contentVersion" to "cv1:${article.second}:body", "start" to 0, "end" to 2, "text" to "본문")) else responseEditInput(1, operation = operation)
+                val before = discussionRows()
+                val effect = if (phase == "projection") "REVOKE SELECT ON app.response_reaction FROM foundation_runtime; RETURN NEW;" else "RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic response failure'';"
+                admin("CREATE FUNCTION app.response_reject() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS 'BEGIN $effect END'")
+                val trigger = if (phase == "commit") "CREATE CONSTRAINT TRIGGER response_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED" else "CREATE TRIGGER response_reject ${if (phase == "projection") "AFTER" else "BEFORE"} INSERT ON app.command_receipt"
+                admin("$trigger FOR EACH ROW WHEN (NEW.command_kind='community.response.$action') EXECUTE FUNCTION app.response_reject()")
+                /** 같은 입력의 재확인은 실패 명령에 새 식별자를 붙이지 않는다. */
+                fun execute(): HttpResponse<String> = when (action) {
+                    "create" -> call(owner.first, "/v1/discussions/story/${article.first}/responses", input, "POST")
+                    "edit" -> call(owner.first, "/v1/responses/$id", input, "PATCH")
+                    else -> deleteResponse(owner.first, checkNotNull(id), 1, operation)
+                }
+                try {
+                    error(execute(), if (phase == "projection") 503 else 500, if (phase == "projection") "COUNT_UNAVAILABLE" else "INTERNAL_ERROR")
+                    assertTrue(sql.queryForObject("SELECT has_table_privilege('foundation_runtime','app.response_reaction','SELECT')", Boolean::class.java)!!)
+                } finally {
+                    admin("DROP TRIGGER response_reject ON app.command_receipt; DROP FUNCTION app.response_reject(); GRANT SELECT ON app.response_reaction TO foundation_runtime")
+                }
+                assertEquals(before, discussionRows())
+                assertFalse(body(execute())["replayed"].asBoolean())
+                assertTrue(body(execute())["replayed"].asBoolean())
+            }
+        }
+    }
+
+    /** 세 본문과 네 설명의 실제 선택 표현을 인용하며 공백과 비선택 영역은 저장하지 않는다. */
+    @Test
+    fun responseQuotesAcrossRepresentationsAndSelectionBoundaries() {
+        val user = member()
+        val written = story(user.second, "written", """{"schemaVersion":3,"version":0,"title":"제목","body":"8. 첫 😀\n99. 둘째\n• 항목","blocks":["numbered","numbered","bullet"],"marks":[],"images":[],"mentions":[]}""", "{}")
+        val leveled = story(user.second, "leveled", """{"facts":["사실 😀",""],"interpretation":["해석"]}""", "{}")
+        for (article in listOf(written, leveled)) {
+            val selection = body(call(user.first, "/v1/stories/${article.first}"))["selection"]
+            val text = if (article == leveled) "사실 😀" else selection["text"].asText()
+            if (article == leveled) error(call(user.first, "/v1/discussions/story/${article.first}/responses", responseCreateInput(quote = responseQuote(article, selection["text"].asText())), "POST"), 409, "PASSAGE_CHANGED")
+            val result = body(call(user.first, "/v1/discussions/story/${article.first}/responses", responseCreateInput(quote = responseQuote(article, text)), "POST"))
+            assertEquals(text, result["current"]["value"]["quote"]["text"].asText())
+        }
+        for (level in listOf("elementary", "middle", "high", "adult")) {
+            sql.update("INSERT INTO app.level_content(revision_id,level,paragraphs,example,content_hash) VALUES(?,?,ARRAY['설명 😀','둘째'],?,decode(repeat('00',32),'hex'))", leveled.second, level, if (level == "adult") "" else "예시")
+            val explanation = body(call(user.first, "/v1/stories/${leveled.first}/explanations/$level?revisionId=${leveled.second}"))
+            val text = explanation["selection"]["text"].asText()
+            assertEquals(explanation["contentVersion"], body(call(user.first, "/v1/discussions/story/${leveled.first}/responses", responseCreateInput(quote = responseQuote(leveled, text, level)), "POST"))["current"]["value"]["quote"]["contentVersion"])
+        }
+        for (block in listOf("""{"kind":"divider"}""", """{"kind":"missing"}""", """{"kind":"image","assetId":null,"bundleKey":"synthetic/cover","description":"사진","caption":"설명","width":10,"height":20}""")) {
+            val article = story(user.second, payload = """{"blocks":[{"kind":"text","text":"앞","bold":false,"highlight":null},$block,{"kind":"text","text":"뒤","bold":false,"highlight":null}]}""")
+            val selection = body(call(user.first, "/v1/stories/${article.first}"))["selection"]
+            error(call(user.first, "/v1/discussions/story/${article.first}/responses", responseCreateInput(quote = responseQuote(article, selection["text"].asText())), "POST"), 409, "PASSAGE_CHANGED")
+        }
+        val policy = story(user.second, personal = false)
+        error(call(user.first, "/v1/discussions/story/${policy.first}/responses", responseCreateInput(quote = responseQuote(policy, "본문")), "POST"), 403, "ACTION_NOT_ALLOWED")
+        val summary = story(user.second, payload = """{"blocks":[]}""", presentation = """{"bodyCoverage":"summaryOnly","subtitle":"요약"}""")
+        body(call(user.first, "/v1/discussions/story/${summary.first}/responses", responseCreateInput(quote = responseQuote(summary, "요약")), "POST"))
+        val empty = story(user.second, payload = """{"blocks":[]}""")
+        error(call(user.first, "/v1/discussions/story/${empty.first}/responses", responseCreateInput(quote = responseQuote(empty, "본문")), "POST"), 409, "PASSAGE_CHANGED")
+        val reference = story(user.second, payload = """{"blocks":[{"kind":"text","text":"가 😀","bold":false,"highlight":null},{"kind":"text","text":"끝","bold":false,"highlight":null}]}""")
+        val good = responseQuote(reference, "가 😀\n\n끝")
+        body(call(user.first, "/v1/discussions/story/${reference.first}/responses", responseCreateInput(quote = good), "POST"))
+        for (quote in listOf(good + ("text" to "가 😀\n\n끝"), responseQuote(reference, "x", start = 4), responseQuote(reference, "\n\n끝", start = 5), responseQuote(reference, "가 😀\n"))) error(call(user.first, "/v1/discussions/story/${reference.first}/responses", responseCreateInput(quote = quote), "POST"), 409, "PASSAGE_CHANGED")
+        error(call(user.first, "/v1/discussions/list/${fixtureList(user.second)}/responses", responseCreateInput(quote = good), "POST"), 400, "VALIDATION_FAILED")
+        assertEquals(0, count("app.highlight", "owner_id", user.second))
+    }
+
+    /** revision 교체 잠금을 기다린 구절 작성은 잠금 후 새 본문에서 옛 표현을 거절한다. */
+    @Test
+    fun responseQuoteWaitsForRevisionCommit() {
+        val user = member()
+        val article = story(user.second)
+        val replacement = UUID.randomUUID()
+        val path = "/v1/discussions/story/${article.first}/responses"
+        val old = responseCreateInput(quote = responseQuote(article, "본문"))
+        val prior = body(call(user.first, path, old, "POST"))["current"]["value"]["id"]
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { statement ->
+                        statement.execute("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) VALUES('$replacement','${article.first}',2,'reference','새 제목','{\"blocks\":[{\"kind\":\"text\",\"text\":\"새 본문\",\"bold\":false,\"highlight\":null}]}','{\"bodyCoverage\":\"captured\"}',decode(repeat('00',32),'hex'),1)")
+                        statement.execute("UPDATE app.story SET current_revision_id='$replacement' WHERE id='${article.first}'")
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { call(user.first, path, responseCreateInput(quote = responseQuote(article, "본문")), "POST") }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    error(pending.get(15, TimeUnit.SECONDS), 409, "PASSAGE_CHANGED")
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(prior, body(call(user.first, path, old, "POST"))["current"]["value"]["id"])
+        body(call(user.first, path, responseCreateInput(quote = responseQuote(article.first to replacement, "새 본문")), "POST"))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.response_quote WHERE story_id=?", Int::class.java, article.first))
+    }
+
+    /** 서로 다른 작성자가 최초 대상 잠금에 함께 대기해도 토론은 하나만 생성된다. */
+    @Test
+    fun responseFirstDiscussionAcrossActors() {
+        for (kind in listOf("story", "list")) {
+            val owner = member()
+            val writers = listOf(member(), member())
+            val id = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+            val pool = Executors.newFixedThreadPool(2)
+            try {
+                db.admin().use { guard ->
+                    guard.autoCommit = false
+                    try {
+                        guard.createStatement().use { it.execute("SELECT id FROM app.${if (kind == "story") "story" else "story_list"} WHERE id='$id' FOR NO KEY UPDATE") }
+                        val pending = writers.map { user -> pool.submit<HttpResponse<String>> { call(user.first, "/v1/discussions/$kind/$id/responses", responseCreateInput(), "POST") } }
+                        awaitLocks(guard, 2)
+                        assertTrue(pending.none { it.isDone })
+                        guard.commit()
+                        val values = pending.map { body(it.get(15, TimeUnit.SECONDS))["current"]["value"] }
+                        assertEquals(1, values.map { it["discussionId"] }.toSet().size)
+                        assertEquals(2, values.map { it["id"] }.toSet().size)
+                    } finally {
+                        guard.rollback()
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+            val view = body(call(null, "/v1/discussions/$kind/$id"))
+            assertEquals(1, view["version"].asInt())
+            assertEquals(2, view["responsesVersion"].asInt())
+            assertEquals(2, view["rootCount"].asInt())
+        }
+    }
+
+    /** 같은 operation의 동시 동일 입력과 다른 입력을 명령 종류별로 분리한다. */
+    @Test
+    fun responseOperationConcurrencyAndIsolation() {
+        for (action in listOf("create", "edit", "delete")) {
+            for (different in listOf(false, true)) {
+                val user = member()
+                val story = story(user.second).first
+                val id = fixtureResponse(fixtureDiscussion("story", story), user.second)
+                val alternate = fixtureResponse(checkNotNull(sql.queryForObject("SELECT discussion_id FROM app.response WHERE id=?", UUID::class.java, id)), user.second)
+                val operation = UUID.randomUUID()
+
+                /** 동시 요청은 같은 operation과 다른 정규 입력의 충돌을 실제 actor 잠금에서 확인한다. */
+                fun execute(second: Boolean): HttpResponse<String> = when (action) {
+                    "create" -> call(user.first, "/v1/discussions/story/$story/responses", responseCreateInput(operation, if (second && different) "다른 응답" else "동일 응답"), "POST")
+                    "edit" -> call(user.first, "/v1/responses/$id", responseEditInput(1, if (second && different) "다른 편집" else "동일 편집", operation), "PATCH")
+                    else -> deleteResponse(user.first, if (second && different) alternate else id, 1, operation)
+                }
+                val results = concurrent(user.second, listOf({ execute(false) }, { execute(true) }))
+                assertEquals(if (different) listOf(200, 409) else listOf(200, 200), results.map { it.statusCode() }.sorted())
+                if (different) error(results.first { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT") else assertEquals(1, results.map { body(it) }.count { !it["replayed"].asBoolean() })
+            }
+        }
+        val user = member()
+        val other = member()
+        val story = story(user.second).first
+        val operation = UUID.randomUUID()
+        val create = responseCreateInput(operation)
+        val path = "/v1/discussions/story/$story/responses"
+        val id = UUID.fromString(body(call(user.first, path, create, "POST"))["current"]["value"]["id"].asText())
+        body(call(other.first, path, create, "POST"))
+        body(call(user.first, "/v1/responses/$id", responseEditInput(1, operation = operation), "PATCH"))
+        body(deleteResponse(user.first, id, 2, operation))
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, user.second, operation))
+    }
+
+    /** 작성과 편집은 먼저 확정된 닫힘과 전체 숨김을 실제 잠금 대기 뒤 다시 검사한다. */
+    @Test
+    fun responseWriteWaitsForDiscussionState() {
+        for (action in listOf("create", "edit")) {
+            for (state in listOf("closed", "hidden")) {
+                val user = member()
+                val article = story(user.second).first
+                val discussion = fixtureDiscussion("story", article)
+                val id = fixtureResponse(discussion, user.second)
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    db.admin().use { guard ->
+                        guard.autoCommit = false
+                        try {
+                            guard.prepareStatement("UPDATE app.discussion SET state=?,version=version+1 WHERE id=?").use {
+                                it.setString(1, state)
+                                it.setObject(2, discussion)
+                                it.executeUpdate()
+                            }
+                            val pending = pool.submit<HttpResponse<String>> { if (action == "create") call(user.first, "/v1/discussions/story/$article/responses", responseCreateInput(), "POST") else call(user.first, "/v1/responses/$id", responseEditInput(1), "PATCH") }
+                            awaitLocks(guard, 1)
+                            assertFalse(pending.isDone)
+                            guard.commit()
+                            error(pending.get(15, TimeUnit.SECONDS), 409, "RESPONSE_NOT_WRITABLE")
+                        } finally {
+                            guard.rollback()
+                        }
+                    }
+                } finally {
+                    pool.shutdownNow()
+                    assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                }
+                assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.response WHERE discussion_id=?", Int::class.java, discussion))
+                assertEquals(1, sql.queryForObject("SELECT version FROM app.response WHERE id=?", Int::class.java, id))
+            }
+        }
+    }
+
+    /** 공개 철회와 삭제 및 본인 Block 선행은 새 응답 명령을 막고 기존 성공의 공개만 제한한다. */
+    @Test
+    fun responseCommandsWaitForAccessRevocation() {
+        for (mode in listOf("block", "private", "delete")) {
+            for (action in listOf("create", "edit", "delete")) {
+                val owner = member()
+                val user = member()
+                val kind = if (mode == "block") "story" else "list"
+                val target = if (kind == "story") story(owner.second).first else fixtureList(owner.second)
+                val path = "/v1/discussions/$kind/$target/responses"
+                val initial = responseCreateInput()
+                val id = UUID.fromString(body(call(user.first, path, initial, "POST"))["current"]["value"]["id"].asText())
+                val operation = UUID.randomUUID()
+                val edit = responseEditInput(1, operation = operation)
+                if (action == "edit") body(call(user.first, "/v1/responses/$id", edit, "PATCH"))
+                if (action == "delete") body(deleteResponse(user.first, id, 1, operation))
+                val results = ordered(if (mode == "block") "block" else "story_list", if (mode == "block") "INSERT" else "UPDATE", "", {
+                    when (mode) {
+                        "block" -> block(user.first, owner.second, 0, true)
+                        "private" -> visibility(owner.first, target, 1, "private")
+                        else -> deleteList(owner.first, target, 1)
+                    }
+                }, {
+                    when (action) {
+                        "create" -> call(user.first, path, responseCreateInput(), "POST")
+                        "edit" -> call(user.first, "/v1/responses/$id", responseEditInput(2), "PATCH")
+                        else -> deleteResponse(user.first, id, 2)
+                    }
+                })
+                body(results.first)
+                error(results.second, 404, "RESOURCE_UNAVAILABLE")
+                val replay = when (action) {
+                    "create" -> call(user.first, path, initial, "POST")
+                    "edit" -> call(user.first, "/v1/responses/$id", edit, "PATCH")
+                    else -> deleteResponse(user.first, id, 1, operation)
+                }
+                assertEquals("unavailable", body(replay)["current"]["status"].asText())
+                assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.response r JOIN app.discussion d ON d.id=r.discussion_id WHERE d.${if (kind == "story") "story_id" else "list_id"}=?", Int::class.java, target))
+            }
+        }
+    }
+
+    /** 삭제는 먼저 확정된 반응 변경을 잠금 뒤 읽고 그 활성 버전을 한 번만 종료한다. */
+    @Test
+    fun responseDeleteWaitsForReactionSourceChange() {
+        val owner = member()
+        val reactor = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(discussion, owner.second)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active) VALUES(?,?,false)", reactor.second, id)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use {
+                        it.execute("SELECT id FROM app.discussion WHERE id='$discussion' FOR NO KEY UPDATE")
+                        it.execute("UPDATE app.response_reaction SET active=true,version=version+1 WHERE response_id='$id'")
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { deleteResponse(owner.first, id, 1) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    body(pending.get(15, TimeUnit.SECONDS))
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(3L, sql.queryForObject("SELECT version FROM app.response_reaction WHERE response_id=?", Long::class.java, id))
+        assertFalse(sql.queryForObject("SELECT active FROM app.response_reaction WHERE response_id=?", Boolean::class.java, id)!!)
+    }
+
+    /** 실제 명령과 겹친 루트 및 답글 조회는 이전 snapshot을 끝까지 유지하고 다음 페이지를 무효화한다. */
+    @Test
+    fun responseQueriesOverlapActualCommands() {
+        for (replies in listOf(false, true)) {
+            for (action in listOf("create", "edit", "delete")) {
+                val user = member()
+                val article = story(user.second).first
+                val discussion = fixtureDiscussion("story", article)
+                val parent = if (replies) fixtureResponse(discussion, user.second) else null
+                val first = fixtureResponse(discussion, user.second, parent)
+                fixtureResponse(discussion, user.second, parent)
+                val path = if (replies) "/v1/responses/$parent/replies?limit=1" else "/v1/discussions/story/$article/responses?sort=recent&limit=1"
+                val before = body(call(user.first, path))
+                val ready = java.util.concurrent.CountDownLatch(1)
+                val release = java.util.concurrent.CountDownLatch(1)
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                        "WITH RECURSIVE excluded" to {
+                            ready.countDown()
+                            check(release.await(15, TimeUnit.SECONDS))
+                        },
+                    )
+                    val pending = pool.submit<HttpResponse<String>> { call(user.first, path) }
+                    assertTrue(ready.await(5, TimeUnit.SECONDS))
+                    assertFalse(pending.isDone)
+                    val changed = when (action) {
+                        "create" -> call(user.first, "/v1/discussions/story/$article/responses", responseCreateInput(parent = parent), "POST")
+                        "edit" -> call(user.first, "/v1/responses/$first", responseEditInput(1), "PATCH")
+                        else -> deleteResponse(user.first, first, 1)
+                    }
+                    body(changed)
+                    release.countDown()
+                    assertEquals(before, body(pending.get(15, TimeUnit.SECONDS)))
+                    error(call(user.first, "$path&cursor=${before["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                    assertTrue(before["snapshot"] != body(call(user.first, path))["snapshot"])
+                } finally {
+                    release.countDown()
+                    com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                    pool.shutdownNow()
+                    assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                }
+            }
+        }
+    }
+
+    /** 새 댓글과 삭제는 카드의 실제 루트 수에 연결하고 보관 수와 답글을 중복 합산하지 않는다. */
+    @Test
+    fun responseCommandsConnectCardsCountsAndCurrentMetadata() {
+        val user = member()
+        val base = story(user.second).first
+        val article = story(user.second, presentation = """{"bodyCoverage":"captured","interactionLabels":{"claps":12,"roots":90,"evidenceRef":"synthetic"}}""").first
+        val list = fixtureList(user.second)
+        body(add(user.first, list, article, 1))
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,context_story_id,slot,target_kind,story_id,position) VALUES(?,'story',?,'related','story',?,0)", UUID.randomUUID(), base, article)
+        val path = "/v1/discussions/story/$article/responses"
+        val root = body(call(user.first, path, responseCreateInput(), "POST"))["current"]["value"]
+        val id = UUID.fromString(root["id"].asText())
+        val child = body(call(user.first, path, responseCreateInput(parent = id), "POST"))["current"]["value"]
+        sql.update("UPDATE app.response SET reference_display='{\"dateLabel\":\"보관 날짜\",\"excerptOnly\":true,\"baselineClaps\":900,\"evidenceRef\":\"synthetic\"}',relevance=30 WHERE id=?", id)
+        val edited = body(call(user.first, "/v1/responses/$id", responseEditInput(1), "PATCH"))["current"]["value"]
+        assertTrue(edited["dateLabel"].isNull)
+        assertEquals(900, edited["referenceClaps"].asInt())
+        assertEquals(30, edited["relevance"].asInt())
+        for (deleted in listOf(false, true)) {
+            if (deleted) body(deleteResponse(user.first, id, 2))
+            val related = body(call(null, "/v1/stories/$base/related-stories?section=related"))["items"][0]
+            val stored = body(call(null, "/v1/lists/$list/items"))["items"][0]["story"]
+            for (card in listOf(related, stored)) {
+                assertEquals(if (deleted) 0 else 1, card["rootResponses"].asInt())
+                assertEquals(90, card["referenceDisplay"]["roots"].asInt())
+            }
+        }
+        assertEquals(id.toString(), body(call(null, "/v1/responses/${child["id"].asText()}"))["ancestorIds"][0].asText())
+        assertEquals(root["createdAt"], edited["createdAt"])
+    }
+
+    /** 신원과 전송 정책은 세 명령에 공통 적용되고 별도 scope 입력을 요구하지 않는다. */
+    @Test
+    fun responseCommandsAuthenticationAndTransport() {
+        val user = member()
+        val article = story(user.second).first
+        val id = fixtureResponse(fixtureDiscussion("story", article), user.second)
+        for (action in listOf("create", "edit", "delete")) {
+            val path = if (action == "create") "/v1/discussions/story/$article/responses" else "/v1/responses/$id"
+            val method = when (action) {
+                "create" -> "POST"
+                "edit" -> "PATCH"
+                else -> "DELETE"
+            }
+            val input = when (action) {
+                "create" -> responseCreateInput()
+                "edit" -> responseEditInput(1)
+                else -> null
+            }
+            val headers = if (action == "delete") mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1") else emptyMap()
+            error(call(authUser(), path, input, method, headers), 409, "ACCOUNT_NOT_INITIALIZED")
+            for (kind in listOf("service", "anonymous", "missingSession", "badSession")) assertTrue(call(user.first, path, input, method, headers, token(user.first, kind)).statusCode() in setOf(401, 403))
+            error(call(user.first, path, input, method, headers, "bad"), 401, "AUTH_INVALID")
+            error(call(null, path, input, method, headers), 401, "AUTH_REQUIRED")
+            error(call(user.first, "$path?owner=x&owner=x", input, method, headers), 400, "VALIDATION_FAILED")
+            error(call(user.first, path.replace(if (action == "create") article.toString() else id.toString(), "bad"), input, method, headers), 400, "VALIDATION_FAILED")
+            if (input != null) {
+                val oversized = if (action == "create") responseCreateInput(text = "x".repeat(65536)) else responseEditInput(1, "x".repeat(65536))
+                error(call(user.first, path, oversized, method), 413, "PAYLOAD_TOO_LARGE")
+                val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "text/plain").method(method, HttpRequest.BodyPublishers.ofString(input)).build()
+                error(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+            }
+        }
+    }
+
+    /** 원문과 개인 저장 자료 및 알림과 측정 원본은 응답 명령으로 변경하지 않는다. */
+    @Test
+    fun responseCommandsPreserveBusinessDataAndPublicationAccess() {
+        val user = member()
+        val author = member()
+        val article = story(author.second)
+        val reading = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        val item = body(add(user.first, reading, article.first, 1))["current"]["value"]["item"]
+        body(note(user.first, reading, article.first, UUID.fromString(item["incarnation"].asText()), 1, "보존 메모"))
+        body(highlight(user.first, highlightInput(article, 0)))
+        body(visit(user.first, historyContext(user.first, article.first)))
+        val lifetime = scope(user.first)
+        body(call(user.first, "/v1/me/hidden-stories/${article.first}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$lifetime"}"""))
+        body(call(user.first, "/v1/me/mutes/writer/${author.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        val tables = listOf("app_user", "profile", "reading_preference", "display_preference", "onboarding_progress", "story", "published_revision", "story_list", "list_item", "list_item_removal", "saved_list", "library_undo_scope", "follow", "mute", "block", "hidden_story", "highlight", "reading_history", "history_story_boundary", "library_user_state", "measurement_receipt", "recognized_measurement", "clap_contribution", "notification_preference", "notification", "delivery_attempt", "notification_account_state")
+        val before = tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) }
+        val path = "/v1/discussions/story/${article.first}/responses"
+        val id = UUID.fromString(body(call(user.first, path, responseCreateInput(), "POST"))["current"]["value"]["id"].asText())
+        body(call(user.first, "/v1/responses/$id", responseEditInput(1), "PATCH"))
+        body(deleteResponse(user.first, id, 2))
+        assertEquals(before, tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) })
+        val publication = UUID.randomUUID()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'합성 출판',?)", publication, "response-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 목록','출판 목록','','public')", list, publication)
+        val response = body(call(user.first, "/v1/discussions/list/$list/responses", responseCreateInput(), "POST"))["current"]["value"]
+        assertFalse(body(call(user.first, "/v1/discussions/list/$list"))["canManage"].asBoolean())
+        body(deleteResponse(user.first, UUID.fromString(response["id"].asText()), 1))
+    }
+
+    /** 응답 미소비 뒤 같은 명령을 재전송해 확정 ID와 최신 값을 복구하며 socket 단절로 표현하지 않는다. */
+    @Test
+    fun responseDiscardedBodiesRecoverCommittedResults() {
+        val user = member()
+        val article = story(user.second).first
+        val path = "/v1/discussions/story/$article/responses"
+        val operation = UUID.randomUUID()
+        val input = responseCreateInput(operation)
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(input)).build()
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        val id = checkNotNull(sql.queryForObject("SELECT result_id FROM app.command_receipt WHERE actor_id=? AND command_kind='community.response.create' AND operation_id=?", UUID::class.java, user.second, operation))
+        assertEquals(id.toString(), body(call(user.first, path, input, "POST"))["current"]["value"]["id"].asText())
+        val edit = responseEditInput(1)
+        val editRequest = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/responses/$id")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "application/json").method("PATCH", HttpRequest.BodyPublishers.ofString(edit)).build()
+        assertEquals(200, client.send(editRequest, HttpResponse.BodyHandlers.discarding()).statusCode())
+        assertTrue(body(call(user.first, "/v1/responses/$id", edit, "PATCH"))["replayed"].asBoolean())
+        val deletion = UUID.randomUUID()
+        val deleteRequest = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/responses/$id")).header("Authorization", "Bearer ${token(user.first)}").header("Idempotency-Key", deletion.toString()).header("X-Expected-Version", "2").DELETE().build()
+        assertEquals(200, client.send(deleteRequest, HttpResponse.BodyHandlers.discarding()).statusCode())
+        assertTrue(body(deleteResponse(user.first, id, 2, deletion))["replayed"].asBoolean())
+        assertTrue(body(call(user.first, path, input, "POST"))["current"]["value"]["deleted"].asBoolean())
+    }
+
+    /** 제한된 DB 재시도와 잠금 timeout은 최초 토론 및 응답을 부분 저장하지 않는다. */
+    @Test
+    fun responseRetryBudgetAndLockTimeout() {
+        for (state in listOf("40P01", "40001")) {
+            for (always in listOf(false, true)) {
+                val user = member()
+                val article = story(user.second).first
+                val input = responseCreateInput()
+                val path = "/v1/discussions/story/$article/responses"
+                admin("CREATE SEQUENCE app.response_retry_attempt; CREATE FUNCTION app.response_retry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS 'BEGIN IF nextval(''app.response_retry_attempt'') <= ${if (always) 2 else 1} THEN RAISE EXCEPTION USING ERRCODE=''$state'', MESSAGE=''synthetic retry''; END IF; RETURN NEW; END'; CREATE TRIGGER response_retry BEFORE INSERT ON app.response FOR EACH ROW EXECUTE FUNCTION app.response_retry()")
+                try {
+                    val result = call(user.first, path, input, "POST")
+                    if (always) {
+                        error(result, 503, "WRITE_RETRY_REQUIRED")
+                        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.discussion WHERE story_id=?", Int::class.java, article))
+                    } else {
+                        body(result)
+                    }
+                    db.admin().use { c ->
+                        c.createStatement().use { q ->
+                            q.executeQuery("SELECT last_value FROM app.response_retry_attempt").use { r ->
+                                assertTrue(r.next())
+                                assertEquals(2, r.getInt(1))
+                            }
+                        }
+                    }
+                } finally {
+                    admin("DROP TRIGGER response_retry ON app.response; DROP FUNCTION app.response_retry(); DROP SEQUENCE app.response_retry_attempt")
+                }
+                assertEquals(!always, body(call(user.first, path, input, "POST"))["replayed"].asBoolean())
+            }
+        }
+        val user = member()
+        val article = story(user.second).first
+        val input = responseCreateInput()
+        val path = "/v1/discussions/story/$article/responses"
+        db.admin().use { guard ->
+            guard.autoCommit = false
+            try {
+                guard.createStatement().use { it.execute("SELECT id FROM app.story WHERE id='$article' FOR NO KEY UPDATE") }
+                error(call(user.first, path, input, "POST"), 503, "WRITE_RETRY_REQUIRED")
+                assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.discussion WHERE story_id=?", Int::class.java, article))
+            } finally {
+                guard.rollback()
+            }
+        }
+        assertFalse(body(call(user.first, path, input, "POST"))["replayed"].asBoolean())
+    }
+
+    /** 직접 부모 차단과 조상 표시를 구분하고 trim한 명령 지문은 대상별로 결속한다. */
+    @Test
+    fun responseReplyBlockAndNormalizedReplay() {
+        val owner = member()
+        val reader = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val ancestor = fixtureResponse(discussion, writer.second)
+        val parent = fixtureResponse(discussion, owner.second, ancestor)
+        val path = "/v1/discussions/story/$article/responses"
+        body(block(reader.first, writer.second, 0, true))
+        error(call(reader.first, path, responseCreateInput(parent = ancestor), "POST"), 403, "ACTION_NOT_ALLOWED")
+        val operation = UUID.randomUUID()
+        val created = body(call(reader.first, path, responseCreateInput(operation, "\uFEFF  가\n본문  \u00a0", parent), "POST"))
+        val replay = body(call(reader.first, path, responseCreateInput(operation, "가\n본문", parent), "POST"))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(created["current"]["value"]["id"], replay["current"]["value"]["id"])
+        assertEquals("가\n본문", replay["current"]["value"]["body"].asText())
+        error(call(reader.first, "/v1/discussions/story/${story(owner.second).first}/responses", responseCreateInput(operation, "가\n본문", parent), "POST"), 409, "OPERATION_CONFLICT")
+        body(block(owner.first, writer.second, 0, true))
+        error(call(owner.first, path, responseCreateInput(parent = parent), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+        assertEquals(parent.toString(), body(call(reader.first, path, responseCreateInput(parent = parent), "POST"))["current"]["value"]["parentId"].asText())
+    }
+
+    /** 비활성 반응의 최대 버전은 삭제를 막지 않고 최소 표식을 그대로 보존한다. */
+    @Test
+    fun responseDeletePreservesInactiveReactionAtMaximum() {
+        val writer = member()
+        val reactor = member()
+        val discussion = fixtureDiscussion("story", story(writer.second).first)
+        val id = fixtureResponse(discussion, writer.second)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,false,9007199254740991)", reactor.second, id)
+        val before = sql.queryForObject("SELECT to_jsonb(r)::text FROM app.response_reaction r WHERE response_id=?", String::class.java, id)
+        val operation = UUID.randomUUID()
+        assertTrue(body(deleteResponse(writer.first, id, 1, operation))["current"]["value"]["deleted"].asBoolean())
+        assertTrue(body(deleteResponse(writer.first, id, 1, operation))["replayed"].asBoolean())
+        assertEquals(before, sql.queryForObject("SELECT to_jsonb(r)::text FROM app.response_reaction r WHERE response_id=?", String::class.java, id))
+    }
+
+    /** FE가 보존하는 마지막 NEL 앞의 공백은 저장 본문과 멱등 지문에서도 구분한다. */
+    @Test
+    fun responseBodyBoundaryPreservesTextAndFingerprint() {
+        val user = member()
+        val text = "본문 \u0085"
+        val article = story(user.second, payload = mapper.writeValueAsString(mapOf("blocks" to listOf(mapOf("kind" to "text", "text" to text, "bold" to false, "highlight" to null)))))
+        val path = "/v1/discussions/story/${article.first}/responses"
+        val operation = UUID.randomUUID()
+        val quote = responseQuote(article, text)
+        val created = body(call(user.first, path, responseCreateInput(operation, "\t$text", quote = quote), "POST"))["current"]["value"]
+        val id = UUID.fromString(created["id"].asText())
+        assertEquals(text, created["body"].asText())
+        assertEquals(text, created["quote"]["text"].asText())
+        assertTrue(body(call(user.first, path, responseCreateInput(operation, text, quote = quote), "POST"))["replayed"].asBoolean())
+        error(call(user.first, path, responseCreateInput(operation, "본문\u0085", quote = quote), "POST"), 409, "OPERATION_CONFLICT")
+        val editOperation = UUID.randomUUID()
+        val edited = body(call(user.first, "/v1/responses/$id", responseEditInput(1, "\uFEFF수정 \u0085", editOperation), "PATCH"))["current"]["value"]
+        assertEquals("수정 \u0085", edited["body"].asText())
+        assertEquals(created["quote"], edited["quote"])
+        assertTrue(body(call(user.first, "/v1/responses/$id", responseEditInput(1, "수정 \u0085", editOperation), "PATCH"))["replayed"].asBoolean())
+        error(call(user.first, "/v1/responses/$id", responseEditInput(1, "수정\u0085", editOperation), "PATCH"), 409, "OPERATION_CONFLICT")
+        assertEquals("수정 \u0085", body(call(null, "/v1/responses/$id"))["response"]["body"].asText())
+        assertEquals("수정 \u0085", sql.queryForObject("SELECT body FROM app.response WHERE id=?", String::class.java, id))
+    }
+
+    /** 삭제 commit 실패는 인용과 활성 반응 및 보관 표시를 복원하고 같은 명령으로 복구한다. */
+    @Test
+    fun responseDeleteCommitFailureRestoresEveryPayload() {
+        val writer = member()
+        val active = member()
+        val inactive = member()
+        val article = story(writer.second)
+        val created = body(call(writer.first, "/v1/discussions/story/${article.first}/responses", responseCreateInput(quote = responseQuote(article, "본문")), "POST"))["current"]["value"]
+        val id = UUID.fromString(created["id"].asText())
+        val discussion = UUID.fromString(created["discussionId"].asText())
+        val child = fixtureResponse(discussion, active.second, id)
+        sql.update("UPDATE app.response SET reference_display='{\"baselineClaps\":12,\"evidenceRef\":\"synthetic\"}'::jsonb WHERE id=?", id)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,true,4),(?,?,false,7)", active.second, id, inactive.second, id)
+        val operation = UUID.randomUUID()
+        val before = discussionRows()
+        admin("CREATE FUNCTION app.response_delete_commit_reject() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic commit failure''; END'; CREATE CONSTRAINT TRIGGER response_delete_commit_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.command_kind='community.response.delete') EXECUTE FUNCTION app.response_delete_commit_reject()")
+        try {
+            error(deleteResponse(writer.first, id, 1, operation), 500, "INTERNAL_ERROR")
+        } finally {
+            admin("DROP TRIGGER response_delete_commit_reject ON app.command_receipt; DROP FUNCTION app.response_delete_commit_reject()")
+        }
+        assertEquals(before, discussionRows())
+        val result = body(deleteResponse(writer.first, id, 1, operation))
+        assertFalse(result["replayed"].asBoolean())
+        assertTrue(result["current"]["value"]["deleted"].asBoolean())
+        assertTrue(result["current"]["value"]["quote"].isNull && result["current"]["value"]["referenceClaps"].isNull)
+        assertEquals(5L, sql.queryForObject("SELECT version FROM app.response_reaction WHERE actor_id=? AND response_id=?", Long::class.java, active.second, id))
+        assertEquals(7L, sql.queryForObject("SELECT version FROM app.response_reaction WHERE actor_id=? AND response_id=?", Long::class.java, inactive.second, id))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=? AND active", Int::class.java, id))
+        assertEquals(id.toString(), body(call(null, "/v1/responses/$child"))["ancestorIds"][0].asText())
+        assertTrue(body(deleteResponse(writer.first, id, 1, operation))["replayed"].asBoolean())
+    }
+
+    /** 숨긴 조상 아래의 과거 성공은 원문을 감추고 해제 뒤에도 최신 편집만 확인한다. */
+    @Test
+    fun responseReplayRespectsHiddenAncestorAndIndependentVersions() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        sql.update("UPDATE app.discussion SET version=9007199254740991 WHERE id=?", discussion)
+        val parent = fixtureResponse(discussion, owner.second)
+        val path = "/v1/discussions/story/$article/responses"
+        val create = responseCreateInput(parent = parent)
+        val id = UUID.fromString(body(call(writer.first, path, create, "POST"))["current"]["value"]["id"].asText())
+        val edit = responseEditInput(1, "보존할 최신 응답")
+        body(call(writer.first, "/v1/responses/$id", edit, "PATCH"))
+        sql.update("UPDATE app.response SET hidden=true,version=version+1 WHERE id=?", parent)
+        sql.update("UPDATE app.discussion SET responses_version=responses_version+1 WHERE id=?", discussion)
+        val before = discussionRows()
+        for (result in listOf(body(call(writer.first, path, create, "POST")), body(call(writer.first, "/v1/responses/$id", edit, "PATCH")))) {
+            assertTrue(result["replayed"].asBoolean())
+            assertEquals("unavailable", result["current"]["status"].asText())
+            assertEquals(id.toString(), result["current"]["id"].asText())
+            assertFalse(result["current"].has("value"))
+        }
+        error(call(writer.first, path, responseCreateInput(parent = id), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+        assertEquals(before, discussionRows())
+        sql.update("UPDATE app.response SET hidden=false,version=version+1 WHERE id=?", parent)
+        sql.update("UPDATE app.discussion SET responses_version=responses_version+1 WHERE id=?", discussion)
+        val replay = body(call(writer.first, path, create, "POST"))
+        assertEquals("보존할 최신 응답", replay["current"]["value"]["body"].asText())
+        assertEquals(2, replay["current"]["value"]["version"].asInt())
+        assertEquals(9007199254740991L, body(call(writer.first, "/v1/discussions/story/$article"))["version"].asLong())
+    }
+
+    /** 구절 입력은 서버 표현 식별자와 UTF-16 좌표로 만들며 제목과 작성자를 받지 않는다. */
+    private fun responseQuote(article: Pair<UUID, UUID>, text: String, representation: String = "body", start: Int = 0): Map<String, Any?> = mapOf("storyId" to article.first, "contentVersion" to "cv1:${article.second}:$representation", "start" to start, "end" to start + text.length, "text" to text)
+
+    /** 응답 삭제의 명령 입력은 두 헤더로만 전달한다. */
+    private fun deleteResponse(subject: UUID, id: UUID, version: Long, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/responses/$id", method = "DELETE", headers = mapOf("Idempotency-Key" to operation.toString(), "X-Expected-Version" to version.toString()))
+
+    /** 편집 기대 버전은 응답 자체의 버전이며 본문은 명시 필수로 보낸다. */
+    private fun responseEditInput(version: Long, text: String = "수정한 응답", operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedVersion" to version, "body" to text))
+
+    /** 작성 요청은 클라이언트 표시 원본 없이 명시 부모와 구절 계약으로 구성한다. */
+    private fun responseCreateInput(operation: UUID = UUID.randomUUID(), text: String = "새 응답", parent: UUID? = null, quote: Map<String, Any?>? = null): String = mapper.writeValueAsString(mapOf("operationId" to operation, "body" to text, "parentId" to parent, "quote" to quote))
+
     /** 같은 UUID의 글과 목록 및 상태·응답 버전만 달라지는 페이지도 서로 혼용하지 못한다. */
     @Test
     fun discussionTypedPagesAndIndependentVersions() {

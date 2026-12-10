@@ -38,6 +38,10 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 응답 재검토 `S7-D04` — 2026-12-10: [FE trim과 서버 원문/지문 경계 차이 수정](BACKEND_DISCUSSION_RESULT.md#response-commands-rereview-20261210). NEL 앞 공백 보존을 기존 FE 계약에 맞췄으며 FE/UI는 변경하지 않았다. 기존 응답 adapter·계정/화면 수명·실제 연결 검증은 후속으로 유지한다.
+
+서비스7 응답 명령 `S7-D03` — 2026-12-10: [COM014~016 구현·검증과 FE adapter 조건](BACKEND_DISCUSSION_RESULT.md#response-commands-20261210). 기존 작성/답글/편집/삭제 UI는 유지한다. UUID·operationId·Response.version·responsesVersion을 임시 ID·집합 version과 구분하고, 실패 초안·동일 명령 재확인·취소/늦은 응답·계정 수명은 실제 연결에서 검증한다. 응답 반응·토론 관리·알림 발송은 별도 후속이다.
+
 서비스7 토론 조회 `S7-D01` — 2026-12-10: [COM010~013 제품 구현과 FE adapter 조건](BACKEND_DISCUSSION_RESULT.md#discussion-final-20261210). 기존 응답 UI/store는 유지한다. typed target/UUID, 상태·응답·반응 버전, Relevant/Recent·preview·직접 자식 페이지와 첫1/+5 표시, 삭제 자리/실제 루트/보관 수, 직접 이동·현재 권한·계정 수명·늦은 응답 폐기는 실제 연결 단계에서 검증한다. 응답 변경·관리·알림 읽음 API를 완료로 집계하지 않는다.
 
 서비스7 박수 `S7-R01~02` — 2026-12-10: [COM008/009 구현·추가 재검토와 FE adapter 인계](BACKEND_REACTION_RESULT.md#reactions-rereview-20261210). 기존 아이콘/연타/Undo UI는 유지한다. article→story UUID, 기여 version·operationId·순차 addOne/resetMine, 결과 불명 재확인·충돌 재조회·계정 전환/늦은 응답 폐기와 보관 baseline의 별도 표시를 실제 연결 단계에서 검증한다. FE/기기·실제 공급자 성공으로 집계하지 않는다.

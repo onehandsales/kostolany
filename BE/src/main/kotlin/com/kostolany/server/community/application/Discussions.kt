@@ -39,7 +39,7 @@ class Discussions(private val repository: DiscussionRepository, private val resp
     }
 
     /** 없는 토론은 저장하지 않고 호출자가 가상 열린 상태로 투영한다. */
-    fun find(target: Target): DiscussionRecord? = repository.find(target)
+    fun find(target: Target, lock: Boolean = false): DiscussionRecord? = repository.find(target, lock)
 
     /** 실제 루트만 세며 소유자가 보는 차단을 다른 독자에게 전파하지 않는다. */
     fun roots(row: DiscussionRecord?, blocked: Set<UUID>): Long {

@@ -43,6 +43,23 @@ private data class DiscussionReadContext(val actor: UUID?, val blocked: Set<UUID
 /** 대상과 공개 신원은 소유 모듈의 계약으로 읽어 community와 reading의 순환을 피한다. */
 @Service
 class DiscussionQueries(private val accounts: AccountAccess, private val references: StoryReferences, private val lists: ListQueries, private val relationships: Relationships, private val discussions: Discussions, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val presentation: ReadingPresentation, private val pages: SnapshotPages, private val mapper: ObjectMapper) {
+    /** 명령은 현재 소유권을 같은 거래에서 읽고 Publication 표시를 관리권으로 확대하지 않는다. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    fun commandView(actor: UUID, target: Target): DiscussionView = targetContext(actor, target).view
+
+    /** 성공 확인은 현재 공개 경계를 지키되 본인의 삭제 자리는 일반 목록의 표시 여부와 구분한다. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    fun commandResult(actor: UUID, target: Target, id: UUID, available: Boolean): ListCurrent {
+        if (!available) return MissingListResult(id, "unavailable")
+        val context = targetContext(actor, target)
+        val payload = checkNotNull(discussions.payloads(setOf(id))[id])
+        val row = payload.response
+        check(row.discussionId == context.row?.id && row.authorId == actor)
+        val tree = discussions.tree(context.row, if (context.view.canManage) context.blocked else emptySet())
+        if (id !in tree.byId) return MissingListResult(id, if (row.deleted) "deleted" else "unavailable")
+        return AvailableListResult(bounded(project(context, tree, payload, identities(setOf(actor)), discussions.reactions(setOf(id), actor))))
+    }
+
     /** 현재 루트 페이지와 무관하게 표시 가능한 응답 및 root부터 부모까지의 전체 맥락을 읽는다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun detail(subject: UUID?, id: UUID): ResponseContextView {
