@@ -1,5 +1,11 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**최신 서비스7 추가 재검토 — 2026-12-10:** [S7-L14 읽기 이력 문맥 페이지·receipt·독립 집합 검증](../TODO/BACKEND_LIBRARY_RESULT.md#history-rereview-20261210). 실제 HTTP/PG 시험3개 보강·전체check408개 성공·실패/오류/JUnit skip0. 제품/DDL 불변·bootJar UP-TO-DATE·기존 해시/main305개 byte 일치이며 제품45개와 실제 프로젝트/FE/기기·조건부 잔여는 유지한다. 아래405개는 최초 구현 실행이다.
+
+**최신 서비스7 열두 번째 묶음 — 2026-12-10:** [S7-L13 읽기 이력·서명 방문·개별/전체 삭제](../TODO/BACKEND_LIBRARY_RESULT.md#history-20261210). 네 제품 API를 추가해 누적45개이며 전체check405개 성공·실패/오류/JUnit skip0이다. bootJar는 이번 작업에서 재생성했고 최종 실행은 UP-TO-DATE·현재 main305개 byte 일치다. 실제 Supabase/FE/기기·측정·조건부9행/6사안은 남으며 아래 결과는 과거 근거다.
+
+방문 문맥은 독립 설정 `app.visit-context.active-key-id`와 `app.visit-context.keys`의 keyId→Base64 비밀키(32~64bytes)를 배포 환경의 비밀 주입 경로로 제공한다. JWT/cursor/Friend Link 키를 공유하지 않는다. 미설정 일반 조회는 가능하지만 문맥 발급/방문은503으로 거절한다. 키 교체 때 옛 token의 동일 명령 확인에 필요한 검증 키를 유지해야 한다. wire 형식·세션 결속·회전 영향과 FE adapter는 위 S7-L13을 따른다. 설정값·token을 Git/로그에 남기지 않는다.
+
 **최신 서비스7 하이라이트 추가 재검토 — 2026-12-10:** [S7-L12 실패 복구·페이지 검증 보강](../TODO/BACKEND_LIBRARY_RESULT.md#highlights-rereview-20261210). 제품41개·실제 HTTP/PG 시험3개 추가·전체check369개 성공(실패/오류/JUnit skip0). 제품/DDL 불변·bootJar UP-TO-DATE·기존 해시/main287개 byte 일치다. 실제 FE/프로젝트/기기·조건부9행/6사안은 잔여다. 검증 종료 HEAD는 bc21ff8이며 사용자 요청으로 하이라이트 검증본을 로컬 커밋에 인계한다. 다음 읽기 이력은 미착수다. 아래366개/332개는 과거 실행이다.
 
 **최신 추가 재검토 — 2026-12-10:** [S7-L10 저장 집계·replay·commit 실패·숨김 연결 시험4개 보강](../TODO/BACKEND_LIBRARY_RESULT.md#library-saved-rereview-20261210). 제품/DDL 불변·전체check332개 성공·실패/오류/JUnit skip0, bootJar UP-TO-DATE·기존 해시/main272개 byte 일치. 제품38개와 실제 연결/조건부 잔여는 유지한다. 아래328개는 최초 구현 실행이다.
@@ -38,9 +44,9 @@
 
 ## 구조와 실행 경계
 
-`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/집합 버전과 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 담당한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
+`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/이력·집합/삭제 경계와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율하며 infrastructure는 독립 방문 문맥 서명을 담당한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 담당한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections4개로 **16개, HTTP 연산은41개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
+- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections5개로 **17개, HTTP 연산은45개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.

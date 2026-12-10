@@ -10,6 +10,10 @@ data class StoryReference(val id: UUID, val authorId: UUID, val visibility: Stri
 /** 콘텐츠 원본 조회와 개인 Block 판정을 서로 다른 소유 모듈에 둔다. */
 @Service
 class StoryReferences(private val repository: StoryReferenceRepository) {
+    /** 원문을 열 수 없어도 본인 자료를 정리할 수 있도록 Story 식별자 생존만 확인한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun lockIdentity(id: UUID): Boolean = repository.lockIdentity(id)
+
     /** 개인 저장 목록의 열기 권한은 본문 전문 없이 현재 공개 참조를 한 번에 조회한다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun read(ids: Set<UUID>): Map<UUID, StoryReference> = repository.read(ids).associateBy { it.id }

@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LibraryApiIntegrationTest {
+    private val visitKey = java.security.SecureRandom().generateSeed(32)
     private val friendKey = java.security.SecureRandom().generateSeed(32)
     private val rotatedKey = java.security.SecureRandom().generateSeed(32)
     private val key = RSAKeyGenerator(2048).keyID("account-test").generate()
@@ -61,6 +62,907 @@ class LibraryApiIntegrationTest {
     private var port = 0
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
+
+    /** 페이지마다 새 문맥을 발급해도 snapshot은 유지하며 기준 글 변경은 cursor를 재사용하지 못한다. */
+    @Test
+    fun historyContextPagesKeepSnapshotAndBindStory() {
+        val user = member()
+        val articles = (1..3).map { story(user.second).first }.sortedBy(UUID::toString)
+        articles.forEach { fixtureHistory(user.second, it, Instant.parse("2026-12-01T00:00:00Z")) }
+        val before = historyDatabaseState(user.second)
+        val path = "/v1/me/reading-history?contextStoryId=${articles[0]}&limit=1"
+        val first = body(call(user.first, path))
+        val second = body(call(user.first, "$path&cursor=${first["nextCursor"].asText()}"))
+        val last = body(call(user.first, "$path&cursor=${second["nextCursor"].asText()}"))
+        assertEquals(articles.map(UUID::toString), listOf(first, second, last).map { it["items"][0]["storyId"].asText() })
+        assertTrue(last["nextCursor"].isNull)
+        for (page in listOf(first, second, last)) {
+            assertEquals(first["snapshot"], page["snapshot"])
+            assertEquals(3, page["version"].asInt())
+            assertEquals(3, page["total"].asInt())
+            assertEquals(articles[0].toString(), page["visitContext"]["storyId"].asText())
+            val claims = context.getBean(com.kostolany.server.collections.infrastructure.VisitContexts::class.java).verify(page["visitContext"]["token"].asText(), user.second, sessions.getValue(user.first))
+            assertEquals(Instant.parse(page["visitContext"]["observedAt"].asText()), claims.observedAt)
+            assertEquals(1L, claims.boundary)
+        }
+        error(call(user.first, "/v1/me/reading-history?limit=1&cursor=${first["nextCursor"].asText()}"), 400, "INVALID_CURSOR")
+        error(call(user.first, "/v1/me/reading-history?contextStoryId=${articles[1]}&limit=1&cursor=${first["nextCursor"].asText()}"), 400, "INVALID_CURSOR")
+        assertEquals(before, historyDatabaseState(user.second))
+        body(visit(user.first, last["visitContext"]))
+        error(call(user.first, "$path&cursor=${first["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+        error(visit(user.first, first["visitContext"]), 409, "HISTORY_BOUNDARY_CHANGED")
+    }
+
+    /** 같은 operation UUID도 방문과 두 삭제의 명령 종류별로 격리하며 과거 replay는 새 방문을 보존한다. */
+    @Test
+    fun historyReceiptKindsStayIndependent() {
+        val user = member()
+        val article = story(user.second).first
+        val ctx = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        assertEquals(1, body(visit(user.first, ctx, operation))["appliedVersion"].asInt())
+        assertEquals(2, body(deleteHistory(user.first, article, 1, 0, operation))["appliedVersion"].asInt())
+        assertEquals(3, body(clearHistory(user.first, 0, operation))["appliedVersion"].asInt())
+        assertEquals(listOf("library.history.clear", "library.history.delete", "library.history.visit"), sql.queryForList("SELECT command_kind FROM app.command_receipt WHERE actor_id=? AND operation_id=? ORDER BY command_kind", String::class.java, user.second, operation))
+        val fresh = body(visit(user.first, historyContext(user.first, article)))
+        val before = historyDatabaseState(user.second)
+        val replayed = listOf(body(visit(user.first, ctx, operation)), body(deleteHistory(user.first, article, 1, 0, operation)), body(clearHistory(user.first, 0, operation)))
+        assertEquals(listOf(1, 2, 3), replayed.map { it["appliedVersion"].asInt() })
+        assertTrue(replayed.all { it["replayed"].asBoolean() && it["current"]["value"]["version"].asInt() == 4 })
+        for (replay in replayed.take(2)) assertEquals(fresh["current"], replay["current"])
+        assertTrue(replayed.last()["current"]["value"]["entry"].isNull)
+        assertEquals(before, historyDatabaseState(user.second))
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+    }
+
+    /** 강조 상한은 이력 명령을 막지 않고 이력 집합 상한은 낮은 글별 경계와도 독립적으로 적용한다. */
+    @Test
+    fun historyIndependentCollectionCapacity() {
+        val user = member()
+        val article = story(user.second).first
+        sql.update("INSERT INTO app.library_user_state(user_id,highlight_collection_version) VALUES(?,9007199254740991)", user.second)
+        body(visit(user.first, historyContext(user.first, article)))
+        body(deleteHistory(user.first, article, 1, 0))
+        body(clearHistory(user.first, 0))
+        assertEquals(9007199254740991L, sql.queryForObject("SELECT highlight_collection_version FROM app.library_user_state WHERE user_id=?", Long::class.java, user.second))
+        sql.update("UPDATE app.library_user_state SET history_collection_version=9007199254740990 WHERE user_id=?", user.second)
+        val ctx = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        val last = body(visit(user.first, ctx, operation))
+        assertEquals(9007199254740991L, last["appliedVersion"].asLong())
+        assertEquals(3, last["current"]["value"]["boundaryVersion"].asInt())
+        assertEquals(1, last["current"]["value"]["clearGeneration"].asInt())
+        val next = historyContext(user.first, article)
+        val before = historyDatabaseState(user.second)
+        error(visit(user.first, next), 409, "VERSION_EXHAUSTED")
+        error(deleteHistory(user.first, article, 3, 1), 409, "VERSION_EXHAUSTED")
+        error(clearHistory(user.first, 1), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(visit(user.first, ctx, operation))["replayed"].asBoolean())
+        assertEquals(before, historyDatabaseState(user.second))
+    }
+
+    /** 같은 계정의 새 세션은 개인 이력을 읽되 옛 방문 문맥은 재사용하지 못한다. */
+    @Test
+    fun historyFreshSessionAndFilterFailureClosed() {
+        val user = member()
+        val article = story(member().second).first
+        val ctx = historyContext(user.first, article)
+        val op = UUID.randomUUID()
+        body(visit(user.first, ctx, op))
+        val fresh = token(user.first, session = UUID.randomUUID())
+        assertEquals(1, body(call(user.first, "/v1/me/reading-history", signed = fresh))["total"].asInt())
+        error(call(user.first, "/v1/me/reading-visits", visitInput(ctx, op), "POST", signed = fresh), 401, "INVALID_SESSION")
+        val next = historyContext(user.first, article)
+        val before = historyDatabaseState(user.second)
+        admin("REVOKE SELECT ON app.block FROM foundation_runtime")
+        try {
+            error(call(user.first, "/v1/me/reading-history"), 503, "FILTER_UNAVAILABLE")
+            error(call(user.first, "/v1/me/reading-history?contextStoryId=$article"), 503, "FILTER_UNAVAILABLE")
+            error(visit(user.first, next), 503, "FILTER_UNAVAILABLE")
+            error(visit(user.first, ctx, op), 503, "FILTER_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.block TO foundation_runtime")
+        }
+        assertEquals(before, historyDatabaseState(user.second))
+    }
+
+    /** 동일 삭제 operation의 같은 입력과 다른 대상 경쟁을 실제 중첩 연결로 구분한다. */
+    @Test
+    fun historyDeleteConcurrentSameOperationInputs() {
+        for (same in listOf(true, false)) {
+            val user = member()
+            val first = story(user.second).first
+            val second = if (same) first else story(user.second).first
+            val op = UUID.randomUUID()
+            val result = concurrent(user.second, listOf({ deleteHistory(user.first, first, 0, 0, op) }, { deleteHistory(user.first, second, 0, 0, op) }))
+            assertEquals(if (same) listOf(200, 200) else listOf(200, 409), result.map { it.statusCode() }.sorted())
+            if (same) assertEquals(1, result.count { body(it)["replayed"].asBoolean() }) else error(result.single { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT")
+            assertEquals(1, count("app.history_story_boundary", "user_id", user.second))
+            assertEquals(1, body(call(user.first, "/v1/me/reading-history"))["version"].asInt())
+        }
+    }
+
+    /** 문맥 조회 도중 확정된 clear는 이전 snapshot으로 서명된 늦은 방문도 막는다. */
+    @Test
+    fun historyContextSnapshotOverlapsClear() {
+        val user = member()
+        val article = story(user.second).first
+        val ready = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                "SELECT story_id,visited_at,story_boundary_version FROM app.reading_history" to {
+                    ready.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                },
+            )
+            val pending = pool.submit<HttpResponse<String>> { call(user.first, "/v1/me/reading-history?contextStoryId=$article") }
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            assertFalse(pending.isDone)
+            body(clearHistory(user.first, 0))
+            release.countDown()
+            val old = body(pending.get(15, TimeUnit.SECONDS))
+            assertEquals(0, old["clearGeneration"].asInt())
+            assertEquals(0, old["visitContext"]["clearGeneration"].asInt())
+            error(visit(user.first, old["visitContext"]), 409, "HISTORY_BOUNDARY_CHANGED")
+            body(visit(user.first, historyContext(user.first, article)))
+        } finally {
+            release.countDown()
+            com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(1L, sql.queryForObject("SELECT clear_generation FROM app.reading_history WHERE user_id=?", Long::class.java, user.second))
+    }
+
+    /** commit과 결과 구성 단계의 실패도 방문·경계·집합·receipt를 모두 되돌린다. */
+    @Test
+    fun historyDeferredCommitAndProjectionFailures() {
+        for (kind in listOf("visit", "delete", "clear")) {
+            for (deferred in listOf(true, false)) {
+                val user = member()
+                val article = story(user.second).first
+                if (kind != "visit") body(visit(user.first, historyContext(user.first, article)))
+                val ctx = historyContext(user.first, article)
+                val op = UUID.randomUUID()
+
+                /** 동일 입력을 실패 후 복구에도 그대로 사용한다. */
+                val command: () -> HttpResponse<String> = {
+                    when (kind) {
+                        "visit" -> visit(user.first, ctx, op)
+                        "delete" -> deleteHistory(user.first, article, 1, 0, op)
+                        else -> clearHistory(user.first, 0, op)
+                    }
+                }
+                val before = historyDatabaseState(user.second)
+                if (deferred) {
+                    admin("CREATE FUNCTION app.history_test_failure() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic deferred failure''; END'; CREATE CONSTRAINT TRIGGER history_test_failure AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.command_kind='library.history.$kind') EXECUTE FUNCTION app.history_test_failure()")
+                } else {
+                    admin("CREATE FUNCTION app.history_test_failure() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS 'BEGIN REVOKE SELECT ON app.library_user_state FROM foundation_runtime; RETURN NEW; END'; CREATE TRIGGER history_test_failure AFTER INSERT ON app.command_receipt FOR EACH ROW WHEN (NEW.command_kind='library.history.$kind') EXECUTE FUNCTION app.history_test_failure()")
+                }
+                try {
+                    if (deferred) assertTrue(sql.queryForObject("SELECT tgdeferrable AND tginitdeferred FROM pg_trigger WHERE tgname='history_test_failure'", Boolean::class.java)!!)
+                    error(command(), if (deferred) 500 else 503, if (deferred) "INTERNAL_ERROR" else "WRITE_RETRY_REQUIRED")
+                } finally {
+                    admin("DROP TRIGGER history_test_failure ON app.command_receipt; DROP FUNCTION app.history_test_failure(); GRANT SELECT ON app.library_user_state TO foundation_runtime")
+                }
+                assertEquals(before, historyDatabaseState(user.second))
+                assertFalse(body(command())["replayed"].asBoolean())
+                val committed = historyDatabaseState(user.second)
+                admin("REVOKE SELECT ON app.library_user_state FROM foundation_runtime")
+                try {
+                    error(command(), 503, "WRITE_RETRY_REQUIRED")
+                } finally {
+                    admin("GRANT SELECT ON app.library_user_state TO foundation_runtime")
+                }
+                assertEquals(committed, historyDatabaseState(user.second))
+                assertTrue(body(command())["replayed"].asBoolean())
+            }
+        }
+    }
+
+    /** 실제 잠금 시간 초과는 미확정 명령을 남기지 않고 같은 입력으로 복구한다. */
+    @Test
+    fun historyLockTimeoutThenSameOperationRecovery() {
+        val user = member()
+        val article = story(user.second).first
+        val ctx = historyContext(user.first, article)
+        val op = UUID.randomUUID()
+        val before = historyDatabaseState(user.second)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { it.execute("SELECT id FROM app.app_user WHERE id='${user.second}' FOR NO KEY UPDATE") }
+                    val pending = pool.submit<HttpResponse<String>> { visit(user.first, ctx, op) }
+                    awaitLocks(guard, 1)
+                    val failed = pending.get(15, TimeUnit.SECONDS)
+                    error(failed, 503, "WRITE_RETRY_REQUIRED")
+                    assertEquals("sameOperation", mapper.readTree(failed.body())["retry"].asText())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(before, historyDatabaseState(user.second))
+        assertFalse(body(visit(user.first, ctx, op))["replayed"].asBoolean())
+    }
+
+    /** 조회 snapshot과 쓰기를 latch로 실제 겹쳐 확정하고 후속 페이지의 혼합을 막는다. */
+    @Test
+    fun historyReadSnapshotOverlapsChanges() {
+        for (change in listOf("visit", "delete", "clear", "block", "profile")) {
+            val user = member()
+            val author = member()
+            val article = story(author.second).first
+            fixtureHistory(user.second, article, Instant.parse("2026-12-01T00:00:00Z"))
+            fixtureHistory(user.second, story(author.second).first, Instant.parse("2026-12-01T00:00:00Z"))
+            val ctx = historyContext(user.first, article)
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                    "SELECT story_id,visited_at,story_boundary_version FROM app.reading_history" to {
+                        ready.countDown()
+                        check(release.await(15, TimeUnit.SECONDS))
+                    },
+                )
+                val pending = pool.submit<HttpResponse<String>> { call(user.first, "/v1/me/reading-history?limit=1") }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                assertFalse(pending.isDone)
+                when (change) {
+                    "visit" -> body(visit(user.first, ctx))
+                    "delete" -> body(deleteHistory(user.first, article, 1, 0))
+                    "clear" -> body(clearHistory(user.first, 0))
+                    "block" -> body(block(user.first, author.second, 0, true))
+                    else -> sql.update("UPDATE app.profile SET name='변경 이름',version=version+1 WHERE user_id=?", author.second)
+                }
+                release.countDown()
+                val before = body(pending.get(15, TimeUnit.SECONDS))
+                assertEquals(2, before["version"].asInt())
+                assertEquals(2, before["total"].asInt())
+                assertEquals("available", before["items"][0]["availability"].asText())
+                assertEquals("초기 이름", before["items"][0]["story"]["author"]["name"].asText())
+                error(call(user.first, "/v1/me/reading-history?limit=1&cursor=${before["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                val after = body(call(user.first, "/v1/me/reading-history"))
+                assertEquals(if (change in listOf("block", "profile")) 2 else 3, after["version"].asInt())
+                assertEquals(
+                    if (change == "clear") {
+                        0
+                    } else if (change == "delete") {
+                        1
+                    } else {
+                        2
+                    },
+                    after["total"].asInt(),
+                )
+            } finally {
+                release.countDown()
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** Story 변경을 먼저 확정한 뒤 잠금 대기 중인 방문이 새 revision을 재조회한다. */
+    @Test
+    fun historyVisitRevisionLockRechecksCurrentReference() {
+        val user = member()
+        val article = story(member().second)
+        val ctx = historyContext(user.first, article.first)
+        val replacement = UUID.randomUUID()
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { statement ->
+                        statement.execute("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) VALUES('$replacement','${article.first}',2,'reference','변경 본문','{\"blocks\":[{\"kind\":\"text\",\"text\":\"본문\",\"bold\":false,\"highlight\":null}]}','{\"bodyCoverage\":\"captured\"}',decode(repeat('00',32),'hex'),1)")
+                        statement.execute("UPDATE app.story SET current_revision_id='$replacement' WHERE id='${article.first}'")
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { visit(user.first, ctx) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    assertEquals("변경 본문", body(pending.get(15, TimeUnit.SECONDS))["current"]["value"]["entry"]["story"]["title"].asText())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 강조와 이력은 같은 actor를 직렬화하되 서로의 집합 버전과 원본을 보존한다. */
+    @Test
+    fun historyAndHighlightsConcurrentCollections() {
+        val user = member()
+        val article = story(user.second)
+        val ctx = historyContext(user.first, article.first)
+        val added = concurrent(user.second, listOf({ visit(user.first, ctx) }, { highlight(user.first, highlightInput(article, 0)) }))
+        added.forEach { body(it) }
+        val item = body(call(user.first, "/v1/me/highlights"))["items"][0]
+        assertEquals(1, body(call(user.first, "/v1/me/reading-history"))["version"].asInt())
+        val deleted = concurrent(user.second, listOf({ clearHistory(user.first, 0) }, { deleteHighlight(user.first, UUID.fromString(item["id"].asText()), 1, 1) }))
+        deleted.forEach { body(it) }
+        val state = sql.queryForMap("SELECT * FROM app.library_user_state WHERE user_id=?", user.second)
+        assertEquals(2L, state["highlight_collection_version"])
+        assertEquals(2L, state["history_collection_version"])
+        assertEquals(1L, state["history_clear_generation"])
+    }
+
+    /** 응답 본문 미소비 후 재전송은 commit 확인이며 실제 socket 단절 시험은 아니다. */
+    @Test
+    fun historyDiscardedResponseAndRecovery() {
+        val user = member()
+        val article = story(user.second).first
+        val input = visitInput(historyContext(user.first, article))
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/me/reading-visits")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(input)).timeout(java.time.Duration.ofSeconds(20)).build()
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+        assertTrue(body(call(user.first, "/v1/me/reading-visits", input, "POST"))["replayed"].asBoolean())
+        assertEquals(1, body(call(user.first, "/v1/me/reading-history"))["total"].asInt())
+    }
+
+    /** 실제 카드 Viewed는 방문과 삭제를 따르고 Mute와 숨김은 본인 이력 접근을 막지 않는다. */
+    @Test
+    fun historyViewedAndBusinessDataPreservation() {
+        val user = member()
+        val author = member()
+        val article = story(author.second)
+        val base = story(author.second).first
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,context_story_id,slot,target_kind,story_id,position) VALUES(?,'story',?,'related','story',?,0)", UUID.randomUUID(), base, article.first)
+        val list = UUID.fromString(body(call(user.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        val item = body(add(user.first, list, article.first, 1))["current"]["value"]["item"]
+        body(note(user.first, list, article.first, UUID.fromString(item["incarnation"].asText()), 1, "보존 메모"))
+        body(highlight(user.first, highlightInput(article, 0)))
+        val protected = listOf("app_user", "profile", "reading_preference", "display_preference", "onboarding_progress", "story", "published_revision", "story_list", "list_item", "list_item_removal", "saved_list", "library_undo_scope", "follow", "mute", "block", "hidden_story", "highlight", "measurement_receipt", "recognized_measurement", "measurement_author_state", "measurement_intake_cut")
+        val before = protected.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) }
+        val path = "/v1/stories/$base/related-stories?section=related"
+        assertFalse(body(call(user.first, path))["items"][0]["viewed"].asBoolean())
+        val noGetWrite = historyDatabaseState(user.second)
+        body(call(user.first, "/v1/stories/${article.first}"))
+        val ctx = historyContext(user.first, article.first)
+        assertEquals(noGetWrite, historyDatabaseState(user.second))
+        body(visit(user.first, ctx))
+        val card = body(call(user.first, path))["items"][0]
+        assertTrue(card["viewed"].asBoolean())
+        assertTrue(card["bookmarked"].asBoolean())
+        body(clearHistory(user.first, 0))
+        assertFalse(body(call(user.first, path))["items"][0]["viewed"].asBoolean())
+        assertEquals(before, protected.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) })
+        val lifetime = scope(user.first)
+        body(call(user.first, "/v1/me/hidden-stories/${article.first}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$lifetime"}"""))
+        body(call(user.first, "/v1/me/mutes/writer/${author.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        body(visit(user.first, historyContext(user.first, article.first)))
+        assertEquals("available", body(call(user.first, "/v1/me/reading-history"))["items"][0]["availability"].asText())
+        assertEquals(0, body(call(user.first, path))["items"].size())
+    }
+
+    /** 한 페이지의 카드 수를 늘려도 query는 일괄 조회하며 명시 Viewed는 입력 전체를 유지한다. */
+    @Test
+    fun historyBatchedCardsAndExplicitStates() {
+        val user = member()
+        val at = Instant.parse("2026-12-01T00:00:00Z")
+        val articles = (1..100).map { story(user.second).first }
+        articles.take(2).forEach { fixtureHistory(user.second, it, at) }
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        body(call(user.first, "/v1/me/reading-history?limit=100"))
+        val small = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        articles.drop(2).forEach { fixtureHistory(user.second, it, at) }
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        assertEquals(100, body(call(user.first, "/v1/me/reading-history?limit=100"))["items"].size())
+        val large = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        assertEquals(small, large)
+        assertTrue(large in 1..20)
+        body(deleteHistory(user.first, articles[0], 1, 0))
+        val ids = listOf(UUID.randomUUID()) + articles.take(99)
+        val explicit = body(call(user.first, "/v1/me/reading-history?storyIds=${ids.joinToString(",")}&limit=1"))
+        assertEquals(ids.map { it.toString() }, explicit["viewedStates"].map { it["storyId"].asText() })
+        assertEquals(0, explicit["viewedStates"][0]["boundaryVersion"].asInt())
+        assertEquals(2, explicit["viewedStates"][1]["boundaryVersion"].asInt())
+        assertFalse(explicit["viewedStates"][1]["viewed"].asBoolean())
+        assertTrue(explicit["viewedStates"][2]["viewed"].asBoolean())
+        assertEquals(1, explicit["items"].size())
+        println("History SQL calls: two=$small hundred=$large; full candidate digest remains bounded only by actual stored history")
+        db.admin().use { c ->
+            c.createStatement().use { q ->
+                q.executeQuery("EXPLAIN (FORMAT JSON) SELECT story_id FROM app.reading_history WHERE user_id='${user.second}' ORDER BY visited_at DESC,story_id ASC").use { r ->
+                    r.next()
+                    java.io.File("build/reports/history-explain.json").writeText(r.getString(1))
+                }
+            }
+        }
+    }
+
+    /** 전송 한도와 Content-Type 및 조회 본문 금지는 업무 명령 전에 적용한다. */
+    @Test
+    fun historyTransportBoundaries() {
+        val user = member()
+        for (path in listOf("/v1/me/reading-visits", "/v1/me/reading-history/clear")) {
+            error(call(user.first, path, """{"unused":"${"x".repeat(65536)}"}""", "POST"), 413, "PAYLOAD_TOO_LARGE")
+            val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString("{}")).build()
+            error(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        }
+        error(call(user.first, "/v1/me/reading-history", "{}", "GET"), 400, "VALIDATION_FAILED")
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+    }
+
+    /** 별도 연결의 세 이력 원본과 최소 성공 표식을 비교한다. */
+    private fun historyDatabaseState(actor: UUID): Map<String, String?> = listOf("reading_history" to "user_id", "history_story_boundary" to "user_id", "library_user_state" to "user_id", "command_receipt" to "actor_id").associate { (table, column) ->
+        table to sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t WHERE $column=?", String::class.java, actor)
+    }
+
+    /** 전체 삭제는 모든 활성 방문을 지우되 글별 경계와 다른 사용자 및 강조 집합은 보존한다. */
+    @Test
+    fun historyClearAllAndPreservedBoundaries() {
+        val user = member()
+        val other = member()
+        val articles = (1..22).map { story(user.second).first }
+        articles.forEach { fixtureHistory(user.second, it, Instant.parse("2026-12-01T00:00:00Z")) }
+        fixtureHistory(other.second, articles.first(), Instant.parse("2026-12-01T00:00:00Z"))
+        sql.update("UPDATE app.library_user_state SET highlight_collection_version=7 WHERE user_id=?", user.second)
+        val boundaries = sql.queryForList("SELECT * FROM app.history_story_boundary WHERE user_id=? ORDER BY story_id", user.second)
+        val page = body(call(user.first, "/v1/me/reading-history?limit=1"))
+        val result = body(clearHistory(user.first, 0))["current"]["value"]
+        assertEquals(23, result["version"].asInt())
+        assertEquals(1, result["clearGeneration"].asInt())
+        for (field in listOf("storyId", "boundaryVersion", "entry")) assertTrue(result[field].isNull)
+        assertEquals(0, count("app.reading_history", "user_id", user.second))
+        assertEquals(1, count("app.reading_history", "user_id", other.second))
+        assertEquals(boundaries, sql.queryForList("SELECT * FROM app.history_story_boundary WHERE user_id=? ORDER BY story_id", user.second))
+        assertEquals(7, sql.queryForObject("SELECT highlight_collection_version FROM app.library_user_state WHERE user_id=?", Int::class.java, user.second))
+        error(call(user.first, "/v1/me/reading-history?limit=1&cursor=${page["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+    }
+
+    /** 전체 삭제의 성공 재확인은 새 세대를 보존하고 미도착 옛 문맥은 재사용하지 못한다. */
+    @Test
+    fun historyClearEmptyLateVisitAndReplay() {
+        val user = member()
+        val article = story(user.second).first
+        val old = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        val first = body(clearHistory(user.first, 0, operation))
+        assertEquals(1, first["appliedVersion"].asInt())
+        error(visit(user.first, old), 409, "HISTORY_BOUNDARY_CHANGED")
+        val fresh = historyContext(user.first, article)
+        val visiting = UUID.randomUUID()
+        body(visit(user.first, fresh, visiting))
+        val replay = body(clearHistory(user.first, 0, operation))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(1, replay["appliedVersion"].asInt())
+        assertEquals(2, replay["current"]["value"]["version"].asInt())
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+        error(clearHistory(user.first, 0), 409, "HISTORY_BOUNDARY_CHANGED")
+        error(clearHistory(user.first, 1, operation), 409, "OPERATION_CONFLICT")
+        body(clearHistory(user.first, 1))
+        val priorVisit = body(visit(user.first, fresh, visiting))
+        assertTrue(priorVisit["replayed"].asBoolean())
+        assertTrue(priorVisit["current"]["value"]["entry"].isNull)
+        body(clearHistory(user.first, 2))
+        assertEquals(3, body(call(user.first, "/v1/me/reading-history"))["clearGeneration"].asInt())
+    }
+
+    /** 전체 삭제의 필수 세대와 인증 및 엄격한 입력을 검증한다. */
+    @Test
+    fun historyClearStrictInputs() {
+        val user = member()
+        val op = UUID.randomUUID()
+        val valid = """{"operationId":"$op","expectedHistoryGeneration":0}"""
+        for (input in listOf("{}", """{"operationId":"$op"}""", valid.replace(":0", ":null"), valid.replace(":0", ":-1"), valid.replace(":0", ":1.5"), valid.replace(":0", ":9007199254740992"), valid.replace(":0", ":true"), valid.replace("}", ",\"expectedHistoryGeneration\":0}"))) error(call(user.first, "/v1/me/reading-history/clear", input, "POST"), 400, "VALIDATION_FAILED")
+        for (field in listOf("actor", "userId", "sessionId", "role", "expectedCollectionVersion")) error(call(user.first, "/v1/me/reading-history/clear", valid.dropLast(1) + ",\"$field\":0}", "POST"), 400, "VALIDATION_FAILED")
+        error(call(null, "/v1/me/reading-history/clear", valid, "POST"), 401, "AUTH_REQUIRED")
+        error(call(authUser(), "/v1/me/reading-history/clear", valid, "POST"), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(user.first, "/v1/me/reading-history/clear?actor=$op", valid, "POST"), 400, "VALIDATION_FAILED")
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+    }
+
+    /** 전체 삭제와 방문 및 개별 삭제는 실제 actor 잠금 대기로 선행 확정을 검증한다. */
+    @Test
+    fun historyClearOrderedVisitAndDeleteRaces() {
+        for (clearFirst in listOf(true, false)) {
+            for (deleting in listOf(true, false)) {
+                val user = member()
+                val article = story(user.second).first
+                val ctx = historyContext(user.first, article)
+                val kind = if (clearFirst) {
+                    "library.history.clear"
+                } else if (deleting) {
+                    "library.history.delete"
+                } else {
+                    "library.history.visit"
+                }
+
+                /** 전체 삭제와 경쟁할 특정 글 명령을 고정한다. */
+                val change: () -> HttpResponse<String> = { if (deleting) deleteHistory(user.first, article, 0, 0) else visit(user.first, ctx) }
+                val result = ordered("command_receipt", "INSERT", "WHEN (NEW.command_kind='$kind')", { if (clearFirst) clearHistory(user.first, 0) else change() }, { if (clearFirst) change() else clearHistory(user.first, 0) })
+                body(result.first)
+                if (clearFirst) error(result.second, 409, "HISTORY_BOUNDARY_CHANGED") else body(result.second)
+                assertEquals(0, count("app.reading_history", "user_id", user.second))
+                val state = body(call(user.first, "/v1/me/reading-history"))
+                assertEquals(1, state["clearGeneration"].asInt())
+                assertEquals(if (clearFirst) 1 else 2, state["version"].asInt())
+            }
+        }
+    }
+
+    /** 같은 세대의 전체 삭제와 동일 명령 중복은 서로 다른 승인 규칙을 유지한다. */
+    @Test
+    fun historyClearConcurrentAndCapacityRollback() {
+        for (same in listOf(false, true)) {
+            val user = member()
+            val op = UUID.randomUUID()
+            val result = concurrent(user.second, listOf({ clearHistory(user.first, 0, op) }, { clearHistory(user.first, 0, if (same) op else UUID.randomUUID()) }))
+            assertEquals(if (same) listOf(200, 200) else listOf(200, 409), result.map { it.statusCode() }.sorted())
+            assertEquals(1, body(call(user.first, "/v1/me/reading-history"))["version"].asInt())
+        }
+        val user = member()
+        val article = story(user.second).first
+        body(visit(user.first, historyContext(user.first, article)))
+        val op = UUID.randomUUID()
+        failReceipt { clearHistory(user.first, 0, op) }
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+        assertEquals(0, body(call(user.first, "/v1/me/reading-history"))["clearGeneration"].asInt())
+        body(clearHistory(user.first, 0, op))
+        sql.update("UPDATE app.library_user_state SET history_collection_version=9007199254740990,history_clear_generation=9007199254740990 WHERE user_id=?", user.second)
+        val last = UUID.randomUUID()
+        assertEquals(9007199254740991L, body(clearHistory(user.first, 9007199254740990, last))["appliedVersion"].asLong())
+        error(clearHistory(user.first, 9007199254740991), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(clearHistory(user.first, 9007199254740990, last))["replayed"].asBoolean())
+    }
+
+    /** 전체 삭제는 동일 operation과 원래 세대로 재확인한다. */
+    private fun clearHistory(subject: UUID, generation: Long, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/me/reading-history/clear", """{"operationId":"$operation","expectedHistoryGeneration":$generation}""", "POST")
+
+    /** 삭제된 방문의 성공 재전송과 아직 도착하지 않은 옛 방문을 모두 부활 없이 처리한다. */
+    @Test
+    fun historyDeleteReplayLateVisitAndNewVisit() {
+        val user = member()
+        val story = story(user.second).first
+        val old = historyContext(user.first, story)
+        val visitOperation = UUID.randomUUID()
+        body(visit(user.first, old, visitOperation))
+        val delayed = historyContext(user.first, story)
+        val operation = UUID.randomUUID()
+        val deleted = body(deleteHistory(user.first, story, 1, 0, operation))
+        assertEquals(2, deleted["current"]["value"]["boundaryVersion"].asInt())
+        assertTrue(deleted["current"]["value"]["entry"].isNull)
+        assertTrue(body(visit(user.first, old, visitOperation))["current"]["value"]["entry"].isNull)
+        error(visit(user.first, delayed), 409, "HISTORY_BOUNDARY_CHANGED")
+        body(visit(user.first, historyContext(user.first, story)))
+        val replay = body(deleteHistory(user.first, story, 1, 0, operation))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(2, replay["appliedVersion"].asInt())
+        assertEquals(3, replay["current"]["value"]["boundaryVersion"].asInt())
+        assertTrue(replay["current"]["value"]["entry"]["viewed"].asBoolean())
+        error(deleteHistory(user.first, story, 1, 0), 409, "VERSION_CONFLICT")
+        error(deleteHistory(user.first, story, 3, 1), 409, "HISTORY_BOUNDARY_CHANGED")
+    }
+
+    /** 빈 방문도 유효한 삭제로 경계를 남기며 Block과 원문 미가용은 개인 삭제를 막지 않는다. */
+    @Test
+    fun historyDeleteEmptyUnavailableAndActorIsolation() {
+        val user = member()
+        val other = member()
+        val article = story(other.second).first
+        val ctx = historyContext(user.first, article)
+        body(visit(other.first, historyContext(other.first, article)))
+        body(deleteHistory(user.first, article, 0, 0))
+        error(visit(user.first, ctx), 409, "HISTORY_BOUNDARY_CHANGED")
+        assertEquals(1, count("app.reading_history", "user_id", other.second))
+        body(block(user.first, other.second, 0, true))
+        body(deleteHistory(user.first, article, 1, 0))
+        body(deleteHistory(user.first, article, 2, 0))
+        assertEquals(3, body(call(user.first, "/v1/me/reading-history?storyIds=$article"))["viewedStates"][0]["boundaryVersion"].asInt())
+        assertEquals(0, count("app.reading_history", "user_id", user.second))
+        error(deleteHistory(user.first, UUID.randomUUID(), 0, 0), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** DELETE의 세 헤더와 본문 금지는 생략과 빈 값 및 중복 전송을 구분한다. */
+    @Test
+    fun historyDeleteHeadersAndAuthentication() {
+        val user = member()
+        val article = story(user.second).first
+        val path = "/v1/me/reading-history/$article"
+        val headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Boundary-Version" to "0", "X-Expected-Clear-Generation" to "0")
+        for (name in headers.keys) {
+            error(call(user.first, path, method = "DELETE", headers = headers - name), 400, "VALIDATION_FAILED")
+            for (invalid in listOf("", "null", "-1", "01", "+1", "1.0", "1e0", "9007199254740992")) error(call(user.first, path, method = "DELETE", headers = headers + (name to invalid)), 400, "VALIDATION_FAILED")
+            val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(user.first)}")
+            headers.forEach { (key, value) -> request.header(key, value) }
+            request.header(name, headers.getValue(name))
+            error(client.send(request.DELETE().build(), HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+        }
+        error(call(user.first, path, "{}", "DELETE", headers), 400, "VALIDATION_FAILED")
+        error(call(null, path, method = "DELETE", headers = headers), 401, "AUTH_REQUIRED")
+        error(call(authUser(), path, method = "DELETE", headers = headers), 409, "ACCOUNT_NOT_INITIALIZED")
+        assertEquals(0, count("app.history_story_boundary", "user_id", user.second))
+    }
+
+    /** 실제 actor 잠금 대기로 삭제 선행과 방문 선행 양쪽 경계 결과를 확인한다. */
+    @Test
+    fun historyDeleteVisitOrderedRaces() {
+        for (deleteFirst in listOf(true, false)) {
+            val user = member()
+            val article = story(user.second).first
+            val ctx = historyContext(user.first, article)
+            val kind = if (deleteFirst) "library.history.delete" else "library.history.visit"
+
+            /** 먼저 actor를 확보할 명령을 고정한다. */
+            val first: () -> HttpResponse<String> = { if (deleteFirst) deleteHistory(user.first, article, 0, 0) else visit(user.first, ctx) }
+
+            /** 실제 잠금 대기 뒤 실행할 후속 명령을 고정한다. */
+            val second: () -> HttpResponse<String> = { if (deleteFirst) visit(user.first, ctx) else deleteHistory(user.first, article, 0, 0) }
+            val result = ordered("command_receipt", "INSERT", "WHEN (NEW.command_kind='$kind')", first, second)
+            body(result.first)
+            error(result.second, 409, if (deleteFirst) "HISTORY_BOUNDARY_CHANGED" else "VERSION_CONFLICT")
+            assertEquals(if (deleteFirst) 0 else 1, count("app.reading_history", "user_id", user.second))
+            assertEquals(1, sql.queryForObject("SELECT version FROM app.history_story_boundary WHERE user_id=?", Int::class.java, user.second))
+        }
+    }
+
+    /** 삭제의 receipt 실패는 방문과 두 경계를 보존하고 상한에서도 정상 replay는 확인된다. */
+    @Test
+    fun historyDeleteRollbackCapacityAndOperationConflict() {
+        val user = member()
+        val article = story(user.second).first
+        body(visit(user.first, historyContext(user.first, article)))
+        val operation = UUID.randomUUID()
+        failReceipt { deleteHistory(user.first, article, 1, 0, operation) }
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+        assertEquals(1, sql.queryForObject("SELECT version FROM app.history_story_boundary WHERE user_id=?", Int::class.java, user.second))
+        body(deleteHistory(user.first, article, 1, 0, operation))
+        error(deleteHistory(user.first, article, 2, 0, operation), 409, "OPERATION_CONFLICT")
+        sql.update("UPDATE app.library_user_state SET history_collection_version=9007199254740990 WHERE user_id=?", user.second)
+        sql.update("UPDATE app.history_story_boundary SET version=9007199254740990 WHERE user_id=?", user.second)
+        val last = UUID.randomUUID()
+        assertEquals(9007199254740991L, body(deleteHistory(user.first, article, 9007199254740990, 0, last))["appliedVersion"].asLong())
+        error(deleteHistory(user.first, article, 9007199254740991, 0), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(deleteHistory(user.first, article, 9007199254740990, 0, last))["replayed"].asBoolean())
+    }
+
+    /** 개별 삭제는 원문 본문 없이 정규 경계 헤더를 전달한다. */
+    private fun deleteHistory(subject: UUID, story: UUID, boundary: Long, generation: Long, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/me/reading-history/$story", method = "DELETE", headers = mapOf("Idempotency-Key" to operation.toString(), "X-Expected-Boundary-Version" to boundary.toString(), "X-Expected-Clear-Generation" to generation.toString()))
+
+    /** 서명 관측 시각으로 방문을 확정하고 재방문 및 성공 replay를 현재 상태와 구분한다. */
+    @Test
+    fun historyVisitConfirmedTimeAndReplay() {
+        val user = member()
+        val article = story(member().second).first
+        val context = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        val first = body(visit(user.first, context, operation))
+        assertEquals(1, first["appliedVersion"].asInt())
+        assertEquals(context["observedAt"], first["current"]["value"]["entry"]["visitedAt"])
+        assertTrue(first["current"]["value"]["entry"]["story"]["viewed"].asBoolean())
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+        val next = historyContext(user.first, article)
+        val second = body(visit(user.first, next))
+        assertEquals(2, second["appliedVersion"].asInt())
+        val replay = body(visit(user.first, context, operation))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(1, replay["appliedVersion"].asInt())
+        assertEquals(second["current"], replay["current"])
+        error(visit(user.first, next, operation), 409, "OPERATION_CONFLICT")
+        error(visit(user.first, context), 409, "HISTORY_BOUNDARY_CHANGED")
+        assertEquals(2, sql.queryForObject("SELECT version FROM app.history_story_boundary WHERE user_id=? AND story_id=?", Int::class.java, user.second, article))
+        assertEquals(0, sql.queryForObject("SELECT highlight_collection_version FROM app.library_user_state WHERE user_id=?", Int::class.java, user.second))
+    }
+
+    /** MAC와 신원 검사는 receipt보다 먼저 수행하고 같은 세션의 JWT 갱신만 허용한다. */
+    @Test
+    fun historyVisitSignatureAndSessionBinding() {
+        val user = member()
+        val article = story(user.second).first
+        val ctx = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        val input = visitInput(ctx, operation)
+        body(call(user.first, "/v1/me/reading-visits", input, "POST", signed = token(user.first)))
+        assertTrue(body(call(user.first, "/v1/me/reading-visits", input, "POST", signed = token(user.first)))["replayed"].asBoolean())
+        error(call(user.first, "/v1/me/reading-visits", input, "POST", signed = token(user.first, session = UUID.randomUUID())), 401, "INVALID_SESSION")
+        error(call(member().first, "/v1/me/reading-visits", input, "POST"), 401, "INVALID_SESSION")
+        for (kind in listOf("missingSession", "badSession", "service", "anonymous")) error(call(user.first, "/v1/me/reading-visits", input, "POST", signed = token(user.first, kind)), 401, "AUTH_INVALID")
+        val original = ctx["token"].asText()
+        for (value in listOf("x", original.replace(".test.", ".unknown."), original.dropLast(9) + "aaaaaaaaa", original + "=", "x".repeat(2049))) error(call(user.first, "/v1/me/reading-visits", mapper.writeValueAsString(mapOf("operationId" to UUID.randomUUID(), "visitContext" to value)), "POST"), 400, "VALIDATION_FAILED")
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+    }
+
+    /** 금지된 입력과 신원은 원본이나 receipt를 만들지 않는다. */
+    @Test
+    fun historyVisitStrictInputs() {
+        val user = member()
+        val ctx = historyContext(user.first, story(user.second).first)
+        val valid = visitInput(ctx)
+        for (field in listOf("userId", "sessionId", "actor", "role", "storyId", "visitedAt")) error(call(user.first, "/v1/me/reading-visits", valid.dropLast(1) + ",\"$field\":\"x\"}", "POST"), 400, "VALIDATION_FAILED")
+        for (value in listOf("{}", "{\"operationId\":null,\"visitContext\":\"x\"}", "{\"operationId\":\"${UUID.randomUUID()}\",\"visitContext\":null}", "{\"operationId\":\"${UUID.randomUUID()}\",\"visitContext\":false}", valid.dropLast(1) + ",\"visitContext\":\"x\"}")) error(call(user.first, "/v1/me/reading-visits", value, "POST"), 400, "VALIDATION_FAILED")
+        error(call(null, "/v1/me/reading-visits", valid, "POST"), 401, "AUTH_REQUIRED")
+        error(call(authUser(), "/v1/me/reading-visits", valid, "POST"), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(user.first, "/v1/me/reading-visits?actor=x", valid, "POST"), 400, "VALIDATION_FAILED")
+        assertEquals(0, count("app.reading_history", "user_id", user.second))
+    }
+
+    /** 서로 다른 최초 방문은 글별 CAS 하나만 확정하고 동일 명령은 한 번만 실행한다. */
+    @Test
+    fun historyVisitConcurrentFirstAndSameOperations() {
+        for (same in listOf(false, true)) {
+            val user = member()
+            val ctx = historyContext(user.first, story(user.second).first)
+            val otherContext = if (same) ctx else historyContext(user.first, UUID.fromString(ctx["storyId"].asText()))
+            val operation = UUID.randomUUID()
+            val otherOperation = if (same) operation else UUID.randomUUID()
+            val results = concurrent(user.second, listOf({ visit(user.first, ctx, operation) }, { visit(user.first, otherContext, otherOperation) }))
+            assertEquals(if (same) listOf(200, 200) else listOf(200, 409), results.map { it.statusCode() }.sorted())
+            if (same) assertEquals(1, results.count { mapper.readTree(it.body())["replayed"].asBoolean() })
+            val stored = sql.queryForMap("SELECT visit_id,visited_at FROM app.reading_history WHERE user_id=?", user.second)
+            val winner = if (stored["visit_id"] == operation) ctx else otherContext
+            assertEquals(Instant.parse(winner["observedAt"].asText()), (stored["visited_at"] as java.sql.Timestamp).toInstant())
+            assertEquals(1, count("app.reading_history", "user_id", user.second))
+            assertEquals(1, sql.queryForObject("SELECT history_collection_version FROM app.library_user_state WHERE user_id=?", Int::class.java, user.second))
+        }
+    }
+
+    /** 같은 operation의 다른 대상은 충돌하고 각 계정의 독립 명령은 격리된다. */
+    @Test
+    fun historyVisitConcurrentConflictAndActorIsolation() {
+        val user = member()
+        val other = member()
+        val a = story(user.second).first
+        val b = story(user.second).first
+        val ca = historyContext(user.first, a)
+        val cb = historyContext(user.first, b)
+        val operation = UUID.randomUUID()
+        val results = concurrent(user.second, listOf({ visit(user.first, ca, operation) }, { visit(user.first, cb, operation) }))
+        assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+        error(results.single { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT")
+        body(visit(other.first, historyContext(other.first, a), operation))
+        assertEquals(1, count("app.reading_history", "user_id", other.second))
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+    }
+
+    /** Block 선행 확정 뒤 대기한 새 방문은 거절하며 이미 확정한 방문 replay는 원문을 숨긴다. */
+    @Test
+    fun historyVisitBlockSerializationAndCurrentResult() {
+        val user = member()
+        val author = member()
+        val article = story(author.second).first
+        val ctx = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        body(visit(user.first, ctx, operation))
+        val next = historyContext(user.first, article)
+        val results = ordered("command_receipt", "INSERT", "WHEN (NEW.command_kind='community.block.set')", { block(user.first, author.second, 0, true) }, { visit(user.first, next) })
+        body(results.first)
+        error(results.second, 404, "RESOURCE_UNAVAILABLE")
+        val replay = body(visit(user.first, ctx, operation))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals("unavailable", replay["current"]["value"]["entry"]["availability"].asText())
+        assertTrue(replay["current"]["value"]["entry"]["story"].isNull)
+        assertEquals(1, count("app.reading_history", "user_id", user.second))
+    }
+
+    /** 첫 저장 뒤 receipt 오류는 경계와 singleton 생성까지 모두 되돌린다. */
+    @Test
+    fun historyVisitReceiptFailureAndCapacity() {
+        val user = member()
+        val article = story(user.second).first
+        val ctx = historyContext(user.first, article)
+        val operation = UUID.randomUUID()
+        failReceipt { visit(user.first, ctx, operation) }
+        for (table in listOf("reading_history", "history_story_boundary", "library_user_state")) assertEquals(0, count("app.$table", "user_id", user.second))
+        body(visit(user.first, ctx, operation))
+        sql.update("UPDATE app.library_user_state SET history_collection_version=9007199254740990 WHERE user_id=?", user.second)
+        sql.update("UPDATE app.history_story_boundary SET version=9007199254740990 WHERE user_id=?", user.second)
+        val last = historyContext(user.first, article)
+        val lastOperation = UUID.randomUUID()
+        assertEquals(9007199254740991L, body(visit(user.first, last, lastOperation))["appliedVersion"].asLong())
+        error(visit(user.first, historyContext(user.first, article)), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(visit(user.first, last, lastOperation))["replayed"].asBoolean())
+    }
+
+    /** 실제 HTTP 명령을 고정된 문맥과 UUID로 보내며 재시도 때 문맥을 재발급하지 않는다. */
+    private fun visit(subject: UUID, ctx: JsonNode, operation: UUID = UUID.randomUUID()): HttpResponse<String> = call(subject, "/v1/me/reading-visits", visitInput(ctx, operation), "POST")
+
+    /** JSON 직렬화는 시험 token을 문자열로 전달하되 기록은 별도 마스킹한다. */
+    private fun visitInput(ctx: JsonNode, operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "visitContext" to ctx["token"].asText()))
+
+    /** 토큰을 검증 표본이나 로그에 남기지 않고 문자열 형태만 보존한다. */
+    private fun redactedHistory(value: JsonNode): JsonNode {
+        val result = value.deepCopy<JsonNode>()
+        if (result.isObject) {
+            val context = result.get("visitContext")
+            if (context?.isTextual == true) (result as com.fasterxml.jackson.databind.node.ObjectNode).put("visitContext", "visit-v1.redacted")
+            if (context?.isObject == true) (context as com.fasterxml.jackson.databind.node.ObjectNode).put("token", "visit-v1.redacted")
+        }
+        return result
+    }
+
+    /** 빈 집합과 백 개 명시 대상은 가상0이며 GET이 상태나 경계를 생성하지 않는다. */
+    @Test
+    fun historyQueryVirtualZeroAndExplicitTargets() {
+        val user = member()
+        val article = story(user.second, visibility = "unlisted", memberOnly = true).first
+        val before = count("app.command_receipt", "actor_id", user.second)
+        val empty = body(call(user.first, "/v1/me/reading-history"))
+        assertEquals(0, empty["version"].asInt())
+        assertEquals(0, empty["clearGeneration"].asInt())
+        assertTrue(empty["visitContext"].isNull)
+        val context = historyContext(user.first, article)
+        assertEquals(article.toString(), context["storyId"].asText())
+        assertEquals(0, context["storyBoundaryVersion"].asInt())
+        val claims = this.context.getBean(com.kostolany.server.collections.infrastructure.VisitContexts::class.java).verify(context["token"].asText(), user.second, sessions.getValue(user.first))
+        assertEquals(Instant.parse(context["observedAt"].asText()), claims.observedAt)
+        val ids = listOf(article) + (1..99).map { UUID.randomUUID() }
+        val explicit = body(call(user.first, "/v1/me/reading-history?storyIds=${ids.joinToString(",")}&limit=1"))
+        assertEquals(ids.map(UUID::toString), explicit["viewedStates"].map { it["storyId"].asText() })
+        assertTrue(explicit["viewedStates"].all { !it["viewed"].asBoolean() && it["boundaryVersion"].asInt() == 0 })
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+        assertEquals(0, count("app.history_story_boundary", "user_id", user.second))
+        assertEquals(0, count("app.reading_history", "user_id", user.second))
+        assertEquals(before, count("app.command_receipt", "actor_id", user.second))
+    }
+
+    /** 현재 카드와 Block 뒤 미가용 행은 개인 시각을 보존하고 페이지는 원본 변경을 감지한다. */
+    @Test
+    fun historyQueryCardsBlockAndPages() {
+        val user = member()
+        val author = member()
+        val articles = (1..3).map { story(author.second).first }.sortedBy(UUID::toString)
+        val at = Instant.parse("2026-12-01T00:00:00Z")
+        articles.forEach { fixtureHistory(user.second, it, at) }
+        val first = body(call(user.first, "/v1/me/reading-history?limit=1"))
+        assertEquals(3, first["total"].asInt())
+        assertEquals(articles[0].toString(), first["items"][0]["storyId"].asText())
+        assertTrue(first["items"][0]["story"]["viewed"].asBoolean())
+        val cursor = first["nextCursor"].asText()
+        val second = body(call(user.first, "/v1/me/reading-history?limit=1&cursor=$cursor"))
+        assertEquals(articles[1].toString(), second["items"][0]["storyId"].asText())
+        error(call(user.first, "/v1/me/reading-history?limit=2&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(member().first, "/v1/me/reading-history?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(user.first, "/v1/me/reading-history?limit=1&cursor=${cursor.dropLast(8)}aaaaaaaa"), 400, "INVALID_CURSOR")
+        body(block(user.first, author.second, 0, true))
+        error(call(user.first, "/v1/me/reading-history?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        val blocked = body(call(user.first, "/v1/me/reading-history"))
+        assertTrue(blocked["items"].all { it["story"].isNull && it["availability"].asText() == "unavailable" && it["viewed"].asBoolean() })
+        error(call(user.first, "/v1/me/reading-history?contextStoryId=${articles[0]}"), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(3, count("app.reading_history", "user_id", user.second))
+    }
+
+    /** 엄격한 query와 인증 실패는 빈 이력 성공으로 바꾸지 않는다. */
+    @Test
+    fun historyQueryInputsAndFailures() {
+        val user = member()
+        val id = UUID.randomUUID()
+        for (query in listOf("actor=$id", "storyIds=", "storyIds=null", "storyIds=$id,$id", "storyIds=$id&cursor=x", "storyIds=$id&contextStoryId=$id", "contextStoryId=x", "contextStoryId=$id&contextStoryId=$id", "limit=0", "limit=101", "cursor=", "storyIds=${(1..101).joinToString(",") { UUID.randomUUID().toString() }}")) error(call(user.first, "/v1/me/reading-history?$query"), 400, "VALIDATION_FAILED")
+        error(call(null, "/v1/me/reading-history"), 401, "AUTH_REQUIRED")
+        error(call(user.first, "/v1/me/reading-history", signed = "invalid"), 401, "AUTH_INVALID")
+        error(call(user.first, "/v1/me/reading-history?contextStoryId=$id"), 404, "RESOURCE_UNAVAILABLE")
+        try {
+            admin("REVOKE SELECT ON app.reading_history FROM foundation_runtime")
+            error(call(user.first, "/v1/me/reading-history"), 503, "WRITE_RETRY_REQUIRED")
+        } finally {
+            admin("GRANT SELECT ON app.reading_history TO foundation_runtime")
+        }
+        assertTrue(body(call(user.first, "/v1/me/reading-history"))["items"].isEmpty)
+    }
+
+    /** 직접 조회 단위에서는 합성 방문만 준비하고 쓰기 API 성공으로 집계하지 않는다. */
+    private fun fixtureHistory(actor: UUID, story: UUID, at: Instant) {
+        val operation = UUID.randomUUID()
+        sql.update("INSERT INTO app.history_story_boundary(user_id,story_id,version,last_operation_id) VALUES(?,?,1,?)", actor, story, operation)
+        sql.update("INSERT INTO app.reading_history(user_id,story_id,visit_id,visited_at,clear_generation,story_boundary_version) VALUES(?,?,?,?,0,1)", actor, story, operation, java.sql.Timestamp.from(at))
+        sql.update("INSERT INTO app.library_user_state(user_id,history_collection_version) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET history_collection_version=app.library_user_state.history_collection_version+1", actor)
+    }
+
+    /** 실제 본문 접근 조회로 받은 문맥을 이후 같은 인증 수명의 방문 명령에 사용한다. */
+    private fun historyContext(subject: UUID, story: UUID): JsonNode = body(call(subject, "/v1/me/reading-history?contextStoryId=$story"))["visitContext"]
 
     /** receipt 저장 뒤 현재 결과 조회가 실패해도 전체 변경을 되돌리고 확정된 명령의 조회 장애는 재적용하지 않는다. */
     @Test
@@ -4104,6 +5006,7 @@ class LibraryApiIntegrationTest {
                 "app.database.url" to properties.url, "app.database.username" to properties.username, "app.database.password" to properties.password,
                 "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
+                "app.visit-context.active-key-id" to "test", "app.visit-context.keys.test" to java.util.Base64.getEncoder().encodeToString(visitKey),
                 "app.reading.bundle-keys" to "synthetic/cover,synthetic/avatar",
                 "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
             ).let { if (withFriendKeys) it + mapOf("app.friend-links.keys.test" to java.util.Base64.getEncoder().encodeToString(friendKey), "app.friend-links.keys.rotated" to java.util.Base64.getEncoder().encodeToString(rotatedKey)) else it },
@@ -4154,7 +5057,7 @@ class LibraryApiIntegrationTest {
         assertEquals(status, response.statusCode(), response.body())
         val value = mapper.readTree(response.body())
         assertEquals(code, value["code"].asText())
-        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT", "PUBLIC_SCOPE_CHANGED", "PASSAGE_CHANGED")) assertEquals("reload", value["retry"].asText())
+        if (code in setOf("COMPOSITION_CHANGED", "ITEM_CHANGED", "VERSION_CONFLICT", "PUBLIC_SCOPE_CHANGED", "PASSAGE_CHANGED", "HISTORY_BOUNDARY_CHANGED")) assertEquals("reload", value["retry"].asText())
         assertEquals(response.headers().firstValue("X-Request-Id").orElse(""), value["requestId"].asText())
         assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
         assertTrue(value["fieldErrors"].isArray)
@@ -4182,7 +5085,21 @@ class LibraryApiIntegrationTest {
         if (input != null) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        observations.add(mapOf("path" to path.substringBefore('?'), "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.let { runCatching { mapper.readTree(it) }.getOrNull() }, "commandHeaders" to headers.filterKeys { it in setOf("Idempotency-Key", "X-Expected-Version", "X-Expected-Collection-Version") }, "response" to mapper.readTree(response.body())))
+        val historyQuery = if (response.statusCode() == 200 && path.substringBefore('?') == "/v1/me/reading-history") {
+            path.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { entry ->
+                val name = entry.substringBefore('=')
+                val value = entry.substringAfter('=')
+                name to when (name) {
+                    "cursor" -> "redacted"
+                    "limit" -> value.toLong()
+                    "storyIds" -> value.split(',')
+                    else -> value
+                }
+            }
+        } else {
+            null
+        }
+        observations.add(mapOf("query" to historyQuery, "path" to path.substringBefore('?'), "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.let { runCatching { redactedHistory(mapper.readTree(it)) }.getOrNull() }, "commandHeaders" to headers.filterKeys { it in setOf("Idempotency-Key", "X-Expected-Version", "X-Expected-Collection-Version", "X-Expected-Boundary-Version", "X-Expected-Clear-Generation") }, "response" to redactedHistory(mapper.readTree(response.body()))))
         return response
     }
 }

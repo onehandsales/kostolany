@@ -44,6 +44,20 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    /** 방문 키 미설정은 일반 조회를 허용하되 문맥 발급과 방문 기록을 닫는다. */
+    @Test
+    fun historyWithoutVisitKeysFailsClosedOnlyWhenNeeded() {
+        val user = member()
+        val article = story(user.second).first
+        assertEquals(0, body(call(user.first, "/v1/me/reading-history"))["version"].asInt())
+        error(call(user.first, "/v1/me/reading-history?contextStoryId=$article"), 503, "WRITE_RETRY_REQUIRED")
+        val input = """{"operationId":"${UUID.randomUUID()}","visitContext":"visit-v1.redacted"}"""
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/me/reading-visits")).header("Authorization", "Bearer ${token(user.first)}").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(input)).timeout(java.time.Duration.ofSeconds(15)).build()
+        error(client.send(request, HttpResponse.BodyHandlers.ofString()), 503, "WRITE_RETRY_REQUIRED")
+        assertEquals(0, count("app.library_user_state", "user_id", user.second))
+        assertEquals(0, count("app.history_story_boundary", "user_id", user.second))
+    }
+
     private val friendKey = java.security.SecureRandom().generateSeed(32)
     private val rotatedKey = java.security.SecureRandom().generateSeed(32)
     private val key = RSAKeyGenerator(2048).keyID("account-test").generate()
@@ -748,8 +762,8 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(41, mappings.size)
-        assertEquals(41, mappings.toSet().size)
+        assertEquals(45, mappings.size)
+        assertEquals(45, mappings.toSet().size)
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/stories/{storyId}", "GET" to "/v1/stories/{storyId}/explanations/{level}", "GET" to "/v1/stories/{storyId}/related-stories")))
     }
 
@@ -954,7 +968,7 @@ class ReadingApiIntegrationTest {
 @EnableAutoConfiguration
 @org.springframework.context.annotation.Import(ReadingJdbcObservation::class)
 @ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.onboarding")
-@ConfigurationPropertiesScan("com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
+@ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
 class ReadingTestApplication
 
 /** 실제 JDBC 실행을 유지하면서 시험 서버 업무 query 호출 수만 관측한다. */
@@ -962,6 +976,9 @@ class ReadingJdbcObservation : org.springframework.beans.factory.config.BeanPost
     /** 각 HTTP 시험 구간의 횟수만 세며 SQL·인자·개인 원문은 저장하지 않는다. */
     companion object {
         val queries = java.util.concurrent.atomic.AtomicInteger()
+
+        /** 지정한 조회 한 건만 latch로 멈추며 SQL 인자와 원문을 보관하지 않는다. */
+        val beforeNextQuery = java.util.concurrent.atomic.AtomicReference<Pair<String, () -> Unit>?>()
     }
 
     /** 제품 JdbcTemplate을 위임하는 proxy에 조회 횟수 계측만 추가한다. */
@@ -971,7 +988,12 @@ class ReadingJdbcObservation : org.springframework.beans.factory.config.BeanPost
         factory.isProxyTargetClass = true
         factory.addAdvice(
             org.aopalliance.intercept.MethodInterceptor { invocation ->
-                if (invocation.method.name.startsWith("query")) queries.incrementAndGet()
+                if (invocation.method.name.startsWith("query")) {
+                    queries.incrementAndGet()
+                    val gate = beforeNextQuery.get()
+                    val statement = invocation.arguments.firstOrNull() as? String
+                    if (gate != null && statement?.startsWith(gate.first) == true && beforeNextQuery.compareAndSet(gate, null)) gate.second()
+                }
                 invocation.proceed()
             },
         )

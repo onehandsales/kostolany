@@ -20,7 +20,7 @@ function validate(schema, value, label) {
 }
 // 실제 URL은 원본 OpenAPI의 경로 형식으로만 매칭한다.
 function operation(sample) {
-  const key = Object.keys(document.paths).find(p => new RegExp('^' + p.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(sample.path));
+  const key = document.paths[sample.path]?.[sample.method] ? sample.path : Object.keys(document.paths).find(p => document.paths[p][sample.method] && new RegExp('^' + p.replace(/\{[^}]+\}/g, '[^/]+') + '$').test(sample.path));
   if (!key || !document.paths[key][sample.method]) throw new Error('Unknown HTTP sample');
   return document.paths[key][sample.method];
 }
@@ -37,7 +37,9 @@ function validateHighlightHeaders(op, headers) {
   validate(op['x-command-schema'], command, 'highlight DELETE command');
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018'].map(id => 'API-LIB-' + id);
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id);
+// 고정 clear 경로가 가변 storyId 경로에 가려지는 검사기 회귀를 막는다.
+if (operation({path:'/v1/me/reading-history/clear', method:'post'})['x-api-id'] !== 'API-LIB-022') throw new Error('Static path matching failed');
 const observed = new Set();
 for (const sample of samples) {
   const op = operation(sample);
@@ -47,7 +49,15 @@ for (const sample of samples) {
   if (sample.status === 200) {
     observed.add(op['x-api-id']);
     if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
-    if (op['x-api-id'] === 'API-LIB-018') validateHighlightHeaders(op, sample.commandHeaders);
+    if (['API-LIB-018','API-LIB-021'].includes(op['x-api-id'])) validateHighlightHeaders(op, sample.commandHeaders);
+    if (op['x-api-id'] === 'API-LIB-019') {
+      if (!sample.query || typeof sample.query !== 'object') throw new Error('Missing history query sample');
+      for (const [name, value] of Object.entries(sample.query)) {
+        const parameter = op.parameters.find(p => p.in === 'query' && p.name === name);
+        if (!parameter) throw new Error('Unknown history query parameter');
+        validate(parameter.schema, value, 'history query');
+      }
+    }
   }
 }
 let rejected = 0;
@@ -139,5 +149,47 @@ for (const headers of [{...highlightDelete.commandHeaders, 'X-Expected-Version':
   let failed = false;
   try { validateHighlightHeaders(operation(highlightDelete), headers); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('DELETE header counterexample accepted');
+}
+// 이력 페이지의 상태·문맥·nullable과 각 명령의 현재 결과를 독립 반례로 확인한다.
+const history = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-019' && s.response.items.length);
+reject(history, v => { v.version = null; });
+reject(history, v => { v.clearGeneration = -1; });
+reject(history, v => { v.items[0].viewed = false; });
+reject(history, v => { v.items[0].boundaryVersion = 0; });
+reject(history, v => { v.items[0].availability = 'available'; v.items[0].story = null; });
+reject(history, v => { v.items[0].visitedAt = 'not-time'; });
+const context = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-019' && s.response.visitContext);
+reject(context, v => { v.visitContext.token = null; });
+reject(context, v => { v.visitContext.token = 'x'.repeat(2049); });
+reject(context, v => { v.visitContext.storyBoundaryVersion = 9007199254740992; });
+const viewed = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-019' && s.response.viewedStates.length);
+reject(viewed, v => { v.viewedStates[0].viewed = null; });
+reject(viewed, v => { delete v.viewedStates[0].boundaryVersion; });
+for (const id of ['020','021','022']) {
+  const change = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-' + id);
+  reject(change, v => { v.current.value.version = 0; });
+  reject(change, v => { delete v.current.value.entry; });
+  reject(change, v => { v.current.value.boundaryVersion = -1; });
+  reject(change, v => { v.current = {status:'unavailable', value:v.current.value}; });
+}
+const visit = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-020');
+rejectInput('API-LIB-020', {...visit.request, visitContext:null});
+rejectInput('API-LIB-020', {...visit.request, visitContext:''});
+rejectInput('API-LIB-020', {...visit.request, visitedAt:'2026-12-10T00:00:00.000Z'});
+const clear = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-022');
+rejectInput('API-LIB-022', {...clear.request, expectedHistoryGeneration:null});
+rejectInput('API-LIB-022', {...clear.request, expectedHistoryGeneration:9007199254740992});
+rejectInput('API-LIB-022', {...clear.request, actor:'00000000-0000-4000-8000-000000000000'});
+const historyDelete = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-LIB-021');
+for (const headers of [{...historyDelete.commandHeaders, 'X-Expected-Boundary-Version':'9007199254740992'}, {...historyDelete.commandHeaders, 'X-Expected-Clear-Generation':'01'}, {...historyDelete.commandHeaders, 'Idempotency-Key':null}]) {
+  let failed = false;
+  try { validateHighlightHeaders(operation(historyDelete), headers); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('History DELETE header counterexample accepted');
+}
+const historyParameters = operation(history).parameters.filter(p => p.in === 'query');
+for (const [name, value] of [['limit',101], ['limit',null], ['storyIds',[]], ['storyIds',Array(101).fill(history.response.items[0].storyId)], ['contextStoryId','invalid'], ['cursor','']]) {
+  let failed = false;
+  try { validate(historyParameters.find(p => p.name === name).schema, value, 'history query counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('History query counterexample accepted');
 }
 console.log(JSON.stringify({operations: ids, samples: samples.length, counterexamples: rejected, result:'passed'}));

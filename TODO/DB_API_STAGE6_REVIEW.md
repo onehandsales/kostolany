@@ -571,3 +571,7 @@ HEAD3699379, 기존 미커밋19파일과12절의 변경을 보존하고 시작1,
 서비스7 열한 번째 묶음 인계 소비 — 2026-12-10: [S7-L11 LIB016~018 개인 강조 구현·검증](BACKEND_LIBRARY_RESULT.md#highlights-20261210). DB-LIB-05/07·DB-SYS-01과 기존 SelectionDocument/현재 접근 계약을 실제 HTTP/일반PG에서 소비했다. Story 참조의 잠금 대기 후 revision 재조회 결함을 수정하고 기존 Add/Hide도 회귀했다. 원본 DDL/OpenAPI·V1~V4·S6-R01~06·조건부9행/6사안·실제 프로젝트/FE 잔여는 보존한다. 이번 실행과 과거 Supabase 근거는 결과 원본에서 구분한다.
 
 서비스7 하이라이트 추가 재검토 — 2026-12-10: [S7-L12 실제 HTTP/PG 실패 복구·페이지 검증](BACKEND_LIBRARY_RESULT.md#highlights-rereview-20261210). 시험3개 보강·전체check369개 성공, 제품/DDL/OpenAPI 불변·bootJar UP-TO-DATE다. 기존 S6 조건부 인계와 실제 연결 잔여는 유지한다.
+
+서비스7 열두 번째 묶음 인계 소비 — 2026-12-10: [S7-L13 LIB019~022 읽기 이력·방문·삭제 구현·검증](BACKEND_LIBRARY_RESULT.md#history-20261210). 기존 DB-LIB-06/07/08·DB-SYS-01과 방문 문맥·현재 접근 계약을 실제 Spring HTTP/일반PG에서 소비했다. 서비스6 DDL/OpenAPI·V1~V4·기존 실행 산출물은 불변이다. 조건부9행/6사안·실제 프로젝트/FE/기기·측정 활성 잔여와 과거 Supabase 근거를 이번 격리 실행에서 분리한다.
+
+서비스7 읽기 이력 추가 재검토 — 2026-12-10: [S7-L14 실제 HTTP/PG 시험3개 보강](BACKEND_LIBRARY_RESULT.md#history-rereview-20261210). 전체check408개 성공, 제품·DDL·OpenAPI·검사기 불변이다. 기존 S6 조건부 판정과 실제 연결 잔여를 유지하며 방문/삭제를 읽기 측정·전체 보존 정책 완료로 확대하지 않는다.
