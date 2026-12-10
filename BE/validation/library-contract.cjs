@@ -37,7 +37,7 @@ function validateHighlightHeaders(op, headers) {
   validate(op['x-command-schema'], command, 'highlight DELETE command');
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009');
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013');
 // 고정 clear 경로가 가변 storyId 경로에 가려지는 검사기 회귀를 막는다.
 if (operation({path:'/v1/me/reading-history/clear', method:'post'})['x-api-id'] !== 'API-LIB-022') throw new Error('Static path matching failed');
 const observed = new Set();
@@ -50,12 +50,12 @@ for (const sample of samples) {
     observed.add(op['x-api-id']);
     if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
     if (['API-LIB-018','API-LIB-021'].includes(op['x-api-id'])) validateHighlightHeaders(op, sample.commandHeaders);
-    if (op['x-api-id'] === 'API-LIB-019') {
-      if (!sample.query || typeof sample.query !== 'object') throw new Error('Missing history query sample');
+    if (['API-LIB-019','API-COM-010','API-COM-011','API-COM-012','API-COM-013'].includes(op['x-api-id'])) {
+      if (!sample.query || typeof sample.query !== 'object') throw new Error('Missing query sample');
       for (const [name, value] of Object.entries(sample.query)) {
         const parameter = op.parameters.find(p => p.in === 'query' && p.name === name);
-        if (!parameter) throw new Error('Unknown history query parameter');
-        validate(parameter.schema, value, 'history query');
+        if (!parameter) throw new Error('Unknown query parameter');
+        validate(parameter.schema, value, 'query');
       }
     }
   }
@@ -209,4 +209,31 @@ rejectInput('API-COM-009', {...clapCommand.request,action:'toggle'});
 rejectInput('API-COM-009', {...clapCommand.request,expectedContributionVersion:null});
 rejectInput('API-COM-009', {...clapCommand.request,expectedContributionVersion:1.5});
 rejectInput('API-COM-009', {...clapCommand.request,actor:clapCommand.request.operationId});
+// 토론과 응답의 nullable·실제 반응·구절·직접 이동 맥락을 작은 위반으로 검증한다.
+const discussion = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-010');
+reject(discussion, v => { v.owner = null; });
+reject(discussion, v => { v.responsesVersion = -1; });
+reject(discussion, v => { v.canWrite = 'true'; });
+const roots = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-011' && s.response.items.length);
+reject(roots, v => { v.items[0].author = null; });
+reject(roots, v => { v.items[0].reaction.total = null; });
+reject(roots, v => { v.items[0].reaction.version = -1; });
+reject(roots, v => { v.items[0].childCount = 1.5; });
+reject(roots, v => { delete v.items[0].quote; });
+reject(roots, v => { v.discussion = null; });
+const quoted = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-013' && s.response.response.quote);
+reject(quoted, v => { v.response.quote.start = -1; });
+reject(quoted, v => { v.response.quote.contentVersion = 'bad'; });
+reject(quoted, v => { v.ancestorIds = null; });
+reject(quoted, v => { v.ancestorIds = [1]; });
+reject(quoted, v => { v.target.kind = 'article'; });
+const replies = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-012' && s.response.items.length);
+reject(replies, v => { v.items[0].canEdit = 'false'; });
+reject(replies, v => { v.snapshot = null; });
+for (const [name, value] of [['limit',101],['limit',null],['preview','true'],['sort','popular'],['cursor','']]) {
+  const parameter = operation(roots).parameters.find(p => p.in === 'query' && p.name === name);
+  let failed = false;
+  try { validate(parameter.schema, value, 'discussion query counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Discussion query counterexample accepted');
+}
 console.log(JSON.stringify({operations:ids,samples:samples.length,counterexamples:rejected,result:'passed'}));

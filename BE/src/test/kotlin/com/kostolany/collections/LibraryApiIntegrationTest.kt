@@ -63,6 +63,801 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 답글과 직접 이동 중 부모 경로가 바뀌어도 한 응답의 조상·본문·페이지가 서로 섞이지 않는다. */
+    @Test
+    fun discussionReplyAndDetailSnapshotKeepAncestry() {
+        for (detail in listOf(false, true)) {
+            val owner = member()
+            val discussion = fixtureDiscussion("story", story(owner.second).first)
+            val parent = fixtureResponse(discussion, owner.second)
+            val other = fixtureResponse(discussion, owner.second)
+            val child = fixtureResponse(discussion, owner.second, parent)
+            val path = if (detail) "/v1/responses/$child" else "/v1/responses/$parent/replies"
+            val before = body(call(owner.first, path))
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                    "WITH RECURSIVE excluded" to {
+                        ready.countDown()
+                        check(release.await(15, TimeUnit.SECONDS))
+                    },
+                )
+                val pending = pool.submit<HttpResponse<String>> { call(owner.first, path) }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                assertFalse(pending.isDone)
+                sql.update("UPDATE app.response SET parent_id=?,body='새 부모 아래 응답',version=version+1 WHERE id=?", other, child)
+                release.countDown()
+                assertEquals(before, body(pending.get(15, TimeUnit.SECONDS)))
+                val current = body(call(owner.first, path))
+                if (detail) {
+                    assertEquals(listOf(other.toString()), current["ancestorIds"].map { it.asText() })
+                    assertEquals("새 부모 아래 응답", current["response"]["body"].asText())
+                } else {
+                    assertTrue(current["items"].isEmpty)
+                }
+                assertEquals(other, sql.queryForObject("SELECT parent_id FROM app.response WHERE id=?", UUID::class.java, child))
+            } finally {
+                release.countDown()
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** 카드와 토론은 같은 실제 루트 집계를 사용하고 보관 수와 삭제 자리를 중복 합산하지 않는다. */
+    @Test
+    fun discussionCountsConnectToStoryAndListCards() {
+        val owner = member()
+        val responder = member()
+        val reader = member()
+        val base = story(owner.second).first
+        val article = story(owner.second, presentation = """{"bodyCoverage":"captured","interactionLabels":{"claps":12,"roots":90,"evidenceRef":"synthetic"}}""").first
+        val discussion = fixtureDiscussion("story", article)
+        sql.update("UPDATE app.discussion SET reference_missing_roots=89,reference_evidence='synthetic' WHERE id=?", discussion)
+        val root = fixtureResponse(discussion, responder.second)
+        val deleted = fixtureResponse(discussion, responder.second, deleted = true)
+        fixtureResponse(discussion, responder.second, deleted)
+        fixtureResponse(discussion, responder.second, hidden = true)
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,context_story_id,slot,target_kind,story_id,position) VALUES(?,'story',?,'related','story',?,0)", UUID.randomUUID(), base, article)
+        val list = fixtureList(owner.second)
+        body(add(owner.first, list, article, 1))
+        val paths = listOf("/v1/stories/$base/related-stories?section=related", "/v1/lists/$list/items")
+        for (actor in listOf(null, reader.first, owner.first)) {
+            assertEquals(1, body(call(actor, "/v1/discussions/story/$article"))["rootCount"].asInt())
+            for (path in paths) {
+                val row = body(call(actor, path))["items"][0]
+                val card = if (path.contains("/lists/")) row["story"] else row
+                assertEquals(1, card["rootResponses"].asInt())
+                assertEquals(90, card["referenceDisplay"]["roots"].asInt())
+            }
+        }
+        body(block(owner.first, responder.second, 0, true))
+        assertEquals(0, body(call(owner.first, "/v1/discussions/story/$article"))["rootCount"].asInt())
+        assertEquals(0, body(call(owner.first, paths[0]))["items"][0]["rootResponses"].asInt())
+        assertEquals(1, body(call(reader.first, paths[0]))["items"][0]["rootResponses"].asInt())
+        sql.update("UPDATE app.response SET hidden=true WHERE id=?", root)
+        assertEquals(0, body(call(reader.first, paths[0]))["items"][0]["rootResponses"].asInt())
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", discussion)
+        assertEquals(0, body(call(reader.first, "/v1/discussions/story/$article"))["referenceMissingRootCount"].asInt())
+    }
+
+    /** 최대 페이지도 응답마다 SQL을 늘리지 않으며 한도를 넘는 본문을 잘라서 반환하지 않는다. */
+    @Test
+    fun discussionBatchQueriesPlanAndPayloadBound() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        fixtureResponse(discussion, owner.second)
+        val path = "/v1/discussions/story/$article/responses?limit=100"
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        body(call(owner.first, path))
+        val small = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        sql.update("INSERT INTO app.response(id,discussion_id,author_id,body) SELECT gen_random_uuid(),?,?,'합성 응답' FROM generate_series(1,99)", discussion, writer.second)
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        assertEquals(100, body(call(owner.first, path))["items"].size())
+        val large = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        assertEquals(small, large)
+        assertTrue(large in 1..20)
+        val plan = sql.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT r.id,r.parent_id,r.author_id,r.deleted,encode(sha256(convert_to(jsonb_build_array(to_jsonb(r),to_jsonb(q))::text,'UTF8')),'hex') FROM app.response r LEFT JOIN app.response_quote q ON q.response_id=r.id WHERE r.discussion_id=? ORDER BY r.id", String::class.java, discussion)
+        java.nio.file.Files.writeString(java.nio.file.Path.of("build/reports/discussion-query-plan.json"), mapper.writeValueAsString(mapOf("oneResponseQueries" to small, "hundredResponseQueries" to large, "candidateCount" to 100, "plan" to mapper.readTree(plan))))
+        sql.update("UPDATE app.response SET body=repeat('가',5000) WHERE discussion_id=?", discussion)
+        try {
+            error(call(owner.first, path), 413, "PAYLOAD_TOO_LARGE")
+            assertEquals(100, count("app.response", "discussion_id", discussion))
+        } finally {
+            sql.update("UPDATE app.response SET body='합성 응답' WHERE discussion_id=?", discussion)
+        }
+    }
+
+    /** 네 조회는 기존 업무와 알림 읽음 및 작업 상태를 생성하거나 수정하지 않는다. */
+    @Test
+    fun discussionReadsPreserveBusinessAndNotificationState() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val root = fixtureResponse(discussion, writer.second)
+        fixtureResponse(discussion, owner.second, root)
+        val task = UUID.randomUUID()
+        val event = UUID.randomUUID()
+        sql.update("INSERT INTO app.outbox_event(id,producer,event_id,consumer,scope_id,source_id,source_version,occurred_at,payload_hash) VALUES(?,'community',?,'notification.create',?,?,1,now(),decode(repeat('00',32),'hex'))", task, event, owner.second, root)
+        sql.update("INSERT INTO app.notification(id,recipient_id,actor_id,event_id,source_task_id,kind,target_kind,story_id,response_id,occurred_at) VALUES(?,?,?,?,?,'response','response',?,?,now())", UUID.randomUUID(), owner.second, writer.second, event, task, article, root)
+        val tables = listOf("app_user", "profile", "reading_preference", "display_preference", "onboarding_progress", "story", "published_revision", "story_list", "list_item", "list_item_removal", "saved_list", "library_undo_scope", "follow", "mute", "block", "hidden_story", "reading_history", "history_story_boundary", "highlight", "library_user_state", "notification", "notification_account_state", "outbox_event", "clap_contribution", "command_receipt", "discussion", "response", "response_quote", "response_reaction")
+        val before = tables.associateWith { table -> sql.queryForObject("SELECT md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text) FROM app.$table t", String::class.java) }
+        for (actor in listOf(null, owner.first, writer.first)) {
+            for (path in listOf("/v1/discussions/story/$article", "/v1/discussions/story/$article/responses", "/v1/responses/$root/replies", "/v1/responses/$root")) body(call(actor, path))
+        }
+        assertEquals(before, tables.associateWith { table -> sql.queryForObject("SELECT md5(coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text) FROM app.$table t", String::class.java) })
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.notification WHERE recipient_id=? AND read_at IS NULL", Int::class.java, owner.second))
+    }
+
+    /** 응답·필터·프로필 조회 장애는 빈 정상 응답으로 숨기지 않고 권한 복구 뒤 재조회할 수 있다. */
+    @Test
+    fun discussionFailuresAndRecoveryAtReadBoundaries() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val root = fixtureResponse(discussion, owner.second)
+        fixtureResponse(discussion, owner.second, root)
+        for ((table, code) in listOf("block" to "FILTER_UNAVAILABLE", "profile" to "WRITE_RETRY_REQUIRED", "response_quote" to "WRITE_RETRY_REQUIRED", "response_reaction" to "COUNT_UNAVAILABLE")) {
+            admin("REVOKE SELECT ON app.$table FROM foundation_runtime")
+            try {
+                error(call(owner.first, "/v1/responses/$root"), 503, code)
+            } finally {
+                admin("GRANT SELECT ON app.$table TO foundation_runtime")
+            }
+            body(call(owner.first, "/v1/responses/$root"))
+        }
+    }
+
+    /** 겹친 응답·반응·공개 원본 변경은 한 조회의 snapshot을 섞지 않고 다음 페이지에는 새 상태를 적용한다. */
+    @Test
+    fun discussionSnapshotOverlapsCurrentChanges() {
+        for (mode in listOf("content", "reaction", "profile", "block", "ownerBlock", "private", "delete", "story")) {
+            val owner = member()
+            val reader = member()
+            val writer = member()
+            val kind = if (mode in setOf("private", "delete")) "list" else "story"
+            val target = if (kind == "list") fixtureList(owner.second) else story(owner.second).first
+            val discussion = fixtureDiscussion(kind, target)
+            val root = fixtureResponse(discussion, writer.second)
+            val other = fixtureResponse(discussion, writer.second)
+            sql.update("UPDATE app.response SET created_at='2026-12-03T00:00:00Z' WHERE id=?", root)
+            sql.update("UPDATE app.response SET created_at='2026-12-02T00:00:00Z' WHERE id=?", other)
+            val actor = if (mode == "ownerBlock") owner else reader
+            val path = "/v1/discussions/$kind/$target/responses?limit=1"
+            val before = body(call(actor.first, path))
+            val ready = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                    "WITH RECURSIVE excluded" to {
+                        ready.countDown()
+                        check(release.await(15, TimeUnit.SECONDS))
+                    },
+                )
+                val pending = pool.submit<HttpResponse<String>> { call(actor.first, path) }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                assertFalse(pending.isDone)
+                when (mode) {
+                    "content" -> sql.update("UPDATE app.response SET body='새 응답',version=version+1 WHERE id=?", root)
+                    "reaction" -> sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active) VALUES(?,?,true)", reader.second, root)
+                    "profile" -> sql.update("UPDATE app.profile SET name='새 응답 작성자',version=version+1 WHERE user_id=?", writer.second)
+                    "block" -> body(block(reader.first, owner.second, 0, true))
+                    "ownerBlock" -> body(block(owner.first, writer.second, 0, true))
+                    "private" -> body(visibility(owner.first, target, 1, "private"))
+                    "delete" -> body(deleteList(owner.first, target, 1))
+                    else -> sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", target)
+                }
+                release.countDown()
+                assertEquals(before, body(pending.get(15, TimeUnit.SECONDS)), mode)
+                if (mode in setOf("block", "private", "delete")) {
+                    error(call(actor.first, path), 404, "RESOURCE_UNAVAILABLE")
+                    error(call(actor.first, "$path&cursor=${before["nextCursor"].asText()}"), 404, "RESOURCE_UNAVAILABLE")
+                } else {
+                    val current = body(call(actor.first, path))
+                    assertNotEquals(before["snapshot"], current["snapshot"], mode)
+                    error(call(actor.first, "$path&cursor=${before["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                    when (mode) {
+                        "content" -> assertEquals("새 응답", current["items"][0]["body"].asText())
+                        "reaction" -> assertEquals(1, current["items"][0]["reaction"]["total"].asInt())
+                        "profile" -> assertEquals("새 응답 작성자", current["items"][0]["author"]["name"].asText())
+                        "ownerBlock" -> assertTrue(current["items"].isEmpty)
+                        else -> assertEquals(2, current["total"].asInt())
+                    }
+                }
+            } finally {
+                release.countDown()
+                com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                pool.shutdownNow()
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            }
+        }
+    }
+
+    /** 실제 테이블 잠금에 대기한 조회도 이미 획득한 snapshot을 유지하고 다음 조회에서 새 commit을 본다. */
+    @Test
+    fun discussionSnapshotWaitsForRealDatabaseLock() {
+        val owner = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val root = UUID.randomUUID()
+        val path = "/v1/discussions/story/$article/responses"
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { it.execute("LOCK TABLE app.response IN ACCESS EXCLUSIVE MODE") }
+                    guard.prepareStatement("INSERT INTO app.response(id,discussion_id,author_id,body) VALUES(?,?,?,'미확정 응답')").use { q ->
+                        q.setObject(1, root)
+                        q.setObject(2, discussion)
+                        q.setObject(3, owner.second)
+                        q.executeUpdate()
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { call(owner.first, path) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    val old = body(pending.get(15, TimeUnit.SECONDS))
+                    assertTrue(old["items"].isEmpty)
+                    assertEquals(0, old["discussion"]["rootCount"].asInt())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(root.toString(), body(call(owner.first, path))["items"][0]["id"].asText())
+        assertEquals(1, count("app.response", "discussion_id", discussion))
+    }
+
+    /** 미확정 원본 수정과 겹친 읽기는 쓰기 잠금을 기다리지 않고 이전 commit을 읽는다. */
+    @Test
+    fun discussionReadDoesNotRequireActorOrRowExclusiveLocks() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val root = fixtureResponse(discussion, owner.second)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { writer ->
+                writer.autoCommit = false
+                try {
+                    writer.prepareStatement("UPDATE app.response SET body='확정 후 응답' WHERE id=?").use { q ->
+                        q.setObject(1, root)
+                        q.executeUpdate()
+                    }
+                    writer.prepareStatement("SELECT id FROM app.app_user WHERE id=? FOR UPDATE").use { q ->
+                        q.setObject(1, owner.second)
+                        q.executeQuery().close()
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { call(owner.first, "/v1/responses/$root") }
+                    assertEquals("합성 응답", body(pending.get(5, TimeUnit.SECONDS))["response"]["body"].asText())
+                    assertEquals("합성 응답", sql.queryForObject("SELECT body FROM app.response WHERE id=?", String::class.java, root))
+                    writer.commit()
+                } finally {
+                    writer.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals("확정 후 응답", body(call(owner.first, "/v1/responses/$root"))["response"]["body"].asText())
+    }
+
+    /** 현재 루트 페이지 밖 응답에도 직접 이동하며 삭제 조상을 포함한 전체 순서를 반환한다. */
+    @Test
+    fun discussionDetailOutsidePageAndDeletedAncestry() {
+        val owner = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val root = fixtureResponse(discussion, owner.second, deleted = true)
+        val parent = fixtureResponse(discussion, owner.second, root, deleted = true)
+        val child = fixtureResponse(discussion, owner.second, parent)
+        val other = fixtureResponse(discussion, owner.second)
+        sql.update("UPDATE app.response SET relevance=100 WHERE id=?", other)
+        assertEquals(other.toString(), body(call(null, "/v1/discussions/story/$article/responses?limit=1"))["items"][0]["id"].asText())
+        val before = discussionRows()
+        val detail = body(call(null, "/v1/responses/$child"))
+        assertEquals(listOf(root.toString(), parent.toString()), detail["ancestorIds"].map { it.asText() })
+        assertEquals(child.toString(), detail["response"]["id"].asText())
+        assertEquals(article.toString(), detail["target"]["id"].asText())
+        val deleted = body(call(owner.first, "/v1/responses/$root"))
+        assertTrue(deleted["ancestorIds"].isEmpty)
+        assertTrue(deleted["response"]["body"].isNull)
+        assertTrue(deleted["response"]["deleted"].asBoolean())
+        assertEquals(before, discussionRows())
+        val deletedLeaf = fixtureResponse(discussion, owner.second, deleted = true)
+        error(call(null, "/v1/responses/$deletedLeaf"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 직접 이동도 숨긴 조상과 소유자 차단 하위를 거절하며 일반 독자에게 차단을 전파하지 않는다. */
+    @Test
+    fun discussionDetailVisibilityAndOwnerBlock() {
+        val owner = member()
+        val writer = member()
+        val reader = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val root = fixtureResponse(discussion, writer.second)
+        val child = fixtureResponse(discussion, reader.second, root)
+        val path = "/v1/responses/$child"
+        body(block(owner.first, writer.second, 0, true))
+        error(call(owner.first, path), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(child.toString(), body(call(null, path))["response"]["id"].asText())
+        body(block(reader.first, writer.second, 0, true))
+        assertTrue(body(call(reader.first, path))["response"]["canEdit"].asBoolean())
+        sql.update("UPDATE app.response SET hidden=true WHERE id=?", root)
+        for (subject in listOf(null, owner.first, writer.first, reader.first)) error(call(subject, path), 404, "RESOURCE_UNAVAILABLE")
+        sql.update("UPDATE app.response SET hidden=false WHERE id=?", root)
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", discussion)
+        error(call(null, path), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 현재 프로필과 새 본문 버전은 고정 인용과 저장 응답 문자열 및 비활성 반응 버전을 변형하지 않는다. */
+    @Test
+    fun discussionDetailQuoteProfileAndReaction() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second)
+        val discussion = fixtureDiscussion("story", article.first)
+        val root = fixtureResponse(discussion, writer.second)
+        val original = "  가😀\n본문  "
+        sql.update("UPDATE app.response SET body=? WHERE id=?", original, root)
+        sql.update("INSERT INTO app.response_quote(response_id,story_id,revision_id,representation,start_utf16,end_utf16,text) VALUES(?,?,?,'body',0,2,'본문')", root, article.first, article.second)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,false,9)", owner.second, root)
+        val replacement = UUID.randomUUID()
+        sql.update("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) SELECT ?,story_id,2,kind,title,payload,presentation,content_hash,reading_minutes FROM app.published_revision WHERE id=?", replacement, article.second)
+        sql.update("UPDATE app.story SET current_revision_id=? WHERE id=?", replacement, article.first)
+        sql.update("UPDATE app.profile SET name='변경한 현재 이름',version=version+1 WHERE user_id=?", writer.second)
+        val value = body(call(owner.first, "/v1/responses/$root"))["response"]
+        assertEquals(original, value["body"].asText())
+        assertEquals("변경한 현재 이름", value["author"]["name"].asText())
+        assertEquals("cv1:${article.second}:body", value["quote"]["contentVersion"].asText())
+        assertEquals(9, value["reaction"]["version"].asInt())
+        assertFalse(value["reaction"]["active"].asBoolean())
+        assertEquals(0, value["reaction"]["total"].asInt())
+    }
+
+    /** 직접 이동의 인증과 입력을 검사하고 공개 철회와 삭제 뒤 옛 ID도 현재 접근을 우회하지 못한다. */
+    @Test
+    fun discussionDetailInputAndListAccess() {
+        val owner = member()
+        val reader = member()
+        val list = fixtureList(owner.second)
+        val root = fixtureResponse(fixtureDiscussion("list", list), owner.second)
+        val path = "/v1/responses/$root"
+        assertEquals("list", body(call(null, path))["target"]["kind"].asText())
+        for (query in listOf("limit=1", "cursor=x", "userId=${owner.second}", "read=true", "read=true&read=false")) error(call(owner.first, "$path?$query"), 400, "VALIDATION_FAILED")
+        error(call(null, path, signed = "bad"), 401, "AUTH_INVALID")
+        error(call(authUser(), "/v1/responses/${UUID.randomUUID()}"), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(owner.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        error(call(null, "/v1/responses/null"), 400, "VALIDATION_FAILED")
+        body(visibility(owner.first, list, 1, "private"))
+        error(call(null, path), 404, "RESOURCE_UNAVAILABLE")
+        error(call(reader.first, path), 404, "RESOURCE_UNAVAILABLE")
+        body(call(owner.first, path))
+        body(deleteList(owner.first, list, 2))
+        error(call(owner.first, path), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(1, count("app.response", "id", root))
+    }
+
+    /** 긴 조상 경로는 잘라서 성공시키지 않고 기존 응답 크기 초과 계약으로 거절한다. */
+    @Test
+    fun discussionDetailLongContextIsNotTruncated() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val leaf = sql.queryForObject("WITH source AS MATERIALIZED(SELECT n,gen_random_uuid() AS id FROM generate_series(1,27000) n), inserted AS (INSERT INTO app.response(id,discussion_id,author_id,parent_id,body) SELECT id,?,?,lag(id) OVER(ORDER BY n),'합성 맥락' FROM source RETURNING id) SELECT id FROM source WHERE n=27000 AND EXISTS(SELECT 1 FROM inserted)", UUID::class.java, discussion, owner.second)
+        try {
+            error(call(null, "/v1/responses/$leaf"), 413, "CONTEXT_TOO_LARGE")
+            assertEquals(27000, count("app.response", "discussion_id", discussion))
+        } finally {
+            sql.update("DELETE FROM app.response WHERE discussion_id=?", discussion)
+        }
+    }
+
+    /** 손상된 순환 원본은 무한 탐색이나 일부 조상 성공 대신 비공개 내부 오류로 종료한다. */
+    @Test
+    fun discussionDetailCorruptCycleFailsClosed() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val a = fixtureResponse(discussion, owner.second)
+        val b = fixtureResponse(discussion, owner.second, a)
+        sql.update("UPDATE app.response SET parent_id=? WHERE id=?", b, a)
+        try {
+            error(call(null, "/v1/responses/$b"), 500, "INTERNAL_ERROR")
+        } finally {
+            sql.update("UPDATE app.response SET parent_id=null WHERE id=?", a)
+        }
+    }
+
+    /** 답글은 직접 자식만 안정 정렬하고 다음 깊이는 별도 조회하며 접기와 조회로 원본을 바꾸지 않는다. */
+    @Test
+    fun discussionRepliesDirectChildrenAndPages() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val parent = fixtureResponse(discussion, owner.second)
+        val children = List(4) { fixtureResponse(discussion, owner.second, parent) }.sortedBy { it.toString() }
+        val grandchild = fixtureResponse(discussion, owner.second, children[0])
+        sql.update("UPDATE app.response SET created_at='2026-12-01T00:00:00Z' WHERE discussion_id=?", discussion)
+        val path = "/v1/responses/$parent/replies"
+        val before = discussionRows()
+        val first = body(call(null, "$path?limit=2"))
+        val last = body(call(null, "$path?limit=2&cursor=${first["nextCursor"].asText()}"))
+        assertEquals(children.map { it.toString() }, listOf(first, last).flatMap { it["items"].map { row -> row["id"].asText() } })
+        assertEquals(4, first["total"].asInt())
+        assertTrue(last["nextCursor"].isNull)
+        assertEquals(grandchild.toString(), body(call(owner.first, "/v1/responses/${children[0]}/replies"))["items"][0]["id"].asText())
+        assertTrue(body(call(null, "/v1/responses/$grandchild/replies"))["items"].isEmpty)
+        assertEquals(before, discussionRows())
+    }
+
+    /** 삭제 부모는 기존 자식 조회를 허용하지만 숨긴 조상은 직접 답글 조회도 차단한다. */
+    @Test
+    fun discussionRepliesDeletedAndHiddenAncestors() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val root = fixtureResponse(discussion, owner.second, deleted = true)
+        val parent = fixtureResponse(discussion, owner.second, root, deleted = true)
+        val child = fixtureResponse(discussion, owner.second, parent)
+        assertEquals(parent.toString(), body(call(null, "/v1/responses/$root/replies"))["items"][0]["id"].asText())
+        assertEquals(child.toString(), body(call(null, "/v1/responses/$parent/replies"))["items"][0]["id"].asText())
+        sql.update("UPDATE app.response SET deleted=false,body='숨긴 조상',hidden=true WHERE id=?", root)
+        for (id in listOf(root, parent, child)) error(call(owner.first, "/v1/responses/$id/replies"), 404, "RESOURCE_UNAVAILABLE")
+        sql.update("UPDATE app.response SET hidden=false WHERE id=?", root)
+        sql.update("UPDATE app.discussion SET state='closed' WHERE id=?", discussion)
+        assertFalse(body(call(owner.first, "/v1/responses/$parent/replies"))["items"][0]["canReply"].asBoolean())
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", discussion)
+        error(call(owner.first, "/v1/responses/$parent/replies"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 소유자의 차단은 조상 하위에 적용하고 일반 독자의 차단을 전체 응답 비공개로 확대하지 않는다. */
+    @Test
+    fun discussionRepliesOwnerBlockAndTargetAccess() {
+        val owner = member()
+        val writer = member()
+        val reader = member()
+        val list = fixtureList(owner.second, "public")
+        val discussion = fixtureDiscussion("list", list)
+        val parent = fixtureResponse(discussion, writer.second)
+        fixtureResponse(discussion, owner.second, parent)
+        val path = "/v1/responses/$parent/replies"
+        body(block(owner.first, writer.second, 0, true))
+        error(call(owner.first, path), 404, "RESOURCE_UNAVAILABLE")
+        body(block(reader.first, writer.second, 0, true))
+        assertEquals(1, body(call(reader.first, path))["items"].size())
+        assertEquals(1, body(call(null, path))["items"].size())
+        sql.update("UPDATE app.story_list SET visibility='private' WHERE id=?", list)
+        error(call(null, path), 404, "RESOURCE_UNAVAILABLE")
+        error(call(reader.first, path), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 부모와 계정에 결속한 답글 cursor는 반응과 직접 자식 변경 뒤 혼합을 거절한다. */
+    @Test
+    fun discussionRepliesCursorAndInvalidInput() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val parent = fixtureResponse(discussion, owner.second)
+        val child = fixtureResponse(discussion, owner.second, parent)
+        fixtureResponse(discussion, owner.second, parent)
+        val other = fixtureResponse(discussion, owner.second)
+        val path = "/v1/responses/$parent/replies"
+        val cursor = body(call(null, "$path?limit=1"))["nextCursor"].asText()
+        error(call(null, "/v1/responses/$other/replies?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(owner.first, "$path?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active) VALUES(?,?,true)", owner.second, child)
+        error(call(null, "$path?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        for (query in listOf("sort=recent", "limit=1&limit=2", "limit=101", "limit=null", "cursor=", "actor=${owner.second}")) error(call(owner.first, "$path?$query"), 400, "VALIDATION_FAILED")
+        error(call(null, path, signed = "invalid"), 401, "AUTH_INVALID")
+        error(call(authUser(), "/v1/responses/${UUID.randomUUID()}/replies"), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(owner.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        error(call(null, "/v1/responses/not-uuid/replies"), 400, "VALIDATION_FAILED")
+        error(call(null, "/v1/responses/${UUID.randomUUID()}/replies"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 루트는 본인 우선과 최근 정렬을 구분하고 미리보기와 작은 페이지에서도 같은 전체 수를 유지한다. */
+    @Test
+    fun discussionRootsOrderingPreviewAndEmpty() {
+        val owner = member()
+        val viewer = member()
+        val article = story(owner.second).first
+        val path = "/v1/discussions/story/$article/responses"
+        val empty = body(call(null, path))
+        assertTrue(empty["items"].isEmpty)
+        assertTrue(empty["discussion"]["id"].isNull)
+        val discussion = fixtureDiscussion("story", article)
+        val others = List(4) { fixtureResponse(discussion, owner.second) }.sortedBy { it.toString() }
+        val mine = fixtureResponse(discussion, viewer.second)
+        sql.update("UPDATE app.response SET created_at='2026-12-01T00:00:00Z',relevance=50 WHERE discussion_id=?", discussion)
+        sql.update("UPDATE app.response SET created_at='2026-11-30T00:00:00Z',relevance=-1 WHERE id=?", mine)
+        val relevant = body(call(viewer.first, path))
+        assertEquals(listOf(mine.toString()) + others.map { it.toString() }, relevant["items"].map { it["id"].asText() })
+        for (subject in listOf(null, viewer.first)) {
+            val recent = body(call(subject, "$path?sort=recent"))
+            assertEquals(others.map { it.toString() } + mine.toString(), recent["items"].map { it["id"].asText() })
+        }
+        val preview = body(call(viewer.first, "$path?preview=true"))
+        assertEquals(3, preview["items"].size())
+        assertEquals(5, preview["total"].asInt())
+        assertEquals(1, body(call(viewer.first, "$path?preview=true&limit=1"))["items"].size())
+        val before = discussionRows()
+        val first = body(call(viewer.first, "$path?limit=2"))
+        val second = body(call(viewer.first, "$path?limit=2&cursor=${first["nextCursor"].asText()}"))
+        val third = body(call(viewer.first, "$path?limit=2&cursor=${second["nextCursor"].asText()}"))
+        assertEquals(relevant["items"].map { it["id"] }, listOf(first, second, third).flatMap { it["items"].map { row -> row["id"] } })
+        assertTrue(third["nextCursor"].isNull)
+        assertEquals(before, discussionRows())
+    }
+
+    /** 삭제 자리의 직접 자식 후보와 미삭제 루트 수를 구분하고 숨긴 하위는 포함하지 않는다. */
+    @Test
+    fun discussionRootsDeletedDirectChildRule() {
+        val owner = member()
+        val discussion = fixtureDiscussion("story", story(owner.second).first)
+        val target = sql.queryForObject("SELECT story_id::text FROM app.discussion WHERE id=?", String::class.java, discussion)
+        val normal = fixtureResponse(discussion, owner.second)
+        val noChildren = fixtureResponse(discussion, owner.second, deleted = true)
+        val withChild = fixtureResponse(discussion, owner.second, deleted = true)
+        fixtureResponse(discussion, owner.second, withChild)
+        val onlyDeletedLeaf = fixtureResponse(discussion, owner.second, deleted = true)
+        fixtureResponse(discussion, owner.second, onlyDeletedLeaf, deleted = true)
+        val chainRoot = fixtureResponse(discussion, owner.second, deleted = true)
+        val chainMiddle = fixtureResponse(discussion, owner.second, chainRoot, deleted = true)
+        fixtureResponse(discussion, owner.second, chainMiddle, deleted = true)
+        val hidden = fixtureResponse(discussion, owner.second, hidden = true)
+        fixtureResponse(discussion, owner.second, hidden)
+        val value = body(call(owner.first, "/v1/discussions/story/$target/responses"))
+        assertEquals(setOf(normal.toString(), withChild.toString(), chainRoot.toString()), value["items"].map { it["id"].asText() }.toSet())
+        assertEquals(3, value["total"].asInt())
+        assertEquals(1, value["discussion"]["rootCount"].asInt())
+        assertFalse(value.toString().contains(noChildren.toString()))
+        for (row in value["items"].filter { it["deleted"].asBoolean() }) {
+            assertTrue(row["body"].isNull)
+            assertTrue(row["quote"].isNull)
+            assertEquals(owner.second.toString(), row["author"]["id"].asText())
+            assertEquals(1, row["childCount"].asInt())
+            assertFalse(row["canReply"].asBoolean())
+            assertFalse(row["canDelete"].asBoolean())
+        }
+    }
+
+    /** 고정 구절과 보관 표시를 실제 반응 및 현재 프로필과 구분하고 닫힘의 삭제 권한을 유지한다. */
+    @Test
+    fun discussionRootsQuoteReactionAndPermissions() {
+        val owner = member()
+        val viewer = member()
+        val other = member()
+        val article = story(owner.second)
+        val discussion = fixtureDiscussion("story", article.first)
+        val root = fixtureResponse(discussion, viewer.second)
+        sql.update("INSERT INTO app.response_quote(response_id,story_id,revision_id,representation,start_utf16,end_utf16,text) VALUES(?,?,?,'body',0,2,'본문')", root, article.first, article.second)
+        sql.update("UPDATE app.response SET reference_display='{\"dateLabel\":\"보관 날짜\",\"excerptOnly\":true,\"baselineClaps\":900,\"evidenceRef\":\"synthetic\"}',edited_at='2026-12-02T00:00:00Z' WHERE id=?", root)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,true,7),(?,?,true,3)", owner.second, root, other.second, root)
+        val path = "/v1/discussions/story/${article.first}/responses"
+        val value = body(call(owner.first, path))["items"][0]
+        assertEquals("cv1:${article.second}:body", value["quote"]["contentVersion"].asText())
+        assertEquals("본문", value["quote"]["text"].asText())
+        assertEquals(900, value["referenceClaps"].asInt())
+        assertEquals(2, value["reaction"]["total"].asInt())
+        assertEquals(7, value["reaction"]["version"].asInt())
+        assertTrue(value["reaction"]["active"].asBoolean())
+        assertTrue(value["excerptOnly"].asBoolean())
+        assertEquals("합성 응답", value["body"].asText())
+        val guest = body(call(null, path))["items"][0]
+        assertEquals(2, guest["reaction"]["total"].asInt())
+        assertEquals(0, guest["reaction"]["version"].asInt())
+        assertFalse(guest["reaction"]["active"].asBoolean())
+        assertFalse(guest["canReply"].asBoolean())
+        val own = body(call(viewer.first, path))["items"][0]
+        assertTrue(own["canReply"].asBoolean())
+        assertTrue(own["canEdit"].asBoolean())
+        assertTrue(own["canDelete"].asBoolean())
+        sql.update("UPDATE app.discussion SET state='closed' WHERE id=?", discussion)
+        val closed = body(call(viewer.first, path))["items"][0]
+        assertFalse(closed["canReply"].asBoolean())
+        assertFalse(closed["canEdit"].asBoolean())
+        assertTrue(closed["canDelete"].asBoolean())
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", discussion)
+        val hidden = body(call(viewer.first, path))
+        assertTrue(hidden["items"].isEmpty)
+        assertEquals(0, hidden["total"].asInt())
+    }
+
+    /** 소유자가 아닌 독자의 차단은 응답을 숨기지 않지만 해당 작성자에게 답하는 권한은 제한한다. */
+    @Test
+    fun discussionRootsReaderAndOwnerBlock() {
+        val owner = member()
+        val reader = member()
+        val writer = member()
+        val id = story(owner.second).first
+        val discussion = fixtureDiscussion("story", id)
+        val root = fixtureResponse(discussion, writer.second)
+        fixtureResponse(discussion, reader.second, root)
+        val path = "/v1/discussions/story/$id/responses"
+        body(block(reader.first, writer.second, 0, true))
+        val row = body(call(reader.first, path))["items"][0]
+        assertEquals(root.toString(), row["id"].asText())
+        assertFalse(row["canReply"].asBoolean())
+        body(block(owner.first, writer.second, 0, true))
+        assertTrue(body(call(owner.first, path))["items"].isEmpty)
+        assertEquals(1, body(call(null, path))["items"].size())
+    }
+
+    /** cursor는 계정과 대상 및 정렬·미리보기·한도를 결속하고 중간 본문 변경을 거절한다. */
+    @Test
+    fun discussionRootsCursorBindingAndSourceChanges() {
+        val owner = member()
+        val viewer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val root = fixtureResponse(discussion, owner.second)
+        fixtureResponse(discussion, viewer.second)
+        val path = "/v1/discussions/story/$article/responses"
+        val first = body(call(viewer.first, "$path?limit=1"))
+        val cursor = first["nextCursor"].asText()
+        for (query in listOf("limit=2", "limit=1&sort=recent", "limit=1&preview=true")) error(call(viewer.first, "$path?$query&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(owner.first, "$path?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(viewer.first, "$path?limit=1&cursor=${cursor}x"), 400, "INVALID_CURSOR")
+        val secondTarget = story(owner.second).first
+        error(call(viewer.first, "/v1/discussions/story/$secondTarget/responses?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        sql.update("UPDATE app.response SET body='바뀐 본문' WHERE id=?", root)
+        error(call(viewer.first, "$path?limit=1&cursor=$cursor"), 409, "COLLECTION_CHANGED")
+        val refreshed = body(call(viewer.first, "$path?limit=1"))["nextCursor"].asText()
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active) VALUES(?,?,true)", viewer.second, root)
+        error(call(viewer.first, "$path?limit=1&cursor=$refreshed"), 409, "COLLECTION_CHANGED")
+    }
+
+    /** 페이지 입력은 enum과 boolean 및 빈 값과 중복 query를 구분해 거절한다. */
+    @Test
+    fun discussionRootsInputAndFailure() {
+        val user = member()
+        val article = story(user.second).first
+        val discussion = fixtureDiscussion("story", article)
+        fixtureResponse(discussion, user.second)
+        val path = "/v1/discussions/story/$article/responses"
+        for (query in listOf("sort=popular", "sort=", "sort=null", "preview=1", "preview=True", "preview=null", "preview=true&preview=false", "limit=0", "limit=101", "limit=1.5", "cursor=", "userId=${user.second}")) error(call(user.first, "$path?$query"), 400, "VALIDATION_FAILED")
+        error(call(null, path, signed = "bad"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(user.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        admin("REVOKE SELECT ON app.response_reaction FROM foundation_runtime")
+        try {
+            error(call(user.first, path), 503, "COUNT_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.response_reaction TO foundation_runtime")
+        }
+        assertEquals(1, body(call(user.first, path))["items"].size())
+    }
+
+    /** 없는 토론은 가상 열린 상태이며 같은 식별자의 글과 목록을 섞거나 조회 중 생성하지 않는다. */
+    @Test
+    fun discussionStateVirtualAndTypedTargets() {
+        val owner = member()
+        val viewer = member()
+        val id = story(owner.second).first
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','토론 목록','토론 목록','','public')", id, owner.second)
+        val before = discussionRows()
+        for (subject in listOf(null, viewer.first, owner.first)) {
+            val value = body(call(subject, "/v1/discussions/story/$id"))
+            assertTrue(value["id"].isNull)
+            assertEquals("open", value["state"].asText())
+            assertEquals(owner.second.toString(), value["owner"]["id"].asText())
+            for (field in listOf("version", "responsesVersion", "rootCount", "referenceMissingRootCount")) assertEquals(0, value[field].asInt())
+            assertEquals(subject != null, value["canWrite"].asBoolean())
+            assertEquals(subject == owner.first, value["canManage"].asBoolean())
+        }
+        assertEquals(before, discussionRows())
+        val discussion = fixtureDiscussion("story", id, "closed")
+        fixtureResponse(discussion, viewer.second)
+        sql.update("UPDATE app.discussion SET version=5,responses_version=8,reference_missing_roots=700,reference_evidence='synthetic' WHERE id=?", discussion)
+        val closed = body(call(owner.first, "/v1/discussions/story/$id"))
+        assertFalse(closed["canWrite"].asBoolean())
+        assertTrue(closed["canManage"].asBoolean())
+        assertEquals(listOf(5, 8, 1, 700), listOf("version", "responsesVersion", "rootCount", "referenceMissingRootCount").map { closed[it].asInt() })
+        assertTrue(body(call(viewer.first, "/v1/discussions/list/$id"))["id"].isNull)
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", discussion)
+        val hidden = body(call(owner.first, "/v1/discussions/story/$id"))
+        assertEquals(0, hidden["rootCount"].asInt())
+        assertEquals(0, hidden["referenceMissingRootCount"].asInt())
+        assertFalse(hidden["canWrite"].asBoolean())
+    }
+
+    /** 토론 소유자의 차단은 본인 루트 집계만 바꾸고 일반 독자의 개인 차단을 전체 표시 정책으로 확대하지 않는다. */
+    @Test
+    fun discussionStateOwnerBlockAndRootCounts() {
+        val owner = member()
+        val writer = member()
+        val reader = member()
+        val id = story(owner.second).first
+        val discussion = fixtureDiscussion("story", id)
+        val root = fixtureResponse(discussion, writer.second)
+        fixtureResponse(discussion, owner.second, root)
+        fixtureResponse(discussion, owner.second, deleted = true)
+        fixtureResponse(discussion, owner.second, hidden = true)
+        body(block(reader.first, writer.second, 0, true))
+        assertEquals(1, body(call(reader.first, "/v1/discussions/story/$id"))["rootCount"].asInt())
+        body(block(owner.first, writer.second, 0, true))
+        assertEquals(0, body(call(owner.first, "/v1/discussions/story/$id"))["rootCount"].asInt())
+        assertEquals(1, body(call(null, "/v1/discussions/story/$id"))["rootCount"].asInt())
+    }
+
+    /** 토론 읽기는 직접 접근을 유지하며 Reading과 Publication의 관리 권한을 구분한다. */
+    @Test
+    fun discussionStateAccessAndPublication() {
+        val owner = member()
+        val viewer = member()
+        val article = story(owner.second, visibility = "unlisted", memberOnly = true).first
+        body(call(null, "/v1/discussions/story/$article"))
+        body(call(viewer.first, "/v1/me/mutes/writer/${owner.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        body(call(viewer.first, "/v1/discussions/story/$article"))
+        val reading = body(call(owner.first, "/v1/me/lists"))["items"][0]["id"].asText()
+        assertTrue(body(call(owner.first, "/v1/discussions/list/$reading"))["canManage"].asBoolean())
+        for (actor in listOf(null, viewer.first)) error(call(actor, "/v1/discussions/list/$reading"), 404, "RESOURCE_UNAVAILABLE")
+        val publication = UUID.randomUUID()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'합성 출판',?)", publication, "pub-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 토론','출판 토론','','public')", list, publication)
+        val value = body(call(viewer.first, "/v1/discussions/list/$list"))
+        assertEquals("publication", value["owner"]["kind"].asText())
+        assertFalse(value["canManage"].asBoolean())
+        body(block(viewer.first, owner.second, 0, true))
+        error(call(viewer.first, "/v1/discussions/story/$article"), 404, "RESOURCE_UNAVAILABLE")
+        error(call(viewer.first, "/v1/discussions/story/${UUID.randomUUID()}"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 토론 상태 입력과 선택 인증은 실제 HTTP 필터에서 엄격하게 검증한다. */
+    @Test
+    fun discussionStateInvalidInputAndIdentity() {
+        val user = member()
+        val path = "/v1/discussions/story/${story(user.second).first}"
+        error(call(null, path, signed = "malformed"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(user.first, path, signed = token(user.first, "service")), 401, "AUTH_INVALID")
+        for (suffix in listOf("?userId=${user.second}", "?kind=story&kind=list", "?limit=1")) error(call(user.first, path + suffix), 400, "VALIDATION_FAILED")
+        error(call(user.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        error(call(user.first, path.replace("/story/", "/article/")), 400, "VALIDATION_FAILED")
+        error(call(user.first, "/v1/discussions/story/bad"), 400, "VALIDATION_FAILED")
+    }
+
+    /** 토론 원본과 집계 또는 개인 필터 장애는 빈 열린 토론으로 바꾸지 않는다. */
+    @Test
+    fun discussionStateFailuresAreClosed() {
+        val user = member()
+        val id = story(member().second).first
+        fixtureDiscussion("story", id)
+        for ((table, code) in listOf("response" to "COUNT_UNAVAILABLE", "block" to "FILTER_UNAVAILABLE")) {
+            admin("REVOKE SELECT ON app.$table FROM foundation_runtime")
+            try {
+                error(call(user.first, "/v1/discussions/story/$id"), 503, code)
+            } finally {
+                admin("GRANT SELECT ON app.$table TO foundation_runtime")
+            }
+        }
+    }
+
+    /** 합성 토론은 시험 DB에만 생성하며 제품 GET으로 보충하지 않는다. */
+    private fun fixtureDiscussion(kind: String, id: UUID, state: String = "open"): UUID {
+        val discussion = UUID.randomUUID()
+        sql.update("INSERT INTO app.discussion(id,target_kind,${if (kind == "story") "story_id" else "list_id"},state) VALUES(?,?,?,?)", discussion, kind, id, state)
+        return discussion
+    }
+
+    /** 합성 응답은 직접 부모와 삭제 표시를 명시하여 실제 PostgreSQL 제약 아래 준비한다. */
+    private fun fixtureResponse(discussion: UUID, author: UUID, parent: UUID? = null, deleted: Boolean = false, hidden: Boolean = false): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.response(id,discussion_id,author_id,parent_id,body,deleted,hidden) VALUES(?,?,?,?,?,?,?)", id, discussion, author, parent, if (deleted) null else "합성 응답", deleted, hidden)
+        return id
+    }
+
+    /** 조회 전후 전체 토론 원본과 receipt를 별도 연결로 비교한다. */
+    private fun discussionRows(): List<String> = listOf("discussion", "response", "response_quote", "response_reaction", "command_receipt").map { checkNotNull(sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text),'[]')::text FROM app.$it x", String::class.java)) }
+
     /** 다른 기여자를 차단해도 합계는 보존되고 과거 성공은 다른 사용자의 최신 변경을 투영한다. */
     @Test
     fun clapOtherContributorBlockAndReplayTotals() {
@@ -5884,13 +6679,14 @@ class LibraryApiIntegrationTest {
         if (input != null) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        val historyQuery = if (response.statusCode() == 200 && path.substringBefore('?') == "/v1/me/reading-history") {
+        val historyQuery = if (response.statusCode() == 200 && (path.substringBefore('?') == "/v1/me/reading-history" || path.startsWith("/v1/discussions/") || path.startsWith("/v1/responses/"))) {
             path.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { entry ->
                 val name = entry.substringBefore('=')
                 val value = entry.substringAfter('=')
                 name to when (name) {
                     "cursor" -> "redacted"
                     "limit" -> value.toLong()
+                    "preview" -> value.toBooleanStrict()
                     "storyIds" -> value.split(',')
                     else -> value
                 }
