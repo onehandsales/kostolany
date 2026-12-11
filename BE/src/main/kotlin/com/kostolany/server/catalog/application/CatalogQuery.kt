@@ -67,6 +67,10 @@ class CatalogQuery(private val repository: CatalogRepository, private val profil
     fun lock(targets: Set<Target>) {
         repository.lock(targets)
     }
+
+    /** Publication과 계정의 발행 자격을 카탈로그 소유 경계에서 확인한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun lockPublicationAccess(actor: UUID, publication: UUID): Boolean = repository.lockPublicationAccess(actor, publication)
 }
 
 /** 보관 표시 필드의 생략을 명시 null로 투영하고 근거 없는 표시를 만들지 않는다. */

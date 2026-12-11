@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 작성 초안 `CNT-003~005` — 2026-12-11. [초안과 FE adapter 인계](BACKEND_DRAFT_RESULT.md#drafts-20261211). 기존 초안 화면에 UUID·저장 버전·명령 ID·유실 재확인을 연결하고 Close/Next와 계정·세션 수명을 실제 기기에서 검증한다.
+
 서비스7 홈·Explore·검색 `DIS-001~003` — 2026-12-11. [탐색 제품 구현과 FE adapter 인계](BACKEND_DISCOVERY_RESULT.md#discovery-20261211). 기존 탭/검색 종류, 토픽 fallback·추천 진입, 계정·검색 전환에 따른 cursor와 늦은 응답 처리, total/showTotal은 실제 연결에서 검증한다.
 
 서비스7 토픽 탐색 `DIS-005~007` — 2026-12-11. [토픽·큐레이션 구현과 FE adapter 인계](BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-20261211). 토픽/큐레이션/목록의 UUID, 같은 listId의 공개 목록 진입, 미리보기와 전체 목록 순서, 실제 집계와 보관 표시, 계정·탭·토픽 전환의 cursor 및 늦은 응답 폐기를 실제 연결에서 검증한다.

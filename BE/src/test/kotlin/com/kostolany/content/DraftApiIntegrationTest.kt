@@ -1,0 +1,789 @@
+package com.kostolany.content
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
+import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.reading.ReadingTestApplication
+import com.nimbusds.jose.JWSAlgorithm
+import com.nimbusds.jose.JWSHeader
+import com.nimbusds.jose.crypto.RSASSASigner
+import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
+import com.nimbusds.jwt.JWTClaimsSet
+import com.nimbusds.jwt.SignedJWT
+import com.sun.net.httpserver.HttpServer
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
+import org.springframework.jdbc.core.JdbcTemplate
+import java.io.File
+import java.net.InetSocketAddress
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.security.SecureRandom
+import java.sql.Statement
+import java.time.Duration
+import java.time.Instant
+import java.util.Base64
+import java.util.Date
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
+
+/** 제품 초안 경로를 실제 Spring 서버와 전용 PostgreSQL로 검증한다. */
+@Tag("integration")
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class DraftApiIntegrationTest {
+    private val mapper = ObjectMapper()
+    private val client = HttpClient.newHttpClient()
+    private val key = RSAKeyGenerator(2048).keyID("draft-test").generate()
+    private val jwks = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val issuer = "http://127.0.0.1:${jwks.address.port}/auth/v1"
+    private val observations = ConcurrentLinkedQueue<Map<String, Any?>>()
+    private lateinit var database: IsolatedDatabase
+    private lateinit var sql: JdbcTemplate
+    private lateinit var app: ServletWebServerApplicationContext
+
+    /** 고정 migration과 runtime 역할을 사용하고 Spring과 JWKS의 loopback 바인딩을 확인한다. */
+    @BeforeAll
+    fun start() {
+        jwks.createContext("/auth/v1/keys") { exchange ->
+            val bytes = JWKSet(key.toPublicJWK()).toString().toByteArray()
+            exchange.responseHeaders.set("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        jwks.start()
+        try {
+            database = IsolatedDatabase()
+            database.install()
+            sql = JdbcTemplate(database.runtime)
+            val db = database.runtimeProperties()
+            app = SpringApplicationBuilder(ReadingTestApplication::class.java).profiles("test").properties(
+                mapOf(
+                    "app.database.url" to db.url, "app.database.username" to db.username, "app.database.password" to db.password,
+                    "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys",
+                    "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
+                    "app.auth-user.publishable-key" to "sb_publishable_synthetic",
+                    "app.pagination.signing-key" to Base64.getEncoder().encodeToString(SecureRandom().generateSeed(32)),
+                    "app.reading.bundle-keys" to "synthetic/avatar",
+                ),
+            ).run("--server.port=0", "--server.address=127.0.0.1") as ServletWebServerApplicationContext
+            val protocol = (app.webServer as org.springframework.boot.web.embedded.tomcat.TomcatWebServer).tomcat.connector.protocolHandler as org.apache.coyote.AbstractProtocol<*>
+            assertEquals("127.0.0.1", protocol.address.hostAddress)
+            assertEquals(app.webServer.port, protocol.localPort)
+            println("Draft endpoints: Spring=127.0.0.1:${protocol.localPort} JWKS=127.0.0.1:${jwks.address.port}")
+        } catch (failure: Throwable) {
+            stop()
+            throw failure
+        }
+    }
+
+    /** 이 시험에서 생성한 서버·JWKS·DB만 정리한다. */
+    @AfterAll
+    fun stop() {
+        try {
+            if (observations.isNotEmpty()) verifyOpenApi()
+        } finally {
+            if (::app.isInitialized) app.close()
+            jwks.stop(0)
+            if (::database.isInitialized) database.close()
+        }
+    }
+
+    /** 초안 목록의 소유권과 서명 위치 및 UTF-8 미리보기를 실제 DB에서 검사한다. */
+    @Test
+    fun draftListUsesOwnerAndMovingKeyset() {
+        val (subject, owner) = member()
+        val (other, otherOwner) = member()
+        val first = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val second = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val third = UUID.randomUUID()
+        val base = "/v1/me/drafts"
+        assertTrue(ok(call(base, subject))["items"].isEmpty)
+        expect(call(base), 401, "AUTH_REQUIRED")
+        expect(call("$base?limit=0", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?limit=101", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?limit=1&limit=2", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?ownerId=$owner", subject), 400, "VALIDATION_FAILED")
+        val photo = asset(owner)
+        val previewDoc = document(body = "\uFFFC\n" + "😀".repeat(160))
+        previewDoc.set<JsonNode>("images", mapper.readTree("""[{"id":"preview","offset":0,"assetId":"$photo","source":"library","description":"","credit":"","width":64,"height":64}]"""))
+        seedDraft(first, owner, "2026-12-04T00:00:00Z", previewDoc)
+        sql.update("INSERT INTO app.document_reference(id,draft_id,occurrence_key,kind,asset_id,start_offset) VALUES(?,?,'image:preview','image',?,0)", UUID.randomUUID(), first, photo)
+        seedDraft(second, owner, "2026-12-04T00:00:00Z")
+        seedDraft(third, owner, "2026-12-03T00:00:00Z")
+        seedDraft(UUID.randomUUID(), otherOwner, "2026-12-05T00:00:00Z")
+        val page = ok(call("$base?limit=1", subject))
+        assertEquals(setOf("items", "nextCursor"), page.fieldNames().asSequence().toSet())
+        val item = page["items"].single()
+        assertEquals(first.toString(), item["draftId"].asText())
+        assertEquals("\n" + "😀".repeat(159), item["preview"].asText())
+        val cursor = page["nextCursor"].asText()
+        expect(call("$base?limit=1&cursor=${cursor}x", subject), 400, "INVALID_CURSOR")
+        expect(call("$base?limit=1&cursor=$cursor", other), 400, "INVALID_CURSOR")
+        expect(call("$base?limit=2&cursor=$cursor", subject), 400, "INVALID_CURSOR")
+        val next = ok(call("$base?limit=1&cursor=$cursor", subject))
+        assertEquals(second.toString(), next["items"].single()["draftId"].asText())
+        sql.update("UPDATE app.draft SET updated_at='2026-12-06' WHERE id=?", third)
+        assertTrue(ok(call("$base?limit=1&cursor=${next["nextCursor"].asText()}", subject))["items"].isEmpty)
+        assertEquals(third.toString(), ok(call("$base?limit=1", subject))["items"].single()["draftId"].asText())
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.draft WHERE author_id=?", Int::class.java, owner))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, owner))
+    }
+
+    /** 본인만 저장 문서를 재개하며 종결 초안은 발행 참조만 받는다. */
+    @Test
+    fun draftResumeDistinguishesEditableAndPublished() {
+        val (subject, owner) = member()
+        val (other, _) = member()
+        val id = UUID.randomUUID()
+        val path = "/v1/me/drafts/$id"
+        seedDraft(id, owner, "2026-12-04T00:00:00Z")
+        val draft = ok(call(path, subject))
+        assertEquals("editable", draft["state"].asText())
+        assertEquals("본문", draft["document"]["body"].asText())
+        assertEquals(owner.toString(), draft["ownerId"].asText())
+        assertTrue(draft["publishing"]["publicationId"].isNull)
+        assertEquals(false, draft["publishing"]["unlisted"].asBoolean())
+        expect(call(path, other), 404, "RESOURCE_NOT_FOUND")
+        expect(call("/v1/me/drafts/${UUID.randomUUID()}", subject), 404, "RESOURCE_NOT_FOUND")
+        expect(call("/v1/me/drafts/bad", subject), 400, "VALIDATION_FAILED")
+        expect(call("$path?ownerId=$owner", subject), 400, "VALIDATION_FAILED")
+        val (story, revision) = publishFixture(id, owner)
+        val terminal = ok(call(path, subject))
+        assertEquals("published", terminal["state"].asText())
+        assertEquals(2, terminal["storedVersion"].asInt())
+        assertEquals(story.toString(), terminal["storyId"].asText())
+        assertEquals(revision.toString(), terminal["revisionId"].asText())
+        assertFalse(terminal.has("document"))
+        assertFalse(terminal.has("publishing"))
+        assertTrue(ok(call("/v1/me/drafts", subject))["items"].isEmpty)
+        expect(call(path, other), 404, "RESOURCE_NOT_FOUND")
+        try {
+            admin("REVOKE SELECT ON app.draft FROM foundation_runtime")
+            expect(call(path, subject), 503, "WRITE_RETRY_REQUIRED", "later")
+            expect(call("/v1/me/drafts", subject), 503, "WRITE_RETRY_REQUIRED", "later")
+        } finally {
+            admin("GRANT SELECT ON app.draft TO foundation_runtime")
+        }
+        assertEquals(terminal, ok(call(path, subject)))
+    }
+
+    /** 이미 발행된 초안을 재현하되 발행 경로는 호출하거나 등록하지 않는다. */
+    private fun publishFixture(draft: UUID, owner: UUID): Pair<UUID, UUID> {
+        val story = UUID.randomUUID()
+        val revision = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val receipt = UUID.randomUUID()
+        database.admin().use { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use { statement ->
+                statement.executeUpdate("INSERT INTO app.story(id,author_id,current_revision_id,kind,published_at) VALUES('$story','$owner','$revision','written','2090-12-07T00:00:00Z')")
+                statement.executeUpdate("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,reading_minutes,selection_schema_version,personal_passage_enabled,content_hash) SELECT '$revision','$story',1,'written',document->>'title',document,1,1,true,decode(repeat('01',32),'hex') FROM app.draft WHERE id='$draft'")
+                statement.executeUpdate("INSERT INTO app.publish_receipt(id,draft_id,actor_id,operation_id,request_fingerprint,expected_stored_version,terminal_stored_version,document_version,story_id,revision_id,published_at) SELECT '$receipt',id,'$owner','$operation',decode(repeat('01',32),'hex'),stored_version,stored_version+1,document_version,'$story','$revision','2090-12-07T00:00:00Z' FROM app.draft WHERE id='$draft'")
+                statement.executeUpdate("UPDATE app.draft SET state='published', document=NULL, stored_version=stored_version+1, updated_at='2090-12-07T00:00:00Z', terminal_at='2090-12-07T00:00:00Z' WHERE id='$draft'")
+            }
+            connection.commit()
+        }
+        return story to revision
+    }
+
+    /** 최초 저장과 후속 버전 및 종결 뒤의 재전송을 한 흐름으로 확인한다. */
+    @Test
+    fun draftSaveVersionsReplayAndTerminal() {
+        val (subject, owner) = member()
+        val (other, _) = member()
+        val id = UUID.randomUUID()
+        val path = "/v1/me/drafts/$id"
+        expect(save(subject, id, command(expected = 1)), 409, "VERSION_CONFLICT", "reload")
+        val empty = document(title = "", body = " \uFEFF")
+        expect(save(subject, id, command(doc = empty)), 400, "EMPTY_NEW_DRAFT")
+        val first = command()
+        val written = ok(save(subject, id, first))
+        assertEquals(first["operationId"], written["operationId"])
+        assertEquals(1, written["appliedStoredVersion"].asInt())
+        assertEquals(0, written["current"]["document"]["version"].asInt())
+        assertFalse(written["replayed"].asBoolean())
+        assertEquals(written["current"], ok(call(path, subject)))
+        expect(save(other, id, first), 404, "RESOURCE_NOT_FOUND")
+        expect(save(subject, UUID.randomUUID(), first), 409, "OPERATION_CONFLICT", "none")
+        expect(save(subject, id, first.deepCopy().put("expectedStoredVersion", 1)), 409, "OPERATION_CONFLICT", "none")
+        expect(save(subject, id, command(doc = document(version = 1))), 409, "VERSION_CONFLICT", "reload")
+        expect(save(subject, id, command(expected = 1, doc = document(title = "다른 내용"))), 409, "DOCUMENT_VERSION_CONFLICT", "reload")
+
+        val cleared = ok(save(subject, id, command(expected = 1, doc = document(version = 7, title = "", body = ""))))
+        assertEquals(2, cleared["appliedStoredVersion"].asInt())
+        assertEquals("", cleared["current"]["document"]["body"].asText())
+        assertEquals(7, cleared["current"]["document"]["version"].asInt())
+        val restored = ok(save(subject, id, command(expected = 2, doc = document(version = 8))))
+        val keysReversed = mapper.createObjectNode()
+        first.properties().asSequence().toList().reversed().forEach { (key, value) -> keysReversed.set<JsonNode>(key, value) }
+        val reversedDocument = mapper.createObjectNode()
+        first["document"].properties().asSequence().toList().reversed().forEach { (key, value) -> reversedDocument.set<JsonNode>(key, value) }
+        keysReversed.set<JsonNode>("document", reversedDocument)
+        val replay = ok(save(subject, id, keysReversed))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(1, replay["appliedStoredVersion"].asInt())
+        assertEquals(restored["current"], replay["current"])
+        publishFixture(id, owner)
+        val terminal = ok(save(subject, id, first))
+        assertEquals(1, terminal["appliedStoredVersion"].asInt())
+        assertTrue(terminal["replayed"].asBoolean())
+        assertEquals("published", terminal["current"]["state"].asText())
+        assertEquals(4, terminal["current"]["storedVersion"].asInt())
+        expect(save(subject, id, command(expected = 4, doc = document(version = 9))), 409, "DRAFT_ALREADY_PUBLISHED", "checkOperation")
+    }
+
+    /** 서버가 보존할 서식과 현재 토픽·자격·사진·이전 멘션을 검증한다. */
+    @Test
+    fun draftSaveVerifiesCurrentReferencesAndPreservesSnapshots() {
+        val (subject, owner) = member()
+        val (_, writer) = member()
+        val (_, otherOwner) = member()
+        val firstTopic = topic(51001)
+        val secondTopic = topic(51002)
+        val publication = UUID.randomUUID()
+        val id = UUID.randomUUID()
+        val photo = asset(owner)
+        val foreign = asset(otherOwner)
+        val profilePhoto = asset(owner, "profile")
+        val unreadyPhoto = asset(owner, state = "preparing")
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'합성 출판물')", publication)
+        sql.update("UPDATE app.profile SET name='작가',public_metadata=?::jsonb WHERE user_id=?", """{"handle":"author"}""", writer)
+        val options = publishing(listOf(secondTopic, firstTopic), publication, true)
+        val doc = pictured(photo, writer)
+        expect(save(subject, id, command(doc = doc, options = options)), 409, "PUBLICATION_NOT_ALLOWED", "reload")
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft WHERE id=?", Int::class.java, id))
+        sql.update("INSERT INTO app.publication_write_access(user_id,publication_id) VALUES(?,?)", owner, publication)
+        sql.update("UPDATE app.topic SET active=false WHERE id=?", firstTopic)
+        expect(save(subject, id, command(doc = doc, options = options)), 400, "INVALID_TOPIC")
+        sql.update("UPDATE app.topic SET active=true WHERE id=?", firstTopic)
+        for (ineligible in listOf(foreign, profilePhoto, unreadyPhoto)) {
+            expect(save(subject, id, command(doc = pictured(ineligible, writer), options = options)), 409, "ASSET_NOT_ATTACHABLE", "reload")
+        }
+        val wrongMetadata = pictured(photo, writer)
+        (wrongMetadata["images"][0] as ObjectNode).put("width", 48)
+        expect(save(subject, id, command(doc = wrongMetadata, options = options)), 400, "INVALID_ASSET_METADATA")
+        val first = command(doc = doc, options = options)
+        val initial = ok(save(subject, id, first))["current"]
+        assertEquals(doc, initial["document"])
+        assertEquals(options, initial["publishing"])
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=?", Int::class.java, id))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.story WHERE author_id=?", Int::class.java, owner))
+
+        sql.update("UPDATE app.profile SET name='바뀐 작가' WHERE user_id=?", writer)
+        val moved = doc.deepCopy().put("version", 1).put("body", "😀작가\n\uFFFC\n")
+        (moved["images"][0] as ObjectNode).put("offset", 5)
+        (moved["mentions"][0] as ObjectNode).put("start", 2).put("end", 4)
+        ok(save(subject, id, command(expected = 1, doc = moved, options = options)))
+        expect(save(subject, UUID.randomUUID(), command(doc = doc)), 400, "MENTION_TARGET_CHANGED")
+        sql.update("UPDATE app.publication_write_access SET active=false WHERE user_id=? AND publication_id=?", owner, publication)
+        sql.update("UPDATE app.asset SET state='deleting',delete_token=?,delete_lease_until=now()+interval '1 hour' WHERE id=?", UUID.randomUUID(), photo)
+        val replay = ok(save(subject, id, first))
+        assertEquals(1, replay["appliedStoredVersion"].asInt())
+        assertEquals(moved, replay["current"]["document"])
+        val replaced = ok(save(subject, id, command(expected = 2, doc = document(version = 2))))
+        assertEquals(3, replaced["appliedStoredVersion"].asInt())
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=?", Int::class.java, id))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft_topic WHERE draft_id=?", Int::class.java, id))
+        assertEquals("deleting", sql.queryForObject("SELECT state FROM app.asset WHERE id=?", String::class.java, photo))
+    }
+
+    /** 하나의 준비 사진이 여러 위치에 쓰여도 보호는 한 번만 옮기며 재전송에 다시 쓰지 않는다. */
+    @Test
+    fun draftTransfersPhotoPreparationOnce() {
+        val (subject, owner) = member()
+        val (_, writer) = member()
+        sql.update("UPDATE app.profile SET name='작가',public_metadata=?::jsonb WHERE user_id=?", """{"handle":"author"}""", writer)
+        val photo = asset(owner)
+        val ready = preparation(owner, photo, version = 4)
+        val draft = UUID.randomUUID()
+        val doc = pictured(photo, writer).put("body", "작가\n\uFFFC\n\uFFFC\n")
+        (doc["blocks"] as ArrayNode).add("paragraph")
+        val images = doc["images"] as ArrayNode
+        images.add((images[0] as ObjectNode).deepCopy().put("id", "second").put("offset", 5))
+        val first = command(doc = doc)
+        val state = ok(save(subject, draft, first))["current"]
+        val transferred = preparationState(ready)
+        assertEquals("transferred", transferred["protection_state"])
+        assertEquals(5L, transferred["version"])
+        assertEquals("ready", transferred["state"])
+        assertEquals(state["updatedAt"].asText(), transferred["updated_at"])
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=? AND asset_id=?", Int::class.java, draft, photo))
+
+        val replay = ok(save(subject, draft, first))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(transferred, preparationState(ready))
+        ok(save(subject, draft, command(expected = 1, doc = doc.deepCopy().put("version", 1))))
+        assertEquals(transferred, preparationState(ready))
+
+        val exhaustedPhoto = asset(owner)
+        val exhausted = preparation(owner, exhaustedPhoto, version = 9007199254740991L)
+        val absent = UUID.randomUUID()
+        expect(save(subject, absent, command(doc = pictured(exhaustedPhoto, writer))), 409, "VERSION_EXHAUSTED", "none")
+        assertEquals("active", preparationState(exhausted)["protection_state"])
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft WHERE id=?", Int::class.java, absent))
+    }
+
+    /** 참조와 보호 이전은 receipt의 지연 실패와 함께 원상 복구된다. */
+    @Test
+    fun draftRollsBackPhotoPreparationTransfer() {
+        val (subject, owner) = member()
+        val (_, writer) = member()
+        sql.update("UPDATE app.profile SET name='작가',public_metadata=?::jsonb WHERE user_id=?", """{"handle":"author"}""", writer)
+        val photo = asset(owner)
+        val ready = preparation(owner, photo, version = 8)
+        val active = preparationState(ready)
+        val draft = UUID.randomUUID()
+        val topic = topic(51005)
+        val first = command(doc = pictured(photo, writer), options = publishing(listOf(topic)))
+        val operation = UUID.fromString(first["operationId"].asText())
+        try {
+            admin("CREATE FUNCTION app.draft_preparation_commit_test() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic commit failure''; END'; CREATE CONSTRAINT TRIGGER draft_preparation_commit_test AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.target_id='$draft') EXECUTE FUNCTION app.draft_preparation_commit_test()")
+            expect(save(subject, draft, first), 500, "INTERNAL_ERROR", "checkOperation")
+            assertEquals(active, preparationState(ready))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft WHERE id=?", Int::class.java, draft))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=?", Int::class.java, draft))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, owner, operation))
+        } finally {
+            admin("DROP TRIGGER IF EXISTS draft_preparation_commit_test ON app.command_receipt; DROP FUNCTION IF EXISTS app.draft_preparation_commit_test()")
+        }
+        val result = overlap(
+            { it.executeUpdate("UPDATE app.asset_preparation SET updated_at=updated_at WHERE id='$ready'") },
+            { save(subject, draft, first) },
+            whileBlocked = {
+                database.admin().use { observer ->
+                    observer.autoCommit = false
+                    try {
+                        observer.createStatement().use { statement ->
+                            statement.executeQuery("SELECT id FROM app.topic WHERE id='$topic' FOR NO KEY UPDATE NOWAIT").use { assertTrue(it.next()) }
+                            statement.executeQuery("SELECT id FROM app.asset WHERE id='$photo' FOR UPDATE NOWAIT").use { assertTrue(it.next()) }
+                        }
+                    } finally {
+                        observer.rollback()
+                    }
+                }
+            },
+        ).single()
+        ok(result)
+        assertEquals("transferred", preparationState(ready)["protection_state"])
+        assertEquals(9L, preparationState(ready)["version"])
+    }
+
+    /** 검증된 사진에 연결한 합성 준비 보호를 제약이 활성화된 DB에 저장한다. */
+    private fun preparation(owner: UUID, asset: UUID, version: Long): UUID {
+        val id = UUID.randomUUID()
+        sql.update(
+            """
+            INSERT INTO app.asset_preparation(
+                id,actor_id,asset_id,operation_id,request_fingerprint,purpose,state,version,
+                staging_bucket,staging_key,declared_mime,declared_size,declared_width,declared_height,transform_version,
+                deadline_at,protection_expires_at,completed_at
+            ) VALUES(?,?,?,?,decode(repeat('03',32),'hex'),'editor','ready',?,
+                'synthetic-staging',?,'image/jpeg',100,64,64,1,now()+interval '24 hours',now()+interval '2 days',now())
+            """.trimIndent(),
+            id,
+            owner,
+            asset,
+            UUID.randomUUID(),
+            version,
+            "staging/$id",
+        )
+        return id
+    }
+
+    /** 준비 상태와 버전 및 확정 시각만 독립 연결에서 비교한다. */
+    private fun preparationState(id: UUID): Map<String, Any> = sql.queryForMap(
+        "SELECT protection_state,version,state,to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS updated_at FROM app.asset_preparation WHERE id=?",
+        id,
+    )
+
+    /** 입력의 존재와 타입 및 문서 표현 경계를 HTTP 요청으로 거절한다. */
+    @Test
+    fun draftInputBoundariesAndTransport() {
+        val (subject, owner) = member()
+        val id = UUID.randomUUID()
+        val path = "/v1/me/drafts/$id"
+        val valid = command()
+        expect(call(path, bearer = "bad"), 401, "AUTH_INVALID")
+        expect(call(path, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+        expect(call(path, subject, method = "GET", input = "{}"), 400, "VALIDATION_FAILED")
+        expect(call(path, subject, method = "PUT", input = valid.toString(), headers = mapOf("Content-Type" to "text/plain")), 415, "UNSUPPORTED_MEDIA_TYPE")
+        expect(call("$path?debug=1", subject, method = "PUT", input = valid.toString()), 400, "VALIDATION_FAILED")
+        for (field in listOf("operationId", "expectedStoredVersion", "document", "publishing")) {
+            expect(save(subject, id, valid.deepCopy().apply { remove(field) }), 400, "VALIDATION_FAILED")
+            expect(save(subject, id, valid.deepCopy().putNull(field)), 400, "VALIDATION_FAILED")
+        }
+        for (invalid in listOf(
+            valid.deepCopy().put("expectedStoredVersion", -1),
+            valid.deepCopy().put("expectedStoredVersion", 9007199254740992L),
+            valid.deepCopy().put("expectedStoredVersion", "0"),
+            valid.deepCopy().put("operationId", "short"),
+            valid.deepCopy().put("ownerId", owner.toString()),
+            valid.deepCopy().apply { (get("publishing") as ObjectNode).remove("publicationId") },
+            valid.deepCopy().apply { (get("publishing") as ObjectNode).set<JsonNode>("topicIds", mapper.createArrayNode().addNull()) },
+            valid.deepCopy().apply { (get("publishing") as ObjectNode).put("unlisted", "false") },
+        )) {
+            expect(save(subject, id, invalid), 400, "VALIDATION_FAILED")
+        }
+        expect(call(path, subject, method = "PUT", input = valid.toString().replace("\"schemaVersion\":3", "\"schemaVersion\":3,\"schemaVersion\":3")), 400, "VALIDATION_FAILED")
+        val invalidDocs = listOf(
+            document().put("schemaVersion", 2), document(body = "\r\n"), document(body = "\u0000"), document(body = "\uFFFC\n"),
+            document(title = "😀".repeat(5001)), document(body = "😀".repeat(250001)),
+            document().apply { set<JsonNode>("blocks", mapper.createArrayNode()) },
+            document(body = "😀").apply { set<JsonNode>("marks", mapper.readTree("""[{"kind":"bold","start":1,"end":2}]""")) },
+            document().apply { set<JsonNode>("marks", mapper.readTree("""[{"kind":"link","start":0,"end":1,"url":"https://user@example.test"}]""")) },
+            document().apply { set<JsonNode>("marks", mapper.readTree("""[{"kind":"bold","start":0,"end":1,"url":null}]""")) },
+        )
+        invalidDocs.forEach { expect(save(subject, id, command(doc = it)), 400, "VALIDATION_FAILED") }
+        val lone = valid.toString().replace("본문", "\\ud800")
+        expect(call(path, subject, method = "PUT", input = lone), 400, "VALIDATION_FAILED")
+        expect(call(path, subject, method = "PUT", input = " ".repeat(2 * 1024 * 1024 + 1)), 413, "PAYLOAD_TOO_LARGE")
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft WHERE author_id=?", Int::class.java, owner))
+        val original = document(title = "  e\u0301 😀  ", body = "안녕\n끝")
+        (original["blocks"] as ArrayNode).set(0, mapper.nodeFactory.textNode("quote"))
+        original.set<JsonNode>("marks", mapper.readTree("""[{"kind":"link","start":0,"end":2,"url":"https://example.test/path?q=1"}]"""))
+        assertEquals(original, ok(save(subject, id, command(doc = original)))["current"]["document"])
+        sql.update("UPDATE app.draft SET stored_version=9007199254740991 WHERE id=?", id)
+        expect(save(subject, id, command(expected = 9007199254740991, doc = document(version = 1))), 409, "VERSION_EXHAUSTED", "none")
+    }
+
+    /** 실제 계정 잠금 뒤에서 대기한 최초 저장과 버전 충돌을 확인한다. */
+    @Test
+    fun draftSameActorCommandsWaitAndResolveOnce() {
+        val (subject, owner) = member()
+        val id = UUID.randomUUID()
+        val first = command()
+        val same = overlap(
+            { it.executeUpdate("UPDATE app.app_user SET account_kind=account_kind WHERE id='$owner'") },
+            { save(subject, id, first) },
+            { save(subject, id, first) },
+        ).map(::ok)
+        assertEquals(listOf(false, true), same.map { it["replayed"].asBoolean() }.sorted())
+        assertTrue(same.all { it["appliedStoredVersion"].asInt() == 1 })
+        val operation = command(expected = 1, doc = document(version = 1, title = "첫 경쟁"))
+        val different = operation.deepCopy().apply { (get("document") as ObjectNode).put("title", "둘째 경쟁") }
+        val conflict = overlap(
+            { it.executeUpdate("UPDATE app.app_user SET account_kind=account_kind WHERE id='$owner'") },
+            { save(subject, id, operation) },
+            { save(subject, id, different) },
+        )
+        assertEquals(listOf(200, 409), conflict.map { it.statusCode() }.sorted())
+        expect(conflict.single { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT", "none")
+        val stale = overlap(
+            { it.executeUpdate("UPDATE app.app_user SET account_kind=account_kind WHERE id='$owner'") },
+            { save(subject, id, command(expected = 2, doc = document(version = 2, title = "변경 A"))) },
+            { save(subject, id, command(expected = 2, doc = document(version = 2, title = "변경 B"))) },
+        )
+        assertEquals(listOf(200, 409), stale.map { it.statusCode() }.sorted())
+        expect(stale.single { it.statusCode() == 409 }, 409, "VERSION_CONFLICT", "reload")
+        assertEquals(3, sql.queryForObject("SELECT stored_version FROM app.draft WHERE id=?", Int::class.java, id))
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, owner))
+    }
+
+    /** 두 계정의 최초 저장은 커밋된 PK 소유자를 변경할 수 없다. */
+    @Test
+    fun draftFirstInsertRaceKeepsOriginalOwner() {
+        val (subject, owner) = member()
+        val (other, otherOwner) = member()
+        val id = UUID.randomUUID()
+        try {
+            admin("CREATE FUNCTION app.draft_test_pause() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_advisory_xact_lock(74329); RETURN NEW; END'; CREATE TRIGGER draft_test_pause AFTER INSERT ON app.draft FOR EACH ROW WHEN (NEW.id='$id' AND NEW.author_id='$owner') EXECUTE FUNCTION app.draft_test_pause()")
+            val results = overlap(
+                { it.executeQuery("SELECT pg_advisory_xact_lock(74329)").close() },
+                { save(subject, id, command()) },
+                { save(other, id, command()) },
+            )
+            ok(results.first())
+            expect(results.last(), 404, "RESOURCE_NOT_FOUND")
+            assertEquals(owner, sql.queryForObject("SELECT author_id FROM app.draft WHERE id=?", UUID::class.java, id))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, otherOwner))
+        } finally {
+            admin("DROP TRIGGER IF EXISTS draft_test_pause ON app.draft; DROP FUNCTION IF EXISTS app.draft_test_pause()")
+        }
+    }
+
+    /** 토픽 철회와 사진 삭제 상태가 먼저 확정되면 쓰기의 현재 조건이 실패한다. */
+    @Test
+    fun draftCurrentCatalogAndAssetWaitForTheirWriters() {
+        val (subject, owner) = member()
+        val (_, writer) = member()
+        val topic = topic(51003)
+        val photo = asset(owner)
+        val id = UUID.randomUUID()
+        sql.update("UPDATE app.profile SET name='작가',public_metadata=?::jsonb WHERE user_id=?", """{"handle":"author"}""", writer)
+        val withdrawn = overlap(
+            { it.executeUpdate("UPDATE app.topic SET active=false WHERE id='$topic'") },
+            { save(subject, id, command(options = publishing(listOf(topic)))) },
+        ).single()
+        expect(withdrawn, 400, "INVALID_TOPIC")
+        val deleting = overlap(
+            { it.executeUpdate("UPDATE app.asset SET state='deleting',delete_token='${UUID.randomUUID()}',delete_lease_until=now()+interval '1 hour' WHERE id='$photo'") },
+            { save(subject, id, command(doc = pictured(photo, writer))) },
+        ).single()
+        expect(deleting, 409, "ASSET_NOT_ATTACHABLE", "reload")
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft WHERE id=?", Int::class.java, id))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, owner))
+    }
+
+    /** 조회가 대기하더라도 이미 정한 읽기 거래의 문서와 목록 결과를 유지한다. */
+    @Test
+    fun draftReadersObserveAWholeCommittedState() {
+        val (subject, _) = member()
+        val id = UUID.randomUUID()
+        val path = "/v1/me/drafts/$id"
+        ok(save(subject, id, command()))
+        val results = overlap(
+            {
+                it.execute("LOCK TABLE app.draft IN ACCESS EXCLUSIVE MODE")
+                it.executeUpdate("UPDATE app.draft SET document=jsonb_set(document,'{title}','\"커밋 후\"'),updated_at=now() WHERE id='$id'")
+            },
+            { call(path, subject) },
+            { call("/v1/me/drafts?limit=1", subject) },
+        ).map(::ok)
+        assertEquals("제목", results[0]["document"]["title"].asText())
+        assertEquals("제목", results[1]["items"].single()["title"].asText())
+        assertEquals("커밋 후", ok(call(path, subject))["document"]["title"].asText())
+    }
+
+    /** receipt 쓰기와 결과 구성 및 지연 제약의 실패가 본문과 참조를 함께 되돌린다. */
+    @Test
+    fun draftRollbackAndResponseRecoveryShareOneCommit() {
+        val (subject, owner) = member()
+        val (_, writer) = member()
+        val photo = asset(owner)
+        val topic = topic(51004)
+        val id = UUID.randomUUID()
+        val path = "/v1/me/drafts/$id"
+        sql.update("UPDATE app.profile SET name='작가',public_metadata=?::jsonb WHERE user_id=?", """{"handle":"author"}""", writer)
+        val baseline = ok(save(subject, id, command()))["current"]
+        val update = command(expected = 1, doc = pictured(photo, writer).put("version", 1), options = publishing(listOf(topic)))
+        for (phase in listOf("receipt", "projection", "commit")) {
+            val trigger = when (phase) {
+                "receipt" -> "CREATE TRIGGER draft_test_reject BEFORE INSERT ON app.command_receipt"
+                "projection" -> "CREATE TRIGGER draft_test_reject AFTER INSERT ON app.command_receipt"
+                else -> "CREATE CONSTRAINT TRIGGER draft_test_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED"
+            }
+            val action = if (phase == "projection") "DELETE FROM app.document_reference WHERE draft_id=NEW.target_id; RETURN NEW;" else "RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''draft test failure'';"
+            try {
+                admin("CREATE FUNCTION app.draft_test_reject() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN $action END'; $trigger FOR EACH ROW WHEN (NEW.target_id='$id' AND NEW.applied_version=2) EXECUTE FUNCTION app.draft_test_reject()")
+                expect(save(subject, id, update), 500, "INTERNAL_ERROR", "checkOperation")
+                assertEquals(baseline, ok(call(path, subject)))
+                assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.draft_topic WHERE draft_id=?", Int::class.java, id))
+                assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=?", Int::class.java, id))
+                assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, owner))
+            } finally {
+                admin("DROP TRIGGER IF EXISTS draft_test_reject ON app.command_receipt; DROP FUNCTION IF EXISTS app.draft_test_reject()")
+            }
+        }
+
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${app.webServer.port}$path"))
+            .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer ${token(subject)}")
+            .header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(update.toString())).build()
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        val recovered = ok(save(subject, id, update))
+        assertTrue(recovered["replayed"].asBoolean())
+        assertEquals(2, recovered["appliedStoredVersion"].asInt())
+        assertEquals(recovered["current"], ok(call(path, subject)))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=?", Int::class.java, id))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, owner))
+    }
+
+    /** 별도 연결이 잠금을 유지하는 동안 실제 대기 세션을 관찰한 뒤에만 확정한다. */
+    private fun overlap(prepare: (Statement) -> Unit, vararg work: () -> HttpResponse<String>, whileBlocked: () -> Unit = {}): List<HttpResponse<String>> {
+        val workers = Executors.newFixedThreadPool(work.size)
+        try {
+            database.admin().use { holder ->
+                holder.autoCommit = false
+                try {
+                    holder.createStatement().use(prepare)
+                    val pending = work.mapIndexed { index, request ->
+                        val ready = CountDownLatch(1)
+                        val invoked = workers.submit<HttpResponse<String>> {
+                            ready.countDown()
+                            request()
+                        }
+                        assertTrue(ready.await(5, TimeUnit.SECONDS))
+                        awaitBlocked(index + 1)
+                        assertFalse(invoked.isDone, "HTTP completed before the blocking transaction committed")
+                        invoked
+                    }
+                    whileBlocked()
+                    holder.commit()
+                    return pending.map { it.get(15, TimeUnit.SECONDS) }
+                } finally {
+                    holder.rollback()
+                }
+            }
+        } finally {
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** PostgreSQL이 보고한 잠금 대기만 순서의 증거로 사용한다. */
+    private fun awaitBlocked(expected: Int) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        database.admin().use { observer ->
+            observer.createStatement().use { statement ->
+                while (System.nanoTime() < deadline) {
+                    val blocked = statement.executeQuery("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='foundation_runtime' AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0").use {
+                        it.next()
+                        it.getInt(1)
+                    }
+                    if (blocked >= expected) return
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10))
+                }
+            }
+        }
+        error("Did not observe $expected blocked draft database sessions")
+    }
+
+    /** 유효한 편집 문서를 만든 뒤 시험별로 한 조건만 바꾼다. */
+    private fun document(version: Int = 0, title: String = "제목", body: String = "본문"): ObjectNode {
+        val value = mapper.createObjectNode().put("schemaVersion", 3).put("version", version).put("title", title).put("body", body)
+        val blocks = value.putArray("blocks")
+        body.split('\n').forEach { blocks.add("paragraph") }
+        value.putArray("marks")
+        value.putArray("images")
+        value.putArray("mentions")
+        return value
+    }
+
+    /** 계약의 명시적인 null과 토픽 순서를 포함한 옵션을 구성한다. */
+    private fun publishing(topics: List<UUID> = emptyList(), publication: UUID? = null, unlisted: Boolean = false): ObjectNode {
+        val value = mapper.createObjectNode().put("publicationId", publication?.toString()).put("unlisted", unlisted)
+        val ids = value.putArray("topicIds")
+        topics.forEach { ids.add(it.toString()) }
+        return value
+    }
+
+    /** UUID가 고정된 저장 명령을 동일 입력으로 다시 보낼 수 있게 생성한다. */
+    private fun command(expected: Long = 0, doc: ObjectNode = document(), options: ObjectNode = publishing()): ObjectNode {
+        val value = mapper.createObjectNode().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", expected)
+        value.set<JsonNode>("document", doc)
+        value.set<JsonNode>("publishing", options)
+        return value
+    }
+
+    /** 제품 저장 경로에 JSON 명령을 전송한다. */
+    private fun save(subject: UUID, draft: UUID, input: ObjectNode): HttpResponse<String> = call("/v1/me/drafts/$draft", subject, method = "PUT", input = input.toString())
+
+    /** 실제 등록 카탈로그의 활성 상태와 순서를 시험에 사용한다. */
+    private fun topic(position: Int): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.topic(id,name,catalog_position,publishing_search_key) VALUES(?,'합성 주제',?,'synthetic topic')", id, position)
+        return id
+    }
+
+    /** 검증된 파일 정보에 해당하는 전용 DB 행만 생성한다. */
+    private fun asset(owner: UUID, purpose: String = "editor", state: String = "ready"): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.asset(id,uploader_id,purpose,origin,state,storage_bucket,storage_key,mime_type,byte_size,width,height,sha256,ready_at) VALUES(?,?,?,'library',?,'synthetic',?,'image/jpeg',100,64,64,decode(repeat('02',32),'hex'),CASE WHEN ?='ready' THEN now() ELSE NULL END)", id, owner, purpose, state, id.toString(), state)
+        return id
+    }
+
+    /** 사진과 멘션이 섞인 최소 문서를 입력으로 준비한다. */
+    private fun pictured(photo: UUID, writer: UUID): ObjectNode {
+        val doc = document(body = "작가\n\uFFFC\n")
+        doc.set<JsonNode>("images", mapper.readTree("""[{"id":"photo","offset":3,"assetId":"$photo","source":"library","description":"당시 사진 설명","credit":"","width":64,"height":64}]"""))
+        doc.set<JsonNode>("mentions", mapper.readTree("""[{"start":0,"end":2,"target":{"id":"$writer","name":"작가","handle":"author"}}]"""))
+        return doc
+    }
+
+    /** 목록과 재개에 필요한 합성 초안만 제약을 적용한 실제 테이블에 추가한다. */
+    private fun seedDraft(id: UUID, owner: UUID, time: String, doc: ObjectNode = document()) {
+        sql.update("INSERT INTO app.draft(id, author_id, document, document_version, created_at, updated_at) VALUES(?,?,?::jsonb,0,?::timestamptz,?::timestamptz)", id, owner, doc.toString(), time, time)
+    }
+
+    /** 제품 입력을 우회해 합성 Auth와 이미 초기화된 사용자만 전용 DB에 만든다. */
+    private fun member(): Pair<UUID, UUID> {
+        val subject = UUID.randomUUID()
+        val id = UUID.randomUUID()
+        admin("INSERT INTO auth.users(id) VALUES ('$subject')")
+        sql.update("INSERT INTO app.app_user(id,auth_subject,account_kind) VALUES(?,?,'existing')", id, subject)
+        sql.update("INSERT INTO app.profile(user_id,name) VALUES(?,'공개 이름')", id)
+        return subject to id
+    }
+
+    /** 실제 제품 검증기가 확인할 짧은 수명의 시험 인증을 만든다. */
+    private fun token(subject: UUID, role: String = "authenticated"): String {
+        val claims = JWTClaimsSet.Builder().issuer(issuer).subject(subject.toString()).audience("authenticated")
+            .expirationTime(Date.from(Instant.now().plusSeconds(180))).claim("session_id", UUID.randomUUID().toString())
+            .claim("role", role).claim("is_anonymous", false).claim("email", "hidden@example.test").build()
+        return SignedJWT(JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.keyID).build(), claims).also { it.sign(RSASSASigner(key)) }.serialize()
+    }
+
+    /** 제품 경로에 실제로 요청하고 공개 스키마 검증용 응답만 수집한다. */
+    private fun call(path: String, subject: UUID? = null, bearer: String? = subject?.let { token(it) }, method: String = "GET", input: String? = null, headers: Map<String, String> = emptyMap()): HttpResponse<String> {
+        val uri = URI("http://127.0.0.1:${app.webServer.port}$path")
+        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
+        bearer?.let { request.header("Authorization", "Bearer $it") }
+        headers.forEach { (name, value) -> request.header(name, value) }
+        if (input != null && "Content-Type" !in headers) request.header("Content-Type", "application/json")
+        request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        if (uri.path.startsWith("/v1/me/drafts")) {
+            observations.add(mapOf("path" to uri.path, "query" to uri.rawQuery, "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.takeIf { response.statusCode() == 200 }?.let { runCatching { mapper.readTree(it) }.getOrNull() }, "response" to mapper.readTree(response.body())))
+        }
+        return response
+    }
+
+    /** 성공 응답의 공통 캐시·요청 식별자와 민감정보 비노출을 검사한다. */
+    private fun ok(response: HttpResponse<String>): JsonNode {
+        assertEquals(200, response.statusCode(), response.body())
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        assertTrue(response.headers().firstValue("X-Request-Id").isPresent)
+        assertFalse(response.body().contains("hidden@example.test"))
+        return mapper.readTree(response.body())
+    }
+
+    /** 오류 상태·재시도 힌트와 안전한 전송 헤더를 확인한다. */
+    private fun expect(response: HttpResponse<String>, status: Int, code: String, retry: String? = null) {
+        assertEquals(status, response.statusCode(), response.body())
+        val error = mapper.readTree(response.body())
+        assertEquals(code, error["code"].asText())
+        if (retry != null) assertEquals(retry, error["retry"].asText())
+        assertEquals(response.headers().firstValue("X-Request-Id").orElse(""), error["requestId"].asText())
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        assertFalse(response.headers().firstValue("Retry-After").isPresent)
+        assertTrue(error["fieldErrors"].isArray)
+        assertFalse(response.body().contains("hidden@example.test"))
+        assertFalse(response.body().contains("SELECT"))
+    }
+
+    /** 실제 응답 전체와 검사기의 위반 반례를 기존 OpenAPI에 대조한다. */
+    private fun verifyOpenApi() {
+        val process = ProcessBuilder("node", "validation/draft-contract.cjs")
+            .directory(File(System.getProperty("project.root"))).redirectErrorStream(true).start()
+        try {
+            process.outputStream.use { it.write(mapper.writeValueAsBytes(observations.toList())) }
+            assertTrue(process.waitFor(20, TimeUnit.SECONDS), "draft OpenAPI verifier timeout")
+            val output = process.inputStream.bufferedReader().readText()
+            assertEquals(0, process.exitValue(), output)
+            println(output.trim())
+        } finally {
+            process.destroyForcibly()
+        }
+    }
+
+    /** 권한 상태와 시험 원본의 준비는 독립된 전용 관리 연결에서만 실행한다. */
+    private fun admin(statement: String) {
+        database.admin().use { connection -> connection.createStatement().use { it.execute(statement) } }
+    }
+}

@@ -106,3 +106,5 @@
 - 탐색 HTTP 시험에서 PostgreSQL `127.0.0.1:55005`, Spring `127.0.0.1:61600`, JWKS `127.0.0.1:61593`을 확인했다. 별도의 시험 DB에서 임시 포트 `127.0.0.1:55003→5432`, 컨테이너 볼륨 `/var/lib/postgresql/data`, DB `kostolany_integration_stage7`, PostgreSQL 17.12·UTF8 및 관리·migration·실행 역할을 확인했다. migration에 전용 DB CREATE 권한이 있고 실행 역할에는 app USAGE와 배치 SELECT 권한이 있다. 실행 역할의 app CREATE·auth USAGE는 없다.
 - 전용 DB 16개 모두 종료됐다. 관측 포트 35개에 남은 listener는 없었고 로컬 Docker 컨테이너·볼륨 조회 결과는 각각 0이었다. `BE/build/supabase-stage7` 디렉터리는 존재한다. 이번 실행에서 `supabaseTest`와 실제 공급자 연결은 미실행이다. 로그와 단계별 명령·해시·자원 확인은 `BE/build/reports/discovery-rereview-20261211/`에 있다.
 - 이번 확인 범위에서 미해결 결함을 발견하지 않았다. 제품은 70/115개다. 보호 범위의 Git 변경은 0이며 OpenAPI·FE/Web·보관 medium이 포함된다. 실제 Supabase·Auth/Storage·FE·기기 검증과 카탈로그 준비는 별도 후속이다. 조건부 9행·6사안과 서비스8~10 미착수 범위는 앞 인계를 따른다.
+
+작성 흐름 인계는 [스물한 번째 묶음 CNT-003~005](BACKEND_DRAFT_RESULT.md#drafts-20261211)를 따른다.

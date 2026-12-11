@@ -9,7 +9,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.format.DateTimeParseException
 import java.util.Base64
+import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 /** 모든 서버가 공유하는 페이지 서명 키를 환경에서 주입하며 기본 비밀값을 만들지 않는다. */
@@ -50,6 +53,26 @@ class SnapshotPages(settings: PaginationProperties, private val mapper: ObjectMa
         val next = if (start + selected.size < candidates.size) encode(listOf(hash(bound.toByteArray()), snapshot, selected.last().key)) else null
         return PageResult(selected.map { it.value }, next, snapshot, candidates.size.toLong(), true)
     }
+
+    /** 변경 가능한 목록의 마지막 시각과 ID를 고정 문맥에 서명한다. */
+    fun timeBoundary(input: PageInput, context: String, time: Instant, id: UUID): String = encode(listOf(timeBoundaryContext(input, context), time.toString(), id.toString()))
+
+    /** 요청자와 페이지 크기가 같은 서명 위치만 읽는다. */
+    fun readTimeBoundary(input: PageInput, context: String): Pair<Instant, UUID>? {
+        val cursor = input.cursor ?: return null
+        val payload = decode(cursor)
+        if (payload[0] != timeBoundaryContext(input, context)) invalid()
+        return try {
+            Instant.parse(payload[1]) to UUID.fromString(payload[2])
+        } catch (_: DateTimeParseException) {
+            invalid()
+        } catch (_: IllegalArgumentException) {
+            invalid()
+        }
+    }
+
+    /** 고정 집합 cursor와 시각 위치 cursor의 문맥을 분리한다. */
+    private fun timeBoundaryContext(input: PageInput, context: String): String = hash("$context|limit=${input.limit}|time-boundary-v1".toByteArray())
 
     /** canonical 표현의 SHA256을 계산하며 공개 fingerprint에 개인 원문을 싣지 않는다. */
     private fun hash(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

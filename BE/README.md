@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물한 번째 묶음 추가 재검토 — 2026-12-11.** [초안 사진의 준비 보호 이전과 검증](../TODO/BACKEND_DRAFT_RESULT.md#drafts-rereview-20261211)에 수정·회귀 및 커밋 인계를 기록한다.
+
+**서비스7 스물한 번째 묶음 — 2026-12-11.** [CNT-003~005 본인 초안 목록·재개·저장](../TODO/BACKEND_DRAFT_RESULT.md#drafts-20261211)에 버전·참조·receipt와 격리 검증 및 실제 연결 인계를 기록한다.
+
 **서비스7 스무 번째 묶음 추가 재검토 — 2026-12-11.** [검색 개수 표시·Unicode 일치 수정과 회귀](../TODO/BACKEND_DISCOVERY_RESULT.md#discovery-rereview-20261211)에 재현, 수정, 최종 검사와 커밋 인계를 기록한다.
 
 **서비스7 스무 번째 묶음 — 2026-12-11.** [홈 피드·Explore·종류별 검색](../TODO/BACKEND_DISCOVERY_RESULT.md#discovery-20261211)에 DIS-001~003의 배치·검색·공개 권한과 격리 검증 및 실제 연결 후속을 기록한다.

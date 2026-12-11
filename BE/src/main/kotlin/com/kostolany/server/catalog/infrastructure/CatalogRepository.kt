@@ -88,11 +88,25 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: Obje
         )
     }
 
-    /** 동일 종류의 다수 행은 UUID 순으로 잠그고 비활성 갱신과 확정을 직렬화한다. */
+    /** 대상 타입이 섞여도 UUID 순서가 같도록 연속된 동종 대상만 묶어 잠근다. */
     fun lock(targets: Set<Target>) {
-        for (kind in listOf("publication", "topic")) {
-            val ids = targets.filter { it.kind == kind }.map { it.id }.toSet()
-            if (ids.isNotEmpty()) jdbc.query("SELECT id FROM app.$kind WHERE id=ANY(?::uuid[]) ORDER BY id FOR NO KEY UPDATE", { r, _ -> r.getObject(1, UUID::class.java) }, ids.joinToString(",", "{", "}"))
+        val ordered = targets.filter { it.kind in setOf("publication", "topic") }
+            .sortedWith(compareBy<Target> { it.id.toString() }.thenBy { it.kind })
+        var offset = 0
+        while (offset < ordered.size) {
+            val kind = ordered[offset].kind
+            val from = offset
+            while (offset < ordered.size && ordered[offset].kind == kind) offset++
+            val ids = ordered.subList(from, offset).joinToString(",", "{", "}") { it.id.toString() }
+            jdbc.query("SELECT id FROM app.$kind WHERE id=ANY(?::uuid[]) ORDER BY id FOR NO KEY UPDATE", { r, _ -> r.getObject(1, UUID::class.java) }, ids)
         }
     }
+
+    /** 현재 Publication 행을 잠근 호출자가 소유 계정의 자격까지 확인한다. */
+    fun lockPublicationAccess(actor: UUID, publication: UUID): Boolean = jdbc.query(
+        "SELECT a.active AND p.active FROM app.publication_write_access a JOIN app.publication p ON p.id=a.publication_id WHERE a.user_id=? AND a.publication_id=? FOR NO KEY UPDATE OF a",
+        { row, _ -> row.getBoolean(1) },
+        actor,
+        publication,
+    ).singleOrNull() == true
 }
