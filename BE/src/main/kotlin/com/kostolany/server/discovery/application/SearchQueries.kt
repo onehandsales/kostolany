@@ -15,6 +15,7 @@ import com.kostolany.server.library.application.Lists
 import com.kostolany.server.reading.application.StoryCard
 import com.kostolany.server.reading.application.StoryCards
 import com.kostolany.server.shared.api.ApiFailure
+import com.kostolany.server.shared.application.EcmaText
 import com.kostolany.server.shared.application.PageCandidate
 import com.kostolany.server.shared.application.PageInput
 import com.kostolany.server.shared.application.PageResult
@@ -130,49 +131,7 @@ private class SearchText(query: String) {
 }
 
 /** 기기 검색에서 사용하는 ECMAScript 공백 문자만 포함한다. */
-private val searchWhitespace = Regex("[\\u0009-\\u000D\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]+")
+private val searchWhitespace = Regex("[${EcmaText.WHITESPACE_CHARACTERS}]+")
 
 /** NFC와 ECMAScript 공백 집합을 사용하고 문자열 문맥에 따라 소문자화한다. */
-private fun normalize(value: String): String {
-    val spaced = Normalizer.normalize(value, Normalizer.Form.NFC).replace(searchWhitespace, " ").trim(' ')
-    return if ('Σ' in spaced) lowercaseSigma(spaced) else spaced.lowercase()
-}
-
-/** 그리스어 대문자 시그마의 소문자는 앞뒤의 대소문자 문맥으로 고른다. */
-private fun lowercaseSigma(value: String): String {
-    val points = value.codePoints().toArray()
-    val result = StringBuilder(value.length)
-    var casedBefore = false
-    for ((index, point) in points.withIndex()) {
-        if (point == 'Σ'.code) {
-            var next = index + 1
-            while (next < points.size && caseIgnorable(points[next])) next++
-            val casedAfter = next < points.size && cased(points[next])
-            result.append(if (casedBefore && !casedAfter) 'ς' else 'σ')
-        } else {
-            result.appendCodePoint(point)
-        }
-        if (!caseIgnorable(point)) casedBefore = cased(point)
-    }
-    return result.toString().lowercase()
-}
-
-/** 유니코드 대소문자 문맥에서 건너뛰는 범주와 문장부호를 판별한다. */
-private fun caseIgnorable(point: Int): Boolean = when (Character.getType(point)) {
-    Character.NON_SPACING_MARK.toInt(),
-    Character.ENCLOSING_MARK.toInt(),
-    Character.FORMAT.toInt(),
-    Character.MODIFIER_LETTER.toInt(),
-    Character.MODIFIER_SYMBOL.toInt(),
-    -> true
-    else -> point in caseIgnorablePunctuation
-}
-
-/** 일반 범주 외에 유니코드 Case Ignorable에 해당하는 문장부호를 보관한다. */
-private val caseIgnorablePunctuation = intArrayOf(
-    0x0027, 0x002E, 0x003A, 0x00B7, 0x0387, 0x055F, 0x05F4, 0x2018, 0x2019, 0x2024, 0x2027,
-    0xFE13, 0xFE52, 0xFE55, 0xFF07, 0xFF0E, 0xFF1A,
-)
-
-/** 시그마의 앞뒤 문맥에 쓰이는 대소문자 유무를 확인한다. */
-private fun cased(point: Int): Boolean = Character.isUpperCase(point) || Character.isLowerCase(point) || Character.isTitleCase(point)
+private fun normalize(value: String): String = EcmaText.lowercase(Normalizer.normalize(value, Normalizer.Form.NFC).replace(searchWhitespace, " ").trim(' '))

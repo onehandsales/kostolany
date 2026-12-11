@@ -173,3 +173,5 @@ FE adapter에서 초안 UUID, 편집 버전과 저장 버전, 첫 송신에서 �
 - 기존 Corretto 21.0.5·Wrapper 8.14.3과 Docker 28.5.1의 로컬 Unix 소켓·고정 PostgreSQL 17.12 이미지를 사용했다. 실제 DB `127.0.0.1:55000`, Spring `127.0.0.1:49468`, JWKS `127.0.0.1:49432`를 확인했고 전용 컨테이너와 리스너를 모두 종료했다. 확인한 엔진의 컨테이너·볼륨은 0개였으며 `BE/build/supabase-stage7` 디렉터리를 확인했다.
 - 실행 입력 203개의 최종 매니페스트 SHA-256은 `1c4ed45ec046e863f21783a776b8560f7d407906f5418a195c1109355b0fe512`이다. `bootJar`는 `UP-TO-DATE`였고 직전 SHA-256 `ec0ac8b3acbe057655b82ba73a719f9c4623347e94807021c1bdb61069db3ea7`와 제품 클래스 447개의 바이트 및 패키지 V1~V4 해시를 대조했다. 원본 DDL·OpenAPI·FE·Web·보관 medium은 기존 커밋 내용과 일치한다. 이번 실행은 직접 변경된 범위와 정적 검사에 한정했고 전체 `check`는 직전 기록을 유지한다.
 - 실행 명령·시각·JUnit XML·입력/패키지와 자원 대조는 `BE/build/reports/draft-stage7/query-cost/rereview-01/`에 남겼다. 이번 묶음 4개 파일만 로컬 커밋 대상으로 확정했다.
+
+발행 화면의 공통 토픽 사전·본인 Publication 작성권을 CNT-005의 현재 자격 재검사와 연결한 근거는 [후속 CNT-008·009 결과](BACKEND_PUBLISHING_OPTIONS_RESULT.md#publishing-options-20261211)에 기록한다.

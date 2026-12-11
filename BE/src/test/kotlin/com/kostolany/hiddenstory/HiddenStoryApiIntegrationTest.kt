@@ -397,13 +397,15 @@ class HiddenStoryApiIntegrationTest {
     fun bHiddenStrictInputAndAuthentication() {
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
         val expected = setOf("GET" to "/v1/me", "PUT" to "/v1/me/bootstrap", "GET" to "/v1/me/profile", "PUT" to "/v1/me/profile", "GET" to "/v1/me/preferences/reading", "PUT" to "/v1/me/preferences/reading", "GET" to "/v1/me/preferences/display", "PUT" to "/v1/me/preferences/display", "GET" to "/v1/me/onboarding", "POST" to "/v1/me/onboarding/transitions", "GET" to "/v1/topics", "GET" to "/v1/recommendations", "GET" to "/v1/me/follows", "PUT" to "/v1/me/follows/{kind}/{targetId}", "GET" to "/v1/me/moderation-preferences", "PUT" to "/v1/me/writer-email-subscriptions/{writerId}", "PUT" to "/v1/me/mutes/{kind}/{targetId}", "PUT" to "/v1/me/blocks/{writerId}", "PUT" to "/v1/me/library-scopes/{scopeId}", "PUT" to "/v1/me/hidden-stories/{storyId}")
-        val draftMappings = setOf(
+        val contentMappings = setOf(
             "GET" to "/v1/me/drafts",
             "GET" to "/v1/me/drafts/{draftId}",
             "PUT" to "/v1/me/drafts/{draftId}",
+            "GET" to "/v1/publishing/topics",
+            "GET" to "/v1/me/publishing/publications",
         )
-        assertEquals(expected + draftMappings, mappings.toSet())
-        assertEquals(23, mappings.size)
+        assertEquals(expected + contentMappings, mappings.toSet())
+        assertEquals(25, mappings.size)
         val f = hiddenFixture()
         val path = hiddenPath(f.story)
         val good = hiddenInput(f.scope, 0, true)

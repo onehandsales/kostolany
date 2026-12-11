@@ -2,6 +2,7 @@ package com.kostolany.server.shared.infrastructure
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
+import com.kostolany.server.shared.api.invalidCatalogCursor
 import com.kostolany.server.shared.application.PageCandidate
 import com.kostolany.server.shared.application.PageInput
 import com.kostolany.server.shared.application.PageResult
@@ -54,6 +55,25 @@ class SnapshotPages(settings: PaginationProperties, private val mapper: ObjectMa
         return PageResult(selected.map { it.value }, next, snapshot, candidates.size.toLong(), true)
     }
 
+    /** 정렬된 사전 원본과 비교 규칙 버전을 고정 길이 식별자로 계산한다. */
+    fun catalogVersion(orderedEvidence: List<Any?>): String = hash(mapper.writeValueAsBytes(orderedEvidence))
+
+    /** 사전 버전과 조회 조건을 별개로 비교해 만료와 잘못된 요청을 구분한다. */
+    fun <T> catalogPage(input: PageInput, context: List<Any?>, version: String, candidates: List<T>, id: (T) -> UUID): Pair<List<T>, String?> {
+        val bound = catalogVersion(listOf("catalog-page-v1", input.limit, context))
+        val start = input.cursor?.let { token ->
+            val (owner, previousVersion, lastId) = decode(token, ::invalidCatalogCursor)
+            if (owner != bound) invalidCatalogCursor()
+            if (previousVersion != version) throw ApiFailure(HttpStatus.CONFLICT, "CATALOG_CHANGED", "사전이 변경되어 다시 조회해 주세요.", RetryHint.RELOAD)
+            val index = candidates.indexOfFirst { id(it).toString() == lastId }
+            if (index < 0) invalidCatalogCursor()
+            index + 1
+        } ?: 0
+        val selected = candidates.subList(start, start + minOf(input.limit, candidates.size - start))
+        val next = if (start + selected.size < candidates.size) encode(listOf(bound, version, id(selected.last()).toString())) else null
+        return selected to next
+    }
+
     /** 변경 가능한 목록의 마지막 시각과 ID를 고정 문맥에 서명한다. */
     fun timeBoundary(input: PageInput, context: String, time: Instant, id: UUID): String = encode(listOf(timeBoundaryContext(input, context), time.toString(), id.toString()))
 
@@ -84,22 +104,22 @@ class SnapshotPages(settings: PaginationProperties, private val mapper: ObjectMa
     }
 
     /** 서명을 먼저 확인한 후에만 제한된 payload를 해석한다. */
-    private fun decode(token: String): List<String> {
+    private fun decode(token: String, onInvalid: () -> Nothing = ::invalid): List<String> {
         try {
-            if (token.length > 2048) invalid()
+            if (token.length > 2048) onInvalid()
             val parts = token.split('.')
-            if (parts.size != 2) invalid()
+            if (parts.size != 2) onInvalid()
             val signature = Base64.getUrlDecoder().decode(parts[1])
-            if (!MessageDigest.isEqual(mac(parts[0]), signature) || encoder.encodeToString(signature) != parts[1]) invalid()
+            if (!MessageDigest.isEqual(mac(parts[0]), signature) || encoder.encodeToString(signature) != parts[1]) onInvalid()
             val bytes = Base64.getUrlDecoder().decode(parts[0])
-            if (encoder.encodeToString(bytes) != parts[0]) invalid()
+            if (encoder.encodeToString(bytes) != parts[0]) onInvalid()
             val node = mapper.readTree(bytes)
-            if (!node.isArray || node.size() != 3 || node.any { !it.isTextual }) invalid()
+            if (!node.isArray || node.size() != 3 || node.any { !it.isTextual }) onInvalid()
             return node.map { it.asText() }
         } catch (_: IllegalArgumentException) {
-            invalid()
+            onInvalid()
         } catch (_: com.fasterxml.jackson.core.JacksonException) {
-            invalid()
+            onInvalid()
         }
     }
 

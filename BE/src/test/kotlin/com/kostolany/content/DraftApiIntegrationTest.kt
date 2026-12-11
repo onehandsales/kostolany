@@ -29,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -78,7 +79,7 @@ class DraftApiIntegrationTest {
             database.install()
             sql = JdbcTemplate(database.runtime)
             val db = database.runtimeProperties()
-            app = SpringApplicationBuilder(ReadingTestApplication::class.java).profiles("test").properties(
+            app = SpringApplicationBuilder(ReadingTestApplication::class.java, PublishingFingerprintProbe::class.java).profiles("test").properties(
                 mapOf(
                     "app.database.url" to db.url, "app.database.username" to db.username, "app.database.password" to db.password,
                     "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys",
@@ -109,6 +110,416 @@ class DraftApiIntegrationTest {
             if (::database.isInitialized) database.close()
         }
     }
+
+    /** 발행 토픽의 검색 정규화와 페이지 밖 선택을 실제 응답에서 함께 확인한다. */
+    @Test
+    fun publishingTopicSearchAndSelection() {
+        val (subject, _) = member()
+        val (other, _) = member()
+        val base = "/v1/publishing/topics"
+        val zulu = publishingTopic("Zulu S7", "zulus7", 40_010, rank = 1)
+        val accent = publishingTopic("Éclair S7", "eclairs7", 40_011, rank = 1)
+        val duplicateAccent = publishingTopic("Éclair S7", "eclairs7", 40_012, rank = 1)
+        val secondMusic = publishingTopic("Músic S7", "musics7", 40_014)
+        val firstMusic = publishingTopic("M u s i c S7", "musics7", 40_013, followers = "합성 표시")
+        val inactive = publishingTopic("Músic inactive", "musicinactive", 40_015, active = false)
+        val literal = publishingTopic("Publish%_S7", "publish%_s7", 40_016)
+        val korean = publishingTopic("발행Σ S7", "발행σs7", 40_017)
+        val missing = UUID.randomUUID()
+
+        expect(call(base), 401, "AUTH_REQUIRED")
+        expect(call(base, bearer = "invalid"), 401, "AUTH_INVALID", "reauthenticate")
+        expect(call(base, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+        expect(call("$base?q=&q=music", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?userId=$other", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?selectedIds=invalid", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?selectedIds=$accent,$zulu", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?selectedIds=$accent&selectedIds=${accent.toString().uppercase()}", subject), 400, "VALIDATION_FAILED")
+        val six = List(6) { "selectedIds=${UUID.randomUUID()}" }.joinToString("&")
+        expect(call("$base?$six", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?q=${encoded("😀".repeat(51))}", subject), 400, "VALIDATION_FAILED")
+        assertTrue(ok(call("$base?q=${encoded("😀".repeat(50))}", subject))["items"].isEmpty)
+        expect(call("$base?limit=0", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?limit=101", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?cursor=", subject), 400, "INVALID_CURSOR")
+        expect(call(base, subject, input = "{}"), 400, "VALIDATION_FAILED")
+        val first = ok(call("$base?q=&limit=3", subject))
+        val ranked = listOf(accent, duplicateAccent).sortedBy(UUID::toString) + zulu
+        assertEquals(ranked.map(UUID::toString), optionIds(first))
+        assertEquals(optionIds(first), optionIds(ok(call("$base?q=${encoded("\t\u00A0\uFEFF")}&limit=3", subject))))
+        val query = "$base?q=${encoded("  MÚ s ic\uFEFF")}&limit=1"
+        val selections = "&selectedIds=$secondMusic&selectedIds=$inactive&selectedIds=$missing&selectedIds=$zulu&selectedIds=$accent"
+        val search = ok(call(query + selections, subject))
+        assertEquals(listOf(firstMusic.toString()), optionIds(search))
+        assertEquals("합성 표시", search["items"][0]["referenceFollowers"].asText())
+        assertEquals(first["catalogVersion"], search["catalogVersion"])
+        assertEquals(listOf("valid", "unavailable", "unavailable", "valid", "valid"), search["selected"].map { it["status"].asText() })
+        assertEquals(secondMusic.toString(), search["selected"][0]["topic"]["id"].asText())
+        assertTrue(search["selected"][1]["topic"].isNull)
+        assertTrue(search["selected"][2]["topic"].isNull)
+        val cursor = search["nextCursor"].asText()
+        val tail = ok(call("$query&cursor=$cursor$selections", subject))
+        assertEquals(listOf(secondMusic.toString()), optionIds(tail))
+        assertTrue(tail["nextCursor"].isNull)
+        val reversed = selections.split('&').filter { it.isNotEmpty() }.reversed().joinToString("&", prefix = "&")
+        val reordered = ok(call("$query&cursor=$cursor$reversed", subject))
+        assertEquals(optionIds(tail), optionIds(reordered))
+        assertEquals(tail["selected"].toList().reversed(), reordered["selected"].toList())
+        expect(call("$query&cursor=$cursor$selections", other), 400, "INVALID_CURSOR")
+        expect(call("$base?q=music&limit=1&cursor=$cursor$selections", subject), 400, "INVALID_CURSOR")
+        expect(call("${query.replace("limit=1", "limit=2")}&cursor=$cursor$selections", subject), 400, "INVALID_CURSOR")
+        expect(call("$query&cursor=$cursor&selectedIds=$zulu", subject), 400, "INVALID_CURSOR")
+        expect(call("$query&cursor=$cursor.x$selections", subject), 400, "INVALID_CURSOR")
+        assertEquals(listOf(literal.toString()), optionIds(ok(call("$base?q=${encoded("%_")}", subject))))
+        assertEquals(listOf(korean.toString()), optionIds(ok(call("$base?q=${encoded("발행Σ")}", subject))))
+        assertEquals(search["selected"], ok(call("$base?q=no-such-topic$selections", subject))["selected"])
+        sql.update("UPDATE app.topic SET version=version+1 WHERE id=?", inactive)
+        expect(call("$query&cursor=$cursor$selections", subject), 409, "CATALOG_CHANGED", "reload")
+        val refreshed = ok(call(query + selections, subject))
+        sql.update("UPDATE app.topic SET reference_labels=jsonb_set(reference_labels,'{followers}',to_jsonb(?::text)) WHERE id=?", "수정된 합성 표시", firstMusic)
+        expect(call("$query&cursor=${refreshed["nextCursor"].asText()}$selections", subject), 409, "CATALOG_CHANGED", "reload")
+        assertEquals("수정된 합성 표시", ok(call(query + selections, subject))["items"][0]["referenceFollowers"].asText())
+    }
+
+    /** 발행 권한을 계정별로 조회하고 철회 뒤에는 저장에서 현재 자격을 재검사한다. */
+    @Test
+    fun publishingPublicationsRequireCurrentWriteAccess() {
+        val (subject, actor) = member()
+        val (other, otherActor) = member()
+        val base = "/v1/me/publishing/publications"
+        val accent = publishingPublication("Éclair S7", bundleKey = "synthetic/avatar")
+        val zulu = publishingPublication("Zulu S7")
+        val inactivePublication = publishingPublication("Inactive S7", active = false)
+        val denied = publishingPublication("Public only S7")
+        val revoked = publishingPublication("Revoked S7")
+        val empty = ok(call(base, subject))
+        assertTrue(empty["allowNoPublication"].asBoolean())
+        assertTrue(empty["items"].isEmpty)
+        assertTrue(empty["nextCursor"].isNull)
+
+        grantPublishing(actor, accent)
+        grantPublishing(actor, zulu)
+        grantPublishing(actor, inactivePublication)
+        grantPublishing(actor, revoked, active = false)
+        grantPublishing(otherActor, denied)
+        assertEquals(listOf(denied.toString()), optionIds(ok(call(base, other))))
+        expect(call(base), 401, "AUTH_REQUIRED")
+        expect(call(base, bearer = "invalid"), 401, "AUTH_INVALID", "reauthenticate")
+        expect(call(base, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+        expect(call("$base?q=ignored", subject), 400, "VALIDATION_FAILED")
+        expect(call("$base?limit=1&limit=2", subject), 400, "VALIDATION_FAILED")
+        expect(call(base, subject, input = "{}"), 400, "VALIDATION_FAILED")
+        expect(call("$base?cursor=broken", subject), 400, "INVALID_CURSOR")
+
+        val first = ok(call("$base?limit=1", subject))
+        assertEquals(listOf(accent.toString()), optionIds(first))
+        assertEquals("synthetic/avatar", first["items"][0]["avatarBundleKey"].asText())
+        val cursor = first["nextCursor"].asText()
+        val tail = ok(call("$base?limit=1&cursor=$cursor", subject))
+        assertEquals(listOf(zulu.toString()), optionIds(tail))
+        assertTrue(tail["items"][0]["avatarBundleKey"].isNull)
+        assertTrue(tail["nextCursor"].isNull)
+        assertEquals(first["catalogVersion"], tail["catalogVersion"])
+        expect(call("$base?limit=1&cursor=$cursor", other), 400, "INVALID_CURSOR")
+        expect(call("/v1/publishing/topics?limit=1&cursor=$cursor", subject), 400, "INVALID_CURSOR")
+
+        val draft = UUID.randomUUID()
+        ok(save(subject, draft, command(options = publishing(publication = accent))))
+        sql.update("UPDATE app.publication_write_access SET active=false,version=version+1 WHERE user_id=? AND publication_id=?", actor, accent)
+        expect(call("$base?limit=1&cursor=$cursor", subject), 409, "CATALOG_CHANGED", "reload")
+        val afterRevocation = ok(call(base, subject))
+        assertEquals(listOf(zulu.toString()), optionIds(afterRevocation))
+        expect(save(subject, draft, command(1, document(1), publishing(publication = accent))), 409, "PUBLICATION_NOT_ALLOWED", "reload")
+        assertEquals(accent, sql.queryForObject("SELECT publication_id FROM app.draft WHERE id=?", UUID::class.java, draft))
+        assertEquals(1L, sql.queryForObject("SELECT stored_version FROM app.draft WHERE id=?", Long::class.java, draft))
+        sql.update("UPDATE app.publication_write_access SET active=true,version=version+1 WHERE user_id=? AND publication_id=?", actor, accent)
+        val restored = ok(call(base, subject))
+        assertEquals(listOf(accent.toString(), zulu.toString()), optionIds(restored))
+        assertFalse(first["catalogVersion"] == restored["catalogVersion"])
+        ok(save(subject, draft, command(1, document(1), publishing(publication = accent))))
+        val renewed = ok(call("$base?limit=1", subject))
+        sql.update("UPDATE app.publication SET name=? WHERE id=?", "Alpha renamed S7", zulu)
+        expect(call("$base?limit=1&cursor=${renewed["nextCursor"].asText()}", subject), 409, "CATALOG_CHANGED", "reload")
+        assertEquals(listOf(zulu.toString(), accent.toString()), optionIds(ok(call(base, subject))))
+    }
+
+    /** 삽입과 삭제가 이전 토픽 페이지를 무효화하고 동명 Publication이 UUID로 이어지는지 확인한다. */
+    @Test
+    fun publishingPagesFollowCatalogMembershipAndStableTies() {
+        val (subject, actor) = member()
+        val (_, otherActor) = member()
+        val initial = publishingTopic("Rereview22 first", "rereview22first", 41_020)
+        val last = publishingTopic("Rereview22 last", "rereview22last", 41_022)
+        val topics = "/v1/publishing/topics?q=rereview22&limit=1"
+        val beforeInsert = ok(call(topics, subject))
+        assertEquals(listOf(initial.toString()), optionIds(beforeInsert))
+        val inserted = publishingTopic("Rereview22 middle", "rereview22middle", 41_021)
+        expect(call("$topics&cursor=${beforeInsert["nextCursor"].asText()}", subject), 409, "CATALOG_CHANGED", "reload")
+
+        val withSelection = "$topics&selectedIds=$inserted"
+        val current = ok(call(withSelection, subject))
+        assertEquals("valid", current["selected"][0]["status"].asText())
+        val middle = ok(call("$withSelection&cursor=${current["nextCursor"].asText()}", subject))
+        assertEquals(listOf(inserted.toString()), optionIds(middle))
+        sql.update("DELETE FROM app.topic WHERE id=?", inserted)
+        expect(call("$withSelection&cursor=${current["nextCursor"].asText()}", subject), 409, "CATALOG_CHANGED", "reload")
+        val afterDelete = ok(call(withSelection, subject))
+        assertEquals("unavailable", afterDelete["selected"][0]["status"].asText())
+        assertTrue(afterDelete["selected"][0]["topic"].isNull)
+        val tail = ok(call("$withSelection&cursor=${afterDelete["nextCursor"].asText()}", subject))
+        assertEquals(listOf(last.toString()), optionIds(tail))
+        assertTrue(tail["nextCursor"].isNull)
+
+        val publications = "/v1/me/publishing/publications?limit=1"
+        val tied = List(2) { publishingPublication("Rereview22 tie") }.sortedBy(UUID::toString)
+        tied.reversed().forEach { grantPublishing(actor, it) }
+        val first = ok(call(publications, subject))
+        assertEquals(listOf(tied.first().toString()), optionIds(first))
+        grantPublishing(otherActor, publishingPublication("Rereview22 other"))
+        val continuation = ok(call("$publications&cursor=${first["nextCursor"].asText()}", subject))
+        assertEquals(first["catalogVersion"], continuation["catalogVersion"])
+        assertEquals(listOf(tied.last().toString()), optionIds(continuation))
+        assertTrue(continuation["nextCursor"].isNull)
+    }
+
+    /** 독립 commit과 겹친 사전 읽기에서 이전 결과와 버전이 서로 섞이지 않는지 확인한다. */
+    @Test
+    fun publishingOptionsUseOneSnapshotAndPropagateOutages() {
+        val (subject, actor) = member()
+        val selectedTopic = publishingTopic("Race22 A", "race22a", 40_048)
+        val remainingTopic = publishingTopic("Race22 B", "race22b", 40_049)
+        val publication = publishingPublication("Race22 A")
+        val remainingPublication = publishingPublication("Race22 B")
+        grantPublishing(actor, publication)
+        grantPublishing(actor, remainingPublication)
+        val topics = "/v1/publishing/topics?q=race22&limit=1&selectedIds=$selectedTopic"
+        val publications = "/v1/me/publishing/publications?limit=1"
+        val originalTopics = ok(call(topics, subject))
+        val originalPublications = ok(call(publications, subject))
+        val draft = UUID.randomUUID()
+        ok(save(subject, draft, command(options = publishing(listOf(selectedTopic), publication))))
+
+        val racedTopics = afterAccountRead("SELECT id,name,publishing_search_key", { call(topics, subject) }) {
+            admin("UPDATE app.topic SET active=false,version=version+1 WHERE id='$selectedTopic'")
+        }
+        assertEquals(originalTopics, ok(racedTopics))
+        expect(call("$topics&cursor=${originalTopics["nextCursor"].asText()}", subject), 409, "CATALOG_CHANGED", "reload")
+        val currentTopics = ok(call(topics, subject))
+        assertEquals(listOf(remainingTopic.toString()), optionIds(currentTopics))
+        assertEquals("unavailable", currentTopics["selected"][0]["status"].asText())
+        expect(save(subject, draft, command(1, document(1), publishing(listOf(selectedTopic), publication))), 400, "INVALID_TOPIC")
+
+        val racedPublications = afterAccountRead("SELECT p.id,p.name,p.avatar_bundle_key", { call(publications, subject) }) {
+            admin("UPDATE app.publication_write_access SET active=false,version=version+1 WHERE user_id='$actor' AND publication_id='$publication'")
+        }
+        assertEquals(originalPublications, ok(racedPublications))
+        expect(call("$publications&cursor=${originalPublications["nextCursor"].asText()}", subject), 409, "CATALOG_CHANGED", "reload")
+        assertEquals(listOf(remainingPublication.toString()), optionIds(ok(call(publications, subject))))
+
+        val before = publishingStorageCounts()
+        try {
+            admin("REVOKE SELECT ON app.topic, app.publication_write_access FROM foundation_runtime")
+            expect(call(topics, subject), 503, "WRITE_RETRY_REQUIRED", "later")
+            expect(call(publications, subject), 503, "WRITE_RETRY_REQUIRED", "later")
+        } finally {
+            admin("GRANT SELECT ON app.topic, app.publication_write_access TO foundation_runtime")
+        }
+        ok(call(topics, subject))
+        ok(call(publications, subject))
+        assertEquals(before, publishingStorageCounts())
+    }
+
+    /** 계정 조회 뒤 사전 읽기를 멈춰 별도 연결의 commit이 먼저 끝나게 한다. */
+    private fun afterAccountRead(prefix: String, request: () -> HttpResponse<String>, commit: () -> Unit): HttpResponse<String> {
+        val reached = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        val pause = prefix to {
+            reached.countDown()
+            check(resume.await(10, TimeUnit.SECONDS))
+        }
+        try {
+            check(ReadingJdbcObservation.beforeNextQuery.compareAndSet(null, pause))
+            val response = executor.submit<HttpResponse<String>> { request() }
+            assertTrue(reached.await(10, TimeUnit.SECONDS), "Catalog SQL was not reached")
+            commit()
+            resume.countDown()
+            return response.get(15, TimeUnit.SECONDS)
+        } finally {
+            resume.countDown()
+            ReadingJdbcObservation.beforeNextQuery.compareAndSet(pause, null)
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 조회 전후에 바뀌면 안 되는 기존 업무 테이블을 원문 없이 대조한다. */
+    private fun publishingStorageCounts(): Map<String, Any> = sql.queryForMap(
+        """
+        SELECT (SELECT md5(string_agg(md5(to_jsonb(t)::text),'' ORDER BY id)) FROM app.topic t) AS topics,
+               (SELECT md5(string_agg(md5(to_jsonb(p)::text),'' ORDER BY id)) FROM app.publication p) AS publications,
+               (SELECT md5(string_agg(md5(to_jsonb(a)::text),'' ORDER BY user_id,publication_id)) FROM app.publication_write_access a) AS grants,
+               (SELECT md5(string_agg(md5(to_jsonb(f)::text),'' ORDER BY md5(to_jsonb(f)::text))) FROM app.follow f) AS follows,
+               (SELECT md5(string_agg(md5(to_jsonb(o)::text),'' ORDER BY draft_id,position)) FROM app.draft_topic o) AS options,
+               (SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY actor_id,command_kind,operation_id)) FROM app.command_receipt r) AS receipts
+        """.trimIndent(),
+    ) + draftListStorageFingerprint()
+
+    /** 사전 크기와 페이지 크기를 달리하여 JDBC 횟수와 실제 지문 비용을 측정한다. */
+    @Test
+    fun publishingOptionsMeasureWholeCatalogAndPages() {
+        val (subject, actor) = member()
+        val (_, other) = member()
+        val baseTopics = "/v1/publishing/topics"
+        val basePublications = "/v1/me/publishing/publications"
+        val topicSql = "FROM app.topic"
+        val publicationSql = "FROM app.publication_write_access"
+        publishingTopic("Small metric22", "smallmetric22", 64_999)
+        grantPublishing(actor, publishingPublication("Small metric22"))
+        val smallTopics = sql.queryForObject("SELECT count(*) FROM app.topic", Int::class.java)
+        val measurements = mutableMapOf<String, Map<String, Any>>()
+        measurePublishing("topicSmall", "$baseTopics?limit=1", subject, topicSql, measurements)
+        measurePublishing("publicationSmall", "$basePublications?limit=1", subject, publicationSql, measurements)
+
+        admin(
+            """
+            INSERT INTO app.topic(id,name,publishing_search_key,catalog_position,publishing_default_rank,active)
+            SELECT ('22008000-0000-4000-8000-' || lpad(to_hex(n),12,'0'))::uuid,
+                   'Metric22 topic ' || n,'metric22topic' || n,65_000+n,CASE WHEN n%8=0 THEN 20 END,n%12<>0
+            FROM generate_series(1,640) n;
+            WITH inserted AS (
+                INSERT INTO app.publication(id,name)
+                SELECT ('22009000-0000-4000-8000-' || lpad(to_hex(n),12,'0'))::uuid,'Metric22 publication ' || lpad(n::text,4,'0')
+                FROM generate_series(1,800) n RETURNING id,name
+            )
+            INSERT INTO app.publication_write_access(user_id,publication_id,active)
+            SELECT CASE WHEN name<'Metric22 publication 0481' THEN '$actor'::uuid ELSE '$other'::uuid END,id,true FROM inserted;
+            ANALYZE app.topic; ANALYZE app.publication; ANALYZE app.publication_write_access;
+            """.trimIndent(),
+        )
+
+        val firstTopics = measurePublishing("topic100", "$baseTopics?limit=100", subject, topicSql, measurements)
+        val firstPublications = measurePublishing("publication100", "$basePublications?limit=100", subject, publicationSql, measurements)
+        assertEquals(100, optionIds(firstTopics).size)
+        assertEquals(100, optionIds(firstPublications).size)
+        assertEquals(20, optionIds(measurePublishing("topic20", baseTopics, subject, topicSql, measurements)).size)
+        assertEquals(20, optionIds(measurePublishing("publication20", basePublications, subject, publicationSql, measurements)).size)
+        val search = measurePublishing("topicSearch100", "$baseTopics?q=${encoded("Metric22 topic")}&limit=100", subject, topicSql, measurements)
+        assertEquals(100, optionIds(search).size)
+        val topicTail = measurePublishing("topicNext100", "$baseTopics?limit=100&cursor=${firstTopics["nextCursor"].asText()}", subject, topicSql, measurements)
+        val publicationTail = measurePublishing("publicationNext100", "$basePublications?limit=100&cursor=${firstPublications["nextCursor"].asText()}", subject, publicationSql, measurements)
+        assertEquals(100, optionIds(topicTail).size)
+        assertEquals(100, optionIds(publicationTail).size)
+        assertTrue(optionIds(firstTopics).intersect(optionIds(topicTail).toSet()).isEmpty())
+        assertTrue(optionIds(firstPublications).intersect(optionIds(publicationTail).toSet()).isEmpty())
+
+        val output = Path.of(System.getProperty("project.root"), "build", "reports", "publishing-options-stage7", "measurement.json")
+        Files.createDirectories(output.parent)
+        val environment = sql.queryForMap(
+            """
+            SELECT current_database() AS database,current_user AS role,current_setting('server_version') AS version,
+                   current_setting('server_encoding') AS encoding,(SELECT count(*) FROM app.topic) AS topics,
+                   (SELECT count(*) FROM app.publication_write_access) AS grants,
+                   pg_collation_actual_version('pg_catalog."en-x-icu"'::regcollation) AS icu_version,
+                   pg_relation_size('app.db_cat_03_ix_1') AS topic_index_bytes,
+                   pg_relation_size('app.db_cat_02_2') AS access_index_bytes,
+                   has_table_privilege(current_user,'app.topic','SELECT') AS topic_read,
+                   has_table_privilege(current_user,'app.publication_write_access','SELECT') AS access_read,
+                   has_schema_privilege(current_user,'app','CREATE') AS app_create,
+                   has_schema_privilege(current_user,'auth','USAGE') AS auth_usage
+            """.trimIndent(),
+        )
+        assertEquals(true, environment["topic_read"])
+        assertEquals(true, environment["access_read"])
+        assertEquals(false, environment["app_create"])
+        assertEquals(false, environment["auth_usage"])
+        val actorGrants = sql.queryForObject("SELECT count(*) FROM app.publication_write_access WHERE user_id=?", Int::class.java, actor)
+        mapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), mapOf("environment" to environment, "smallTopics" to smallTopics, "smallActorGrants" to 1, "largeActorGrants" to actorGrants, "requests" to measurements))
+    }
+
+    /** 한 HTTP 요청의 실제 JDBC 호출과 버전 계산을 관측하고 같은 SQL의 실행 계획을 읽는다. */
+    private fun measurePublishing(label: String, path: String, subject: UUID, sqlNeedle: String, measurements: MutableMap<String, Map<String, Any>>): JsonNode {
+        val target = AtomicReference<Pair<String, Array<*>>>()
+        val calls = ConcurrentLinkedQueue<String>()
+        val fingerprint = ConcurrentLinkedQueue<Long>()
+        val observation = ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, args ->
+            calls.add(statement)
+            if (sqlNeedle in statement) check(target.compareAndSet(null, statement to (args.lastOrNull() as? Array<*> ?: emptyArray<Any>())))
+        }
+        check(observation)
+        val attempts = ReadingJdbcObservation.queries.get()
+        val started = System.nanoTime()
+        val response = try {
+            val timing = PublishingFingerprintProbe.elapsed.compareAndSet(null) { fingerprint.add(it) }
+            check(timing)
+            call(path, subject)
+        } finally {
+            PublishingFingerprintProbe.elapsed.set(null)
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val elapsed = System.nanoTime() - started
+        val page = ok(response)
+        val queryAttempts = ReadingJdbcObservation.queries.get() - attempts
+        assertEquals(3, queryAttempts)
+        assertEquals(queryAttempts, calls.size)
+        assertEquals(1, fingerprint.size)
+        val (statement, args) = checkNotNull(target.get())
+        val plan = database.runtime.connection.use { connection ->
+            connection.isReadOnly = true
+            connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement").use { query ->
+                args.forEachIndexed { index, value -> query.setObject(index + 1, value) }
+                query.executeQuery().use { rows ->
+                    check(rows.next())
+                    mapper.readTree(rows.getString(1)).single()
+                }
+            }
+        }
+        measurements[label] = mapOf(
+            "items" to page["items"].size(),
+            "queryAttempts" to queryAttempts,
+            "successfulQueries" to calls.size,
+            "bodyBytes" to response.body().toByteArray(Charsets.UTF_8).size,
+            "fingerprintNanos" to fingerprint.single(),
+            "clientNanos" to elapsed,
+            "explain" to plan,
+        )
+        return page
+    }
+
+    /** 공개 신원과 작성 자격은 독립적으로 시험 원본에 구성한다. */
+    private fun publishingPublication(name: String, active: Boolean = true, bundleKey: String? = null): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,active,avatar_bundle_key) VALUES(?,?,?,?)", id, name, active, bundleKey)
+        return id
+    }
+
+    /** 계정별 작성권을 현재 카탈로그의 실제 관계에만 저장한다. */
+    private fun grantPublishing(actor: UUID, publication: UUID, active: Boolean = true) {
+        sql.update("INSERT INTO app.publication_write_access(user_id,publication_id,active) VALUES(?,?,?)", actor, publication, active)
+    }
+
+    /** 보관 표시와 활성 상태를 갖는 발행 토픽을 기존 카탈로그에 준비한다. */
+    private fun publishingTopic(name: String, key: String, position: Int, rank: Int? = null, active: Boolean = true, followers: String? = null): UUID {
+        val id = UUID.randomUUID()
+        val labels = if (followers == null) "{}" else mapper.writeValueAsString(mapOf("followers" to followers, "evidenceRef" to "fixture:publishing"))
+        sql.update(
+            "INSERT INTO app.topic(id,name,publishing_search_key,catalog_position,publishing_default_rank,active,reference_labels) VALUES(?,?,?,?,?,?,?::jsonb)",
+            id,
+            name,
+            key,
+            position,
+            rank,
+            active,
+            labels,
+        )
+        return id
+    }
+
+    /** 실제 조회 결과의 순서를 공통 UUID로 비교한다. */
+    private fun optionIds(response: JsonNode): List<String> = response["items"].map { it["id"].asText() }
+
+    /** 공백과 특수 문자를 실제 HTTP query에 보존한다. */
+    private fun encoded(query: String): String = URLEncoder.encode(query, Charsets.UTF_8)
 
     /** 초안 목록의 소유권과 서명 위치 및 UTF-8 미리보기를 실제 DB에서 검사한다. */
     @Test
@@ -922,7 +1333,7 @@ class DraftApiIntegrationTest {
         if (input != null && "Content-Type" !in headers) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        if (uri.path.startsWith("/v1/me/drafts")) {
+        if (uri.path.startsWith("/v1/me/drafts") || uri.path in setOf("/v1/publishing/topics", "/v1/me/publishing/publications")) {
             observations.add(mapOf("path" to uri.path, "query" to uri.rawQuery, "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.takeIf { response.statusCode() == 200 }?.let { runCatching { mapper.readTree(it) }.getOrNull() }, "response" to mapper.readTree(response.body())))
         }
         return response

@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물두 번째 묶음 — 2026-12-11.** 발행 토픽 사전과 본인 Publication 작성권의 조회·페이지 일관성·비용 및 FE 연결 조건은 [CNT-008·009 결과](../TODO/BACKEND_PUBLISHING_OPTIONS_RESULT.md#publishing-options-20261211)를 따른다.
+
 **서비스7 스물한 번째 묶음 추가 재검토 — 2026-12-11.** [초안 사진의 준비 보호 이전과 검증](../TODO/BACKEND_DRAFT_RESULT.md#drafts-rereview-20261211)에 수정·회귀 및 커밋 인계를 기록한다.
 
 **서비스7 스물한 번째 묶음 — 2026-12-11.** [CNT-003~005 본인 초안 목록·재개·저장](../TODO/BACKEND_DRAFT_RESULT.md#drafts-20261211)에 버전·참조·receipt와 격리 검증 및 실제 연결 인계를 기록한다.
