@@ -23,6 +23,13 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
         return jdbc.query("SELECT * FROM app.story_list WHERE $ownerColumn=? AND visibility='public' AND kind='custom' AND deleted_at IS NULL ORDER BY created_at,id", { r, _ -> list(r) }, id)
     }
 
+    /** 공개 목록 검색의 접근 불가 행과 개인용 원문을 조회하지 않는다. */
+    fun searchable(blocked: Set<UUID>): List<ListRecord> = jdbc.query(
+        "SELECT * FROM app.story_list WHERE visibility='public' AND kind='custom' AND deleted_at IS NULL AND (owner_user_id IS NULL OR NOT(owner_user_id=ANY(?::uuid[])))",
+        { r, _ -> list(r) },
+        blocked.joinToString(",", "{", "}"),
+    )
+
     /** 현재 공개 목록의 식별자와 차단 판정에 필요한 개인 소유자만 읽는다. */
     fun publicOwners(ids: Set<UUID>): Map<UUID, UUID?> = if (ids.isEmpty()) {
         emptyMap()

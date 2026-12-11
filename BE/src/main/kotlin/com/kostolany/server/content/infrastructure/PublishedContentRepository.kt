@@ -7,6 +7,8 @@ import com.kostolany.server.content.application.PublishedImageReference
 import com.kostolany.server.shared.api.ApiFailure
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.PreparedStatementCreator
+import org.springframework.jdbc.core.RowCallbackHandler
 import org.springframework.stereotype.Repository
 import java.util.UUID
 /** 콘텐츠 소유 테이블만 조회하며 revision 소속과 종류 불일치를 성공으로 숨기지 않는다. */
@@ -49,6 +51,40 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
         ),
     )
 
+    /** 차단되지 않은 공개 작성 글의 작가 식별자만 읽는다. */
+    fun publicWrittenAuthors(blocked: Set<UUID>): Set<UUID> = jdbc.queryForList(
+        "SELECT DISTINCT author_id FROM app.story WHERE visibility='public' AND kind='written' AND NOT(author_id=ANY(?::uuid[]))",
+        UUID::class.java,
+        blocked.joinToString(",", "{", "}"),
+    ).toSet()
+
+    /** 정확한 문자열 비교를 위해 현재 공개 원본을 소량씩 읽고 본문은 저장하지 않는다. */
+    fun searchPublicStories(blocked: Set<UUID>, matches: (UUID?, String) -> Boolean): Set<UUID> {
+        val statement = """
+            SELECT s.id,s.author_id,s.kind,r.kind AS revision_kind,
+              concat_ws(' ',r.title,CASE WHEN s.kind='written' THEN r.payload->>'body'
+                ELSE concat_ws(' ',r.presentation->>'subtitle',r.presentation->>'sourceName') END) AS search_fields
+            FROM app.story s JOIN app.published_revision r ON r.story_id=s.id AND r.id=s.current_revision_id
+            WHERE s.visibility='public' AND NOT(s.author_id=ANY(?::uuid[]))
+        """.trimIndent()
+        val matching = mutableSetOf<UUID>()
+        jdbc.query(
+            PreparedStatementCreator { connection ->
+                connection.prepareStatement(statement).apply {
+                    fetchSize = 128
+                    setString(1, blocked.joinToString(",", "{", "}"))
+                }
+            },
+            RowCallbackHandler { row ->
+                val kind = row.getString("kind")
+                check(kind == row.getString("revision_kind")) { "search revision integrity" }
+                val writtenAuthor = if (kind == "written") row.getObject("author_id", UUID::class.java) else null
+                if (matches(writtenAuthor, row.getString("search_fields"))) matching.add(row.getObject("id", UUID::class.java))
+            },
+        )
+        return matching
+    }
+
     /** 네 단계의 지원 목록은 설명 본문을 전송하지 않고 순서만 조회한다. */
     fun levels(revision: UUID): List<String> = jdbc.query("SELECT level FROM app.level_content WHERE revision_id=? ORDER BY array_position(ARRAY['elementary','middle','high','adult'],level::text)", { r, _ -> r.getString(1) }, revision)
 
@@ -57,6 +93,17 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
 
     /** 토픽 FK만 반환하여 표시 원본은 catalog 공개 계약으로 읽게 한다. */
     fun topics(story: UUID): List<UUID> = jdbc.query("SELECT topic_id FROM app.story_topic WHERE story_id=? ORDER BY position", { r, _ -> r.getObject(1, UUID::class.java) }, story)
+
+    /** 명시 배치와 별개인 글의 토픽 소속만 일괄 읽는다. */
+    fun topics(stories: Set<UUID>): Map<UUID, List<UUID>> = if (stories.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "SELECT story_id,topic_id FROM app.story_topic WHERE story_id=ANY(?::uuid[]) ORDER BY story_id,position",
+            { r, _ -> r.getObject(1, UUID::class.java) to r.getObject(2, UUID::class.java) },
+            stories.joinToString(",", "{", "}"),
+        ).groupBy({ it.first }, { it.second })
+    }
 
     /** 콘텐츠가 소유한 참조만 조회하고 파일 위치나 공급자 객체를 반환하지 않는다. */
     fun images(revisions: Set<UUID>): Map<UUID, List<PublishedImageReference>> = if (revisions.isEmpty()) emptyMap() else jdbc.query("SELECT revision_id,asset_id,occurrence_key,start_offset FROM app.document_reference WHERE revision_id=ANY(?::uuid[]) AND kind='image'", { r, _ -> r.getObject(1, UUID::class.java) to PublishedImageReference(r.getObject(2, UUID::class.java), r.getString(3), r.getInt(4)) }, revisions.joinToString(",", "{", "}")).groupBy({ it.first }, { it.second })

@@ -86,3 +86,5 @@
 - 실행 입력 197개 SHA-256 `30cde72e5aa407ba03d684c7ee1ab8fbbdee894bd847d86eb954bfaad3143314`, 실행 전후·현재 입력 불일치 0이다. 재생성 bootJar SHA-256 `15787f8d7c3b2b99cac788945519711725f7b2bafdcd6ee874a41074cb682066`. main 400개와 패키지 클래스가 일치하며 이전 패키지의 제품 클래스 400개 해시도 모두 동일하다. V1~V4는 이전 생성본 및 이번 패키지와 일치했다.
 - 이번 전용 DB는 PostgreSQL 17.12·UTF8이며 Docker의 실제 loopback 매핑과 runtime 권한을 재확인했다. 최종 실행 컨테이너 시작·종료 16/16, 관측 포트 35개 중 잔여 listener 0, 컨테이너·볼륨 0이다. `BE/build/supabase-stage7`은 존재하며 `supabaseTest`는 미실행이다. 로그와 해시는 `BE/build/reports/topic-discovery-rereview-20261211/`의 단계별 `execution.json`, `full-01/runtime-inspect.txt`, `final-audit.json`에 있다.
 - 확인한 범위에서 미해결 결함을 발견하지 않았다. 제품 67/115개와 실제 연결 잔여를 유지한다. 사용자 승인에 따라 최초 구현과 재검토를 단일 로컬 커밋 `feat: add topic discovery and curation APIs`로 인계한다.
+
+후속 [DIS-001~003 홈·Explore·검색 구현 및 검증](BACKEND_DISCOVERY_RESULT.md#discovery-20261211)에서 기존 토픽·큐레이션·카드 계약의 연결 결과를 확인할 수 있다.

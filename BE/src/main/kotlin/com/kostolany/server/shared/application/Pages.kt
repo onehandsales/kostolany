@@ -6,4 +6,4 @@ data class PageResult<T>(val items: List<T>, val nextCursor: String?, val snapsh
 data class PageInput(val limit: Int = 20, val cursor: String? = null)
 
 /** 서명한 마지막 키와 같은 snapshot에서 다음 페이지를 선택하는 최소 후보이다. */
-data class PageCandidate<T>(val key: String, val value: T, val evidence: Any)
+data class PageCandidate<out T>(val key: String, val value: T, val evidence: Any)

@@ -9,6 +9,7 @@ import com.kostolany.server.catalog.application.Topic
 import com.kostolany.server.catalog.application.reference
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import java.sql.ResultSet
 import java.util.UUID
 /** 토픽·Publication·명시 추천 배치의 소유 원본만 조회한다. */
 @Repository
@@ -17,7 +18,7 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: Obje
     fun topics(): List<Topic> = jdbc.query("SELECT id,name,catalog_position,version FROM app.topic WHERE active ORDER BY catalog_position,id", { r, _ -> Topic(r.getObject(1, UUID::class.java), r.getString(2), r.getInt(3), r.getLong(4)) })
 
     /** 슬롯 이름은 검증한 문맥에서만 결정하며 데이터가 없으면 빈 목록을 유지한다. */
-    fun placements(context: String): List<Placement> = jdbc.query("SELECT id,target_kind,coalesce(writer_id,publication_id,topic_id),position,version FROM app.discovery_placement WHERE context_kind='global' AND slot=? ORDER BY position,id", { r, _ -> Placement(r.getObject(1, UUID::class.java), Target(r.getString(2), r.getObject(3, UUID::class.java)), r.getInt(4), r.getLong(5)) }, if (context == "explore") "explore_suggestions" else context)
+    fun placements(context: String): List<Placement> = jdbc.query("SELECT id,target_kind,coalesce(writer_id,publication_id,topic_id,story_id,list_id),position,version FROM app.discovery_placement WHERE context_kind='global' AND slot=? ORDER BY position,id", { r, _ -> Placement(r.getObject(1, UUID::class.java), Target(r.getString(2), r.getObject(3, UUID::class.java)), r.getInt(4), r.getLong(5)) }, if (context == "explore") "explore_suggestions" else context)
 
     /** 일반 카탈로그의 글·목록은 관계 관리 대상이 아니므로 종류를 원본 조회에서 한정한다. */
     fun managementOrder(): List<Placement> = jdbc.query("SELECT id,target_kind,coalesce(writer_id,publication_id),position,version FROM app.discovery_placement WHERE context_kind='global' AND slot='catalog' AND target_kind IN ('writer','publication') ORDER BY position,id", { r, _ -> Placement(r.getObject(1, UUID::class.java), Target(r.getString(2), r.getObject(3, UUID::class.java)), r.getInt(4), r.getLong(5)) })
@@ -31,12 +32,21 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: Obje
     /** 공개 소개에는 활성 원본과 보관 표시만 조회한다. */
     fun publicationProfile(id: UUID): PublicationProfile? = jdbc.query(
         "SELECT id,name,handle,avatar_bundle_key,verified,bio,about,website,reference_labels,version FROM app.publication WHERE id=? AND active",
-        { r, _ ->
-            val identity = ReadingPublication(r.getObject("id", UUID::class.java), r.getString("name"), r.getString("handle"), r.getString("avatar_bundle_key"), r.getBoolean("verified"))
-            PublicationProfile(identity, r.getString("bio"), (r.getArray("about").array as Array<*>).map { it as String }, r.getString("website"), reference(mapper.readTree(r.getString("reference_labels")), false), r.getLong("version"))
-        },
+        { r, _ -> publicationProfileRow(r) },
         id,
     ).singleOrNull()
+
+    /** 활성 Publication만 공개 검색 후보로 투영한다. */
+    fun publicationProfiles(): List<PublicationProfile> = jdbc.query(
+        "SELECT id,name,handle,avatar_bundle_key,verified,bio,about,website,reference_labels,version FROM app.publication WHERE active",
+        { r, _ -> publicationProfileRow(r) },
+    )
+
+    /** 단건과 검색에서 동일한 공개 소개와 보관 필드를 사용한다. */
+    private fun publicationProfileRow(r: ResultSet): PublicationProfile {
+        val identity = ReadingPublication(r.getObject("id", UUID::class.java), r.getString("name"), r.getString("handle"), r.getString("avatar_bundle_key"), r.getBoolean("verified"))
+        return PublicationProfile(identity, r.getString("bio"), (r.getArray("about").array as Array<*>).map { it as String }, r.getString("website"), reference(mapper.readTree(r.getString("reference_labels")), false), r.getLong("version"))
+    }
 
     /** 동일 UUID를 가진 작가와 Publication의 고정 슬롯을 구별한다. */
     fun pinnedStories(owner: Target): List<Placement> {
@@ -46,6 +56,18 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: Obje
             { r, _ -> Placement(r.getObject(1, UUID::class.java), Target("story", r.getObject(2, UUID::class.java)), r.getInt(3), r.getLong(4)) },
             owner.id,
         )
+    }
+
+    /** 고정 배치는 동일 UUID의 서로 다른 종류를 구분해 일괄 읽는다. */
+    fun pinnedStories(owners: Set<Target>): Map<Target, List<Placement>> = if (owners.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "SELECT context_kind,coalesce(context_user_id,context_publication_id),id,story_id,position,version FROM app.discovery_placement WHERE slot='pinned' AND ((context_kind='writer' AND context_user_id=ANY(?::uuid[])) OR (context_kind='publication' AND context_publication_id=ANY(?::uuid[]))) ORDER BY position,id",
+            { r, _ -> Target(r.getString(1), r.getObject(2, UUID::class.java)) to Placement(r.getObject(3, UUID::class.java), Target("story", r.getObject(4, UUID::class.java)), r.getInt(5), r.getLong(6)) },
+            owners.filter { it.kind == "writer" }.joinToString(",", "{", "}") { it.id.toString() },
+            owners.filter { it.kind == "publication" }.joinToString(",", "{", "}") { it.id.toString() },
+        ).groupBy({ it.first }, { it.second })
     }
 
     /** 카탈로그 순서는 기존 슬롯에서 조회하고 미배치 원본에 새 순서를 저장하지 않는다. */

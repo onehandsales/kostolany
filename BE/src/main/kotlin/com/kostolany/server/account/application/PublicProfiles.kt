@@ -11,4 +11,7 @@ data class PublicProfile(val id: UUID, val name: String, val bio: String, val ph
 class PublicProfiles(private val repository: PublicProfileRepository) {
     /** 요청한 서비스 사용자 ID의 공개 표시만 일괄 조회한다. */
     fun read(ids: Set<UUID>): Map<UUID, PublicProfile> = repository.read(ids).associateBy { it.id }
+
+    /** 공개 검색에 사용할 표시 원본에서 현재 차단된 작가를 제외한다. */
+    fun searchable(blocked: Set<UUID>): List<PublicProfile> = repository.searchable(blocked)
 }

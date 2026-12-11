@@ -3,8 +3,10 @@ package com.kostolany.server.discovery.application
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.account.application.AccountAccess
+import com.kostolany.server.account.application.PublicProfile
 import com.kostolany.server.account.application.PublicProfiles
 import com.kostolany.server.catalog.application.CatalogQuery
+import com.kostolany.server.catalog.application.PublicationProfile
 import com.kostolany.server.catalog.application.Target
 import com.kostolany.server.catalog.application.reference
 import com.kostolany.server.collections.application.ListQueries
@@ -79,14 +81,36 @@ class PublicIdentityQueries(
         val actor = subject?.let { accounts.require(it).id }
         val source = source(target)
         val blocked = relationships.blocked(actor)
-        val canRead = target.kind != "writer" || target.id !in blocked
-        val pins = if (canRead) pinned(target, blocked) else emptyList()
-        val counts = relationships.publicCounts(target)
-        if (counts.followers > 9007199254740991 || counts.following > 9007199254740991) {
-            throw ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "COUNT_UNAVAILABLE", "집계를 확인할 수 없어요.", RetryHint.LATER)
+        return bounded(projectProfiles(listOf(source), blocked).single())
+    }
+
+    /** 검색 후보의 공개 작가 소개를 단건과 동일한 필드로 조합한다. */
+    fun writerProfiles(values: List<PublicProfile>, blocked: Set<UUID>): List<PublicIdentity> = projectProfiles(values.map(::source), blocked)
+
+    /** 검색 후보의 공개 Publication 소개에도 같은 집계와 고정 글 판정을 적용한다. */
+    fun publicationProfiles(values: List<PublicationProfile>, blocked: Set<UUID>): List<PublicIdentity> = projectProfiles(values.map(::source), blocked)
+
+    /** 공개 신원 수와 무관하게 집계·회원·고정 글 원본을 일괄 읽는다. */
+    private fun projectProfiles(sources: List<IdentitySource>, blocked: Set<UUID>): List<PublicIdentity> {
+        val targets = sources.map { Target(it.identity.kind, it.identity.id) }.toSet()
+        val readable = targets.filter { it.kind != "writer" || it.id !in blocked }.toSet()
+        val placements = catalog.pinnedStories(readable)
+        val pinnedSources = contents.cards(placements.values.flatten().map { it.target.id }.toSet())
+        val counts = relationships.publicCounts(targets)
+        val memberships = membership.read(targets.filter { it.kind == "writer" }.map { it.id }.toSet(), Instant.now())
+        return sources.map { source ->
+            val target = Target(source.identity.kind, source.identity.id)
+            val count = counts.getValue(target)
+            if (count.followers > 9007199254740991 || count.following > 9007199254740991) {
+                throw ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "COUNT_UNAVAILABLE", "집계를 확인할 수 없어요.", RetryHint.LATER)
+            }
+            val pins = placements[target].orEmpty().mapNotNull { placement ->
+                pinnedSources[placement.target.id]?.takeIf { ownsStory(target, it) && it.visibility == "public" && it.authorId !in blocked }?.id
+            }
+            val canRead = target in readable
+            val publicMembership = if (target.kind == "writer") memberships.getValue(target.id) else null
+            PublicIdentity(source.identity, source.bio, source.about, source.website, source.pronouns, publicMembership, count.followers, count.following, pins, source.referenceDisplay, canRead, canRead)
         }
-        val publicMembership = if (target.kind == "writer") membership.read(target.id, Instant.now()) else null
-        return bounded(PublicIdentity(source.identity, source.bio, source.about, source.website, source.pronouns, publicMembership, counts.followers, counts.following, pins, source.referenceDisplay, canRead, canRead))
     }
 
     /** 글 전체의 현재 접근과 고정·작성·보관 순서를 같은 snapshot에서 조합한다. */
@@ -169,31 +193,30 @@ class PublicIdentityQueries(
         return value
     }
 
-    /** 현재 같은 typed 원본에 속하는 공개 고정 글의 접근을 서버에서 재검사한다. */
-    private fun pinned(target: Target, blocked: Set<UUID>): List<UUID> {
-        val placements = catalog.pinnedStories(target)
-        val stories = contents.cards(placements.map { it.target.id }.toSet())
-        return placements.mapNotNull { p ->
-            stories[p.target.id]?.takeIf { ownsStory(target, it) && it.visibility == "public" && it.authorId !in blocked }?.id
-        }
-    }
-
     /** 실제 저자와 Publication 소속을 서로 다른 식별 기준으로 확인한다. */
     private fun ownsStory(target: Target, story: PublishedCardSource): Boolean = if (target.kind == "writer") story.authorId == target.id else story.publicationId == target.id
 
     /** 개인 계정과 Publication의 공개 원본을 같은 UUID에서도 분리한다. */
     private fun source(target: Target): IdentitySource {
         if (target.kind == "publication") {
-            val row = catalog.publicationProfile(target.id) ?: identityUnavailable()
-            val p = row.publication
-            presentation.bundle(p.avatarBundleKey)
-            return IdentitySource(StoryIdentity(target.kind, p.id, p.name, p.handle, null, p.avatarBundleKey, p.verified), row.bio, row.about, row.website, emptyList(), row.referenceDisplay, row.version)
+            return source(catalog.publicationProfile(target.id) ?: identityUnavailable())
         }
-        val p = profiles.read(setOf(target.id))[target.id] ?: identityUnavailable()
+        return source(profiles.read(setOf(target.id))[target.id] ?: identityUnavailable())
+    }
+
+    /** 현재 Publication의 공개 사진과 소개 원본을 대조한다. */
+    private fun source(row: PublicationProfile): IdentitySource {
+        val p = row.publication
+        presentation.bundle(p.avatarBundleKey)
+        return IdentitySource(StoryIdentity("publication", p.id, p.name, p.handle, null, p.avatarBundleKey, p.verified), row.bio, row.about, row.website, emptyList(), row.referenceDisplay, row.version)
+    }
+
+    /** 현재 작가의 공개 사진과 소개를 다른 계정 정보와 구분한다. */
+    private fun source(p: PublicProfile): IdentitySource {
         val archive = p.metadata.path("reference")
         val avatar = if (p.photoAssetId == null) archive.path("avatarBundleKey").textValue() else null
         presentation.bundle(avatar)
-        return IdentitySource(StoryIdentity(target.kind, p.id, p.name, p.metadata.path("handle").textValue(), p.photoAssetId, avatar, p.metadata.path("verified").asBoolean(false)), p.bio, p.metadata.path("about").map { it.textValue() }, p.metadata.path("website").textValue(), p.pronouns, reference(archive, false), p.version)
+        return IdentitySource(StoryIdentity("writer", p.id, p.name, p.metadata.path("handle").textValue(), p.photoAssetId, avatar, p.metadata.path("verified").asBoolean(false)), p.bio, p.metadata.path("about").map { it.textValue() }, p.metadata.path("website").textValue(), p.pronouns, reference(archive, false), p.version)
     }
 }
 

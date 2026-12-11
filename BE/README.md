@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스무 번째 묶음 추가 재검토 — 2026-12-11.** [검색 개수 표시·Unicode 일치 수정과 회귀](../TODO/BACKEND_DISCOVERY_RESULT.md#discovery-rereview-20261211)에 재현, 수정, 최종 검사와 커밋 인계를 기록한다.
+
+**서비스7 스무 번째 묶음 — 2026-12-11.** [홈 피드·Explore·종류별 검색](../TODO/BACKEND_DISCOVERY_RESULT.md#discovery-20261211)에 DIS-001~003의 배치·검색·공개 권한과 격리 검증 및 실제 연결 후속을 기록한다.
+
 **서비스7 열아홉 번째 묶음 추가 재검토 — 2026-12-11.** [토픽 공개 수명·집계 snapshot·Publication 차단 경계](../TODO/BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-rereview-20261211)에 HTTP/PostgreSQL 회귀 보강과 커밋 인계를 기록한다.
 
 **서비스7 열아홉 번째 묶음 — 2026-12-11.** [토픽 상세·글·큐레이션 미리보기](../TODO/BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-20261211)에 DIS-005~007의 현재 접근·배치·페이지 검증과 실제 연결 후속을 기록한다.
@@ -70,7 +74,7 @@
 
 `com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/이력·집합/삭제 경계와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율하며 infrastructure는 독립 방문 문맥 서명을 담당한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, membership은 검증된 회원 자격의 공개 표시를 담당한다. discovery는 공개 신원 조회와 카탈로그를, onboarding은 공개 계약을 통한 진행을 조율한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account 3개, community 4개, library·onboarding 각 1개, discovery 3개, reading 2개, collections 10개다. 제품 Controller는 24개, HTTP 연산은 **67개**다. 업무 저장은 JDBC이며 제품 JPA Entity는 0개다. 등록된 `AppEndpointPolicy`가 제품 경로를 허용한다. 시험 경로 `/_test/*`와 시험 Entity/service는 `src/test`에 있다.
+- 제품 Controller는 account 3개, community 4개, library·onboarding 각 1개, discovery 4개, reading 2개, collections 10개다. 제품 Controller는 25개, HTTP 연산은 **70개**다. 업무 저장은 JDBC이며 제품 JPA Entity는 0개다. 등록된 `AppEndpointPolicy`가 제품 경로를 허용한다. 시험 경로 `/_test/*`와 시험 Entity/service는 `src/test`에 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.

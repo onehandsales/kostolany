@@ -21,18 +21,25 @@ internal data class MembershipPeriod(val tier: String, val start: Instant?, val 
 @Service
 class PublicMemberships(private val repository: PublicMembershipRepository) {
     /** 현재 효력이 있는 자격만 선택하고 독립 이력으로 확인한 시작 월을 계산한다. */
-    fun read(writer: UUID, asOf: Instant): PublicMembership = try {
-        val current = repository.current(writer, asOf)
-        if (current.isEmpty()) {
-            if (repository.unconfirmed(writer)) unavailable()
-            PublicMembership(false, false, null, null)
-        } else {
-            val history = repository.history(writer, asOf)
-            val friends = current.filter { it.tier == "friend" }
-            PublicMembership(true, friends.isNotEmpty(), since(current, history), since(friends, history.filter { it.tier == "friend" }))
+    fun read(writer: UUID, asOf: Instant): PublicMembership = read(setOf(writer), asOf).getValue(writer)
+
+    /** 여러 공개 신원에 같은 기준 시각을 적용하고 현재 구간과 이력을 일괄 확인한다. */
+    fun read(writers: Set<UUID>, asOf: Instant): Map<UUID, PublicMembership> {
+        if (writers.isEmpty()) return emptyMap()
+        return try {
+            val current = repository.current(writers, asOf)
+            val withoutCurrent = writers - current.keys
+            if (withoutCurrent.isNotEmpty() && repository.unconfirmed(withoutCurrent)) unavailable()
+            val histories = if (current.isEmpty()) emptyMap() else repository.history(current.keys, asOf)
+            writers.associateWith { writer ->
+                val periods = current[writer].orEmpty()
+                val history = histories[writer].orEmpty()
+                val friends = periods.filter { it.tier == "friend" }
+                PublicMembership(periods.isNotEmpty(), friends.isNotEmpty(), since(periods, history), since(friends, history.filter { it.tier == "friend" }))
+            }
+        } catch (failure: DataAccessException) {
+            unavailable(failure)
         }
-    } catch (failure: DataAccessException) {
-        unavailable(failure)
     }
 
     /** 현재 구간에 닿는 검증 기간만 연결하고 시작 직전의 이력이 불명확하면 월을 비운다. */

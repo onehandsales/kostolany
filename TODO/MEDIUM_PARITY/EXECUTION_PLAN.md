@@ -1,5 +1,9 @@
 # Medium Parity 실행 계획
 
+**서비스7 스무 번째 묶음 추가 재검토 — 2026-12-11.** [DIS-003 결함 수정과 커밋 인계](../BACKEND_DISCOVERY_RESULT.md#discovery-rereview-20261211)에 검색과 전체 회귀 근거를 기록한다. 제품은 70/115개다.
+
+**서비스7 스무 번째 묶음 — 2026-12-11.** [DIS-001~003 홈 피드·Explore·검색](../BACKEND_DISCOVERY_RESULT.md#discovery-20261211)에 제품 70/115개와 격리 검증 근거를 기록한다. 실제 카탈로그·FE·공급자·기기와 조건부 9행·6사안은 후속이다.
+
 **서비스7 열아홉 번째 묶음 추가 재검토 — 2026-12-11.** [DIS-005~007 커밋 인계](../BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-rereview-20261211)에 토픽 집계·큐레이션·글 공개 수명의 회귀를 기록한다. 제품은 67/115개다.
 
 **서비스7 열아홉 번째 묶음 — 2026-12-11.** [DIS-005~007 토픽 상세·글·큐레이션 미리보기](../BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-20261211)에 제품 67/115개와 검증 근거를 기록한다. 실제 공급자·FE·기기 연결과 조건부 9행·6사안은 후속이며 서비스8~10은 미착수다.

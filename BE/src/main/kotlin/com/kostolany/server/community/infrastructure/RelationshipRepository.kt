@@ -43,6 +43,23 @@ class RelationshipRepository(private val jdbc: JdbcTemplate, private val mapper:
         return PublicFollowCounts(followers, following)
     }
 
+    /** 작가와 Publication의 실제 집계를 타입별 FK로 구분한다. */
+    fun publicCounts(targets: Set<Target>): Map<Target, PublicFollowCounts> = if (targets.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            """
+            SELECT t.kind,t.id,
+              (SELECT count(*) FROM app.follow f WHERE f.active AND f.target_kind=t.kind
+                AND ((t.kind='writer' AND f.writer_id=t.id) OR (t.kind='publication' AND f.publication_id=t.id))),
+              CASE WHEN t.kind='writer' THEN (SELECT count(*) FROM app.follow f WHERE f.active AND f.actor_id=t.id) ELSE 0 END
+            FROM jsonb_to_recordset(?::jsonb) AS t(kind text,id uuid)
+            """.trimIndent(),
+            { r, _ -> Target(r.getString(1), r.getObject(2, UUID::class.java)) to PublicFollowCounts(r.getLong(3), r.getLong(4)) },
+            mapper.writeValueAsString(targets),
+        ).toMap()
+    }
+
     /** 차단 액션은 본인 정책에 필요한 writer 키만 읽는다. */
     fun blocked(actor: UUID): Set<UUID> = jdbc.query("SELECT writer_id FROM app.block WHERE actor_id=? AND active", { r, _ -> r.getObject(1, UUID::class.java) }, actor).toSet()
 

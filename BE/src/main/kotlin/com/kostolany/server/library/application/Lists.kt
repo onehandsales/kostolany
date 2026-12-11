@@ -17,6 +17,9 @@ class Lists(private val repository: ListRepository) {
     /** 공개 신원에 직접 소속된 현재 공개 일반 목록을 반환한다. */
     fun publicOwned(id: UUID, publication: Boolean): List<ListRecord> = repository.publicOwned(id, publication)
 
+    /** 현재 공개 목록 검색에 사용하는 접근 가능한 원본만 읽는다. */
+    fun searchable(blocked: Set<UUID>): List<ListRecord> = repository.searchable(blocked)
+
     /** 연결 목록의 현재 공개 여부와 개인 소유자만 일괄 확인한다. */
     fun publicOwners(ids: Set<UUID>): Map<UUID, UUID?> = repository.publicOwners(ids)
 

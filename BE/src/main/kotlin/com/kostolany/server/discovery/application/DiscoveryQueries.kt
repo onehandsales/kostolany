@@ -3,9 +3,12 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.kostolany.server.account.application.AccountAccess
 import com.kostolany.server.account.application.invalid
 import com.kostolany.server.catalog.application.CatalogQuery
+import com.kostolany.server.catalog.application.Placement
 import com.kostolany.server.catalog.application.Target
+import com.kostolany.server.catalog.application.TargetDisplay
 import com.kostolany.server.catalog.application.Topic
 import com.kostolany.server.community.application.Relationship
+import com.kostolany.server.community.application.RelationshipContext
 import com.kostolany.server.community.application.Relationships
 import com.kostolany.server.shared.application.PageCandidate
 import com.kostolany.server.shared.application.PageInput
@@ -36,13 +39,23 @@ class DiscoveryQueries(private val catalog: CatalogQuery, private val accounts: 
         if (kind !in setOf("all", "writers", "publications", "topics")) invalid("/kind", "INVALID_ENUM")
         val actor = subject?.let { accounts.require(it).id }
         val placements = catalog.placements(context).filter { kind == "all" || it.target.kind + "s" == kind }
-        val targets = catalog.targets(placements.map { it.target }.toSet())
         val relations = relationships.read(actor)
+        val targets = recommendationTargets(placements, relations, actor.takeUnless { context == "explore" })
         val candidates = placements.mapNotNull { placement ->
-            val d = checkNotNull(targets[placement.target]) { "placement target integrity" }
-            if (!d.active || relations.excludes(d.target) || context != "explore" && d.target.kind == "writer" && d.target.id == actor) return@mapNotNull null
-            PageCandidate(placement.id.toString(), Recommendation(d.target, d.name, d.bio, d.photoAssetId, d.avatarBundleKey, relations.at(d.target), d.referenceDisplay), listOf(placement.position, placement.version, d.version))
+            val d = targets[placement.target] ?: return@mapNotNull null
+            PageCandidate(placement.id.toString(), d.recommendation(relations), listOf(placement.position, placement.version, d.version))
         }
         return pages.page(input, "recommendations:$actor:$context:$kind", candidates, listOf(placements, relations.evidence))
     }
+
+    /** Explore 요약과 더 보기는 같은 활성 대상 및 개인 추천 경계를 사용한다. */
+    fun recommendationTargets(placements: List<Placement>, relations: RelationshipContext, excludedWriter: UUID? = null): Map<Target, TargetDisplay> {
+        val keys = placements.map { it.target }.toSet()
+        val targets = catalog.targets(keys)
+        check(targets.keys == keys) { "placement target integrity" }
+        return targets.filterValues { it.active && !relations.excludes(it.target) && !(it.target.kind == "writer" && it.target.id == excludedWriter) }
+    }
 }
+
+/** 실제 관계와 보관 표시를 동일한 추천 DTO로 변환한다. */
+internal fun TargetDisplay.recommendation(relations: RelationshipContext): Recommendation = Recommendation(target, name, bio, photoAssetId, avatarBundleKey, relations.at(target), referenceDisplay)

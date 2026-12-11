@@ -37,6 +37,12 @@ class PublishedContents(private val repository: PublishedContentRepository) {
     /** 토픽에 실제 소속된 공개 글의 수를 추천 배치와 별도로 센다. */
     fun publicTopicCount(topic: UUID, blocked: Set<UUID>): Long = repository.publicTopicCount(topic, blocked)
 
+    /** 공개 작성 글의 현재 작가 이름을 다른 원본에서 일괄 확인할 수 있게 한다. */
+    fun publicWrittenAuthors(blocked: Set<UUID>): Set<UUID> = repository.publicWrittenAuthors(blocked)
+
+    /** 현재 공개 검색 필드만 판정에 전달하고 일치한 글 식별자만 반환한다. */
+    fun searchPublicStories(blocked: Set<UUID>, matches: (UUID?, String) -> Boolean): Set<UUID> = repository.searchPublicStories(blocked, matches)
+
     /** 본문에는 지원 수준 이름만 반환하고 설명 전문을 함께 읽지 않는다. */
     fun levels(revision: UUID): List<String> = repository.levels(revision)
 
@@ -45,6 +51,9 @@ class PublishedContents(private val repository: PublishedContentRepository) {
 
     /** 발행 당시 토픽 순서를 보존한다. */
     fun topics(story: UUID): List<UUID> = repository.topics(story)
+
+    /** 피드 후보의 실제 토픽 소속을 같은 읽기 거래에서 일괄 조회한다. */
+    fun topics(stories: Set<UUID>): Map<UUID, List<UUID>> = repository.topics(stories)
 
     /** 문서 사진 참조를 버전별로 읽고 다른 버전의 보호를 재사용하지 않는다. */
     fun images(revisions: Set<UUID>): Map<UUID, List<PublishedImageReference>> = repository.images(revisions)

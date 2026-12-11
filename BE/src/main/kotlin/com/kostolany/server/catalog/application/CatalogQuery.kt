@@ -50,8 +50,14 @@ class CatalogQuery(private val repository: CatalogRepository, private val profil
     /** 활성 Publication의 소개만 공개 신원 원본으로 제공한다. */
     fun publicationProfile(id: UUID): PublicationProfile? = repository.publicationProfile(id)
 
+    /** 검색에 사용할 활성 Publication의 공개 소개를 일괄 제공한다. */
+    fun publicationProfiles(): List<PublicationProfile> = repository.publicationProfiles()
+
     /** 신원별 고정 슬롯에서 명시한 Story 순서를 반환한다. */
     fun pinnedStories(owner: Target): List<Placement> = repository.pinnedStories(owner)
+
+    /** 여러 공개 신원의 현재 고정 배치를 소유 종류별로 일괄 조회한다. */
+    fun pinnedStories(owners: Set<Target>): Map<Target, List<Placement>> = repository.pinnedStories(owners)
 
     /** 기존 카탈로그의 명시 배치에 속한 후보만 순서 근거로 반환한다. */
     fun catalogOrder(kind: String, ids: Set<UUID>): Map<UUID, Placement> = repository.catalogOrder(kind, ids).associateBy { it.target.id }

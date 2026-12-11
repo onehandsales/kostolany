@@ -32,6 +32,9 @@ class Relationships(private val repository: RelationshipRepository) {
     /** 공개 신원의 양방향 활성 관계를 같은 읽기 거래에서 센다. */
     fun publicCounts(target: Target): PublicFollowCounts = repository.publicCounts(target)
 
+    /** 공개 검색 신원의 실제 관계 집계를 한 번에 읽는다. */
+    fun publicCounts(targets: Set<Target>): Map<Target, PublicFollowCounts> = repository.publicCounts(targets)
+
     /** 역관계에서 활성 팔로워의 공개 신원만 조회한다. */
     fun publicFollowers(target: Target): List<PublicFollowLink> = repository.publicFollowers(target)
 

@@ -32,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -1086,6 +1087,448 @@ class PublicIdentityApiIntegrationTest {
         println("Topic stories maximum page: one=$single maximum=$maximum bytes=${response.body().toByteArray(Charsets.UTF_8).size}")
     }
 
+    /** 홈 탭은 실제 슬롯과 세 종류 활성 Follow 합집합을 각각 읽는다. */
+    @Test
+    fun homeFeedUsesSlotsAndCurrentTypedFollowing() {
+        val viewer = member()
+        val writer = member()
+        val other = member()
+        val byTopic = member()
+        val pub = writer.second
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'피드 출판물')", pub)
+        val interest = topic(1250)
+        val authorStory = story(writer.second)
+        val publicationStory = story(other.second, publication = pub)
+        val topicStory = story(byTopic.second)
+        val multiple = story(writer.second, publication = pub)
+        val outside = story(other.second)
+        val viewerUnlisted = story(viewer.second, visibility = "unlisted")
+        val unplaced = story(writer.second)
+        sql.update("INSERT INTO app.story_topic(story_id,topic_id,position) VALUES(?,?,0),(?,?,0),(?,?,0)", topicStory, interest, multiple, interest, viewerUnlisted, interest)
+        listOf(topicStory, publicationStory, multiple, authorStory, outside, viewerUnlisted).forEachIndexed { i, id -> browsePlace("following_seed", "story", id, i) }
+        browsePlace("for_you", "story", outside, 0)
+        browsePlace("for_you", "story", viewerUnlisted, 1)
+        browsePlace("featured", "story", authorStory, 0)
+        assertEquals(listOf(outside.toString()), ids(ok(call("/v1/feed"))))
+        assertEquals(listOf(authorStory.toString()), ids(ok(call("/v1/feed?view=featured"))))
+        val path = "/v1/feed?view=following"
+        assertTrue(ids(ok(call(path))).isEmpty())
+        follow(viewer.first, "writer", writer.second)
+        assertEquals(listOf(multiple, authorStory).map(UUID::toString), ids(ok(call(path, viewer.first))))
+        follow(viewer.first, "publication", pub)
+        follow(viewer.first, "topic", interest)
+        val filtered = ok(call(path, viewer.first))
+        assertEquals(listOf(topicStory, publicationStory, multiple, authorStory).map(UUID::toString), ids(filtered))
+        assertEquals(4, filtered["total"].asInt())
+        assertFalse(ids(filtered).contains(unplaced.toString()))
+        val first = ok(call("$path&limit=1", viewer.first))
+        val cursor = first["nextCursor"].asText()
+        assertEquals(listOf(publicationStory.toString()), ids(ok(call("$path&limit=1&cursor=$cursor", viewer.first))))
+        expect(call("/v1/feed?view=featured&limit=1&cursor=$cursor", viewer.first), 400, "INVALID_CURSOR")
+        expect(call("$path&limit=1&cursor=$cursor", other.first), 400, "INVALID_CURSOR")
+        follow(viewer.first, "topic", interest, false, 1)
+        expect(call("$path&limit=1&cursor=$cursor", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        mute(viewer.first, "publication", pub)
+        hide(viewer.first, authorStory)
+        assertTrue(ids(ok(call(path, viewer.first))).isEmpty())
+    }
+
+    /** 탐색은 섹션별 원래 배치와 같은 권한으로 계산한 추가 추천만 공개한다. */
+    @Test
+    fun explorePreservesSlotsAndMatchesRecommendationAndTopicReads() {
+        val viewer = member()
+        val writer = member()
+        val pub = UUID.randomUUID()
+        val extraPub = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'요약 출판물'),(?,'추가 출판물')", pub, extraPub)
+        val chip = topic(1251)
+        val inactive = topic(1252, active = false)
+        val trending = story(writer.second)
+        val picks = List(7) { story(writer.second) }
+        val recommended = story(writer.second, publication = pub)
+        val unlisted = story(viewer.second, visibility = "unlisted")
+        browsePlace("trending", "story", unlisted, 0)
+        browsePlace("trending", "story", trending, 1)
+        picks.forEachIndexed { position, item -> browsePlace("staff_picks", "story", item, position) }
+        browsePlace("explore_recommended", "story", recommended, 0)
+        browsePlace("suggested_writers", "writer", writer.second, 0)
+        browsePlace("recommended_publications", "publication", pub, 0)
+        browsePlace("explore_suggestions", "writer", writer.second, 0)
+        browsePlace("explore_suggestions", "publication", pub, 1)
+        browsePlace("explore_suggestions", "publication", extraPub, 2)
+        follow(viewer.first, "writer", writer.second)
+        val body = ok(call("/v1/explore", viewer.first))
+        assertEquals(listOf(trending.toString()), body["trending"].map { it["id"].asText() })
+        assertEquals(picks.map(UUID::toString), body["staffPicks"].map { it["id"].asText() })
+        assertEquals(recommended.toString(), body["recommended"].single()["id"].asText())
+        assertTrue(body["writers"].single()["relationship"]["active"].asBoolean())
+        assertEquals(pub.toString(), body["publications"].single()["target"]["id"].asText())
+        assertTrue(body["topics"].any { it["id"].asText() == chip.toString() })
+        assertFalse(body["topics"].any { it["id"].asText() == inactive.toString() })
+        assertEquals(ok(call("/v1/topics?limit=100", viewer.first))["items"], body["topics"])
+        assertTrue(body["more"]["recommendations"].asBoolean())
+        assertTrue(body["more"]["publications"].asBoolean())
+        assertFalse(body["more"]["topics"].asBoolean())
+        val more = ok(call("/v1/recommendations?context=explore&kind=publications", viewer.first))
+        assertEquals(listOf(pub, extraPub).map(UUID::toString), more["items"].map { it["target"]["id"].asText() })
+        mute(viewer.first, "publication", extraPub)
+        assertFalse(ok(call("/v1/explore", viewer.first))["more"]["publications"].asBoolean())
+        mute(viewer.first, "publication", pub)
+        hide(viewer.first, trending)
+        val hidden = ok(call("/v1/explore", viewer.first))
+        assertTrue(hidden["trending"].isEmpty)
+        assertTrue(hidden["recommended"].isEmpty)
+        assertTrue(hidden["publications"].isEmpty)
+        assertEquals(body["staffPicks"], hidden["staffPicks"])
+    }
+
+    /** 탐색 응답이 1MiB를 넘으면 원본 사전을 임의로 잘라내지 않는다. */
+    @Test
+    fun exploreRejectsOversizedTopicDictionary() {
+        try {
+            admin("INSERT INTO app.topic(id,name,publishing_search_key,catalog_position) SELECT gen_random_uuid(),repeat('가',256),'탐색 크기 시험',20000+i FROM generate_series(1,1500) i")
+            expect(call("/v1/explore"), 413, "PAYLOAD_TOO_LARGE")
+        } finally {
+            admin("DELETE FROM app.topic WHERE catalog_position BETWEEN 20001 AND 21500")
+        }
+        ok(call("/v1/explore"))
+    }
+
+    /** 검색은 지정한 글 필드와 실제 공개 원본만 시간 및 편성 순으로 반환한다. */
+    @Test
+    fun searchStoriesUsesPublicMatchingFieldsAndWholeResultCount() {
+        val writer = member()
+        val viewer = member()
+        val authorName = "소속과별개인이름"
+        sql.update("UPDATE app.profile SET name=? WHERE user_id=?", authorName, writer.second)
+        val hidden = story(writer.second, kind = "written", publishedAt = "2026-12-01T00:00:00Z", title = "FaCeT 한글", body = "본문 키워드 %_\\")
+        val written = story(writer.second, kind = "written", publishedAt = "2026-12-02T00:00:00Z", title = "한글", body = "facet")
+        val olderCard = story(writer.second, title = "facet", body = "본문 전용 검색 제외", subtitle = "한글")
+        val earlierPlacement = story(writer.second, title = "한글", sourceName = "FaCeT 원본")
+        val unlisted = story(writer.second, visibility = "unlisted", title = "facet 한글")
+        place("story", earlierPlacement, 270)
+        place("story", olderCard, 271)
+        sql.update("INSERT INTO app.draft(id,author_id,document,document_version,state) VALUES(?,?,?::jsonb,0,'editable')", UUID.randomUUID(), writer.second, """{"schemaVersion":3,"version":0,"title":"facet 한글","body":"본문","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}""")
+        hide(viewer.first, hidden)
+        mute(viewer.first, "writer", writer.second)
+        val path = searchPath("stories", "\uFEFFfAcEt\u00a0한글 ")
+        val full = ok(call(path, viewer.first))
+        assertEquals(listOf(written, hidden, earlierPlacement, olderCard).map(UUID::toString), ids(full))
+        assertFalse(ids(full).contains(unlisted.toString()))
+        assertEquals(ids(full), ids(ok(call(path, writer.first))))
+        assertTrue(ids(ok(call(searchPath("stories", "본문 전용 검색 제외")))).isEmpty())
+        assertTrue(ids(ok(call(searchPath("stories", "facet\u0085한글")))).isEmpty())
+        assertEquals(listOf(hidden.toString()), ids(ok(call(searchPath("stories", "$authorName %_\\")))))
+        val first = ok(call("$path&limit=1", viewer.first))
+        assertEquals(listOf(written.toString()), ids(first))
+        assertEquals(4, first["total"].asInt())
+        assertFalse(first["showTotal"].asBoolean())
+        val cursor = first["nextCursor"].asText()
+        val equal = searchPath("stories", "facet 한글")
+        assertEquals(listOf(hidden.toString()), ids(ok(call("$equal&limit=1&cursor=$cursor", viewer.first))))
+        expect(call("${searchPath("stories", "facet")}&limit=1&cursor=$cursor", viewer.first), 400, "INVALID_CURSOR")
+        expect(call("${searchPath("topics", "facet 한글")}&limit=1&cursor=$cursor", viewer.first), 400, "INVALID_CURSOR")
+        expect(call("$equal&limit=1&cursor=$cursor", writer.first), 400, "INVALID_CURSOR")
+        assertTrue(ok(call(searchPath("stories", "$authorName 키워드")))["showTotal"].asBoolean())
+        block(viewer.first, writer.second, true, 0)
+        expect(call("$equal&limit=1&cursor=$cursor", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        assertTrue(ids(ok(call(equal, viewer.first))).isEmpty())
+    }
+
+    /** 다섯 종류의 검색 조건과 공개 신원 및 목록 자료가 같은 원본에 연결된다. */
+    @Test
+    fun searchDirectoryKindsUseTypedCurrentSources() {
+        val viewer = member()
+        val writer = member()
+        val other = member()
+        val searchKey = "탐색일괄테스트"
+        sql.update("UPDATE app.profile SET name='검색 작가',bio=?,public_metadata=?::jsonb WHERE user_id=?", searchKey, """{"handle":"searchhiddenhandle"}""", writer.second)
+        sql.update("UPDATE app.profile SET bio=? WHERE user_id=?", searchKey, other.second)
+        sql.update("INSERT INTO app.publication(id,name,bio) VALUES(?,'공개 Publication',?)", writer.second, searchKey)
+        sql.update("INSERT INTO app.publication(id,name,bio,active) VALUES(?,'비활성 Publication',?,false)", UUID.randomUUID(), searchKey)
+        val topic = topic(1253)
+        val off = topic(1254, active = false)
+        val searchKeyOnly = topic(1255)
+        sql.update("UPDATE app.topic SET name=? WHERE id IN (?,?)", searchKey, topic, off)
+        sql.update("UPDATE app.topic SET publishing_search_key=? WHERE id=?", searchKey, searchKeyOnly)
+        val pinned = story(writer.second)
+        pin("writer", writer.second, pinned, 300)
+        follow(viewer.first, "writer", writer.second)
+        place("writer", other.second, 300)
+        val newer = newList(other.first, "$searchKey 다른 목록")
+        val list = newList(writer.first, "$searchKey 공개 목록")
+        newList(writer.first, "$searchKey 개인 목록", "private")
+        sql.update("INSERT INTO app.list_item(list_id,story_id,incarnation,position) VALUES(?,?,?,0)", list, pinned, UUID.randomUUID())
+        place("list", list, 300)
+        val people = ok(call(searchPath("people", searchKey), viewer.first))["items"]
+        assertEquals(listOf(other.second, writer.second).map(UUID::toString), people.map { it["identity"]["id"].asText() })
+        assertEquals(ok(call("/v1/identities/writer/${writer.second}", viewer.first)), people.last())
+        assertEquals(listOf(pinned.toString()), people.last()["pinnedStoryIds"].map(JsonNode::asText))
+        assertEquals(1, people.last()["followers"].asInt())
+        assertTrue(ids(ok(call(searchPath("people", "searchhiddenhandle")))).isEmpty())
+        val publications = ok(call(searchPath("publications", searchKey), viewer.first))["items"]
+        assertEquals(ok(call("/v1/identities/publication/${writer.second}", viewer.first)), publications.single())
+        assertEquals(listOf(topic.toString()), ids(ok(call(searchPath("topics", searchKey), viewer.first))))
+        val lists = ok(call(searchPath("lists", searchKey), viewer.first))
+        assertEquals(listOf(list, newer).map(UUID::toString), ids(lists))
+        assertEquals(ok(call("/v1/lists/$list?view=public", viewer.first)), lists["items"].first())
+        block(viewer.first, writer.second, true, 0)
+        assertEquals(other.second.toString(), ok(call(searchPath("people", searchKey), viewer.first))["items"].single()["identity"]["id"].asText())
+        assertEquals(publications, ok(call(searchPath("publications", searchKey), viewer.first))["items"])
+        assertEquals(listOf(newer.toString()), ids(ok(call(searchPath("lists", searchKey), viewer.first))))
+    }
+
+    /** 세 탐색 경로의 전송 조건과 장애 및 조회 전후 무변경을 확인한다. */
+    @Test
+    fun browseTransportFailureAndSideEffects() {
+        val viewer = member()
+        val search = searchPath("stories", "조회조건표본")
+        val paths = listOf("/v1/feed", "/v1/explore", search)
+        val before = databaseFootprint()
+        for (path in paths) {
+            ok(call(path, viewer.first))
+            expect(call(path, input = "{}"), 400, "VALIDATION_FAILED")
+            expect(call(path, bearer = "invalid"), 401, "AUTH_INVALID")
+            expect(call(path, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+            expect(call(path + (if ("?" in path) "&" else "?") + "unknown=1"), 400, "VALIDATION_FAILED")
+        }
+        expect(call("/v1/feed?view=latest"), 400, "VALIDATION_FAILED")
+        expect(call("/v1/feed?limit=0"), 400, "VALIDATION_FAILED")
+        expect(call("/v1/feed?cursor=bogus"), 400, "INVALID_CURSOR")
+        expect(call("/v1/search?kind=topics"), 400, "VALIDATION_FAILED")
+        expect(call("/v1/search?q=topic"), 400, "VALIDATION_FAILED")
+        expect(call("/v1/search?kind=all&q="), 400, "VALIDATION_FAILED")
+        expect(call("$search&q="), 400, "VALIDATION_FAILED")
+        expect(call(searchPath("stories", "😀".repeat(51))), 400, "VALIDATION_FAILED")
+        for (query in listOf("", " \uFEFF\u00a0", "😀".repeat(50))) {
+            val page = ok(call(searchPath("topics", query), viewer.first))
+            assertEquals(0, page["total"].asInt())
+            assertTrue(page["items"].isEmpty)
+            assertTrue(page["nextCursor"].isNull)
+        }
+        admin("REVOKE SELECT ON app.block FROM foundation_runtime")
+        try {
+            for (path in paths) expect(call(path, viewer.first), 503, "FILTER_UNAVAILABLE", "later")
+        } finally {
+            admin("GRANT SELECT ON app.block TO foundation_runtime")
+        }
+        val sourceFailures = listOf("discovery_placement" to "/v1/explore", "published_revision" to search)
+        for ((table, path) in sourceFailures) {
+            admin("REVOKE SELECT ON app.$table FROM foundation_runtime")
+            try {
+                expect(call(path, viewer.first), 503, "WRITE_RETRY_REQUIRED", "later")
+            } finally {
+                admin("GRANT SELECT ON app.$table TO foundation_runtime")
+            }
+        }
+        assertEquals(before, databaseFootprint())
+    }
+
+    /** 진행 중 Following과 후속 cursor가 Follow 및 공개 상태 변경을 섞지 않는다. */
+    @Test
+    fun homeFeedUsesOneSnapshotAcrossFollowAndVisibilityChange() {
+        val viewer = member()
+        val author = member()
+        val first = story(author.second)
+        val second = story(author.second)
+        browsePlace("following_seed", "story", first, 350)
+        browsePlace("following_seed", "story", second, 351)
+        follow(viewer.first, "writer", author.second)
+        val path = "/v1/feed?view=following&limit=1"
+        val during = overlap("SELECT id,target_kind,coalesce(writer_id,publication_id,topic_id,story_id,list_id)", { ok(call(path, viewer.first)) }) {
+            follow(viewer.first, "writer", author.second, false, 1)
+            sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", second)
+        }
+        assertEquals(listOf(first.toString()), ids(during))
+        assertEquals(2, during["total"].asInt())
+        assertEquals("unlisted", sql.queryForObject("SELECT visibility FROM app.story WHERE id=?", String::class.java, second))
+        expect(call("$path&cursor=${during["nextCursor"].asText()}", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        assertTrue(ids(ok(call(path, viewer.first))).isEmpty())
+    }
+
+    /** 탐색 섹션과 추천은 진행 중 차단 커밋 뒤에도 동일한 이전 읽기 시점을 사용한다. */
+    @Test
+    fun exploreKeepsSectionsAndRecommendationsOnOneSnapshot() {
+        val viewer = member()
+        val author = member()
+        val item = story(author.second)
+        browsePlace("trending", "story", item, 350)
+        browsePlace("suggested_writers", "writer", author.second, 350)
+        try {
+            val during = overlap("SELECT id,name,catalog_position,version FROM app.topic WHERE active", { ok(call("/v1/explore", viewer.first)) }) {
+                block(viewer.first, author.second, true, 0)
+            }
+            assertTrue(during["trending"].any { it["id"].asText() == item.toString() })
+            assertTrue(during["writers"].any { it["target"]["id"].asText() == author.second.toString() })
+            val current = ok(call("/v1/explore", viewer.first))
+            assertFalse(current["trending"].any { it["id"].asText() == item.toString() })
+            assertFalse(current["writers"].any { it["target"]["id"].asText() == author.second.toString() })
+        } finally {
+            sql.update("DELETE FROM app.discovery_placement WHERE context_kind='global' AND slot IN ('trending','suggested_writers') AND position=350")
+        }
+    }
+
+    /** 진행 중 검색은 현재 revision 과거 시점과 후속 공개 집합을 구분한다. */
+    @Test
+    fun searchUsesCurrentRevisionAcrossCommitAndCursor() {
+        val viewer = member()
+        val author = member()
+        val term = "검색리비전스냅샷"
+        val first = story(author.second, kind = "written", publishedAt = "2026-12-02T00:00:00Z", body = term)
+        val old = story(author.second, kind = "written", publishedAt = "2026-12-01T00:00:00Z", body = term)
+        val revision = UUID.randomUUID()
+        val path = "${searchPath("stories", term)}&limit=1"
+        val during = overlap("SELECT DISTINCT author_id FROM app.story WHERE visibility='public' AND kind='written'", { ok(call(path, viewer.first)) }) {
+            sql.update("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes) SELECT ?,story_id,2,kind,title,jsonb_set(payload,'{body}',to_jsonb('새 원문'::text)),presentation,decode(repeat('01',32),'hex'),reading_minutes FROM app.published_revision WHERE story_id=? AND revision_number=1", revision, old)
+            sql.update("UPDATE app.story SET current_revision_id=? WHERE id=?", revision, old)
+        }
+        assertEquals(listOf(first.toString()), ids(during))
+        assertEquals(2, during["total"].asInt())
+        assertEquals(revision, sql.queryForObject("SELECT current_revision_id FROM app.story WHERE id=?", UUID::class.java, old))
+        expect(call("$path&cursor=${during["nextCursor"].asText()}", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        assertEquals(1, ok(call(path, viewer.first))["total"].asInt())
+        assertEquals(listOf(old.toString()), ids(ok(call(searchPath("stories", "새 원문"), viewer.first))))
+    }
+
+    /** 공개 신원 검색은 후보 수를 늘려도 제품 JDBC 호출을 항목별 반복하지 않는다. */
+    @Test
+    fun searchPublicProfilesUsesBulkReadsAcrossPages() {
+        val viewer = member()
+        val needle = "신원일괄검색표본"
+        val first = member()
+        sql.update("UPDATE app.profile SET bio=? WHERE user_id=?", needle, first.second)
+        val path = "${searchPath("people", needle)}&limit=20"
+        ReadingJdbcObservation.queries.set(0)
+        assertEquals(1, ok(call(path, viewer.first))["total"].asInt())
+        val one = ReadingJdbcObservation.queries.get()
+        repeat(24) {
+            val item = member()
+            sql.update("UPDATE app.profile SET bio=? WHERE user_id=?", needle, item.second)
+        }
+        ReadingJdbcObservation.queries.set(0)
+        val response = call(path, viewer.first)
+        val many = ReadingJdbcObservation.queries.get()
+        val firstPage = ok(response)
+        assertEquals(one, many)
+        assertTrue(one > 0)
+        assertEquals(25, firstPage["total"].asInt())
+        assertEquals(20, firstPage["items"].size())
+        val last = ok(call("$path&cursor=${firstPage["nextCursor"].asText()}", viewer.first))
+        assertEquals(5, last["items"].size())
+        assertTrue(last["nextCursor"].isNull)
+        assertEquals(25, (firstPage["items"].toList() + last["items"].toList()).map { it["identity"]["id"].asText() }.distinct().size)
+        println("Discovery people search: one=$one many=$many bytes=${response.body().toByteArray(Charsets.UTF_8).size}")
+    }
+
+    /** 보관 정책 글이 다음 페이지에 있어도 첫 페이지부터 검색 결과 수를 숨긴다. */
+    @Test
+    fun reviewSearchCountUsesArchivedLeveledCardsAcrossPages() {
+        val writer = member()
+        val term = "정책카드표시검토"
+        val written = story(writer.second, kind = "written", publishedAt = "2026-12-02T00:00:00Z", title = "$term 최신")
+        val path = "${searchPath("stories", term)}&limit=1"
+        assertTrue(ok(call(path))["showTotal"].asBoolean())
+
+        val archive = story(writer.second, kind = "leveled", title = "$term 보관", body = "수준별본문전용표본")
+        val first = ok(call(path))
+        assertEquals(listOf(written.toString()), ids(first))
+        assertEquals(2, first["total"].asInt())
+        assertFalse(first["showTotal"].asBoolean())
+        val second = ok(call("$path&cursor=${first["nextCursor"].asText()}"))
+        assertEquals(listOf(archive.toString()), ids(second))
+        assertEquals("leveled", second["items"][0]["kind"].asText())
+        assertEquals(2, second["total"].asInt())
+        assertFalse(second["showTotal"].asBoolean())
+        assertTrue(ids(ok(call(searchPath("stories", "수준별본문전용표본")))).isEmpty())
+    }
+
+    /** 검색은 숫자와 문장부호가 있는 그리스어 대문자 시그마를 FE와 같이 소문자화한다. */
+    @Test
+    fun reviewSearchMatchesEcmaScriptFinalSigma() {
+        val writer = member()
+        val numeric = story(writer.second, title = "AΣ1X")
+        val underscore = story(writer.second, title = "AΣ_Π")
+        val punctuation = story(writer.second, title = "AΣ.Π")
+        val dotted = story(writer.second, title = "İ표본")
+        assertEquals(setOf(numeric.toString(), underscore.toString()), ids(ok(call(searchPath("stories", "AΣ")))).toSet())
+        assertEquals(listOf(punctuation.toString()), ids(ok(call(searchPath("stories", "aσ.")))))
+        assertEquals(listOf(dotted.toString()), ids(ok(call(searchPath("stories", "i\u0307표본")))))
+    }
+
+    /** 목록 검색의 후속 커서는 저장 표시와 공개 수명 변경에 함께 반응한다. */
+    @Test
+    fun reviewSearchListCursorUsesSavedStateAndPublicEpoch() {
+        val owner = member()
+        val viewer = member()
+        val term = "검색목록수명검토"
+        val anchor = newList(owner.first, "$term 앞 목록")
+        val changing = newList(owner.first, "$term 변경 목록")
+        place("list", anchor, 512)
+        val path = "${searchPath("lists", term)}&limit=1"
+        val initial = ok(call(path, viewer.first))
+        assertEquals(listOf(anchor.toString()), ids(initial))
+        val originalCursor = initial["nextCursor"].asText()
+        val second = ok(call("$path&cursor=$originalCursor", viewer.first))["items"].single()
+        assertEquals(changing.toString(), second["id"].asText())
+        val epoch = second["publicEpoch"].asLong()
+        val save = """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"saved":true,"expectedPublicEpoch":$epoch}"""
+        ok(call("/v1/me/saved-lists/$changing", viewer.first, method = "PUT", input = save))
+        expect(call("$path&cursor=$originalCursor", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        val savedCursor = ok(call(path, viewer.first))["nextCursor"].asText()
+        assertTrue(ok(call("$path&cursor=$savedCursor", viewer.first))["items"].single()["saved"].asBoolean())
+
+        listVisibility(owner.first, changing, "private", second["metadataVersion"].asInt())
+        expect(call("$path&cursor=$savedCursor", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        assertEquals(1, ok(call(path, owner.first))["total"].asInt())
+        listVisibility(owner.first, changing, "public", second["metadataVersion"].asInt() + 1)
+        val reopened = ok(call(searchPath("lists", term), viewer.first))["items"].last()
+        assertEquals(changing.toString(), reopened["id"].asText())
+        assertEquals(epoch + 1, reopened["publicEpoch"].asLong())
+        assertFalse(reopened["saved"].asBoolean())
+        assertEquals(1, reopened["savedVersion"].asInt())
+        assertEquals(0, reopened["saveCount"].asInt())
+        assertEquals(ok(call("/v1/lists/$changing?view=public", viewer.first)), reopened)
+    }
+
+    /** 사람 검색의 회원 일괄 조회는 각 작가의 현재 구간과 기준 월을 따로 보존한다. */
+    @Test
+    fun reviewSearchMembershipBatchKeepsWriterPeriodsAndUnavailableStateSeparate() {
+        val viewer = member()
+        val friend = member()
+        val standard = member()
+        val free = member()
+        val term = "검색회원구간검토"
+        sql.update("UPDATE app.profile SET bio=? WHERE user_id IN (?,?,?)", term, friend.second, standard.second, free.second)
+        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id) VALUES(?,?,repeat('j',43)),(?,?,repeat('k',43))", friend.second, UUID.randomUUID(), standard.second, UUID.randomUUID())
+        verifiedPeriod(friend.second, "member", "2026-04-01", "2026-10-01", false)
+        verifiedPeriod(friend.second, "friend", "2026-10-01", "2099-01-01", true)
+        verifiedPeriod(standard.second, "member", "2026-09-01", "2099-01-01", true)
+        val path = searchPath("people", term)
+        val items = ok(call(path, viewer.first))["items"].associateBy { it["identity"]["id"].asText() }
+        val friendAccess = items.getValue(friend.second.toString())["membership"]
+        assertTrue(friendAccess["friend"].asBoolean())
+        assertEquals("2026-04", friendAccess["memberSince"].asText())
+        assertEquals("2026-10", friendAccess["friendSince"].asText())
+        val standardAccess = items.getValue(standard.second.toString())["membership"]
+        assertTrue(standardAccess["member"].asBoolean())
+        assertFalse(standardAccess["friend"].asBoolean())
+        assertEquals("2026-09", standardAccess["memberSince"].asText())
+        assertFalse(items.getValue(free.second.toString())["membership"]["member"].asBoolean())
+
+        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id,last_error_code) VALUES(?,?,repeat('l',43),'synthetic-failure')", free.second, UUID.randomUUID())
+        expect(call(path, viewer.first), 503, "MEMBERSHIP_UNAVAILABLE", "later")
+        block(viewer.first, free.second, true, 0)
+        assertEquals(setOf(friend.second.toString(), standard.second.toString()), ok(call(path, viewer.first))["items"].map { it["identity"]["id"].asText() }.toSet())
+    }
+
+    /** 검색 원문을 query 값으로 전송하여 실제 HTTP 역변환을 거친다. */
+    private fun searchPath(kind: String, query: String): String = "/v1/search?kind=$kind&q=${URLEncoder.encode(query, Charsets.UTF_8)}"
+
+    /** 여러 공개 탐색 경로에서 카탈로그의 명시 배치를 합성 원본으로 준비한다. */
+    private fun browsePlace(slot: String, kind: String, id: UUID, position: Int) {
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,slot,target_kind,${kind}_id,position) VALUES(?,'global',?,?,?,?)", UUID.randomUUID(), slot, kind, id, position)
+    }
+
     /** 숨김 명령과 scope를 동일한 인증 세션에서 실행한다. */
     private fun hide(subject: UUID, story: UUID) {
         val scope = UUID.randomUUID()
@@ -1120,15 +1563,21 @@ class PublicIdentityApiIntegrationTest {
     }
 
     /** 이미 발행된 합성 카드와 현재 revision을 같은 커밋으로 준비한다. */
-    private fun story(author: UUID, publication: UUID? = null, kind: String = "reference", visibility: String = "public", publishedAt: String? = null): UUID {
+    private fun story(author: UUID, publication: UUID? = null, kind: String = "reference", visibility: String = "public", publishedAt: String? = null, title: String = "합성 제목", body: String = "본문", subtitle: String? = null, sourceName: String? = null): UUID {
         val id = UUID.randomUUID()
         val revision = UUID.randomUUID()
-        val payload = if (kind == "written") {
-            """{"schemaVersion":3,"version":0,"title":"합성 제목","body":"본문","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}"""
-        } else {
-            """{"blocks":[{"kind":"text","text":"본문","bold":false,"highlight":null}]}"""
+        val payload = when (kind) {
+            "written" -> """{"schemaVersion":3,"version":0,"title":${mapper.writeValueAsString(title)},"body":${mapper.writeValueAsString(body)},"blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}"""
+            "leveled" -> """{"facts":[${mapper.writeValueAsString(body)}],"interpretation":[]}"""
+            else -> """{"blocks":[{"kind":"text","text":${mapper.writeValueAsString(body)},"bold":false,"highlight":null}]}"""
         }
-        val presentation = if (kind == "written") "{}" else """{"bodyCoverage":"captured","interactionLabels":{"claps":30,"roots":20,"evidenceRef":"synthetic"}}"""
+        val presentation = mapper.createObjectNode()
+        if (kind != "written") {
+            presentation.put("bodyCoverage", "captured")
+            presentation.putObject("interactionLabels").put("claps", 30).put("roots", 20).put("evidenceRef", "synthetic")
+        }
+        subtitle?.let { presentation.put("subtitle", it) }
+        sourceName?.let { presentation.put("sourceName", it) }
         database.admin().use { connection ->
             connection.autoCommit = false
             connection.prepareStatement("INSERT INTO app.story(id,author_id,publication_id,current_revision_id,kind,visibility,published_at) VALUES(?,?,?,?,?,?,?::timestamptz)").use {
@@ -1141,12 +1590,14 @@ class PublicIdentityApiIntegrationTest {
                 it.setString(7, publishedAt)
                 it.executeUpdate()
             }
-            connection.prepareStatement("INSERT INTO app.published_revision(id,story_id,kind,title,payload,presentation,content_hash,reading_minutes) VALUES(?,?,?,'합성 제목',?::jsonb,?::jsonb,decode(repeat('00',32),'hex'),2)").use {
+            connection.prepareStatement("INSERT INTO app.published_revision(id,story_id,kind,title,payload,presentation,content_hash,reading_minutes,personal_passage_enabled) VALUES(?,?,?,?,?::jsonb,?::jsonb,decode(repeat('00',32),'hex'),2,?)").use {
                 it.setObject(1, revision)
                 it.setObject(2, id)
                 it.setString(3, kind)
-                it.setString(4, payload)
-                it.setString(5, presentation)
+                it.setString(4, title)
+                it.setString(5, payload)
+                it.setString(6, presentation.toString())
+                it.setBoolean(7, kind != "leveled")
                 it.executeUpdate()
             }
             connection.commit()
@@ -1199,7 +1650,7 @@ class PublicIdentityApiIntegrationTest {
         if (input != null) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        if (listOf("/v1/identities/", "/v1/topics/", "/v1/curations/").any(uri.path::startsWith)) {
+        if (uri.path in setOf("/v1/feed", "/v1/explore", "/v1/search") || listOf("/v1/identities/", "/v1/topics/", "/v1/curations/").any(uri.path::startsWith)) {
             observations.add(mapOf("path" to uri.path, "query" to uri.rawQuery, "status" to response.statusCode(), "response" to mapper.readTree(response.body())))
         }
         return response
