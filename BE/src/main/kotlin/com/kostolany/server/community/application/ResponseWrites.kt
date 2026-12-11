@@ -14,6 +14,15 @@ import java.util.UUID
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 class ResponseWrites(private val repository: ResponseWriteRepository) {
+    /** 개별 숨김의 승인 버전과 응답 조회 버전을 함께 확정한다. */
+    fun visibility(id: UUID, discussion: UUID, hidden: Boolean) = repository.visibility(id, discussion, hidden)
+
+    /** 최초 생성의 버전 하나와 후속 상태 승인의 증가를 분리한다. */
+    fun state(id: UUID, state: String, version: Long) = repository.state(id, state, version)
+
+    /** 승인된 단일 반응과 조회 버전만 변경하고 응답 본문 버전은 유지한다. */
+    fun react(actor: UUID, id: UUID, discussion: UUID, active: Boolean) = repository.react(actor, id, discussion, active)
+
     /** 활성 반응의 버전 상한은 정렬된 행 잠금 이후 판정한다. */
     fun lockActiveReactions(id: UUID): List<Long> = repository.lockActiveReactions(id)
 

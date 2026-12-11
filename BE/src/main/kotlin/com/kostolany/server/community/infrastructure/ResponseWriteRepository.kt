@@ -11,6 +11,23 @@ import java.util.UUID
 /** 대상과 토론 잠금을 확보한 호출자의 거래에서 응답 원본만 변경한다. */
 @Repository
 class ResponseWriteRepository(private val jdbc: JdbcTemplate) {
+    /** 개별 숨김만 변경하고 자식 원본과 본문 편집 시각 및 반응을 유지한다. */
+    fun visibility(id: UUID, discussion: UUID, hidden: Boolean) {
+        check(jdbc.update("UPDATE app.response SET hidden=?,version=version+1 WHERE id=? AND discussion_id=?", hidden, id, discussion) == 1)
+        changed(discussion)
+    }
+
+    /** 상태 승인은 토론 상태 버전만 바꾸고 응답 조회 버전과 원본을 보존한다. */
+    fun state(id: UUID, state: String, version: Long) {
+        check(jdbc.update("UPDATE app.discussion SET state=?,version=? WHERE id=?", state, version, id) == 1)
+    }
+
+    /** 응답과 토론 잠금 아래 개인 반응의 최소 버전 표식을 보존한다. */
+    fun react(actor: UUID, id: UUID, discussion: UUID, active: Boolean) {
+        jdbc.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,?,1) ON CONFLICT(actor_id,response_id) DO UPDATE SET active=EXCLUDED.active,version=response_reaction.version+1", actor, id, active)
+        changed(discussion)
+    }
+
     /** 같은 단계의 반응 행은 actor 식별자 순서로 잠그고 비활성 표식은 변경하지 않는다. */
     fun lockActiveReactions(id: UUID): List<Long> = jdbc.queryForList("SELECT version FROM app.response_reaction WHERE response_id=? AND active ORDER BY actor_id FOR NO KEY UPDATE", Long::class.java, id)
 

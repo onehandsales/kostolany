@@ -63,6 +63,1295 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 본인 응답 삭제 후 과거 숨김은 최소 삭제 표식만 확인하고 현재 관리권 철회도 다시 판정한다. */
+    @Test
+    fun moderationOwnDeletedResultAndRevokedManagement() {
+        val owner = member()
+        val successor = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val id = fixtureResponse(discussion, owner.second)
+        val input = visibilityInput(1, true)
+        body(call(owner.first, "/v1/responses/$id/visibility", input))
+        body(call(owner.first, "/v1/responses/$id/visibility", visibilityInput(2, false)))
+        body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(1, "hidden")))
+        body(deleteResponse(owner.first, id, 3))
+        val before = discussionRows()
+        val replay = body(call(owner.first, "/v1/responses/$id/visibility", input))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(2, replay["appliedVersion"].asInt())
+        assertEquals("deleted", replay["current"]["status"].asText())
+        assertEquals(id.toString(), replay["current"]["id"].asText())
+        assertEquals(2, replay["current"].size())
+        assertEquals(0, body(call(owner.first, "/v1/discussions/story/$article/hidden-responses"))["items"].size())
+        error(call(owner.first, "/v1/responses/$id/visibility", visibilityInput(4, false)), 409, "RESPONSE_REMOVED")
+        error(call(owner.first, "/v1/responses/$id"), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(before, discussionRows())
+        sql.update("UPDATE app.story SET author_id=? WHERE id=?", successor.second, article)
+        val restricted = body(call(owner.first, "/v1/responses/$id/visibility", input))
+        assertTrue(restricted["replayed"].asBoolean())
+        assertEquals("unavailable", restricted["current"]["status"].asText())
+        assertEquals(2, restricted["current"].size())
+        assertEquals(before, discussionRows())
+    }
+
+    /** 무행의 최초 상태 생성도 지연 commit 실패에서 사라지고 같은 명령으로 안전하게 재확인한다. */
+    @Test
+    fun moderationInitialStateDeferredCommitRecovery() {
+        for (state in listOf("open", "hidden")) {
+            val owner = member()
+            val article = story(owner.second).first
+            val input = stateInput(0, state)
+            val path = "/v1/discussions/story/$article"
+            val before = discussionRows()
+            admin("CREATE FUNCTION app.initial_state_reject() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic initial state failure''; END'; CREATE CONSTRAINT TRIGGER initial_state_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.command_kind='community.discussion.state') EXECUTE FUNCTION app.initial_state_reject()")
+            try {
+                val failure = call(owner.first, "$path/state", input)
+                error(failure, 500, "INTERNAL_ERROR")
+                assertEquals("checkOperation", mapper.readTree(failure.body())["retry"].asText())
+            } finally {
+                admin("DROP TRIGGER initial_state_reject ON app.command_receipt; DROP FUNCTION app.initial_state_reject()")
+            }
+            assertEquals(before, discussionRows())
+            val virtual = body(call(owner.first, path))
+            assertTrue(virtual["id"].isNull)
+            assertEquals(0, virtual["version"].asInt())
+            assertEquals(0, virtual["responsesVersion"].asInt())
+            val created = body(call(owner.first, "$path/state", input))
+            assertFalse(created["replayed"].asBoolean())
+            assertEquals(1, created["appliedVersion"].asInt())
+            assertEquals(state, created["current"]["value"]["state"].asText())
+            body(call(owner.first, "$path/state", stateInput(1, "closed")))
+            val confirmed = body(call(owner.first, "$path/state", input))
+            assertTrue(confirmed["replayed"].asBoolean())
+            assertEquals(created["current"]["value"]["id"], confirmed["current"]["value"]["id"])
+            assertEquals("closed", confirmed["current"]["value"]["state"].asText())
+            assertEquals(2, confirmed["current"]["value"]["version"].asInt())
+            assertEquals(0, confirmed["current"]["value"]["responsesVersion"].asInt())
+        }
+    }
+
+    /** 숨김 관리 조회와 차단 및 프로필 변경이 겹쳐도 원문 집합과 표시 snapshot이 섞이지 않는다. */
+    @Test
+    fun moderationHiddenSnapshotAcrossBlockAndProfileCommit() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        repeat(2) { fixtureResponse(discussion, writer.second, hidden = true) }
+        val path = "/v1/discussions/story/$article/hidden-responses?limit=1"
+        val before = body(call(owner.first, path))
+        val ready = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                "SELECT id FROM app.response WHERE discussion_id" to {
+                    ready.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                },
+            )
+            val pending = pool.submit<HttpResponse<String>> { call(owner.first, path) }
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            assertFalse(pending.isDone)
+            body(block(owner.first, writer.second, 0, true))
+            sql.update("UPDATE app.profile SET name='변경된 공개 이름',version=version+1 WHERE user_id=?", writer.second)
+            release.countDown()
+            assertEquals(before, body(pending.get(15, TimeUnit.SECONDS)))
+        } finally {
+            release.countDown()
+            com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        error(call(owner.first, "$path&cursor=${before["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+        val current = body(call(owner.first, path))
+        assertEquals(2, current["total"].asInt())
+        assertEquals("변경된 공개 이름", current["items"][0]["author"]["name"].asText())
+        assertEquals(before["items"][0]["id"], current["items"][0]["id"])
+        assertNotEquals(before["snapshot"], current["snapshot"])
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.response WHERE discussion_id=? AND hidden AND version=1", Int::class.java, discussion))
+    }
+
+    /** 세 관리 명령은 receipt와 응답 구성 및 지연 commit 실패에서 원본 전체를 복구한다. */
+    @Test
+    fun moderationAtomicFailurePoints() {
+        for (action in listOf("react", "state", "visibility")) {
+            for (phase in listOf("receipt", "projection", "commit")) {
+                val owner = member()
+                val article = story(owner.second).first
+                val discussion = fixtureDiscussion("story", article)
+                val id = fixtureResponse(discussion, member().second)
+                val path = moderationPath(action, article, id)
+                val input = moderationInput(action, if (action == "react") 0 else 1, true)
+                val kind = if (action == "state") "community.discussion.state" else "community.response.$action"
+                val before = discussionRows()
+                val table = if (action == "react") "response_reaction" else "profile"
+                val effect = if (phase == "projection") "REVOKE SELECT ON app.$table FROM foundation_runtime; RETURN NEW;" else "RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic management failure'';"
+                admin("CREATE FUNCTION app.management_reject() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS 'BEGIN $effect END'")
+                val trigger = if (phase == "commit") "CREATE CONSTRAINT TRIGGER management_reject AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED" else "CREATE TRIGGER management_reject ${if (phase == "projection") "AFTER" else "BEFORE"} INSERT ON app.command_receipt"
+                admin("$trigger FOR EACH ROW WHEN (NEW.command_kind='$kind') EXECUTE FUNCTION app.management_reject()")
+                try {
+                    error(
+                        call(owner.first, path, input),
+                        if (phase == "projection") 503 else 500,
+                        if (phase == "projection") {
+                            if (action == "react") "COUNT_UNAVAILABLE" else "WRITE_RETRY_REQUIRED"
+                        } else {
+                            "INTERNAL_ERROR"
+                        },
+                    )
+                    assertTrue(sql.queryForObject("SELECT has_table_privilege('foundation_runtime','app.$table','SELECT')", Boolean::class.java)!!)
+                } finally {
+                    admin("DROP TRIGGER management_reject ON app.command_receipt; DROP FUNCTION app.management_reject(); GRANT SELECT ON app.$table TO foundation_runtime")
+                }
+                assertEquals(before, discussionRows())
+                assertFalse(body(call(owner.first, path, input))["replayed"].asBoolean())
+                assertTrue(body(call(owner.first, path, input))["replayed"].asBoolean())
+            }
+        }
+    }
+
+    /** 관리 네 경로는 공통 인증과 엄격한 전송 정책을 실제 HTTP에서 적용한다. */
+    @Test
+    fun moderationAuthenticationAndTransport() {
+        val owner = member()
+        val article = story(owner.second).first
+        val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+        for (action in listOf("react", "state", "visibility", "hidden")) {
+            val path = moderationPath(action, article, id)
+            val input = if (action == "hidden") null else moderationInput(action, if (action == "react") 0 else 1, true)
+            error(call(authUser(), path, input), 409, "ACCOUNT_NOT_INITIALIZED")
+            for (kind in listOf("service", "anonymous", "missingSession", "badSession")) assertTrue(call(owner.first, path, input, signed = token(owner.first, kind)).statusCode() in setOf(401, 403))
+            error(call(owner.first, path, input, signed = "bad"), 401, "AUTH_INVALID")
+            error(call(null, path, input), 401, "AUTH_REQUIRED")
+            error(call(owner.first, "$path?role=owner&role=owner", input), 400, "VALIDATION_FAILED")
+            error(call(owner.first, path.replace(if (action in setOf("state", "hidden")) article.toString() else id.toString(), "bad"), input), 400, "VALIDATION_FAILED")
+            if (input != null) {
+                error(call(owner.first, path, input + " ".repeat(65536)), 413, "PAYLOAD_TOO_LARGE")
+                val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(owner.first)}").header("Content-Type", "text/plain").PUT(HttpRequest.BodyPublishers.ofString(input)).build()
+                error(client.send(request, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+            }
+        }
+    }
+
+    /** 같은 operation의 다른 의도는 실제 경쟁에서도 하나만 확정되고 명령 종류별 키는 독립된다. */
+    @Test
+    fun moderationOperationConflictsAndKinds() {
+        for (action in listOf("react", "state", "visibility")) {
+            val owner = member()
+            val article = story(owner.second).first
+            val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+            val path = moderationPath(action, article, id)
+            val operation = UUID.randomUUID()
+            val expected = if (action == "react") 0L else 1L
+            val responses = concurrent(owner.second, listOf({ call(owner.first, path, moderationInput(action, expected, true, operation)) }, { call(owner.first, path, moderationInput(action, expected, false, operation)) }))
+            assertEquals(listOf(200, 409), responses.map { it.statusCode() }.sorted())
+            error(responses.single { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT")
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, owner.second, operation))
+        }
+        val owner = member()
+        val article = story(owner.second).first
+        val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+        val operation = UUID.randomUUID()
+        for (action in listOf("react", "state", "visibility")) body(call(owner.first, moderationPath(action, article, id), moderationInput(action, if (action == "react") 0 else 1, true, operation)))
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND operation_id=?", Int::class.java, owner.second, operation))
+        val another = fixtureResponse(checkNotNull(sql.queryForObject("SELECT id FROM app.discussion WHERE story_id=?", UUID::class.java, article)), member().second)
+        error(call(owner.first, "/v1/responses/$another/my-reaction", reactionInput(0, true, operation)), 409, "OPERATION_CONFLICT")
+    }
+
+    /** 서로 다른 회원의 동시 반응은 타인 actor 잠금 없이 정확한 합계와 독립 버전을 만든다. */
+    @Test
+    fun moderationMultipleReactors() {
+        val owner = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val id = fixtureResponse(discussion, owner.second)
+        val actors = List(4) { member() }
+        val pool = Executors.newFixedThreadPool(actors.size)
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.createStatement().use { it.execute("SELECT id FROM app.story WHERE id='$article' FOR NO KEY UPDATE") }
+                    val futures = actors.map { actor -> pool.submit<HttpResponse<String>> { call(actor.first, "/v1/responses/$id/my-reaction", reactionInput(0, true)) } }
+                    awaitLocks(guard, actors.size)
+                    assertTrue(futures.none { it.isDone })
+                    guard.commit()
+                    futures.forEach { assertEquals(1, body(it.get(15, TimeUnit.SECONDS))["appliedVersion"].asInt()) }
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(4, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=? AND active AND version=1", Int::class.java, id))
+        assertEquals(4, body(call(null, "/v1/responses/$id"))["response"]["reaction"]["total"].asInt())
+        assertEquals(4, sql.queryForObject("SELECT responses_version FROM app.discussion WHERE id=?", Int::class.java, discussion))
+    }
+
+    /** 닫힘과 새 작성 및 편집은 실제 원본 잠금 순서에 따라 승인 여부를 결정한다. */
+    @Test
+    fun moderationStateOrderedWithWrites() {
+        for (action in listOf("create", "edit")) {
+            for (stateFirst in listOf(false, true)) {
+                val owner = member()
+                val writer = member()
+                val article = story(owner.second).first
+                val id = fixtureResponse(fixtureDiscussion("story", article), writer.second)
+
+                /** 상태 명령은 응답 집합 버전으로 CAS하지 않는다. */
+                val state = { call(owner.first, "/v1/discussions/story/$article/state", stateInput(1, "closed")) }
+
+                /** 직접 작성자 명령은 현재 토론 상태를 잠금 뒤 확인한다. */
+                val write = { if (action == "create") call(writer.first, "/v1/discussions/story/$article/responses", responseCreateInput(), "POST") else call(writer.first, "/v1/responses/$id", responseEditInput(1), "PATCH") }
+                val pair = if (stateFirst) ordered("discussion", "UPDATE", "WHEN (NEW.state='closed')", state, write) else ordered("response", if (action == "create") "INSERT" else "UPDATE", "", write, state)
+                body(pair.first)
+                if (stateFirst) error(pair.second, 409, "RESPONSE_NOT_WRITABLE") else body(pair.second)
+                assertEquals("closed", sql.queryForObject("SELECT state FROM app.discussion WHERE story_id=?", String::class.java, article))
+                assertEquals(if (!stateFirst && action == "edit") 2 else 1, sql.queryForObject("SELECT version FROM app.response WHERE id=?", Int::class.java, id))
+            }
+        }
+    }
+
+    /** 부모와 자식의 독립 숨김 명령은 각 항목 버전을 보존하며 해제도 서로를 덮지 않는다. */
+    @Test
+    fun moderationIndependentParentChildRace() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val parent = fixtureResponse(discussion, writer.second)
+        val child = fixtureResponse(discussion, writer.second, parent)
+        for ((expected, hidden) in listOf(1L to true, 2L to false)) {
+            val results = concurrent(owner.second, listOf({ call(owner.first, "/v1/responses/$parent/visibility", visibilityInput(expected, hidden)) }, { call(owner.first, "/v1/responses/$child/visibility", visibilityInput(expected, hidden)) }))
+            results.forEach { assertEquals(expected + 1, body(it)["appliedVersion"].asLong()) }
+            assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.response WHERE discussion_id=? AND hidden=? AND version=?", Int::class.java, discussion, hidden, expected + 1))
+        }
+        assertEquals(4, sql.queryForObject("SELECT responses_version FROM app.discussion WHERE id=?", Int::class.java, discussion))
+        assertEquals(1, body(call(null, "/v1/responses/$parent/replies"))["items"].size())
+    }
+
+    /** 반응과 차단 및 목록 공개 철회는 실제 선행 잠금에 따라 승인되고 replay는 다시 쓰지 않는다. */
+    @Test
+    fun moderationReactionOrderedAccessRevocation() {
+        for (change in listOf("block", "private", "delete")) {
+            for (changeFirst in listOf(false, true)) {
+                val owner = member()
+                val actor = member()
+                val list = fixtureList(owner.second)
+                val id = fixtureResponse(fixtureDiscussion("list", list), owner.second)
+                val input = reactionInput(0, true)
+
+                /** 개인 반응은 목록과 현재 차단을 잠금 뒤 재확인한다. */
+                val react = { call(actor.first, "/v1/responses/$id/my-reaction", input) }
+
+                /** 접근 철회는 기존 제품 명령으로 실행한다. */
+                val revoke = {
+                    when (change) {
+                        "block" -> block(actor.first, owner.second, 0, true)
+                        "private" -> visibility(owner.first, list, 1, "private")
+                        else -> deleteList(owner.first, list, 1)
+                    }
+                }
+                val result = if (changeFirst) ordered(if (change == "block") "block" else "story_list", if (change == "block") "INSERT" else "UPDATE", "", revoke, react) else ordered("response_reaction", "INSERT", "", react, revoke)
+                body(result.first)
+                if (changeFirst) error(result.second, 404, "RESOURCE_UNAVAILABLE") else body(result.second)
+                assertEquals(if (changeFirst) 0 else 1, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE actor_id=? AND response_id=? AND active", Int::class.java, actor.second, id))
+                if (!changeFirst) {
+                    val replay = body(react())
+                    assertTrue(replay["replayed"].asBoolean())
+                    assertEquals("unavailable", replay["current"]["status"].asText())
+                }
+            }
+        }
+    }
+
+    /** 목록 삭제와 관리 명령은 같은 대상 잠금 아래 확정되고 삭제 후 원문을 반환하지 않는다. */
+    @Test
+    fun moderationManagementOrderedDeletion() {
+        for (action in listOf("state", "visibility")) {
+            for (deleteFirst in listOf(false, true)) {
+                val owner = member()
+                val list = fixtureList(owner.second)
+                val id = fixtureResponse(fixtureDiscussion("list", list), member().second)
+                val path = if (action == "state") "/v1/discussions/list/$list/state" else "/v1/responses/$id/visibility"
+                val input = moderationInput(action, 1, true)
+
+                /** 관리 명령은 목록을 변경하지 않고 토론 소유권만 소비한다. */
+                val manage = { call(owner.first, path, input) }
+
+                /** 목록 삭제는 관리 결과 공개도 철회한다. */
+                val remove = { deleteList(owner.first, list, 1) }
+                val result = if (deleteFirst) ordered("story_list", "UPDATE", "", remove, manage) else ordered(if (action == "state") "discussion" else "response", "UPDATE", "", manage, remove)
+                body(result.first)
+                if (deleteFirst) error(result.second, 404, "RESOURCE_UNAVAILABLE") else body(result.second)
+                if (!deleteFirst) assertEquals("unavailable", body(manage())["current"]["status"].asText())
+                assertTrue(sql.queryForObject("SELECT deleted_at IS NOT NULL FROM app.story_list WHERE id=?", Boolean::class.java, list)!!)
+            }
+        }
+    }
+
+    /** 일반과 관리 페이지는 실제 명령이 겹쳐도 한 snapshot을 유지하고 후속 cursor는 변경을 거절한다. */
+    @Test
+    fun moderationReadSnapshotsOverlapCommands() {
+        for (hidden in listOf(false, true)) {
+            for (action in listOf("react", "state", "visibility")) {
+                val owner = member()
+                val writer = member()
+                val article = story(owner.second).first
+                val discussion = fixtureDiscussion("story", article)
+                val id = fixtureResponse(discussion, writer.second)
+                fixtureResponse(discussion, writer.second)
+                fixtureResponse(discussion, writer.second, hidden = true)
+                fixtureResponse(discussion, writer.second, hidden = true)
+                val path = "/v1/discussions/story/$article/" + (if (hidden) "hidden-responses?limit=1" else "responses?sort=recent&limit=1")
+                val before = body(call(owner.first, path))
+                val ready = java.util.concurrent.CountDownLatch(1)
+                val release = java.util.concurrent.CountDownLatch(1)
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(
+                        "WITH RECURSIVE excluded" to {
+                            ready.countDown()
+                            check(release.await(15, TimeUnit.SECONDS))
+                        },
+                    )
+                    val pending = pool.submit<HttpResponse<String>> { call(owner.first, path) }
+                    assertTrue(ready.await(5, TimeUnit.SECONDS))
+                    assertFalse(pending.isDone)
+                    body(call(owner.first, moderationPath(action, article, id), moderationInput(action, if (action == "react") 0 else 1, true)))
+                    release.countDown()
+                    assertEquals(before, body(pending.get(15, TimeUnit.SECONDS)))
+                    error(call(owner.first, "$path&cursor=${before["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+                    assertNotEquals(before["snapshot"], body(call(owner.first, path))["snapshot"])
+                } finally {
+                    release.countDown()
+                    com.kostolany.reading.ReadingJdbcObservation.beforeNextQuery.set(null)
+                    pool.shutdownNow()
+                    assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                }
+            }
+        }
+    }
+
+    /** 실제 관리 명령은 카드의 루트 수를 바꾸며 보관 숫자와 개인 차단은 독립적으로 유지한다. */
+    @Test
+    fun moderationConnectsCardsAndOwnerBlock() {
+        val owner = member()
+        val writer = member()
+        val base = story(owner.second).first
+        val article = story(owner.second, presentation = """{"bodyCoverage":"captured","interactionLabels":{"claps":12,"roots":90,"evidenceRef":"synthetic"}}""").first
+        val list = fixtureList(owner.second)
+        body(add(owner.first, list, article, 1))
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,context_story_id,slot,target_kind,story_id,position) VALUES(?,'story',?,'related','story',?,0)", UUID.randomUUID(), base, article)
+        val discussion = fixtureDiscussion("story", article)
+        val id = fixtureResponse(discussion, writer.second)
+        fixtureResponse(discussion, writer.second, id)
+        /** 실제 루트와 보관 표시를 두 카드 경로에서 함께 확인한다. */
+        fun counts(expected: Int) {
+            val related = body(call(null, "/v1/stories/$base/related-stories?section=related"))["items"][0]
+            val stored = body(call(null, "/v1/lists/$list/items"))["items"][0]["story"]
+            for (card in listOf(related, stored)) {
+                assertEquals(expected, card["rootResponses"].asInt())
+                assertEquals(90, card["referenceDisplay"]["roots"].asInt())
+            }
+        }
+        counts(1)
+        body(call(owner.first, "/v1/responses/$id/visibility", visibilityInput(1, true)))
+        counts(0)
+        body(call(owner.first, "/v1/responses/$id/visibility", visibilityInput(2, false)))
+        counts(1)
+        body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(1, "hidden")))
+        counts(0)
+        body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(2, "open")))
+        body(block(owner.first, writer.second, 0, true))
+        counts(1)
+        assertEquals(0, body(call(owner.first, "/v1/discussions/story/$article"))["rootCount"].asInt())
+        assertEquals(1, body(call(null, "/v1/discussions/story/$article"))["rootCount"].asInt())
+    }
+
+    /** 반응 상한은 응답과 상태 버전 상한과 독립되며 다른 actor의 같은 operation도 격리한다. */
+    @Test
+    fun moderationIndependentVersionsAndActorKeys() {
+        val owner = member()
+        val writer = member()
+        val other = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val id = fixtureResponse(discussion, writer.second)
+        sql.update("UPDATE app.discussion SET version=9007199254740991 WHERE id=?", discussion)
+        sql.update("UPDATE app.response SET version=9007199254740991 WHERE id=?", id)
+        val operation = UUID.randomUUID()
+        for (actor in listOf(owner, other)) assertEquals(1, body(call(actor.first, "/v1/responses/$id/my-reaction", reactionInput(0, true, operation)))["appliedVersion"].asInt())
+        assertEquals(2, sql.queryForObject("SELECT responses_version FROM app.discussion WHERE id=?", Int::class.java, discussion))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE command_kind='community.response.react' AND operation_id=?", Int::class.java, operation))
+        assertEquals(9007199254740991L, sql.queryForObject("SELECT version FROM app.response WHERE id=?", Long::class.java, id))
+    }
+
+    /** 관리 명령은 기존 개인 저장과 측정 및 알림 원본을 변경하지 않는다. */
+    @Test
+    fun moderationPreservesOtherBusinessData() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second)
+        val reading = UUID.fromString(body(call(owner.first, "/v1/me/lists"))["items"][0]["id"].asText())
+        val item = body(add(owner.first, reading, article.first, 1))["current"]["value"]["item"]
+        body(note(owner.first, reading, article.first, UUID.fromString(item["incarnation"].asText()), 1, "보존 메모"))
+        body(highlight(owner.first, highlightInput(article, 0)))
+        body(visit(owner.first, historyContext(owner.first, article.first)))
+        val lifetime = scope(owner.first)
+        body(call(owner.first, "/v1/me/hidden-stories/${article.first}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$lifetime"}"""))
+        body(call(owner.first, "/v1/me/mutes/writer/${writer.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        val id = fixtureResponse(fixtureDiscussion("story", article.first), writer.second)
+        val tables = listOf("app_user", "profile", "reading_preference", "display_preference", "onboarding_progress", "story", "published_revision", "story_list", "list_item", "list_item_removal", "saved_list", "library_undo_scope", "follow", "mute", "block", "hidden_story", "highlight", "reading_history", "history_story_boundary", "library_user_state", "measurement_receipt", "recognized_measurement", "clap_contribution", "notification_preference", "notification", "delivery_attempt", "notification_account_state")
+        val before = tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) }
+        for (action in listOf("react", "state", "visibility")) body(call(owner.first, moderationPath(action, article.first, id), moderationInput(action, if (action == "react") 0 else 1, true)))
+        body(call(owner.first, moderationPath("hidden", article.first, id)))
+        assertEquals(before, tables.associateWith { table -> sql.queryForObject("SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb)::text FROM app.$table t", String::class.java) })
+    }
+
+    /** 관리 경로도 제한된 재시도와 잠금 timeout을 적용하고 부분 변경이나 실패 receipt를 남기지 않는다. */
+    @Test
+    fun moderationRetryBudgetAndTimeout() {
+        for (action in listOf("react", "state", "visibility")) {
+            for (state in listOf("40P01", "40001")) {
+                for (always in listOf(false, true)) {
+                    val owner = member()
+                    val article = story(owner.second).first
+                    val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+                    val path = moderationPath(action, article, id)
+                    val input = moderationInput(action, if (action == "react") 0 else 1, true)
+                    val before = discussionRows()
+                    admin("CREATE SEQUENCE app.management_retry_attempt; CREATE FUNCTION app.management_retry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS 'BEGIN IF nextval(''app.management_retry_attempt'') <= ${if (always) 2 else 1} THEN RAISE EXCEPTION USING ERRCODE=''$state'', MESSAGE=''synthetic retry''; END IF; RETURN NEW; END'; CREATE TRIGGER management_retry BEFORE INSERT ON app.command_receipt FOR EACH ROW EXECUTE FUNCTION app.management_retry()")
+                    try {
+                        val result = call(owner.first, path, input)
+                        if (always) {
+                            error(result, 503, "WRITE_RETRY_REQUIRED")
+                            assertEquals(before, discussionRows())
+                        } else {
+                            body(result)
+                        }
+                        db.admin().use { c ->
+                            c.createStatement().use { q ->
+                                q.executeQuery("SELECT last_value FROM app.management_retry_attempt").use { r ->
+                                    assertTrue(r.next())
+                                    assertEquals(2, r.getInt(1))
+                                }
+                            }
+                        }
+                    } finally {
+                        admin("DROP TRIGGER management_retry ON app.command_receipt; DROP FUNCTION app.management_retry(); DROP SEQUENCE app.management_retry_attempt")
+                    }
+                    assertEquals(!always, body(call(owner.first, path, input))["replayed"].asBoolean())
+                }
+            }
+        }
+        val owner = member()
+        val article = story(owner.second).first
+        val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+        val before = discussionRows()
+        db.admin().use { guard ->
+            guard.autoCommit = false
+            try {
+                guard.createStatement().use { it.execute("SELECT id FROM app.story WHERE id='$article' FOR NO KEY UPDATE") }
+                for (action in listOf("react", "state", "visibility")) error(call(owner.first, moderationPath(action, article, id), moderationInput(action, if (action == "react") 0 else 1, true)), 503, "WRITE_RETRY_REQUIRED")
+            } finally {
+                guard.rollback()
+            }
+        }
+        assertEquals(before, discussionRows())
+    }
+
+    /** 성공 응답 미소비 후 같은 operation은 최신 결과를 확인하며 후속 의도를 되돌리지 않는다. */
+    @Test
+    fun moderationDiscardedResponseRecovery() {
+        for (action in listOf("react", "state", "visibility")) {
+            val owner = member()
+            val article = story(owner.second).first
+            val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+            val path = moderationPath(action, article, id)
+            val expected = if (action == "react") 0L else 1L
+            val input = moderationInput(action, expected, true)
+            val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).header("Authorization", "Bearer ${token(owner.first)}").header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(input)).build()
+            assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+            assertTrue(body(call(owner.first, path, input))["replayed"].asBoolean())
+            body(call(owner.first, path, moderationInput(action, expected + 1, false)))
+            val current = body(call(owner.first, path, input))
+            assertEquals(expected + 1, current["appliedVersion"].asLong())
+            assertEquals(expected + 2, current["current"]["value"]["version"].asLong())
+            val field = when (action) {
+                "react" -> "active"
+                "state" -> "state"
+                else -> "hidden"
+            }
+            assertEquals(if (action == "state") "open" else "false", current["current"]["value"][field].asText())
+        }
+    }
+
+    /** 현재 관리권 철회는 이전 cursor와 성공 current를 제한하며 Publication 권한을 새로 만들지 않는다. */
+    @Test
+    fun moderationCurrentOwnershipAndPublication() {
+        val owner = member()
+        val next = member()
+        val writer = member()
+        val list = fixtureList(owner.second)
+        val discussion = fixtureDiscussion("list", list)
+        val id = fixtureResponse(discussion, writer.second)
+        val input = visibilityInput(1, true)
+        val state = stateInput(1, "hidden")
+        body(call(owner.first, "/v1/responses/$id/visibility", input))
+        fixtureResponse(discussion, writer.second, hidden = true)
+        body(call(owner.first, "/v1/discussions/list/$list/state", state))
+        val page = body(call(owner.first, "/v1/discussions/list/$list/hidden-responses?limit=1"))
+        sql.update("UPDATE app.story_list SET owner_user_id=? WHERE id=?", next.second, list)
+        error(call(owner.first, "/v1/discussions/list/$list/hidden-responses?limit=1&cursor=${page["nextCursor"].asText()}"), 403, "ACTION_NOT_ALLOWED")
+        assertEquals("unavailable", body(call(owner.first, "/v1/responses/$id/visibility", input))["current"]["status"].asText())
+        assertEquals("unavailable", body(call(owner.first, "/v1/discussions/list/$list/state", state))["current"]["status"].asText())
+        assertEquals(2, body(call(next.first, "/v1/discussions/list/$list/hidden-responses"))["items"].size())
+        val publication = UUID.randomUUID()
+        val published = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'합성 출판',?)", publication, "management-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 목록','출판 목록','','public')", published, publication)
+        val response = fixtureResponse(fixtureDiscussion("list", published), writer.second)
+        body(call(owner.first, "/v1/responses/$response/my-reaction", reactionInput(0, true)))
+        error(call(owner.first, "/v1/responses/$response/visibility", visibilityInput(1, true)), 403, "ACTION_NOT_ALLOWED")
+        error(call(owner.first, "/v1/discussions/list/$published/state", stateInput(1, "closed")), 403, "ACTION_NOT_ALLOWED")
+        error(call(owner.first, "/v1/discussions/list/$published/hidden-responses"), 403, "ACTION_NOT_ALLOWED")
+    }
+
+    /** Story 소유 원본이 잠금 대기 중 바뀌면 현재 접근을 다시 판정하고 과거 성공은 원문 없이 확인한다. */
+    @Test
+    fun moderationStoryAccessChangesWhileWaiting() {
+        for (action in listOf("react", "state", "visibility")) {
+            for (replay in listOf(false, true)) {
+                val owner = member()
+                val replacement = member()
+                val article = story(owner.second).first
+                val id = fixtureResponse(fixtureDiscussion("story", article), member().second)
+                val path = moderationPath(action, article, id)
+                val input = moderationInput(action, if (action == "react") 0 else 1, true)
+                if (replay) body(call(owner.first, path, input))
+                body(block(owner.first, replacement.second, 0, true))
+                val before = discussionRows()
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    db.admin().use { guard ->
+                        guard.autoCommit = false
+                        try {
+                            guard.prepareStatement("UPDATE app.story SET author_id=? WHERE id=?").use { q ->
+                                q.setObject(1, replacement.second)
+                                q.setObject(2, article)
+                                q.executeUpdate()
+                            }
+                            val pending = pool.submit<HttpResponse<String>> { call(owner.first, path, input) }
+                            awaitLocks(guard, 1)
+                            assertFalse(pending.isDone)
+                            guard.commit()
+                            val result = pending.get(15, TimeUnit.SECONDS)
+                            if (replay) {
+                                val value = body(result)
+                                assertTrue(value["replayed"].asBoolean())
+                                assertEquals("unavailable", value["current"]["status"].asText())
+                                assertFalse(value["current"].has("value"))
+                            } else {
+                                error(result, 404, "RESOURCE_UNAVAILABLE")
+                            }
+                        } finally {
+                            guard.rollback()
+                        }
+                    }
+                } finally {
+                    pool.shutdownNow()
+                    assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                }
+                assertEquals(before, discussionRows())
+                assertEquals(replacement.second, sql.queryForObject("SELECT author_id FROM app.story WHERE id=?", UUID::class.java, article))
+            }
+        }
+    }
+
+    /** 관리 cursor를 일반 루트나 답글에 재사용해 숨김 원문을 노출할 수 없다. */
+    @Test
+    fun moderationCursorCannotCrossReadModes() {
+        val owner = member()
+        val article = story(owner.second).first
+        val discussion = fixtureDiscussion("story", article)
+        val parent = fixtureResponse(discussion, owner.second)
+        fixtureResponse(discussion, owner.second, parent)
+        repeat(2) { fixtureResponse(discussion, owner.second, hidden = true) }
+        val hiddenPath = "/v1/discussions/story/$article/hidden-responses?limit=1"
+        val before = discussionRows()
+        val cursor = body(call(owner.first, hiddenPath))["nextCursor"].asText()
+        error(call(owner.first, "/v1/discussions/story/$article/responses?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(owner.first, "/v1/responses/$parent/replies?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        assertEquals(before, discussionRows())
+    }
+
+    /** 시험의 네 제품 경로를 같은 실제 대상 식별자로 구성한다. */
+    private fun moderationPath(action: String, story: UUID, response: UUID): String = when (action) {
+        "react" -> "/v1/responses/$response/my-reaction"
+        "visibility" -> "/v1/responses/$response/visibility"
+        "state" -> "/v1/discussions/story/$story/state"
+        "hidden" -> "/v1/discussions/story/$story/hidden-responses"
+        else -> error("unknown synthetic action")
+    }
+
+    /** 시험 명령은 API별 기대 버전과 원하는 상태를 구분한다. */
+    private fun moderationInput(action: String, version: Long, enabled: Boolean, operation: UUID = UUID.randomUUID()): String = when (action) {
+        "react" -> reactionInput(version, enabled, operation)
+        "state" -> stateInput(version, if (enabled) "closed" else "open", operation)
+        "visibility" -> visibilityInput(version, enabled, operation)
+        else -> error("unknown synthetic action")
+    }
+
+    /** 관리 조회는 명시 숨김만 반환하며 전체 숨김과 차단 및 자식 파생 표시를 구분한다. */
+    @Test
+    fun moderationHiddenExactSetAndPayload() {
+        val owner = member()
+        val writer = member()
+        val reader = member()
+        val article = story(owner.second)
+        val path = "/v1/discussions/story/${article.first}/hidden-responses"
+        val emptyBefore = discussionRows()
+        assertTrue(body(call(owner.first, path))["items"].isEmpty)
+        assertEquals(emptyBefore, discussionRows())
+        val d = fixtureDiscussion("story", article.first, "hidden")
+        val parent = fixtureResponse(d, writer.second, hidden = true)
+        fixtureResponse(d, reader.second, parent)
+        val child = fixtureResponse(d, reader.second, parent, hidden = true)
+        fixtureResponse(d, writer.second)
+        fixtureResponse(d, writer.second, deleted = true)
+        sql.update("INSERT INTO app.response_quote(response_id,story_id,revision_id,representation,start_utf16,end_utf16,text) VALUES(?,?,?,'body',0,2,'본문')", child, article.first, article.second)
+        sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,true,4)", owner.second, child)
+        sql.update("UPDATE app.response SET reference_display='{\"baselineClaps\":12,\"evidenceRef\":\"synthetic\"}' WHERE id=?", child)
+        body(block(owner.first, writer.second, 0, true))
+        val before = discussionRows()
+        val page = body(call(owner.first, path))
+        assertEquals(setOf(parent.toString(), child.toString()), page["items"].map { it["id"].asText() }.toSet())
+        val row = page["items"].first { it["id"].asText() == child.toString() }
+        assertEquals(parent.toString(), row["parentId"].asText())
+        assertEquals("본문", row["quote"]["text"].asText())
+        assertEquals(12, row["referenceClaps"].asInt())
+        assertEquals(1, row["reaction"]["total"].asInt())
+        assertEquals(4, row["reaction"]["version"].asInt())
+        assertTrue(row["reaction"]["active"].asBoolean())
+        assertEquals(0, row["childCount"].asInt())
+        for (field in listOf("canReply", "canEdit", "canDelete")) assertFalse(row[field].asBoolean())
+        assertEquals(before, discussionRows())
+        error(call(writer.first, path), 403, "ACTION_NOT_ALLOWED")
+        assertTrue(body(call(reader.first, "/v1/discussions/story/${article.first}/responses"))["items"].isEmpty)
+    }
+
+    /** 관리 페이지는 생성 시각 역순과 식별자 동률 순서 및 서명 문맥을 고정한다. */
+    @Test
+    fun moderationHiddenPagesAndInvalidation() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second).first
+        val d = fixtureDiscussion("story", article)
+        val ids = (1..3).map { fixtureResponse(d, writer.second, hidden = true) }.sortedBy { it.toString() }
+        sql.update("UPDATE app.response SET created_at='2026-12-01T00:00:00Z' WHERE discussion_id=?", d)
+        val path = "/v1/discussions/story/$article/hidden-responses?limit=1"
+        var next = path
+        val found = mutableListOf<String>()
+        repeat(3) {
+            val page = body(call(owner.first, next))
+            assertEquals(3, page["total"].asInt())
+            found.add(page["items"][0]["id"].asText())
+            if (it == 2) assertTrue(page["nextCursor"].isNull) else next = "$path&cursor=${page["nextCursor"].asText()}"
+        }
+        assertEquals(ids.map { it.toString() }, found)
+        val cursor = body(call(owner.first, path))["nextCursor"].asText()
+        error(call(owner.first, "$path&cursor=${cursor}x"), 400, "INVALID_CURSOR")
+        error(call(owner.first, path.replace("limit=1", "limit=2") + "&cursor=$cursor"), 400, "INVALID_CURSOR")
+        val another = story(owner.second).first
+        error(call(owner.first, "/v1/discussions/story/$another/hidden-responses?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(call(writer.first, "$path&cursor=$cursor"), 403, "ACTION_NOT_ALLOWED")
+        for (change in listOf("profile", "reaction", "block", "state", "unhide")) {
+            val old = body(call(owner.first, path))
+            when (change) {
+                "profile" -> sql.update("UPDATE app.profile SET name='현재 관리 이름',version=version+1 WHERE user_id=?", writer.second)
+                "reaction" -> sql.update("INSERT INTO app.response_reaction(actor_id,response_id,active,version) VALUES(?,?,true,1)", owner.second, ids[2])
+                "block" -> body(block(owner.first, writer.second, 0, true))
+                "state" -> body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(1, "hidden")))
+                else -> body(call(owner.first, "/v1/responses/${ids[0]}/visibility", visibilityInput(1, false)))
+            }
+            error(call(owner.first, "$path&cursor=${old["nextCursor"].asText()}"), 409, "COLLECTION_CHANGED")
+        }
+        val current = body(call(owner.first, path))["items"][0]
+        assertEquals("현재 관리 이름", current["author"]["name"].asText())
+    }
+
+    /** 관리 조회의 인증과 입력 및 목록 소유권은 과거 cursor와 무관하게 현재 판정한다. */
+    @Test
+    fun moderationHiddenAuthenticationAndQuery() {
+        val owner = member()
+        val id = fixtureList(owner.second)
+        val path = "/v1/discussions/list/$id/hidden-responses"
+        error(call(null, path), 401, "AUTH_REQUIRED")
+        error(call(owner.first, path, signed = "broken"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (query in listOf("limit=0", "limit=101", "limit=1.5", "limit=", "limit=2&limit=2", "cursor=", "cursor=null", "sort=recent", "owner=${owner.second}")) error(call(owner.first, "$path?$query"), 400, "VALIDATION_FAILED")
+        error(call(owner.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        val d = fixtureDiscussion("list", id)
+        fixtureResponse(d, member().second, hidden = true)
+        assertEquals(1, body(call(owner.first, path))["items"].size())
+        body(call(owner.first, "/v1/lists/$id", method = "DELETE", headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1")))
+        error(call(owner.first, path), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 현재 프로필과 필터 및 반응 조회 장애는 빈 관리 목록으로 숨기지 않는다. */
+    @Test
+    fun moderationHiddenFailuresDoNotWrite() {
+        val owner = member()
+        val id = story(owner.second).first
+        fixtureResponse(fixtureDiscussion("story", id), member().second, hidden = true)
+        val path = "/v1/discussions/story/$id/hidden-responses"
+        val before = discussionRows()
+        for (table in listOf("response", "response_reaction", "profile", "block")) {
+            admin("REVOKE SELECT ON app.$table FROM foundation_runtime")
+            try {
+                assertEquals(503, call(owner.first, path).statusCode())
+            } finally {
+                admin("GRANT SELECT ON app.$table TO foundation_runtime")
+            }
+            assertEquals(before, discussionRows())
+        }
+        assertEquals(1, body(call(owner.first, path))["items"].size())
+    }
+
+    /** 숨김 후보는 본문 전체를 운반하지 않고 선택 페이지를 일괄 투영하며 응답 한도를 지킨다. */
+    @Test
+    fun moderationHiddenBatchPlanAndBound() {
+        val owner = member()
+        val writer = member()
+        val id = story(owner.second).first
+        val d = fixtureDiscussion("story", id)
+        fixtureResponse(d, writer.second, hidden = true)
+        val path = "/v1/discussions/story/$id/hidden-responses?limit=100"
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        body(call(owner.first, path))
+        val small = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        sql.update("INSERT INTO app.response(id,discussion_id,author_id,body,hidden) SELECT gen_random_uuid(),?,?,'관리 원문',true FROM generate_series(1,99)", d, writer.second)
+        com.kostolany.reading.ReadingJdbcObservation.queries.set(0)
+        assertEquals(100, body(call(owner.first, path))["items"].size())
+        val large = com.kostolany.reading.ReadingJdbcObservation.queries.get()
+        assertEquals(small, large)
+        assertTrue(large in 1..20)
+        val plan = sql.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) SELECT id FROM app.response WHERE discussion_id=? AND hidden AND NOT deleted ORDER BY id", String::class.java, d)
+        java.nio.file.Files.writeString(java.nio.file.Path.of("build/reports/discussion-management-query-plan.json"), mapper.writeValueAsString(mapOf("oneResponseQueries" to small, "hundredResponseQueries" to large, "candidateCount" to 100, "plan" to mapper.readTree(plan))))
+        sql.update("UPDATE app.response SET body=repeat('가',5000) WHERE discussion_id=?", d)
+        try {
+            error(call(owner.first, path), 413, "PAYLOAD_TOO_LARGE")
+        } finally {
+            sql.update("UPDATE app.response SET body='관리 원문' WHERE discussion_id=?", d)
+        }
+    }
+
+    /** 숨김 관리 조회는 actor 배타 잠금 없이 미확정 원문과 겹친 이전 snapshot을 읽는다. */
+    @Test
+    fun moderationHiddenReadOverlapsUncommittedRows() {
+        val owner = member()
+        val article = story(owner.second).first
+        val id = fixtureResponse(fixtureDiscussion("story", article), owner.second, hidden = true)
+        val path = "/v1/discussions/story/$article/hidden-responses"
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { writer ->
+                writer.autoCommit = false
+                try {
+                    writer.prepareStatement("UPDATE app.response SET hidden=false,version=version+1 WHERE id=?").use { q ->
+                        q.setObject(1, id)
+                        q.executeUpdate()
+                    }
+                    writer.prepareStatement("SELECT id FROM app.app_user WHERE id=? FOR UPDATE").use { q ->
+                        q.setObject(1, owner.second)
+                        q.executeQuery().close()
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { call(owner.first, path) }
+                    assertEquals(1, body(pending.get(5, TimeUnit.SECONDS))["items"].size())
+                    assertTrue(sql.queryForObject("SELECT hidden FROM app.response WHERE id=?", Boolean::class.java, id)!!)
+                    writer.commit()
+                } finally {
+                    writer.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertTrue(body(call(owner.first, path))["items"].isEmpty)
+    }
+
+    /** 숨김은 원문과 인용 및 반응을 보존하고 해제 뒤 과거 요청이 다시 숨기지 않는다. */
+    @Test
+    fun moderationVisibilityPreservesPayloadAndReplay() {
+        val owner = member()
+        val writer = member()
+        val article = story(owner.second)
+        val d = fixtureDiscussion("story", article.first)
+        val id = fixtureResponse(d, writer.second)
+        sql.update("INSERT INTO app.response_quote(response_id,story_id,revision_id,representation,start_utf16,end_utf16,text) VALUES(?,?,?,'body',0,2,'본문')", id, article.first, article.second)
+        sql.update("UPDATE app.response SET reference_display='{\"baselineClaps\":77,\"evidenceRef\":\"synthetic\"}' WHERE id=?", id)
+        body(call(owner.first, "/v1/responses/$id/my-reaction", reactionInput(0, true)))
+        val before = body(call(owner.first, "/v1/responses/$id"))["response"]
+        val path = "/v1/responses/$id/visibility"
+        val hide = visibilityInput(1, true)
+        val hidden = body(call(owner.first, path, hide))["current"]["value"]
+        for (field in listOf("body", "quote", "author", "parentId", "createdAt", "editedAt", "reaction", "referenceClaps", "relevance")) assertEquals(before[field], hidden[field])
+        assertTrue(hidden["hidden"].asBoolean())
+        assertFalse(hidden["canReply"].asBoolean())
+        error(call(writer.first, "/v1/responses/$id"), 404, "RESOURCE_UNAVAILABLE")
+        body(call(owner.first, path, visibilityInput(2, true)))
+        body(call(owner.first, path, visibilityInput(3, false)))
+        val replay = body(call(owner.first, path, hide))
+        assertEquals(2, replay["appliedVersion"].asInt())
+        assertEquals(4, replay["current"]["value"]["version"].asInt())
+        assertFalse(replay["current"]["value"]["hidden"].asBoolean())
+        assertEquals(4, sql.queryForObject("SELECT responses_version FROM app.discussion WHERE id=?", Int::class.java, d))
+        error(call(owner.first, path, hide.replace("true", "false")), 409, "OPERATION_CONFLICT")
+        body(deleteResponse(writer.first, id, 4))
+        assertEquals("unavailable", body(call(owner.first, path, hide))["current"]["status"].asText())
+        error(call(owner.first, path, visibilityInput(5, false)), 409, "RESPONSE_REMOVED")
+    }
+
+    /** 차단과 전체 숨김 및 부모 자식의 개별 숨김을 서로 독립적으로 유지한다. */
+    @Test
+    fun moderationVisibilityParentChildAndBlock() {
+        val owner = member()
+        val writer = member()
+        val reader = member()
+        val article = story(owner.second).first
+        val d = fixtureDiscussion("story", article)
+        val parent = fixtureResponse(d, writer.second)
+        val child = fixtureResponse(d, reader.second, parent)
+        body(block(owner.first, writer.second, 0, true))
+        body(call(owner.first, "/v1/responses/$parent/visibility", visibilityInput(1, true)))
+        assertFalse(sql.queryForObject("SELECT hidden FROM app.response WHERE id=?", Boolean::class.java, child)!!)
+        body(call(owner.first, "/v1/responses/$child/visibility", visibilityInput(1, true)))
+        body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(1, "hidden")))
+        val shown = body(call(owner.first, "/v1/responses/$parent/visibility", visibilityInput(2, false)))["current"]["value"]
+        assertEquals("합성 응답", shown["body"].asText())
+        assertFalse(shown["canReply"].asBoolean())
+        body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(2, "open")))
+        error(call(owner.first, "/v1/responses/$parent"), 404, "RESOURCE_UNAVAILABLE")
+        body(call(reader.first, "/v1/responses/$parent"))
+        error(call(reader.first, "/v1/responses/$child"), 404, "RESOURCE_UNAVAILABLE")
+        assertTrue(sql.queryForObject("SELECT hidden FROM app.response WHERE id=?", Boolean::class.java, child)!!)
+        body(call(owner.first, "/v1/responses/$child/visibility", visibilityInput(2, false)))
+        body(call(reader.first, "/v1/responses/$child"))
+        error(call(owner.first, "/v1/responses/$child"), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 작성자와 관리자를 구분하고 필수 입력과 비삭제 조건을 실제 경계에서 검사한다. */
+    @Test
+    fun moderationVisibilityInputAndOwners() {
+        val owner = member()
+        val writer = member()
+        for (kind in listOf("story", "list")) {
+            val target = if (kind == "story") story(owner.second).first else fixtureList(owner.second, "public")
+            val d = fixtureDiscussion(kind, target)
+            val id = fixtureResponse(d, writer.second)
+            val path = "/v1/responses/$id/visibility"
+            val input = visibilityInput(1, true)
+            error(call(null, path, input), 401, "AUTH_REQUIRED")
+            error(call(writer.first, path, input), 403, "ACTION_NOT_ALLOWED")
+            error(call(owner.first, path, input, signed = "broken"), 401, "AUTH_INVALID")
+            for (field in listOf("operationId", "expectedVersion", "hidden")) {
+                val node = mapper.readTree(input).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+                node.remove(field)
+                error(call(owner.first, path, node.toString()), 400, "VALIDATION_FAILED")
+                node.putNull(field)
+                error(call(owner.first, path, node.toString()), 400, "VALIDATION_FAILED")
+            }
+            for (raw in listOf(input.replace("true", "0"), input.replace(":1", ":-1"), input.replace(":1", ":9007199254740992"), input.replace("\"hidden\":", "\"hidden\":false,\"hidden\":"), input.dropLast(1) + ",\"role\":\"owner\"}")) error(call(owner.first, path, raw), 400, "VALIDATION_FAILED")
+            error(call(owner.first, "$path?hidden=true", input), 400, "VALIDATION_FAILED")
+            body(call(owner.first, path, input))
+        }
+    }
+
+    /** 각 버전 상한과 receipt 실패는 숨김과 원문 및 독립 상태 버전을 원자적으로 보존한다. */
+    @Test
+    fun moderationVisibilityCapsAndRollback() {
+        val owner = member()
+        val writer = member()
+        val d = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(d, writer.second)
+        val path = "/v1/responses/$id/visibility"
+        val input = visibilityInput(1, true)
+        val before = discussionRows()
+        admin("REVOKE INSERT ON app.command_receipt FROM foundation_runtime")
+        try {
+            assertEquals(503, call(owner.first, path, input).statusCode())
+        } finally {
+            admin("GRANT INSERT ON app.command_receipt TO foundation_runtime")
+        }
+        assertEquals(before, discussionRows())
+        sql.update("UPDATE app.discussion SET version=9007199254740991,responses_version=9007199254740990 WHERE id=?", d)
+        sql.update("UPDATE app.response SET version=9007199254740990 WHERE id=?", id)
+        val cap = visibilityInput(9007199254740990, true)
+        assertEquals(9007199254740991L, body(call(owner.first, path, cap))["appliedVersion"].asLong())
+        error(call(owner.first, path, visibilityInput(9007199254740991, false)), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(call(owner.first, path, cap))["replayed"].asBoolean())
+        val fresh = fixtureResponse(d, writer.second)
+        error(call(owner.first, "/v1/responses/$fresh/visibility", visibilityInput(1, true)), 409, "VERSION_EXHAUSTED")
+    }
+
+    /** 같은 숨김 요청과 서로 다른 의도는 단일 승인 또는 버전 충돌로 끝난다. */
+    @Test
+    fun moderationVisibilityConcurrency() {
+        val owner = member()
+        val id = fixtureResponse(fixtureDiscussion("story", story(owner.second).first), member().second)
+        val path = "/v1/responses/$id/visibility"
+        val input = visibilityInput(1, true)
+        val same = concurrent(owner.second, listOf({ call(owner.first, path, input) }, { call(owner.first, path, input) }))
+        assertEquals(listOf(false, true), same.map { body(it)["replayed"].asBoolean() }.sorted())
+        val race = concurrent(owner.second, listOf({ call(owner.first, path, visibilityInput(2, false)) }, { call(owner.first, path, visibilityInput(2, true)) }))
+        assertEquals(listOf(200, 409), race.map { it.statusCode() }.sorted())
+        assertEquals(3, sql.queryForObject("SELECT version FROM app.response WHERE id=?", Int::class.java, id))
+    }
+
+    /** 숨김과 기존 편집 삭제 답글 및 반응을 실제 잠금 선행 순서 양쪽에서 연결한다. */
+    @Test
+    fun moderationVisibilityOrderedWrites() {
+        for (action in listOf("edit", "delete", "reply", "react")) {
+            for (hideFirst in listOf(true, false)) {
+                val owner = member()
+                val writer = member()
+                val reader = member()
+                val article = story(owner.second).first
+                val id = fixtureResponse(fixtureDiscussion("story", article), writer.second)
+
+                /** 소유자는 개별 응답의 최초 숨김을 요청한다. */
+                val hide = { call(owner.first, "/v1/responses/$id/visibility", visibilityInput(1, true)) }
+
+                /** 기존 명령은 각각 자기 권한과 원본 버전을 사용한다. */
+                val change = {
+                    when (action) {
+                        "edit" -> call(writer.first, "/v1/responses/$id", responseEditInput(1), "PATCH")
+                        "delete" -> deleteResponse(writer.first, id, 1)
+                        "reply" -> call(reader.first, "/v1/discussions/story/$article/responses", responseCreateInput(parent = id), "POST")
+                        else -> call(reader.first, "/v1/responses/$id/my-reaction", reactionInput(0, true))
+                    }
+                }
+                val result = if (hideFirst) ordered("response", "UPDATE", "WHEN (NEW.hidden)", hide, change) else ordered(if (action == "react") "response_reaction" else "response", if (action in listOf("reply", "react")) "INSERT" else "UPDATE", "", change, hide)
+                body(result.first)
+                when {
+                    hideFirst -> error(result.second, 409, "RESPONSE_NOT_WRITABLE")
+                    action == "edit" -> error(result.second, 409, "VERSION_CONFLICT")
+                    action == "delete" -> error(result.second, 409, "RESPONSE_REMOVED")
+                    else -> body(result.second)
+                }
+                assertEquals(if (action == "reply" && !hideFirst) 1 else 0, sql.queryForObject("SELECT count(*) FROM app.response WHERE parent_id=?", Int::class.java, id))
+                assertEquals(if (action == "react" && !hideFirst) 1 else 0, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=? AND active", Int::class.java, id))
+            }
+        }
+    }
+
+    /** 개별 숨김 입력은 응답 버전과 명시 boolean으로 구성한다. */
+    private fun visibilityInput(version: Long, hidden: Boolean, operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedVersion" to version, "hidden" to hidden))
+
+    /** 가상 토론의 첫 상태 승인과 동일 상태 및 과거 replay는 독립 버전을 유지한다. */
+    @Test
+    fun moderationStateLifecycle() {
+        val owner = member()
+        val article = story(owner.second).first
+        val path = "/v1/discussions/story/$article/state"
+        val open = stateInput(0, "open")
+        val first = body(call(owner.first, path, open))["current"]["value"]
+        assertFalse(first["id"].isNull)
+        assertEquals(1, first["version"].asInt())
+        assertEquals(0, first["responsesVersion"].asInt())
+        val d = UUID.fromString(first["id"].asText())
+        val id = fixtureResponse(d, owner.second, hidden = true)
+        val closed = stateInput(1, "closed")
+        body(call(owner.first, path, closed))
+        assertEquals(3, body(call(owner.first, path, stateInput(2, "closed")))["appliedVersion"].asInt())
+        body(call(owner.first, path, stateInput(3, "hidden")))
+        val hidden = body(call(owner.first, "/v1/discussions/story/$article"))
+        assertTrue(hidden["canManage"].asBoolean())
+        assertFalse(hidden["canWrite"].asBoolean())
+        body(call(owner.first, path, stateInput(4, "open")))
+        val replay = body(call(owner.first, path, closed))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(2, replay["appliedVersion"].asInt())
+        assertEquals("open", replay["current"]["value"]["state"].asText())
+        assertEquals(5, replay["current"]["value"]["version"].asInt())
+        assertEquals(0, replay["current"]["value"]["responsesVersion"].asInt())
+        assertTrue(sql.queryForObject("SELECT hidden FROM app.response WHERE id=?", Boolean::class.java, id)!!)
+        error(call(owner.first, path, closed.replace("closed", "hidden")), 409, "OPERATION_CONFLICT")
+        error(call(owner.first, path, stateInput(1, "open")), 409, "VERSION_CONFLICT")
+    }
+
+    /** 토론 상태는 작성 편집만 제한하며 삭제와 타인 반응은 별도 권한으로 동작한다. */
+    @Test
+    fun moderationStateConnectsWriteExceptions() {
+        for (state in listOf("closed", "hidden")) {
+            val owner = member()
+            val writer = member()
+            val article = story(owner.second).first
+            val d = fixtureDiscussion("story", article)
+            val id = fixtureResponse(d, writer.second)
+            body(call(owner.first, "/v1/discussions/story/$article/state", stateInput(1, state)))
+            error(call(writer.first, "/v1/discussions/story/$article/responses", responseCreateInput(), "POST"), 409, "RESPONSE_NOT_WRITABLE")
+            error(call(writer.first, "/v1/responses/$id", responseEditInput(1), "PATCH"), 409, "RESPONSE_NOT_WRITABLE")
+            body(call(owner.first, "/v1/responses/$id/my-reaction", reactionInput(0, true)))
+            body(deleteResponse(writer.first, id, 1))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=? AND active", Int::class.java, id))
+        }
+    }
+
+    /** 상태 관리권은 typed 대상의 현재 개인 소유권이며 Reading 접근과 Publication을 구분한다. */
+    @Test
+    fun moderationStateTypedOwnersAndInput() {
+        val owner = member()
+        val other = member()
+        val id = story(owner.second).first
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','동일 대상','동일 대상','','public')", id, other.second)
+        val input = stateInput(0, "closed")
+        val path = "/v1/discussions/story/$id/state"
+        error(call(null, path, input), 401, "AUTH_REQUIRED")
+        error(call(other.first, path, input), 403, "ACTION_NOT_ALLOWED")
+        body(call(owner.first, path, input))
+        body(call(other.first, "/v1/discussions/list/$id/state", input))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.discussion WHERE story_id=? OR list_id=?", Int::class.java, id, id))
+        val reading = body(call(owner.first, "/v1/me/lists"))["items"][0]["id"].asText()
+        body(call(owner.first, "/v1/discussions/list/$reading/state", stateInput(0, "hidden")))
+        error(call(other.first, "/v1/discussions/list/$reading/state", stateInput(0, "open")), 404, "RESOURCE_UNAVAILABLE")
+        val publication = UUID.randomUUID()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'관리 불가',?)", publication, "p-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 목록','출판 목록','','public')", list, publication)
+        error(call(owner.first, "/v1/discussions/list/$list/state", stateInput(0, "open")), 403, "ACTION_NOT_ALLOWED")
+        for (field in listOf("operationId", "expectedVersion", "state")) {
+            val node = mapper.readTree(input).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+            node.remove(field)
+            error(call(owner.first, path, node.toString()), 400, "VALIDATION_FAILED")
+            node.putNull(field)
+            error(call(owner.first, path, node.toString()), 400, "VALIDATION_FAILED")
+        }
+        error(call(owner.first, path, input.replace("closed", "deleted")), 400, "VALIDATION_FAILED")
+        error(call(owner.first, path.replace("story", "article"), input), 400, "VALIDATION_FAILED")
+        error(call(owner.first, path, input.dropLast(1) + ",\"owner\":\"fake\"}"), 400, "VALIDATION_FAILED")
+    }
+
+    /** 최초 상태 변경과 최초 작성은 실제 대상 잠금으로 하나의 토론만 만든다. */
+    @Test
+    fun moderationStateFirstCreateOrdered() {
+        for (stateFirst in listOf(true, false)) {
+            val owner = member()
+            val writer = member()
+            val id = story(owner.second).first
+
+            /** 첫 상태 승인은 무행 버전을 기대한다. */
+            val state = { call(owner.first, "/v1/discussions/story/$id/state", stateInput(0, "closed")) }
+
+            /** 첫 응답은 같은 대상 잠금 아래 토론을 생성한다. */
+            val create = { call(writer.first, "/v1/discussions/story/$id/responses", responseCreateInput(), "POST") }
+            val result = if (stateFirst) ordered("discussion", "INSERT", "", state, create) else ordered("discussion", "INSERT", "", create, state)
+            body(result.first)
+            error(result.second, 409, if (stateFirst) "RESPONSE_NOT_WRITABLE" else "VERSION_CONFLICT")
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.discussion WHERE story_id=?", Int::class.java, id))
+        }
+    }
+
+    /** 같은 상태 명령과 같은 버전의 서로 다른 의도는 각각 재확인 또는 충돌로 끝난다. */
+    @Test
+    fun moderationStateConcurrencyAndCaps() {
+        val owner = member()
+        val id = story(owner.second).first
+        val path = "/v1/discussions/story/$id/state"
+        val input = stateInput(0, "open")
+        val repeated = concurrent(owner.second, listOf({ call(owner.first, path, input) }, { call(owner.first, path, input) }))
+        assertEquals(listOf(false, true), repeated.map { body(it)["replayed"].asBoolean() }.sorted())
+        val race = concurrent(owner.second, listOf({ call(owner.first, path, stateInput(1, "closed")) }, { call(owner.first, path, stateInput(1, "hidden")) }))
+        assertEquals(listOf(200, 409), race.map { it.statusCode() }.sorted())
+        sql.update("UPDATE app.discussion SET version=9007199254740990,responses_version=9007199254740991 WHERE story_id=?", id)
+        val cap = stateInput(9007199254740990, "open")
+        assertEquals(9007199254740991L, body(call(owner.first, path, cap))["appliedVersion"].asLong())
+        error(call(owner.first, path, stateInput(9007199254740991, "hidden")), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(call(owner.first, path, cap))["replayed"].asBoolean())
+    }
+
+    /** 첫 상태 저장의 receipt 실패는 가상 토론으로 복구하고 삭제 후 replay는 원문을 숨긴다. */
+    @Test
+    fun moderationStateRollbackAndDeletedTarget() {
+        val owner = member()
+        val id = fixtureList(owner.second)
+        val path = "/v1/discussions/list/$id/state"
+        val input = stateInput(0, "hidden")
+        val before = discussionRows()
+        admin("REVOKE INSERT ON app.command_receipt FROM foundation_runtime")
+        try {
+            assertEquals(503, call(owner.first, path, input).statusCode())
+        } finally {
+            admin("GRANT INSERT ON app.command_receipt TO foundation_runtime")
+        }
+        assertEquals(before, discussionRows())
+        val d = body(call(owner.first, path, input))["current"]["value"]["id"].asText()
+        body(call(owner.first, "/v1/lists/$id", method = "DELETE", headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to "1")))
+        val replay = body(call(owner.first, path, input))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals("unavailable", replay["current"]["status"].asText())
+        assertEquals(d, replay["current"]["id"].asText())
+        error(call(owner.first, path, stateInput(1, "open")), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 토론 상태 명령의 버전과 의도는 명시 필수로 전송한다. */
+    private fun stateInput(version: Long, state: String, operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedVersion" to version, "state" to state))
+
+    /** 단일 반응과 보관 표시 및 세 독립 버전은 재전송과 새 승인에서 구분된다. */
+    @Test
+    fun moderationReactionLifecycle() {
+        val owner = member()
+        val reader = member()
+        val other = member()
+        val d = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(d, owner.second)
+        sql.update("UPDATE app.response SET reference_display='{\"baselineClaps\":99,\"evidenceRef\":\"synthetic\"}' WHERE id=?", id)
+        val path = "/v1/responses/$id/my-reaction"
+        val on = reactionInput(0, true)
+        val first = body(call(reader.first, path, on))
+        assertEquals(1, first["current"]["value"]["total"].asInt())
+        assertTrue(body(call(reader.first, path, on))["replayed"].asBoolean())
+        body(call(other.first, path, reactionInput(0, true)))
+        body(call(reader.first, path, reactionInput(1, true)))
+        body(call(reader.first, path, reactionInput(2, false)))
+        val replay = body(call(reader.first, path, on))
+        assertEquals(1, replay["appliedVersion"].asInt())
+        assertFalse(replay["current"]["value"]["active"].asBoolean())
+        assertEquals(3, replay["current"]["value"]["version"].asInt())
+        assertEquals(1, replay["current"]["value"]["total"].asInt())
+        val current = body(call(reader.first, "/v1/responses/$id"))["response"]
+        assertEquals(99, current["referenceClaps"].asInt())
+        assertEquals(1, current["version"].asInt())
+        assertTrue(current["editedAt"].isNull)
+        assertEquals(4, sql.queryForObject("SELECT responses_version FROM app.discussion WHERE id=?", Int::class.java, d))
+        assertEquals(1, sql.queryForObject("SELECT version FROM app.discussion WHERE id=?", Int::class.java, d))
+        error(call(reader.first, path, on.replace("true", "false")), 409, "OPERATION_CONFLICT")
+        error(call(reader.first, path, reactionInput(1, true)), 409, "VERSION_CONFLICT")
+    }
+
+    /** 필수 타입과 엄격한 인증 및 자기 반응과 삭제 숨김의 오류를 검증한다. */
+    @Test
+    fun moderationReactionInputAndAccess() {
+        val owner = member()
+        val reader = member()
+        val d = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(d, owner.second)
+        val path = "/v1/responses/$id/my-reaction"
+        val input = reactionInput(0, true)
+        error(call(null, path, input), 401, "AUTH_REQUIRED")
+        error(call(reader.first, path, input, signed = "broken"), 401, "AUTH_INVALID")
+        error(call(owner.first, path, input), 403, "SELF_REACTION_NOT_ALLOWED")
+        for (field in listOf("operationId", "expectedContributionVersion", "active")) {
+            val value = mapper.readTree(input).deepCopy<com.fasterxml.jackson.databind.node.ObjectNode>()
+            value.remove(field)
+            error(call(reader.first, path, value.toString()), 400, "VALIDATION_FAILED")
+            value.putNull(field)
+            error(call(reader.first, path, value.toString()), 400, "VALIDATION_FAILED")
+        }
+        for (raw in listOf(input.replace("true", "1"), input.replace("true", "\"true\""), input.replace(":0", ":9007199254740992"), input.replace(":0", ":1.5"), input.replace("\"active\":", "\"active\":false,\"active\":"), input.dropLast(1) + ",\"actor\":\"fake\"}")) error(call(reader.first, path, raw), 400, "VALIDATION_FAILED")
+        error(call(reader.first, "$path?active=true", input), 400, "VALIDATION_FAILED")
+        for ((removed, hidden) in listOf(true to false, false to true)) {
+            val r = fixtureResponse(d, owner.second, deleted = removed, hidden = hidden)
+            error(call(reader.first, "/v1/responses/$r/my-reaction", input), 409, if (removed) "RESPONSE_REMOVED" else "RESPONSE_NOT_WRITABLE")
+        }
+        body(block(reader.first, owner.second, 0, true))
+        error(call(reader.first, path, input), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=?", Int::class.java, id))
+    }
+
+    /** 전체 상태와 조상 표시를 개별 반응 허용 및 현재 결과 공개와 분리한다. */
+    @Test
+    fun moderationReactionClosedHiddenAndAncestor() {
+        val owner = member()
+        val writer = member()
+        val reader = member()
+        val d = fixtureDiscussion("story", story(owner.second).first)
+        val parent = fixtureResponse(d, writer.second, hidden = true)
+        val child = fixtureResponse(d, writer.second, parent)
+        val path = "/v1/responses/$child/my-reaction"
+        val on = reactionInput(0, true)
+        assertEquals("unavailable", body(call(reader.first, path, on))["current"]["status"].asText())
+        sql.update("UPDATE app.response SET hidden=false WHERE id=?", parent)
+        sql.update("UPDATE app.discussion SET state='closed' WHERE id=?", d)
+        assertEquals("available", body(call(reader.first, path, reactionInput(1, false)))["current"]["status"].asText())
+        sql.update("UPDATE app.discussion SET state='hidden' WHERE id=?", d)
+        assertEquals("unavailable", body(call(reader.first, path, reactionInput(2, true)))["current"]["status"].asText())
+        body(block(reader.first, writer.second, 0, true))
+        error(call(reader.first, path, reactionInput(3, false)), 403, "ACTION_NOT_ALLOWED")
+        assertTrue(body(call(reader.first, path, on))["replayed"].asBoolean())
+        assertEquals(3, sql.queryForObject("SELECT version FROM app.response_reaction WHERE actor_id=? AND response_id=?", Int::class.java, reader.second, child))
+    }
+
+    /** 버전 상한과 receipt 실패는 비활성 표식과 원본 전체를 보존한다. */
+    @Test
+    fun moderationReactionCapsAndRollback() {
+        val owner = member()
+        val reader = member()
+        val d = fixtureDiscussion("story", story(owner.second).first)
+        val id = fixtureResponse(d, owner.second)
+        val path = "/v1/responses/$id/my-reaction"
+        val input = reactionInput(0, false)
+        val before = discussionRows()
+        admin("REVOKE INSERT ON app.command_receipt FROM foundation_runtime")
+        try {
+            assertEquals(503, call(reader.first, path, input).statusCode())
+        } finally {
+            admin("GRANT INSERT ON app.command_receipt TO foundation_runtime")
+        }
+        assertEquals(before, discussionRows())
+        body(call(reader.first, path, input))
+        sql.update("UPDATE app.response_reaction SET version=9007199254740990 WHERE response_id=?", id)
+        sql.update("UPDATE app.discussion SET responses_version=9007199254740990 WHERE id=?", d)
+        val cap = reactionInput(9007199254740990, true)
+        assertEquals(9007199254740991L, body(call(reader.first, path, cap))["appliedVersion"].asLong())
+        error(call(reader.first, path, reactionInput(9007199254740991, false)), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(call(reader.first, path, cap))["replayed"].asBoolean())
+    }
+
+    /** 최초 반응과 동일 명령의 동시 요청은 한 관계와 한 승인만 남긴다. */
+    @Test
+    fun moderationReactionConcurrency() {
+        val owner = member()
+        val reader = member()
+        val id = fixtureResponse(fixtureDiscussion("story", story(owner.second).first), owner.second)
+        val path = "/v1/responses/$id/my-reaction"
+        val input = reactionInput(0, true)
+        val same = concurrent(reader.second, listOf({ call(reader.first, path, input) }, { call(reader.first, path, input) }))
+        assertEquals(1, same.map { body(it) }.count { !it["replayed"].asBoolean() })
+        val race = concurrent(reader.second, listOf({ call(reader.first, path, reactionInput(1, false)) }, { call(reader.first, path, reactionInput(1, true)) }))
+        assertEquals(listOf(200, 409), race.map { it.statusCode() }.sorted())
+        assertEquals(2, sql.queryForObject("SELECT version FROM app.response_reaction WHERE response_id=?", Int::class.java, id))
+    }
+
+    /** 실제 잠금 대기로 삭제와 반응의 선행 순서 및 효력 종료를 확인한다. */
+    @Test
+    fun moderationReactionDeleteOrdered() {
+        for (deleteFirst in listOf(true, false)) {
+            val owner = member()
+            val reader = member()
+            val id = fixtureResponse(fixtureDiscussion("story", story(owner.second).first), owner.second)
+            val input = reactionInput(0, true)
+            val path = "/v1/responses/$id/my-reaction"
+            val result = if (deleteFirst) ordered("response", "UPDATE", "WHEN (NEW.deleted)", { deleteResponse(owner.first, id, 1) }, { call(reader.first, path, input) }) else ordered("response_reaction", "INSERT", "", { call(reader.first, path, input) }, { deleteResponse(owner.first, id, 1) })
+            body(result.first)
+            if (deleteFirst) error(result.second, 409, "RESPONSE_REMOVED") else body(result.second)
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.response_reaction WHERE response_id=? AND active", Int::class.java, id))
+            if (!deleteFirst) {
+                assertEquals(2, sql.queryForObject("SELECT version FROM app.response_reaction WHERE response_id=?", Int::class.java, id))
+                assertEquals("unavailable", body(call(reader.first, path, input))["current"]["status"].asText())
+            }
+        }
+    }
+
+    /** 반응 입력은 원하는 상태와 기여 버전만 보내며 반대로 토글하지 않는다. */
+    private fun reactionInput(version: Long, active: Boolean, operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedContributionVersion" to version, "active" to active))
+
     /** 실제 작성은 토론을 만들고 재전송은 같은 식별자를 반환하며 다단계 조회에 연결된다. */
     @Test
     fun responseCreateAndReplyLifecycle() {
@@ -7504,9 +8793,9 @@ class LibraryApiIntegrationTest {
         }
     }
 
-    /** 폴링은 실제 PostgreSQL Lock 상태를 확인하며 시간 경과만으로 순서를 추정하지 않는다. */
+    /** 요청 도착 여유를 두되 실제 PostgreSQL 잠금 대기가 관측된 경우에만 통과한다. */
     private fun awaitLocks(connection: java.sql.Connection, expected: Int) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
         var waiting = 0
         while (waiting < expected && System.nanoTime() < deadline) {
             connection.createStatement().use { q ->

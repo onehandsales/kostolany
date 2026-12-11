@@ -1,5 +1,185 @@
 # 서비스7 토론·응답 구현 기록
 
+<a id="discussion-management-rereview-20261211"></a>
+
+## S7-D06 — 토론 관리 추가 재검토·커밋 인계 (2026-12-11)
+
+사용자의 추가 검토·로컬 Git 커밋 요청에 따라 S7-D05의 COM017~020과 직접 영향 범위를 다시 대조했다. 착수 HEAD는 `1f3f6b024bb73284fa4a1cc68a5f3803037a5404`이며 기존 미커밋16파일의 해시가 직전 최종 검증본과 모두 일치했다. 기존 제품 구현을 보존하고 다음 세 회귀 시험을 보강했다. 현재 제품58개이며 이번 재검토에서 새 endpoint를 추가하지 않았다. 아래 S7-D05의 커밋 미수행은 당시 기록이고, 이번 사용자는 검증 후 로컬 커밋을 명시적으로 요청했다. push와 다음 묶음은 범위 밖이다.
+
+| 보강 경계·규칙 | 실제 HTTP/PostgreSQL 시험과 확인 내용 |
+| --- | --- |
+| 현재 관리권·삭제 결과·API-WRITE-001 | `moderationOwnDeletedResultAndRevokedManagement`: 소유자의 본인 응답 삭제 뒤 옛 숨김 성공은 최소 deleted 표식만 확인한다. 새 숨김은 RESPONSE_REMOVED이며, 소유권 철회 뒤 옛 요청은 unavailable이고 어떤 replay도 원본을 재적용하지 않는다. |
+| 최초 생성·BE-TX-001/003/004 | `moderationInitialStateDeferredCommitRecovery`: 무행에서 open/hidden 최초 상태 명령의 지연 commit 실패는 discussion과 receipt를 함께 rollback한다. GET은 가상0을 유지하고 같은 입력 재시도는 한 번만 생성하며 후속 closed 뒤 옛 요청도 현재 closed를 확인한다. |
+| 조회 snapshot·API-LIST-001·QLT-TEST-002 | `moderationHiddenSnapshotAcrossBlockAndProfileCommit`: 독립 HTTP/DB 연결과 latch로 관리 조회를 실제 진행 중에 멈추고 Block 명령과 프로필 변경을 commit한다. 기존 조회는 이전 snapshot 전체, 다음 조회는 현재 프로필과 명시 hidden 전체를 반환하며 옛 cursor는 COLLECTION_CHANGED다. 읽기에 actor 배타 잠금을 추가하지 않는다. |
+
+세 시험은 [LibraryApiIntegrationTest](../BE/src/test/kotlin/com/kostolany/collections/LibraryApiIntegrationTest.kt)에 있다. 잠금/트리거는 격리 DB에만 두고 finally에서 해제하며 worker 종료·제한 시간·별도 연결 최종 저장 상태를 확인한다. 응답 미소비와 실제 socket 단절을 구분하는 기존 한계는 유지한다.
+
+별도 검토에서는 Controller의 엄격한 입력, collections 조율과 community 원본 소유, actor→대상→discussion→response/reaction→receipt 잠금, 개인 반응/Response/Discussion/responsesVersion의 독립성, 일반 표시와 관리 조회, closed/hidden과 삭제/반응의 별도 허용, replay의 현재 결과 공개를 상세 계약·최종 코드와 대조했다. FE mock source의 반응/관리 권한과 기존 보관 화면 근거는 S7-D05를 재사용하며 새 화면을 열람했다고 확대하지 않는다. BE-ARCH-001·BE-KT-003·BE-DOC-001과 기존 규칙 추적도 유지한다. 이 단계에서 제품 결함을 발견하지 못했고 제품·DDL·OpenAPI 변경 없이 시험을 보강했다. 제3자 독립 리뷰나 운영 전체 무결함 보장은 아니다.
+
+현재 환경은 Corretto21.0.5/Wrapper8.14.3, Docker Client/Engine28.5.1, 명시 `DOCKER_HOST=unix:///Users/jaegeunsong/.docker/run/docker.sock`, 기존 postgres17.12-bookworm이다. 시작 컨테이너/볼륨0과 `BE/build/supabase-stage7` 존재를 확인했다. DB·Spring·JWKS는 전용 loopback 임시 포트이며 실제 DB/UTF8/역할 검증 뒤 기존 승인 플래그를 사용한다. 생성물은 `BE/build/reports/discussion-management-rereview-20261211/`에만 두며 Supabase 복원/초기화·다른 context·prune·시스템 설정 변경은 없다.
+
+### 이번 재검토의 실행·인계
+
+`focused-01`은 **2026-12-11 00:29:04Z~00:33:20Z, exit0**이다. `BE/`에서 고정 환경의 `./gradlew --no-daemon formatApply koreanDocCheck integrationTest --tests com.kostolany.collections.LibraryApiIntegrationTest`를 실행해 Library331개와 문서2개를 실제 통과했다. 실패/오류/JUnit skip0이며 복사된 다른 과거 XML은 부분 실행에 포함하지 않는다. 보강한 세 시험도 모두 실제 실행됐다.
+
+전체 검사를 실행하던 중 에이전트 서버가 재시작되었지만 기존 Gradle/기록 프로세스는 계속 실행 중임을 확인했다. 같은 검사를 중복 시작하거나 중단된 것으로 처리하지 않고 그 실행 결과를 기다렸다. `daemon-recovery.json`에 당시 확인을 남겼다. 이는 제품 오류나 DB 시험 skip이 아니다.
+
+`full-01`은 **2026-12-11 00:34:15Z~00:45:29Z, exit1**이다. integrationTest469개 중 기존 `moderationStoryAccessChangesWhileWaiting` 한 개가 `awaitLocks`의 실제 대기 수 기대1/관측0으로 실패했다. 이 실행의 migrationTest/schemaCommentTest/check는 도달하지 않았으며 복사된 과거 XML을 이번 통과로 집계하지 않는다. 부분 시험 통과를 전체 성공으로 재사용하지 않았다.
+
+실패 지점은 HTTP 작업 제출 뒤 DB 대기를 관측하는 시험 함수의1초 제한이었다. 당시 다른 호스트 빌드도 실행 중이었고 load average 급증을 읽기 전용으로 확인했으며 `lock-observation-investigation.json`에 남겼다. 부하만으로 제품 결함 유무를 단정하지 않고, 시험의 요청 도착 여유를5초로 수정했다. 시간 경과가 성공 조건이 되지는 않는다. 실제 `pg_stat_activity.wait_event_type='Lock'`의 정확한 수, 미완료 future, 명령 결과와 별도 연결 최종 상태를 모두 계속 검증한다. 제품의2초 lock timeout·제한된 재시도·권한/저장 동작은 바꾸지 않았다. 다른 프로세스/터미널은 종료하거나 수정하지 않았다. 이 보조 함수가 쓰이는 기존 경합 시험까지 포함해 `full-02`로 영향 검증한다.
+
+`full-02`는 **2026-12-11 00:47:08Z~01:01:16Z, exit0**이다. `BE/`에서 다음 명령으로 수정 영향을 포함한 전체 필수 검사를 실행했다.
+
+```sh
+./gradlew --no-daemon formatCheck koreanDocCheck architectureTest test integrationTest migrationTest schemaCommentTest check bootJar
+```
+
+| gate | 이번 최종 결과 |
+| --- | --- |
+| formatCheck | 실제 실행 통과 |
+| koreanDocCheck·architectureTest | 각각2개·3개 실제 재실행 통과 |
+| test | 71개 실제 재실행 통과 |
+| integrationTest | 469개 실제 재실행 통과, Library331개와 기존 직접 영향 회귀 포함 |
+| migrationTest·schemaCommentTest | 각각4개·1개 실제 재실행 통과 |
+| check | 합계550개, 실패/오류/JUnit skip0; 이번 full-02에서550개 모두 재실행 |
+| bootJar | UP-TO-DATE, S7-D05의 기존 해시와 현재 main354개/패키지354개 byte 일치 |
+
+Kotlin configuration 검사의 조건부 SKIPPED와 Java의 NO-SOURCE는 필수 DB/JUnit skip이 아니다. `supabaseTest`는 이번 미실행이며 과거 복사 XML을550개에 넣지 않았다. `localEnvironmentGuardTest`의3정상/12반례와 선언 문서 검사도 통과했다. 실패 원인·수정 후 영향 재실행을 구분했고, 최종 성공 뒤 같은 전체 검사를 반복하지 않았다.
+
+- 여섯 Test task의201개 입력 manifest SHA256은 모두 `adb1a3e0c7cd9540cda1ec314fe8c6a72ddf84b20673abcd92e4ed555504be4e`이며 현재 파일과 불일치0이다. `execution.json`의 실행 소스/DDL 해시도 불일치0이다.
+- bootJar SHA256은 `52c261ff50dae85be7769abe4c5b67b4175e0e30c58f6793f759fa8352efd1ee`로 S7-D05와 같다. 이번 재검토의 제품 코드와 원본 DDL/OpenAPI는 불변이며 기존000→010→020→030과 generated V1~V4 해시도 동일하다. 새 migration·관리 Auth/Storage 객체 변경은 없다.
+- 실제 HTTP4479개 표본·35개 연산과252개 형식 위반 반례를 기존 OpenAPI 검사기로 확인했다. 다른23개 제품 연산은 기존 개별 계약 검사와 실제 HTTP 회귀에 포함한다. 스키마 검사를 권한·원본·경합 검증의 대체로 사용하지 않는다.
+- 최종 실행은 전용 DB15회·관측 loopback 포트33개다. PostgreSQL17.12/UTF8·`kostolany_integration_stage7`·fixture_admin/foundation_migration/foundation_runtime 역할과 권한을 기존 harness에서 확인했다. 실제 inspect의127.0.0.1:55000→5432, 고정 이미지와 전용 익명 volume `/var/lib/postgresql/data`도 대조했다.
+- 종료 컨테이너0·볼륨0·관측 포트 listener0이다. `BE/build/supabase-stage7`은 존재하며 삭제/초기화하지 않았다. 현재 엔진의 과거 Supabase 볼륨 부재 원인이나 보존 여부를 추측하지 않는다. Docker Desktop과 다른 터미널/IDE는 종료하지 않았다.
+- FE/Web/medium·DDL/OpenAPI 보존 대상1156개 변경0이며, 재검토 중 제품 코드 변경0이다. 이번에 추가한 회귀3개와 잠금 관측 보조 함수 수정·기록 갱신을 기존 S7-D05 구현에 합쳐 제품7파일·시험2파일·검사기1파일·결과/색인6문서, 총16파일만 로컬 커밋에 인계한다. 생성물과 공급자 자료를 Git에 넣거나 push하지 않는다.
+- `final-audit.json`에 실제 counts/입력 manifest·소스/DDL/generated migration·패키지 비교·DB/포트/자원 검사를 보존했다. 실패 실행을 포함한 XML/JSON/log/txt 산출물의 JWT/private key/credential URL/방문 token 패턴 검사는 모두0이다. 실제 비밀값이나 개인 원문을 결과 문서에 복제하지 않는다.
+
+**최종 판정:** 발견한 시험의 관측 시간 가정을 수정하고 영향 검증·최종 코드/규칙 대조를 마쳤다. 확인 범위에서 미해결 제품 오류·계약 누락을 발견하지 못했다. 실제 Supabase/Auth/Storage·FE/기기 연결과 조건부9행/6사안은 계속 잔여이며 실제 공급자·기기·운영 전체의 무결함이나 Medium 전체 재현 완료를 보장하지 않는다. 기존 S7-D05의 FE adapter·신고 묶음 선행 조건을 유지하고 다음 묶음은 착수하지 않는다. 사용자 요청 범위의 로컬 커밋 후 보고하고 정지한다.
+
+<a id="discussion-management-20261210"></a>
+
+## S7-D05 — 응답 반응·토론 관리 (2026-12-10~11, 승인 범위 완료)
+
+**최종 판정:** A→F의 네 제품 API와 기능별 실제 HTTP/PostgreSQL·기존 기능 연결·전체 검사·별도 검토를 마쳤다. 제품58개, 최종 check JUnit547개 실패/오류/skip0이다. 이 중542개는 전체 실행에서 재실행했고 문서2개·architecture3개는 이번 f-02의 동일 입력 결과를 UP-TO-DATE로 확인했다. 아래 과거506개를 이번 결과로 재사용한 것이 아니다. 확인 범위에서 미해결 오류를 발견하지 못했으며 실제 공급자/FE/기기/운영 전체의 무결함이나 Medium 전체 재현 완료를 뜻하지 않는다. 커밋/push·다음 묶음은 수행하지 않았다.
+
+착수 HEAD는 `1f3f6b024bb73284fa4a1cc68a5f3803037a5404`이며 작업 트리는 clean이었다. S7-D01~04의 제품54개·과거506개 결과를 이번 실행으로 재사용하지 않는다. 기존 변경과 다른 터미널 작업을 확인하고 편집 직전 재확인한다. 이번 커밋/push·FE 연결 승인은 없다.
+
+### A — 계약·현재 권한·잠금·추적
+
+| 요구와 FE 행동 | API·DTO·원본 | 구현·시험 연결 |
+| --- | --- | --- |
+| SOC-008 타인 단일 반응·같은 의도 재시도 | COM017·Mutation<ResponseReaction>·DB-COM-09/SYS-01 → response_reaction/command_receipt | DiscussionManagementController→DiscussionCommands.react→ResponseWrites; moderationReaction 계열 실제 HTTP 시험 |
+| SOC-006 open/closed/hidden·현재 owner | COM018·Mutation<Discussion>·DB-COM-06 → discussion | state 명령·상태/응답 조회 버전 독립·최초 생성 경쟁 |
+| SOC-006/009 개별 숨김/해제·독립 자식 | COM019·Mutation<Response>·DB-COM-07/08/09 → response/quote/reaction | visibility 명령·일반 표시와 관리 결과·Block 독립 |
+| SOC-006 명시 숨김 관리 목록 | COM020·Page<Response>·COM-06/07/08/09 | DiscussionQueries 관리 페이지·batch 현재 author/반응·snapshot |
+
+직접 대조: FUNCTIONAL_SPEC/SOCIAL의006/008/009, API_OUTLINE/COMMUNITY017~020, LIBRARY_COMMUNITY/CONTRACTS·DATABASE·API_COMMUNITY와 통합 DDL/OpenAPI. 현재 FE의 types/createResponseStore/ResponseProvider/ResponsesPanel/ResponseCard/ResponseManagement/responseRows/responseVisibility/mock source·Moderation/comparison 시험을 읽었다. pending 연타와 같은 의도 Retry·계정 수명 폐기는 FE adapter 후속이며 서버 UUID/operationId/네 종류 버전과 FE 집합 version은 같지 않다.
+
+보관 Responses 분석과 실제 `medium/flows/Home/Story detail/Responses/screens/03_sc_9c9af2f5f8ad43c193c0c30ef0974156.png`를 열람했다. 화면의 글쓴이별 박수 수와 Hide replies는 반응 표시 및 화면 접기 근거다. 토론 관리의 모든 화면이 수록되었다고 주장하지 않는다. 미수록 관리/경합 분기는 현재 FE와 확정 상세 계약으로 검증한다. FE/Web/medium은 읽기만 한다.
+
+- 읽기는 REPEATABLE READ와 기존 SnapshotPages, 쓰기는 actor→현재 대상→discussion→response/reaction→receipt 순서다. source 소유는 community, 조율은 collections이며 account→library·reading→library 방향을 유지한다. 다른 모듈 repository 직접 접근이나 shared 권한 엔진을 만들지 않는다.
+- 전체 closed/hidden은 새 작성/편집 제한이다. 반응은 상위 접근·타인·개별 비삭제/비숨김·직접 작성자 Block으로 판정한다. FE source처럼 전체 숨김/숨긴 조상만으로 모든 명령을 일괄 금지하지 않으며 결과 공개는 현재 일반 표시 경계를 다시 따른다. 관리 결과는 현재 owner의 별도 투영으로 Block과 숨김 조상 때문에 해제가 막히지 않는다.
+- state는 Discussion.version만, 반응은 개인 반응 version과 responsesVersion, visibility는 Response.version과 responsesVersion을 승인마다 증가시킨다. 동일 상태 새 명령도 CAS/receipt를 처리하며 replay는 재적용하지 않는다. 시각 컬럼이 없는 원본에 임의 시각을 추가하지 않고 receipt 처리 시각은 필요한 잠금 뒤 취한다.
+- 대안인 자식 hidden 일괄 변경·전체 hidden에 대한 일괄 명령 거절·다른 사용자 배타 잠금·범용 토론 엔진은 기존 재현/소유 계약을 깨거나 불필요하여 사용하지 않는다. 후보 전체 digest의 비용은 기존 페이지 방식과 함께 측정하며 운영 규모 성능을 보장하지 않는다.
+- 규칙 연결: BE-ARCH-001/BE-KT-003 계층은 Controller→application→공개 모듈 계약/architectureTest, BE-TX-001/003/004·API-WRITE-001은 CAS/receipt/실제 잠금 대기·rollback, BE-DOC-001은 선언 직전 한글 KDoc/koreanDocCheck, API 입력/오류/페이지는 실제 HTTP와 OpenAPI 반례, QLT-LOOP-001은 단위별 구현→시험→별도 대조→수정 기록으로 확인한다. 실제 규칙 ID는 기존 S7-D03 추적도 함께 유지한다.
+- DB migration·Auth/Storage 관리·외부 네트워크·발송·운영 보존 정책은 이번 변경 대상이 아니다. 실제 공급자/FE/기기 연결 단계에서 검증하며 조건부9행/6사안을 유지한다.
+
+환경: Corretto21.0.5/Wrapper8.14.3, Docker Client/Engine28.5.1·Unix socket `/Users/jaegeunsong/.docker/run/docker.sock`·기존 postgres17.12-bookworm 해시를 재확인했다. 시작 컨테이너/볼륨0, `BE/build/supabase-stage7` 존재다. 고정 DOCKER_HOST와 전용 DB 승인 플래그 및 harness의 실제 loopback/DB/UTF8/역할 검증을 사용한다. 시험 데이터는 전용 익명 볼륨, 산출물은 `BE/build/reports/discussion-management-20261210/`이다. 자기 시험 자원만 종료하며 Supabase 복원/초기화·다른 context·prune은 하지 않는다. 과거 볼륨 부재 원인은 추측하지 않는다.
+
+### B~F — 실제 실행 기록
+
+모든 시각은 **2026-12-10 UTC**이며 KST로12월10~11일에 걸친 작업이다. 위치는 `BE/`, 명령은 고정 환경의 `./gradlew --no-daemon`이다. 아래 Library 수치는 **tests/failures/errors/skipped**이며 복사된 다른 과거 XML을 이번 부분 실행으로 집계하지 않는다. 실패를 수정한 후 영향 범위를 재실행했으며 통과할 때까지 원인 없이 반복하지 않았다.
+
+| 실행 | UTC 시각 | 종료 | 실제 Library 결과 | 원인·수정·판정 |
+| --- | --- | --- | --- | --- |
+| `b-01` | 14:28:44~14:33:06 | 1 | Library 293/1/0/0 | 합성 reference의 evidence 키가 기존 evidenceRef 계약과 달라1실패. fixture 수정, 제품 불변. |
+| `b-02` | 14:33:36~14:36:56 | 0 | Library 293/0/0/0 | 수정 영향·B 정상/실패/상한/실제 삭제 경합을 통과하고 별도 검토 후 C 진행. |
+| `c-01` | 14:38:45~14:39:44 | 1 | DB 미실행 | 지역 함수형 val 두 곳의 KDoc 누락으로 문서 검사1실패. DB 미실행이며 skip으로 처리하지 않음. |
+| `c-02` | 14:40:21~14:43:24 | 0 | Library 299/0/0/0 | KDoc 보완 후 C 상태 버전·최초 생성·현재 관리권과 경합 통과, 별도 검토 후 D 진행. |
+| `d-01` | 14:45:47~14:48:43 | 0 | Library 305/0/0/0 | D 원문 보존·부모/자식·Block·숨김과 기존 편집/삭제/답글/반응의 실제 순서 경합 통과. |
+| `e-01` | 14:51:09~14:55:42 | 1 | Library 311/1/0/0 | 합성 deleted/hidden 동시 true가 기존 CHECK에 거절되어1실패. deleted의 hidden=false로 fixture 수정, 제품/DDL 불변. |
+| `e-02` | 14:56:11~15:00:31 | 0 | Library 311/0/0/0 | E 명시 숨김 집합·관리 결과·RR 읽기·batch/페이지 통과, 별도 대조 후 F 진행. |
+| `f-01` | 15:04:10~15:08:24 | 1 | Library 326/3/0/0 | 새 시험 오류 코드 기대값3실패: 접근 철회 RESOURCE_UNAVAILABLE 두 건, profile 조회 장애 WRITE_RETRY_REQUIRED 한 건. 제품/공통 계약 유지·시험 수정. Story 접근 변경·cursor 문맥 교차 시험 추가. |
+
+- b-01/02·d-01·e-02: `formatApply koreanDocCheck integrationTest --tests com.kostolany.collections.LibraryApiIntegrationTest`.
+- c-01/02·e-01·f-01/02: 위 명령에 `architectureTest` 포함. c-01은 문서에서 중단됐고 그 외 기록된 문서2개·architecture3개는 실제 해당 task 실행 로그를 따른다.
+- f-02 `15:09:12~15:14:22Z` exit0: Library328개·문서2개·architecture3개 실패/오류/skip0. 세 기대값을 바로잡고 추가 Story 잠금/현재 접근·관리 cursor 문맥 교차를 통과했다. 같은 에이전트의 별도 최종 계약/코드 검토에서 미해결 제품 오류를 발견하지 못했으며 전체 필수 검사로 진행한다. 제3자 독립 리뷰로 표현하지 않는다.
+- 개별 실행의 정확한 명령·환경·시각·종료·소스/DDL SHA256은 `BE/build/reports/discussion-management-20261210/<실행>/execution.json`, 로그/JUnit/입력 manifest는 같은 디렉터리에 있다. 생성물은 Git에 넣지 않는다.
+
+### 구현·별도 검토·기술 선택
+
+[전송 Controller](../BE/src/main/kotlin/com/kostolany/server/collections/api/DiscussionManagementController.kt)와 [명령 조율](../BE/src/main/kotlin/com/kostolany/server/collections/application/DiscussionCommands.kt)을 추가하고, [현재 결과/관리 조회](../BE/src/main/kotlin/com/kostolany/server/collections/application/DiscussionQueries.kt), community의 [공개 쓰기](../BE/src/main/kotlin/com/kostolany/server/community/application/ResponseWrites.kt)·[공개 조회](../BE/src/main/kotlin/com/kostolany/server/community/application/Discussions.kt)·[쓰기 원본](../BE/src/main/kotlin/com/kostolany/server/community/infrastructure/ResponseWriteRepository.kt)·[읽기 원본](../BE/src/main/kotlin/com/kostolany/server/community/infrastructure/ResponseRepository.kt)의 필요한 부분만 확장했다. 기존 COM010~016과 library 원본 소유 및 공개 계약을 유지한다.
+
+| 규칙·경계 | 구현 판단·실제 검증 |
+| --- | --- |
+| BE-ARCH-001·BE-KT-003·DB-MODEL-001 | collections는 현재 account/target/Block을 조율하고 community만 response/discussion/reaction 저장소에 접근. architectureTest의 실제 bytecode/반례·ReadingApiIntegrationTest의58개 제품 mapping 검증. |
+| API-SEC-001·API-COMPAT-001 | 엄격한 DTO/EndpointPolicy·현재 관리권. moderationAuthenticationAndTransport 및 각 InputAndOwners/InputAndAccess, 원본 OpenAPI의 실제 HTTP·형식 위반 반례. |
+| API-WRITE-001·BE-TX-001/003 | actor→대상→discussion→response/reaction→receipt. 같은 operation은 잠금 전/후 지문 확인 후 현재 결과만 반환. moderationOperationConflictsAndKinds·IndependentVersionsAndActorKeys·DiscardedResponseRecovery. |
+| BE-TX-004·QLT-TEST-002 | moderationAtomicFailurePoints가 세 명령×receipt/projection/deferred commit 실패를 주입하고 별도 연결로 원본/receipt 동시 rollback 확인. moderationRetryBudgetAndTimeout은 SQLSTATE40P01/40001 최대2회·잠금 timeout 검증. 실패 transaction에서 후속 SQL을 계속하지 않음. |
+| API-LIST-001·DB-INDEX-001 | RR·HMAC에 actor/target/mode/limit/정렬/현재 소유권·Block·상태/응답 버전·프로필/원본 digest 결속. HiddenPagesAndInvalidation·CursorCannotCrossReadModes·ReadSnapshotsOverlapCommands. |
+| DB-SCHEMA-001·DB-MIG-001·DB-DOC-001 | 기존000→010→020→030 및 V1~V4 재사용. schemaComment/migrationTest와 DDL HEAD byte 비교. 새 테이블/인덱스/migration/관리 Auth 객체 변경 없음. |
+| BE-DOC-001·QLT-LOOP-001 | 제품/시험·private/local/override 선언 직전 한글 KDoc 및 PSI 검사기 반례. 단위별 별도 검토와 실패/수정/재실행 기록. |
+
+[실제 HTTP/PG 시험](../BE/src/test/kotlin/com/kostolany/collections/LibraryApiIntegrationTest.kt)은 독립 연결·latch/제한 시간·실제 pg lock wait·worker 종료·finally 정리를 사용한다. ReactionDeleteOrdered/VisibilityOrderedWrites/StateFirstCreateOrdered/StateOrderedWithWrites/ReactionOrderedAccessRevocation/ManagementOrderedDeletion/StoryAccessChangesWhileWaiting은 양방향 선행 확정을 확인한다. MultipleReactors는 여러 회원 합계, IndependentParentChildRace는 자식 hidden 독립, ReadSnapshotsOverlapCommands/HiddenReadOverlapsUncommittedRows는 불필요한 actor 배타 잠금 없는 읽기를 확인한다. 순차 실행·응답 순서·sleep을 경합 근거로 사용하지 않는다.
+
+같은 상태의 새 명령도 해당 승인 버전과 receipt를 증가시키고, replay는 과거 appliedVersion과 현재 version을 분리한다. 반응 변경은 Response.version/본문/quote/시각/정렬을 보존한다. visibility는 해당 hidden만 변경하고 자식의 독립 hidden·본문/quote/반응/baseline을 유지한다. 상태 변경은 responsesVersion을 변경하지 않지만 state/version이 페이지 fingerprint에 포함되어 cursor를 무효화한다. 무행 첫 state와 첫 작성은 같은 대상 잠금으로 직렬화한다. 대량 자식 UPDATE·범용 명령 엔진·공유 권한 계층은 이 계약에 필요하지 않아 추가하지 않았다.
+
+[FE mock source](../FE/src/features/responses/data/createMockResponseSource.ts)의 react는 전체 closed/hidden 및 숨긴 조상만으로 일괄 거절하지 않는다. 현재 상위 읽기·직접 작성자 Block·개별 비삭제/비숨김·타인 여부를 확인한 새 명령과, 현재 일반 표시 아래 current 공개를 분리했다. 전체 숨김/숨긴 조상 때문에 current=unavailable일 수 있어도 승인된 반응을 재적용하지 않는다. 관리 조회/결과는 현재 owner만 별도 허용하며 Publication 표시를 관리권으로 확대하지 않는다. 소유자가 Block한 응답은 그 소유자의 일반 표시에서만 제외되고 다른 독자에게 전파되지 않는다.
+
+숨김1개/100개 조회 모두14 SQL이었다. `BE/build/reports/discussion-management-query-plan.json`에 합성 자료의 실제 EXPLAIN을 남겼다. 후보 전체 digest와 tree는 O(n)이며 페이지의 원문만 batch로 읽는다. 카드/응답마다 본문 전문을 재조회하거나 새 인덱스/캐시를 추가하지 않았고 작은 fixture 결과를 운영 규모 성능으로 표현하지 않는다. 1MiB 응답 초과는413이며 본문을 잘라 성공시키지 않는다.
+
+### F — 전체 필수 검사·실행본 일치·종료
+
+`full-01`은 **2026-12-10 15:14:33Z~15:21:35Z, exit0**이다. `BE/`에서 다음 명령을 실행했다. JAVA_HOME/DOCKER_HOST/DB 승인 플래그는 위에서 확인한 환경을 사용했고 대상 확인을 플래그로 대신하지 않았다.
+
+```sh
+./gradlew --no-daemon formatCheck koreanDocCheck architectureTest test integrationTest migrationTest schemaCommentTest check bootJar
+```
+
+| gate | 이번 결과 |
+| --- | --- |
+| formatCheck | 실제 실행 통과 |
+| koreanDocCheck | f-02 실제2개 통과·동일 입력 UP-TO-DATE |
+| architectureTest | f-02 실제3개 통과·동일 입력 UP-TO-DATE |
+| test | 이번 전체 실행71개 통과 |
+| integrationTest | 이번 전체 실행466개 통과, Library328개와 기존 직접 영향 회귀 포함 |
+| migrationTest | 이번 전체 실행4개 통과 |
+| schemaCommentTest | 이번 전체 실행1개 통과 |
+| check | 합계547개, 실패/오류/JUnit skip0 |
+| bootJar | 실제 재생성, 현재 main354개와 패키지354개 byte 일치 |
+
+compileKotlin/compileTestKotlin·prepareMigrations/processResources/jar는 이번 부분 실행에서 준비한 결과를 UP-TO-DATE로 소비했다. Gradle의 Kotlin configuration 검사는 오류 조건 부재로 SKIPPED이며 필수 DB/JUnit skip과 다르다. `supabaseTest`는 이번 미실행이고 복사된 과거 XML을547개에 넣지 않았다. `localEnvironmentGuardTest`의3정상/12반례와 선언 문서 검사도 통과했다.
+
+- 여섯 Test task의 입력201개 SHA256은 모두 `c9b70d3c70b6fd8d2c57ecc4e6564636305f52d36badcef572b11c6464a55418`이며 현재 입력과 불일치0이다. 문서/architecture 시작 시각15:10:22Z/15:10:28Z는 f-02이며 나머지는 full-01이다. `execution.json`의 소스/DDL 해시도 현재와 불일치0이다.
+- bootJar SHA256: `52c261ff50dae85be7769abe4c5b67b4175e0e30c58f6793f759fa8352efd1ee`. 이전 main348개/기존 해시를 이번 결과로 사용하지 않았다.
+- library 계약 검사기는 실제 HTTP4449개 표본·35개 기존/신규 연산과252개 형식 위반 반례를 통과했다. 새 네 API의 입력·nullable·Page<Response>·Mutation/current union을 포함한다. 다른23개 제품 연산은 기존 개별 계약 검사/HTTP 회귀로 유지한다. 스키마 성공을 권한/원본/원자성 검증으로 대체하지 않는다.
+- 최종 audit은 전용 DB15회·관측 loopback 임시 포트33개를 대조했다. PostgreSQL17.12/UTF8, DB `kostolany_integration_stage7`, bootstrap `fixture_admin`·migration `foundation_migration`·runtime `foundation_runtime` 역할을 기존 harness/권한 시험으로 확인했다. 전체 실행 중 실제 inspect는127.0.0.1:55008→5432, 고정 이미지 SHA256 및 익명 volume `/var/lib/postgresql/data`를 확인했다. 이 볼륨은 자기 Testcontainers 종료로 정리됐고 최종 컨테이너0·볼륨0·관측 포트 listener0이다.
+- `BE/build/supabase-stage7` 디렉터리는 존재한다. 현재 엔진에 과거 Supabase 볼륨이 보존되었다고 단정하거나 부재 원인을 추정하지 않는다. Supabase 복원/초기화·다른 context·prune·실제 공급자 접속/변경은 없었다. Docker Desktop 자체나 다른 터미널/IDE 프로세스는 종료하지 않았다.
+- 보존 대상 FE/Web/medium·DDL/OpenAPI1156개 변경0, Git HEAD 불변, 새 migration0이다. generated V1~V4의 해시는 직전 S7-D04 audit과 동일하며 적용 checksum/관리 Auth 객체를 바꾸지 않았다. 제품7파일·시험2파일·보조 검사기1파일·결과/색인6문서의 총16개 변경만 남긴다.
+- `final-audit.json`에 task별 counts/manifests·소스/DDL/generated V1~V4 해시·패키지 byte 비교·실제 DB 실행/포트·자원·비밀값 패턴 검사를 보존했다. 전체 실행 산출물의 JWT/private key/credential URL/방문 token 패턴 노출0이다. receipt에는 본문/quote 전문이나 token을 저장하지 않으며 HTTP 증거에는 합성 자료와 토큰 제거 표본만 남긴다.
+
+원본 DDL SHA256(각 파일은 HEAD와 byte 동일):
+
+| 원본 | SHA256 |
+| --- | --- |
+| 000_prerequisites.sql | `22fee924a5cb4f37142c240cc7e79ea0cf6a4fe7110714ef03e478090f8be246` |
+| 010_confirmed_structure.sql | `988a09294668a086a903e392ce98910515641f4e6148fbb3d3ac83681bd5bcc1` |
+| 020_conditional_measurement.sql | `6b62ab8b9b8ec1bd18d5ef1f31274b53e0363e09ffed68fd4e6234c758403ee0` |
+| 030_internal_support.sql | `66e2631e9db1f6ea45149a89018c4d425d73cf9dffa7e99a9a077f62a4c6eeda` |
+
+이번 발견/수정은 합성 reference 키·deleted/hidden 제약 위반·한글 KDoc 누락·시험의 공통 오류 코드 기대값이었다. 실패를 남기고 fixture/시험/문서를 바로잡았으며 제품/DDL 제약을 완화하지 않았다. B~E에서 구현한 제품을 연결·별도 검토한 뒤 추가 수정이 필요하지 않아 전체 검사를 이유 없이 반복하지 않는다.
+
+### 최종 연결·후속 조건
+
+정상/가상0→타인 단일 반응→off/과거 on replay→closed/hidden→작성·편집 제한과 삭제/반응 예외→개별/부모·자식 숨김→관리 목록/해제→공개 철회·목록 삭제·Block·현재 소유권→과거 성공 current→원본/receipt rollback을 연결한다. ConnectsCardsAndOwnerBlock은 실제 rootResponses와 보관 roots90을 구분하고, PreservesOtherBusinessData는 목록/메모/강조/이력/Viewed/관계/설정/알림/측정 원본을 보존한다. 기존 S7-D04의 NEL trim·정규 지문·삭제 commit 실패 quote/반응 복구·숨긴 조상 뒤 replay 회귀를 유지한다.
+
+- 실제 FE 연결 전: 재현용 Story/개인·Publication 목록/응답/quote 자료와 공개 계정 UUID 매핑, 현재 Supabase 환경/마이그레이션/권한 확인, 통제 대역과 구분된 실제 Auth 세션·Storage metadata/파일 조건을 준비해야 한다. 이번에는 공급자나 파일을 접속/변경하지 않았다.
+- FE adapter: `article`→`story` typed target/UUID 변환, operationId 재사용·응답 불명 재확인, 개인 reaction/Response/Discussion/responsesVersion을 집합 version과 분리한다. 새 동일 상태 승인과 replay·현재 unavailable 결과·일반/관리 페이지·충돌 재조회·취소/계정 전환/늦은 응답 폐기를 실제 화면에서 검증한다. 기존 UI를 미구현으로 되돌리지 않는다.
+- 응답 미소비는 HTTP BodyHandlers.discarding으로 확인했으며 실제 socket 단절 시험으로 표현하지 않는다. 실제 Auth/Storage·FE/OS/기기·운영 성능/장애 경험과 구분한다.
+- 다음 후보는 [COM021 신고/선택적 차단 접수·COM022 확정 결과 조회](../AGENT/DESIGN/DB_API_DETAIL/LIBRARY_COMMUNITY/API_COMMUNITY.md#api-com-021)다. typed target와 response 부모 검증, 서버 writer 도출, 신고/Block CAS 원자성, actor별 operation 재확인과 Unblock 뒤 옛 요청의 비재차단을 먼저 대조해야 한다. 신고 사유 독립 API·운영 심사/제재·알림·다음 묶음은 구현하지 않았다.
+- 조건부9행/6사안 CA-P03·MM-P01·MM-U01·NS-U01·NS-U02·NS-U03 유지(CA-F17/MM-F15는 CA-P03). BE-TX-002 외부 효과/outbox·발송, CONTENT_PIPELINE 작성/발행/수집, 전체 자료 보존/폐기·실제 측정은 후속 기능/정책 확인 때 적용한다.
+- 설명할 설계 사례는 상태/응답/개인 반응 버전의 분리, 현재 owner의 관리권과 일반 표시의 분리, 부모 숨김의 파생 처리, target 잠금으로 무행 생성/접근 철회를 직렬화하는 이유, receipt 이후 실패까지 rollback하고 과거 성공은 최신 의도를 되돌리지 않는 과정이다. 금융 업무·실제 운영 경험으로 확대하지 않는다.
+
 <a id="response-commands-rereview-20261210"></a>
 
 ## S7-D04 — 추가 재검토·수정·커밋 인계 (2026-12-10, 승인 범위 완료)

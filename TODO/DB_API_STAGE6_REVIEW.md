@@ -1,5 +1,9 @@
 # 서비스6 전체 상세 설계 검토
 
+**서비스7 추가 재검토 — 2026-12-11:** [S7-D06 현재 결과·최초 commit 실패·관리 조회 snapshot 보강](BACKEND_DISCUSSION_RESULT.md#discussion-management-rereview-20261211). COM017~020의 제품 코드·원본 DDL/OpenAPI는 유지하며 실제 HTTP/PG 추가 검증과 커밋 인계는 위 기록을 따른다. 조건부9행/6사안과 실제 연결 잔여는 불변이다.
+
+**서비스7 후속 — 2026-12-11:** [S7-D05 응답 반응·토론 상태·숨김 관리](BACKEND_DISCUSSION_RESULT.md#discussion-management-20261210). 기존 COM017~020·DB-COM06~09/SYS01을 소비하며 원본 DDL/OpenAPI와 조건부9행/6사안을 유지한다. 실제 제품 실행과 아래 서비스6 설계 검토 근거는 구분한다.
+
 **서비스7 후속 — 2026-12-10:** [S7-D03 응답 작성·편집·삭제와 조회 연결](BACKEND_DISCUSSION_RESULT.md#response-commands-20261210). 기존 COM014~016·DB-COM06~09/SYS01을 소비하며 원본 DDL/OpenAPI와 조건부9행/6사안은 유지한다. 제품 실행·실패/수정·후속 조건은 단일 구현 기록에서 관리한다.
 
 **서비스7 후속 — 2026-12-10:** [S7-D01 토론·응답 조회4개 API](BACKEND_DISCUSSION_RESULT.md#discussion-final-20261210). 기존 COM010~013·DB-COM06~09와 공개 모듈 계약을 소비한다. 원본 DDL/OpenAPI 및 서비스6 조건부9행/6사안은 유지하고, 실제 제품 실행과 아래 서비스6 설계 검토 이력을 구분한다.

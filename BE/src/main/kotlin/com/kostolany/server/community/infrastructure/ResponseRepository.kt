@@ -15,6 +15,9 @@ import java.util.UUID
 /** 응답 원본과 반응을 배치로 조회하며 다른 모듈의 저장소를 참조하지 않는다. */
 @Repository
 class ResponseRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** 관리 후보는 개별 숨김 원본만 읽으며 조상이나 차단의 파생 비노출을 포함하지 않는다. */
+    fun hiddenIds(discussion: UUID): Set<UUID> = jdbc.queryForList("SELECT id FROM app.response WHERE discussion_id=? AND hidden AND NOT deleted ORDER BY id", UUID::class.java, discussion).toSet()
+
     /** 숨긴 조상의 하위를 재귀 제외하고 중복 제거로 손상된 순환에서도 종료한다. */
     fun nodes(discussion: UUID, blocked: Set<UUID>): List<ResponseNode> = jdbc.query(
         """

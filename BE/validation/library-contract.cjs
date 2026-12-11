@@ -37,7 +37,7 @@ function validateHighlightHeaders(op, headers) {
   validate(op['x-command-schema'], command, 'highlight DELETE command');
 }
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-014','API-COM-015','API-COM-016');
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-014','API-COM-015','API-COM-016','API-COM-017','API-COM-018','API-COM-019','API-COM-020');
 // 고정 clear 경로가 가변 storyId 경로에 가려지는 검사기 회귀를 막는다.
 if (operation({path:'/v1/me/reading-history/clear', method:'post'})['x-api-id'] !== 'API-LIB-022') throw new Error('Static path matching failed');
 const observed = new Set();
@@ -50,7 +50,7 @@ for (const sample of samples) {
     observed.add(op['x-api-id']);
     if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
     if (['API-LIB-018','API-LIB-021','API-COM-016'].includes(op['x-api-id'])) validateHighlightHeaders(op, sample.commandHeaders);
-    if (['API-LIB-019','API-COM-010','API-COM-011','API-COM-012','API-COM-013'].includes(op['x-api-id'])) {
+    if (['API-LIB-019','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-020'].includes(op['x-api-id'])) {
       if (!sample.query || typeof sample.query !== 'object') throw new Error('Missing query sample');
       for (const [name, value] of Object.entries(sample.query)) {
         const parameter = op.parameters.find(p => p.in === 'query' && p.name === name);
@@ -270,5 +270,41 @@ for (const headers of [{...responseDelete.commandHeaders,'X-Expected-Version':'0
   let failed = false;
   try { validateHighlightHeaders(operation(responseDelete), headers); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('Response DELETE counterexample accepted');
+}
+// 단일 반응의 실제 표본은 글 박수와 다른 boolean 및 개인 버전 계약으로 검사한다.
+const responseReaction = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-017' && s.response.current.status === 'available');
+reject(responseReaction, v => { v.current.value.active = 1; });
+reject(responseReaction, v => { v.current.value.total = -1; });
+reject(responseReaction, v => { v.current.value.version = null; });
+reject(responseReaction, v => { v.current = {status:'unavailable', value:v.current.value}; });
+rejectResponseRequest(responseReaction, v => { v.active = null; });
+rejectResponseRequest(responseReaction, v => { v.expectedContributionVersion = 9007199254740992; });
+// 토론 상태 결과는 독립 상태 버전과 현재 관리권을 필수로 유지한다.
+const stateCommand = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-018' && s.response.current.status === 'available');
+reject(stateCommand, v => { v.current.value.state = 'deleted'; });
+reject(stateCommand, v => { v.current.value.responsesVersion = null; });
+reject(stateCommand, v => { delete v.current.value.canManage; });
+rejectResponseRequest(stateCommand, v => { v.state = null; });
+rejectResponseRequest(stateCommand, v => { v.expectedVersion = -1; });
+// 숨김 관리 결과도 원문과 nullable 및 현재 결과 union을 전체 검사한다.
+const visibilityCommand = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-019' && s.response.current.status === 'available');
+reject(visibilityCommand, v => { v.current.value.hidden = null; });
+reject(visibilityCommand, v => { delete v.current.value.quote; });
+reject(visibilityCommand, v => { v.current = {status:'unavailable',value:v.current.value}; });
+rejectResponseRequest(visibilityCommand, v => { v.hidden = 1; });
+rejectResponseRequest(visibilityCommand, v => { delete v.expectedVersion; });
+// 숨김 관리 페이지도 기존 응답의 필수·nullable와 페이지 계약을 검증한다.
+const hiddenPage = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-020' && s.response.items.length);
+reject(hiddenPage, v => { v.items[0].parentId = 1; });
+reject(hiddenPage, v => { v.items[0].reaction.active = null; });
+reject(hiddenPage, v => { v.items[0].body = 1; });
+reject(hiddenPage, v => { delete v.items[0].quote; });
+reject(hiddenPage, v => { v.snapshot = null; });
+reject(hiddenPage, v => { v.total = -1; });
+for (const [name, value] of [['limit',101],['limit',null],['cursor','']]) {
+  const parameter = operation(hiddenPage).parameters.find(p => p.in === 'query' && p.name === name);
+  let failed = false;
+  try { validate(parameter.schema, value, 'hidden query counterexample'); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Hidden query counterexample accepted');
 }
 console.log(JSON.stringify({operations:ids,samples:samples.length,counterexamples:rejected,result:'passed'}));

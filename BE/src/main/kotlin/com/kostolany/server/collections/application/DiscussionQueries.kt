@@ -43,6 +43,47 @@ private data class DiscussionReadContext(val actor: UUID?, val blocked: Set<UUID
 /** 대상과 공개 신원은 소유 모듈의 계약으로 읽어 community와 reading의 순환을 피한다. */
 @Service
 class DiscussionQueries(private val accounts: AccountAccess, private val references: StoryReferences, private val lists: ListQueries, private val relationships: Relationships, private val discussions: Discussions, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val presentation: ReadingPresentation, private val pages: SnapshotPages, private val mapper: ObjectMapper) {
+    /** 명시 숨김 원본은 현재 소유자에게만 같은 snapshot의 관리 페이지로 반환한다. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun hidden(subject: UUID, target: Target, input: PageInput): PageResult<ResponseView> {
+        val context = context(subject, target)
+        if (!context.view.canManage) throw ApiFailure(HttpStatus.FORBIDDEN, "ACTION_NOT_ALLOWED", "현재 이 작업을 할 수 없어요.")
+        val tree = discussions.tree(context.row, context.blocked)
+        return page(context, tree, null, "recent", input, "hidden", discussions.hiddenIds(context.row))
+    }
+
+    /** 숨김 관리 결과는 현재 소유자에게만 제공하며 차단이나 숨긴 조상으로 해제를 막지 않는다. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    fun visibilityResult(actor: UUID, target: Target, id: UUID, available: Boolean): ListCurrent {
+        if (!available) return MissingListResult(id, "unavailable")
+        val context = targetContext(actor, target)
+        if (!context.view.canManage) return MissingListResult(id, "unavailable")
+        val payload = discussions.payloads(setOf(id)).getValue(id)
+        if (payload.response.deleted) return MissingListResult(id, if (payload.response.authorId == actor) "deleted" else "unavailable")
+        val tree = discussions.tree(context.row, context.blocked)
+        return AvailableListResult(bounded(project(context, tree, payload, identities(setOf(payload.response.authorId)), discussions.reactions(setOf(id), actor), managed = true)))
+    }
+
+    /** 관리 성공의 현재 상태는 원본 소유권을 다시 확인하며 숨긴 토론도 소유자에게 반환한다. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    fun stateResult(actor: UUID, target: Target, id: UUID, available: Boolean): ListCurrent {
+        if (!available) return MissingListResult(id, "unavailable")
+        val view = targetContext(actor, target).view
+        check(view.id == id)
+        return if (view.canManage) AvailableListResult(view) else MissingListResult(id, "unavailable")
+    }
+
+    /** 반응 성공 확인은 다시 쓰지 않고 현재 일반 표시 경계 아래 개인 상태만 공개한다. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    fun reactionResult(actor: UUID, target: Target, id: UUID, available: Boolean): ListCurrent {
+        if (!available) return MissingListResult(id, "unavailable")
+        val context = targetContext(actor, target)
+        val tree = discussions.tree(context.row, if (context.view.canManage) context.blocked else emptySet())
+        val node = tree.byId[id]
+        if (node == null || node.deleted || node.authorId in context.blocked) return MissingListResult(id, "unavailable")
+        return AvailableListResult(discussions.reactions(setOf(id), actor)[id] ?: ResponseReaction(false, 0, 0))
+    }
+
     /** 명령은 현재 소유권을 같은 거래에서 읽고 Publication 표시를 관리권으로 확대하지 않는다. */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     fun commandView(actor: UUID, target: Target): DiscussionView = targetContext(actor, target).view
@@ -118,23 +159,24 @@ class DiscussionQueries(private val accounts: AccountAccess, private val referen
     }
 
     /** 후보 digest와 공개 표시를 한 번에 읽고 선택한 페이지의 원문만 추가 조회한다. */
-    private fun page(context: DiscussionReadContext, tree: ResponseTree, parent: UUID?, sort: String, input: PageInput, mode: String): PageResult<ResponseView> {
-        val nodes = tree.candidates(parent)
-        val rows = discussions.candidates(nodes.map { it.id }.toSet())
-        check(rows.size == nodes.size)
+    private fun page(context: DiscussionReadContext, tree: ResponseTree, parent: UUID?, sort: String, input: PageInput, mode: String, managedIds: Set<UUID>? = null): PageResult<ResponseView> {
+        check(managedIds == null || context.view.canManage)
+        val ids = managedIds ?: tree.candidates(parent).map { it.id }.toSet()
+        val rows = discussions.candidates(ids)
+        check(rows.size == ids.size)
         val authors = identities(rows.map { it.authorId }.toSet())
         val reactions = discussions.reactions(rows.map { it.id }.toSet(), context.actor)
         val ordering = if (sort == "relevant") compareByDescending<com.kostolany.server.community.application.ResponseCandidate> { it.authorId == context.actor }.thenByDescending { it.relevance }.thenByDescending { it.createdAt }.thenBy { it.id.toString() } else compareByDescending<com.kostolany.server.community.application.ResponseCandidate> { it.createdAt }.thenBy { it.id.toString() }
         val candidates = rows.sortedWith(ordering).map { r -> PageCandidate(r.id.toString(), r.id, listOf(r.digest, authors.getValue(r.authorId), reactions[r.id], tree.childCount(r.id))) }
         val page = pages.page(input, "responses:${context.actor}:${context.view.target}:$parent:$sort:$mode", candidates, listOf(context.view, context.source, context.blocked.sortedBy { it.toString() }, tree.nodes))
         val payloads = discussions.payloads(page.items.toSet())
-        return bounded(PageResult(page.items.map { id -> project(context, tree, payloads.getValue(id), authors, reactions) }, page.nextCursor, page.snapshot, page.total, page.showTotal))
+        return bounded(PageResult(page.items.map { id -> project(context, tree, payloads.getValue(id), authors, reactions, managed = managedIds != null) }, page.nextCursor, page.snapshot, page.total, page.showTotal))
     }
 
     /** 삭제 자리에는 작성자만 남기고 본문과 구절 및 실제 반응 효력을 제거한다. */
-    private fun project(context: DiscussionReadContext, tree: ResponseTree, payload: ResponsePayload, authors: Map<UUID, StoryIdentity>, reactions: Map<UUID, ResponseReaction>): ResponseView {
+    private fun project(context: DiscussionReadContext, tree: ResponseTree, payload: ResponsePayload, authors: Map<UUID, StoryIdentity>, reactions: Map<UUID, ResponseReaction>, managed: Boolean = false): ResponseView {
         val r = payload.response
-        check(r.discussionId == context.row?.id && r.id in tree.byId)
+        check(r.discussionId == context.row?.id && (r.id in tree.byId || managed && context.view.canManage))
         val quote = if (r.deleted) {
             null
         } else {
@@ -146,7 +188,7 @@ class DiscussionQueries(private val accounts: AccountAccess, private val referen
         }
         val reaction = reactions[r.id] ?: ResponseReaction(false, 0, 0)
         val own = context.actor != null && context.actor == r.authorId
-        val writable = context.view.canWrite && !r.deleted && !r.hidden
+        val writable = context.view.canWrite && !r.deleted && !r.hidden && r.id in tree.byId
         return ResponseView(r.id, r.discussionId, r.parentId, authors.getValue(r.authorId), if (r.deleted) null else r.body, quote, r.deleted, r.hidden, r.createdAt, r.editedAt, r.reference.path("dateLabel").takeIf { it.isTextual }?.textValue(), r.relevance, r.reference.path("excerptOnly").asBoolean(false), if (r.deleted) null else r.reference.path("baselineClaps").takeIf { it.isIntegralNumber }?.longValue(), r.version, if (r.deleted) reaction.copy(active = false, total = 0) else reaction, tree.childCount(r.id), writable && r.authorId !in context.blocked, writable && own, own && !r.deleted && !r.hidden)
     }
 

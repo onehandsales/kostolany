@@ -19,6 +19,9 @@ data class DiscussionRecord(val id: UUID, val target: Target, val state: String,
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 class Discussions(private val repository: DiscussionRepository, private val responses: ResponseRepository) {
+    /** 관리자는 토론 상태와 별도로 명시 숨김 후보를 조회한다. */
+    fun hiddenIds(row: DiscussionRecord?): Set<UUID> = row?.let { responses.hiddenIds(it.id) }.orEmpty()
+
     /** 직접 이동에 필요한 상위 대상만 원본 관계에서 읽는다. */
     fun target(id: UUID): Target? = responses.target(id)
 
