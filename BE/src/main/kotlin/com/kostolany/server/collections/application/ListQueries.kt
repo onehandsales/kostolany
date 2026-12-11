@@ -126,11 +126,10 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
     fun project(rows: List<ListRecord>, items: List<ItemRecord>, actor: UUID?, view: String): Map<UUID, ListView> = project(rows, items.groupBy({ it.listId }, { it.storyId }), actor, view)
 
     /** 목록 집계 투영은 최소 항목 참조를 사용하며 저장 목록에도 기존 공개 표시 계약을 적용한다. */
-    fun project(rows: List<ListRecord>, items: Map<UUID, List<UUID>>, actor: UUID?, view: String): Map<UUID, ListView> {
+    fun project(rows: List<ListRecord>, items: Map<UUID, List<UUID>>, actor: UUID?, view: String, blocked: Set<UUID> = relationships.read(actor).blocked): Map<UUID, ListView> {
         val authors = profiles.read(rows.mapNotNull { it.ownerUser }.toSet())
         val publications = catalog.publications(rows.mapNotNull { it.ownerPublication }.toSet())
         val states = lists.saved(rows.map { it.id }.toSet(), actor)
-        val blocked = relationships.read(actor).blocked
         val sources = if (view == "public") contents.cards(items.values.flatten().toSet()) else emptyMap()
         return rows.associate { row ->
             val owner = row.ownerUser?.let { id ->

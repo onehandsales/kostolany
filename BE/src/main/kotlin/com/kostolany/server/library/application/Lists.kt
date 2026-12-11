@@ -14,6 +14,9 @@ class Lists(private val repository: ListRepository) {
     /** 활성 소유 목록 전체를 반환하여 페이지와 전체 소속 union이 다른 범위임을 유지한다. */
     fun owned(actor: UUID): List<ListRecord> = repository.owned(actor)
 
+    /** 공개 신원에 직접 소속된 현재 공개 일반 목록을 반환한다. */
+    fun publicOwned(id: UUID, publication: Boolean): List<ListRecord> = repository.publicOwned(id, publication)
+
     /** 공개 epoch와 저장 시각을 포함한 후보에 호출자가 현재 개인 접근을 적용한다. */
     fun savedCandidates(actor: UUID): List<SavedListCandidate> = repository.savedCandidates(actor)
 

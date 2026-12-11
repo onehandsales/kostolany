@@ -17,6 +17,12 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
     /** 기본 목록을 먼저 두고 생성 시각과 식별자로 소유 목록 순서를 고정한다. */
     fun owned(actor: UUID): List<ListRecord> = jdbc.query("SELECT * FROM app.story_list WHERE owner_user_id=? AND deleted_at IS NULL ORDER BY CASE kind WHEN 'reading' THEN 0 ELSE 1 END,created_at,id", { r, _ -> list(r) }, actor)
 
+    /** 공개 목록만 FK 종류별로 조회하며 비공개와 삭제 원문은 투영하지 않는다. */
+    fun publicOwned(id: UUID, publication: Boolean): List<ListRecord> {
+        val ownerColumn = if (publication) "owner_publication_id" else "owner_user_id"
+        return jdbc.query("SELECT * FROM app.story_list WHERE $ownerColumn=? AND visibility='public' AND kind='custom' AND deleted_at IS NULL ORDER BY created_at,id", { r, _ -> list(r) }, id)
+    }
+
     /** 현재 공개 수명과 일치하는 본인 저장 후보만 저장 시각과 ID 순서로 읽는다. */
     fun savedCandidates(actor: UUID): List<SavedListCandidate> = jdbc.query("SELECT l.*,s.saved_at,s.version AS saved_version,s.updated_at AS saved_updated_at FROM app.saved_list s JOIN app.story_list l ON l.id=s.list_id WHERE s.saver_id=? AND s.active AND s.saved_public_epoch=l.public_epoch AND l.visibility='public' AND l.deleted_at IS NULL ORDER BY s.saved_at,l.id", { r, _ -> SavedListCandidate(list(r), r.getTimestamp("saved_at").toInstant(), r.getLong("saved_version"), r.getTimestamp("saved_updated_at").toInstant()) }, actor)
 

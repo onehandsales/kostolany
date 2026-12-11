@@ -762,8 +762,10 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(60, mappings.size)
-        assertEquals(60, mappings.toSet().size)
+        assertEquals(64, mappings.size)
+        assertEquals(64, mappings.toSet().size)
+        val identity = "/v1/identities/{kind}/{identityId}"
+        assertTrue(mappings.containsAll(listOf("", "/stories", "/lists", "/relationships").map { "GET" to "$identity$it" }))
         assertTrue(mappings.containsAll(listOf("POST" to "/v1/me/reports", "GET" to "/v1/me/report-operations/{operationId}")))
         assertTrue(mappings.containsAll(listOf("PUT" to "/v1/responses/{responseId}/my-reaction", "PUT" to "/v1/discussions/{kind}/{targetId}/state", "PUT" to "/v1/responses/{responseId}/visibility", "GET" to "/v1/discussions/{kind}/{targetId}/hidden-responses")))
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/stories/{storyId}", "GET" to "/v1/stories/{storyId}/explanations/{level}", "GET" to "/v1/stories/{storyId}/related-stories")))
@@ -969,7 +971,7 @@ class ReadingApiIntegrationTest {
 @SpringBootConfiguration
 @EnableAutoConfiguration
 @org.springframework.context.annotation.Import(ReadingJdbcObservation::class)
-@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.onboarding")
+@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding")
 @ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
 class ReadingTestApplication
 

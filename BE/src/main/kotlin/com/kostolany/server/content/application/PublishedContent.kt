@@ -31,6 +31,9 @@ class PublishedContents(private val repository: PublishedContentRepository) {
     /** 후보 수와 무관하게 본문 없이 카드 표시를 일괄 조회한다. */
     fun cards(ids: Set<UUID>): Map<UUID, PublishedCardSource> = repository.cards(ids).associateBy { it.id }
 
+    /** 공개 신원에 실제 소속된 현재 발행 카드만 같은 표시 원본에서 조회한다. */
+    fun identityCards(id: UUID, publication: Boolean, visibility: String): List<PublishedCardSource> = repository.identityCards(id, publication, visibility)
+
     /** 본문에는 지원 수준 이름만 반환하고 설명 전문을 함께 읽지 않는다. */
     fun levels(revision: UUID): List<String> = repository.levels(revision)
 

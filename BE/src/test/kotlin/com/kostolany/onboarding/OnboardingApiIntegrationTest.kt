@@ -935,6 +935,11 @@ class OnboardingApiIntegrationTest {
 /** 실제 업무 모듈만 스캔하여 시험 fixture가 제품 경로로 등록되지 않게 한다. */
 @SpringBootConfiguration
 @EnableAutoConfiguration
-@ComponentScan("com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.onboarding")
+@org.springframework.context.annotation.Import(
+    com.kostolany.server.discovery.api.DiscoveryController::class,
+    com.kostolany.server.discovery.api.DiscoveryEndpoints::class,
+    com.kostolany.server.discovery.application.DiscoveryQueries::class,
+)
+@ComponentScan("com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.onboarding")
 @ConfigurationPropertiesScan("com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
 class OnboardingTestApplication

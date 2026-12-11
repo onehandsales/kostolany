@@ -1,6 +1,8 @@
 package com.kostolany.server.catalog.infrastructure
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.catalog.application.Placement
+import com.kostolany.server.catalog.application.PublicationProfile
+import com.kostolany.server.catalog.application.ReadingPublication
 import com.kostolany.server.catalog.application.Target
 import com.kostolany.server.catalog.application.TargetDisplay
 import com.kostolany.server.catalog.application.Topic
@@ -25,6 +27,44 @@ class CatalogRepository(private val jdbc: JdbcTemplate, private val mapper: Obje
 
     /** 비활성 원본도 내부 관리 관계에서는 식별할 수 있게 상태를 함께 반환한다. */
     fun topicTargets(ids: Set<UUID>): List<TargetDisplay> = if (ids.isEmpty()) emptyList() else jdbc.query("SELECT id,name,reference_labels,active,version FROM app.topic WHERE id=ANY(?::uuid[])", { r, _ -> TargetDisplay(Target("topic", r.getObject(1, UUID::class.java)), r.getString(2), null, null, null, reference(mapper.readTree(r.getString(3)), true), r.getBoolean(4), r.getLong(5)) }, ids.joinToString(",", "{", "}"))
+
+    /** 공개 소개에는 활성 원본과 보관 표시만 조회한다. */
+    fun publicationProfile(id: UUID): PublicationProfile? = jdbc.query(
+        "SELECT id,name,handle,avatar_bundle_key,verified,bio,about,website,reference_labels,version FROM app.publication WHERE id=? AND active",
+        { r, _ ->
+            val identity = ReadingPublication(r.getObject("id", UUID::class.java), r.getString("name"), r.getString("handle"), r.getString("avatar_bundle_key"), r.getBoolean("verified"))
+            PublicationProfile(identity, r.getString("bio"), (r.getArray("about").array as Array<*>).map { it as String }, r.getString("website"), reference(mapper.readTree(r.getString("reference_labels")), false), r.getLong("version"))
+        },
+        id,
+    ).singleOrNull()
+
+    /** 동일 UUID를 가진 작가와 Publication의 고정 슬롯을 구별한다. */
+    fun pinnedStories(owner: Target): List<Placement> {
+        val ownerClause = if (owner.kind == "writer") "context_kind='writer' AND context_user_id=?" else "context_kind='publication' AND context_publication_id=?"
+        return jdbc.query(
+            "SELECT id,story_id,position,version FROM app.discovery_placement WHERE slot='pinned' AND $ownerClause ORDER BY position,id",
+            { r, _ -> Placement(r.getObject(1, UUID::class.java), Target("story", r.getObject(2, UUID::class.java)), r.getInt(3), r.getLong(4)) },
+            owner.id,
+        )
+    }
+
+    /** 카탈로그 순서는 기존 슬롯에서 조회하고 미배치 원본에 새 순서를 저장하지 않는다. */
+    fun catalogOrder(kind: String, ids: Set<UUID>): List<Placement> {
+        if (ids.isEmpty()) return emptyList()
+        val column = when (kind) {
+            "story" -> "story_id"
+            "list" -> "list_id"
+            "writer" -> "writer_id"
+            "publication" -> "publication_id"
+            else -> error("Unsupported catalog order kind")
+        }
+        return jdbc.query(
+            "SELECT id,$column,position,version FROM app.discovery_placement WHERE context_kind='global' AND slot='catalog' AND target_kind=? AND $column=ANY(?::uuid[])",
+            { r, _ -> Placement(r.getObject(1, UUID::class.java), Target(kind, r.getObject(2, UUID::class.java)), r.getInt(3), r.getLong(4)) },
+            kind,
+            ids.joinToString(",", "{", "}"),
+        )
+    }
 
     /** 동일 종류의 다수 행은 UUID 순으로 잠그고 비활성 갱신과 확정을 직렬화한다. */
     fun lock(targets: Set<Target>) {

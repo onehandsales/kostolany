@@ -19,6 +19,9 @@ data class Topic(val id: UUID, val name: String, val catalogPosition: Int, val v
 /** 공개 표시 원본의 버전과 사용 가능 여부를 내부 조회 계약으로 제공한다. */
 data class TargetDisplay(val target: Target, val name: String, val bio: String?, val photoAssetId: UUID?, val avatarBundleKey: String?, val referenceDisplay: JsonNode?, val active: Boolean, val version: Long)
 
+/** Publication의 공개 소개와 아바타 원본을 제공한다. */
+data class PublicationProfile(val publication: ReadingPublication, val bio: String, val about: List<String>, val website: String?, val referenceDisplay: JsonNode?, val version: Long)
+
 /** 문맥에 명시적으로 편성된 순서만 제공하며 미배치 대상을 보충하지 않는다. */
 data class Placement(val id: UUID, val target: Target, val position: Int, val version: Long)
 
@@ -43,6 +46,15 @@ class CatalogQuery(private val repository: CatalogRepository, private val profil
         }
         return (writers + repository.publications(targets.filter { it.kind == "publication" }.map { it.id }.toSet()) + repository.topicTargets(targets.filter { it.kind == "topic" }.map { it.id }.toSet())).associateBy { it.target }
     }
+
+    /** 활성 Publication의 소개만 공개 신원 원본으로 제공한다. */
+    fun publicationProfile(id: UUID): PublicationProfile? = repository.publicationProfile(id)
+
+    /** 신원별 고정 슬롯에서 명시한 Story 순서를 반환한다. */
+    fun pinnedStories(owner: Target): List<Placement> = repository.pinnedStories(owner)
+
+    /** 기존 카탈로그의 명시 배치에 속한 후보만 순서 근거로 반환한다. */
+    fun catalogOrder(kind: String, ids: Set<UUID>): Map<UUID, Placement> = repository.catalogOrder(kind, ids).associateBy { it.target.id }
 
     /** 현재 선택 허용 상태를 변경할 수 없도록 카탈로그 행을 정렬 잠금한다. */
     @Transactional(propagation = Propagation.MANDATORY)

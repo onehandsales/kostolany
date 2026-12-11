@@ -83,7 +83,9 @@ COM-021/022를 추가해 제품 API 60개이며, 아래 최종 검사와 계약 
 
 기존 신고 UI는 구현돼 있다. 실제 연결 시 표시 사유 `Spam/Harassment/Rules violation/AI-generated`를 `spam/harassment/rulesViolation/aiGenerated`로, `article`을 `story`로 명시 매핑한다. 실제 app UUID 및 response의 parent를 연결하고 클라이언트 표시용 writerId를 제출하지 않는다. 선택 차단은 COM-004의 해당 작가 Block 버전, 재시도는 같은 operationId와 원래 입력을 사용한다. Mock의 집합 version·신고 전문 저장/trim과 서버의 제한된 결과는 다른 소비 계약이다. 최초 blockedWriterId를 현재 차단 상태로 쓰지 않고 최신 관계를 재조회한다. 제출 전 취소와 제출 후 닫기·전송 결과 불명, 세션/route 변경이나 A→B→A의 늦은 결과 폐기는 실제 FE 연결에서 검증한다.
 
-다음 구현 후보는 [DIS-009~012 공개 신원·글·목록·관계 조회](../AGENT/DESIGN/API_OUTLINE/DISCOVERY.md#api-dis-009)다. 승인된 실제 재현용 Story/List/응답·공개 작가 및 Publication UUID 맵, 카탈로그 배치와 현재 공개/Block 조건 및 기존 페이지 계약을 먼저 대조한다. 실제 공급자와 FE 연결에는 별도 프로젝트 환경의 migration·권한, 실제 Auth 세션과 Storage metadata/파일이 필요하다. 조건부 9행/6사안 CA-P03·MM-P01·MM-U01·NS-U01/02/03(CA-F17/MM-F15는 CA-P03), 운영 심사·자동 제재·신고 보존 정책은 후속이다. 서비스7 구현을 Medium 전체 재현이나 실제 운영 검증으로 환산하지 않는다.
+후속 공개 신원 조회의 구현과 검증은 [열여덟 번째 묶음 인계](BACKEND_PUBLIC_IDENTITY_RESULT.md#public-identity-20261211)에서 관리한다.
+
+당시 다음 구현 후보는 [DIS-009~012 공개 신원·글·목록·관계 조회](../AGENT/DESIGN/API_OUTLINE/DISCOVERY.md#api-dis-009)다. 승인된 실제 재현용 Story/List/응답·공개 작가 및 Publication UUID 맵, 카탈로그 배치와 현재 공개/Block 조건 및 기존 페이지 계약을 먼저 대조한다. 실제 공급자와 FE 연결에는 별도 프로젝트 환경의 migration·권한, 실제 Auth 세션과 Storage metadata/파일이 필요하다. 조건부 9행/6사안 CA-P03·MM-P01·MM-U01·NS-U01/02/03(CA-F17/MM-F15는 CA-P03), 운영 심사·자동 제재·신고 보존 정책은 후속이다. 서비스7 구현을 Medium 전체 재현이나 실제 운영 검증으로 환산하지 않는다.
 
 <a id="report-pre-commit-review-20261211"></a>
 

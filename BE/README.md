@@ -1,5 +1,9 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 열여덟 번째 묶음 추가 재검토 — 2026-12-11:** [공개 회원 유효 시작·앱 결속과 전체 검사](../TODO/BACKEND_PUBLIC_IDENTITY_RESULT.md#public-identity-rereview-20261211). 기존 공개 신원 4개 API의 최종 검증과 커밋 인계는 위 기록을 따른다.
+
+**서비스7 열여덟 번째 묶음 — 2026-12-11:** [작가·Publication 공개 신원·글·목록·관계](../TODO/BACKEND_PUBLIC_IDENTITY_RESULT.md#public-identity-20261211). DIS-009~012의 제품 구현·검증과 실제 연결 잔여는 위 기록을 따른다.
+
 **서비스7 열일곱 번째 묶음 — 2026-12-11:** [신고·선택적 차단·확정 결과 조회](../TODO/BACKEND_REPORT_RESULT.md#report-backend-20261211). COM-021/022의 구현·실제 검증·현재 잔여는 위 기록을 따른다. 아래의 API·시험 수치는 과거 실행 근거다.
 
 **서비스7 추가 재검토 — 2026-12-11:** [S7-D06 토론 관리의 삭제 결과·최초 생성 실패·동시 조회 검증](../TODO/BACKEND_DISCUSSION_RESULT.md#discussion-management-rereview-20261211). 제품58개와 기존 구현을 유지하고 실제 HTTP/PG 시험3개를 보강했다. 최신 검증·사용자가 요청한 로컬 커밋 인계는 위 기록을 따른다. 실제 공급자/FE/기기와 조건부9행/6사안은 잔여다.
@@ -60,9 +64,9 @@
 
 ## 구조와 실행 경계
 
-`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/이력·집합/삭제 경계와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율하며 infrastructure는 독립 방문 문맥 서명을 담당한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, onboarding은 공개 계약을 통한 진행 조율을 담당한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
+`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/이력·집합/삭제 경계와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율하며 infrastructure는 독립 방문 문맥 서명을 담당한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, membership은 검증된 회원 자격의 공개 표시를 담당한다. discovery는 공개 신원 조회와 카탈로그를, onboarding은 공개 계약을 통한 진행을 조율한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
 
-- 제품 Controller는 account3개·community4개·library/discovery/onboarding 각1개·reading2개·collections10개로 **22개, HTTP 연산은60개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
+- 제품 Controller는 account3개·community4개·library/onboarding 각1개·discovery/reading 각2개·collections10개로 **23개, HTTP 연산은64개**다. 업무 저장은 JDBC이며 제품 JPA Entity는0개다. 등록한 `AppEndpointPolicy`만 허용하고 나머지는 거절한다. 테스트 경로 `/_test/*`와 시험 Entity/service는 `src/test`에만 있다.
 - FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
 - 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.

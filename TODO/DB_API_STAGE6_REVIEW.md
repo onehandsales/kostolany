@@ -1,5 +1,7 @@
 # 서비스6 전체 상세 설계 검토
 
+**서비스7 후속 — 2026-12-11:** [DIS-009~012 공개 신원 조회와 제품 검증](BACKEND_PUBLIC_IDENTITY_RESULT.md#public-identity-20261211). 기존 ACC/CAT/CNT/LIB/COM/MEM 원본과 OpenAPI를 소비한다. 서비스6 조건부 9행/6사안은 현재 인계를 따른다.
+
 **서비스7 후속 — 2026-12-11:** [신고 접수/결과 COM-021/022의 제품 검증](BACKEND_REPORT_RESULT.md#report-backend-20261211). 기존 DB-COM-03/10과 OpenAPI를 소비한다. 제품 격리 검증과 아래 서비스6 상세 설계는 별개 근거다.
 
 **서비스7 추가 재검토 — 2026-12-11:** [S7-D06 현재 결과·최초 commit 실패·관리 조회 snapshot 보강](BACKEND_DISCUSSION_RESULT.md#discussion-management-rereview-20261211). COM017~020의 제품 코드·원본 DDL/OpenAPI는 유지하며 실제 HTTP/PG 추가 검증과 커밋 인계는 위 기록을 따른다. 조건부9행/6사안과 실제 연결 잔여는 불변이다.

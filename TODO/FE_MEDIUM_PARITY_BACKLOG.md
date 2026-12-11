@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 공개 신원 `DIS-009~012` — 2026-12-11: [제품 구현·격리 검증 및 FE adapter 인계](BACKEND_PUBLIC_IDENTITY_RESULT.md#public-identity-20261211). 기존 About·Stories·Lists·Connections 화면의 UUID 매핑·cursor·계정/탭 수명·실제 공급자 연동은 이 인계를 따른다.
+
 서비스7 신고 `COM-021/022` — 2026-12-11: [접수와 확정 결과 검증 및 FE adapter 인계](BACKEND_REPORT_RESULT.md#report-backend-20261211). 기존 신고 UI의 typed UUID·표시 사유·본인 차단 버전·같은 operationId 및 늦은 결과 처리는 실제 연결에서 검증한다.
 
 서비스7 토론 관리 재검토 `S7-D06` — 2026-12-11: [삭제 후 현재 결과·최초 생성 실패·동시 표시 검증](BACKEND_DISCUSSION_RESULT.md#discussion-management-rereview-20261211). 제품/FE 계약은 유지하며 기존 관리 UI와 adapter 후속은 S7-D05를 따른다. 서버 격리 검증을 FE 취소·계정 전환·늦은 응답 폐기나 실제 기기 검증으로 확대하지 않는다.
