@@ -63,6 +63,607 @@ class LibraryApiIntegrationTest {
     private val sessions = ConcurrentHashMap<UUID, UUID>()
     private val issuer = "http://127.0.0.1:${authServer.address.port}/auth/v1"
 
+    /** 응답 작성자의 선택 차단은 출판물 목록 소유권과 다르며 부모의 종류도 일치해야 한다. */
+    @Test
+    fun reportForPublicationReplyUsesItsTypedParentAndWriter() {
+        val actor = member()
+        val author = member()
+        val other = member()
+        val target = story(other.second).first
+        val publication = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'출판물',?)", publication, "report-reply-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판 목록','출판 목록','','public')", target, publication)
+        fixtureDiscussion("story", target)
+        val listDiscussion = fixtureDiscussion("list", target)
+        val deletedParent = fixtureResponse(listDiscussion, other.second, deleted = true)
+        val reply = fixtureResponse(listDiscussion, author.second, deletedParent)
+        val operation = UUID.randomUUID()
+        val wrong = reportInput("response", reply, parent = "story" to target, version = 0, operation = operation)
+        val failed = report(actor.first, wrong)
+        error(failed, 400, "VALIDATION_FAILED")
+        assertEquals("/parent", mapper.readTree(failed.body())["fieldErrors"][0]["path"].asText())
+        assertEquals(0, count("app.report", "actor_id", actor.second))
+        assertEquals(0, count("app.block", "actor_id", actor.second))
+
+        val correct = reportInput("response", reply, parent = "list" to target, version = 0, operation = operation)
+        val accepted = body(report(actor.first, correct))
+        assertFalse(accepted["replayed"].asBoolean())
+        assertEquals(author.second.toString(), accepted["blockedWriterId"].asText())
+        val id = UUID.fromString(accepted["id"].asText())
+        val row = sql.queryForMap("SELECT response_id,discussion_id,blocked_writer_id FROM app.report WHERE id=?", id)
+        assertEquals(mapOf("response_id" to reply, "discussion_id" to listDiscussion, "blocked_writer_id" to author.second), row)
+        assertEquals(author.second, sql.queryForObject("SELECT writer_id FROM app.block WHERE actor_id=?", UUID::class.java, actor.second))
+        body(call(actor.first, "/v1/lists/$target"))
+        body(call(actor.first, "/v1/stories/$target"))
+        assertEquals(accepted["id"], body(call(actor.first, "/v1/me/report-operations/$operation"))["id"])
+        error(report(actor.first, wrong), 409, "OPERATION_CONFLICT")
+    }
+
+    /** 커밋의 직렬화 실패 뒤 한 번만 재시도하고 예산을 넘으면 기존 차단 표식을 보존한다. */
+    @Test
+    fun reportCommitRetryRespectsBudgetAndPreservesBlock() {
+        for (failures in 1..2) {
+            val actor = member()
+            val author = member()
+            body(block(actor.first, author.second, 0, false))
+            val before = sql.queryForObject("SELECT to_jsonb(b)::text FROM app.block b WHERE actor_id=?", String::class.java, actor.second)
+            val operation = UUID.randomUUID()
+            val path = "/v1/me/report-operations/$operation"
+            val input = reportInput("writer", author.second, version = 1, operation = operation)
+            admin("CREATE SEQUENCE app.report_commit_retry_attempt; CREATE FUNCTION app.report_commit_retry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS 'BEGIN IF nextval(''app.report_commit_retry_attempt'') <= $failures THEN RAISE EXCEPTION USING ERRCODE=''40001'', MESSAGE=''synthetic report commit retry''; END IF; RETURN NEW; END'; CREATE CONSTRAINT TRIGGER report_commit_retry AFTER INSERT ON app.report DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.report_commit_retry()")
+            try {
+                val response = report(actor.first, input)
+                if (failures == 1) {
+                    val accepted = body(response)
+                    assertFalse(accepted["replayed"].asBoolean())
+                    assertEquals(accepted["id"], body(call(actor.first, path))["id"])
+                } else {
+                    error(response, 503, "WRITE_RETRY_REQUIRED")
+                    assertEquals("sameOperation", mapper.readTree(response.body())["retry"].asText())
+                    error(call(actor.first, path), 404, "OPERATION_NOT_FOUND")
+                    assertEquals(before, sql.queryForObject("SELECT to_jsonb(b)::text FROM app.block b WHERE actor_id=?", String::class.java, actor.second))
+                    assertEquals(0, count("app.report", "actor_id", actor.second))
+                }
+                db.admin().use { c ->
+                    c.createStatement().use { q ->
+                        q.executeQuery("SELECT last_value FROM app.report_commit_retry_attempt").use { r ->
+                            assertTrue(r.next())
+                            assertEquals(2, r.getInt(1))
+                        }
+                    }
+                }
+            } finally {
+                admin("DROP TRIGGER report_commit_retry ON app.report; DROP FUNCTION app.report_commit_retry(); DROP SEQUENCE app.report_commit_retry_attempt")
+            }
+            assertEquals(failures == 1, body(report(actor.first, input))["replayed"].asBoolean())
+            assertEquals(1, count("app.report", "actor_id", actor.second))
+            assertEquals(2L, sql.queryForObject("SELECT version FROM app.block WHERE actor_id=?", Long::class.java, actor.second))
+            assertTrue(sql.queryForObject("SELECT active FROM app.block WHERE actor_id=?", Boolean::class.java, actor.second)!!)
+        }
+    }
+
+    /** 네 신고 대상의 실제 외래키와 응답 작성자 차단을 확인한다. */
+    @Test
+    fun reportTypedTargetsAndServerWriter() {
+        val actor = member()
+        val owner = member()
+        val author = member()
+        val storyId = story(owner.second, visibility = "unlisted", memberOnly = true).first
+        val list = fixtureList(owner.second)
+        val discussion = fixtureDiscussion("story", storyId, "closed")
+        val response = fixtureResponse(discussion, author.second)
+        val receiptCount = count("app.command_receipt", "actor_id", actor.second)
+        val targets = listOf("story" to storyId, "writer" to owner.second, "list" to list, "response" to response)
+        val reasons = listOf("spam", "harassment", "rulesViolation", "aiGenerated")
+        targets.forEachIndexed { index, (kind, id) ->
+            val input = reportInput(kind, id, reason = reasons[index], parent = if (kind == "response") "story" to storyId else null, version = if (kind == "response") 0 else null)
+            val result = body(report(actor.first, input))
+            assertEquals(setOf("id", "operationId", "state", "blockedWriterId", "createdAt", "replayed"), result.fieldNames().asSequence().toSet())
+            assertEquals("accepted", result["state"].asText())
+            assertFalse(result["replayed"].asBoolean())
+            assertEquals(if (kind == "response") author.second.toString() else null, result["blockedWriterId"].textValue())
+            val row = sql.queryForMap("SELECT target_kind,story_id,writer_id,list_id,response_id,discussion_id,reason FROM app.report WHERE id=?", UUID.fromString(result["id"].asText()))
+            assertEquals(kind, row["target_kind"])
+            assertEquals(id, row["${kind}_id"])
+            assertEquals(if (kind == "response") discussion else null, row["discussion_id"])
+            assertEquals(reasons[index], row["reason"])
+        }
+        assertEquals(1, count("app.block", "actor_id", actor.second))
+        assertEquals(receiptCount, count("app.command_receipt", "actor_id", actor.second))
+        assertEquals("합성 응답", sql.queryForObject("SELECT body FROM app.response WHERE id=?", String::class.java, response))
+
+        val publication = UUID.randomUUID()
+        val publishedList = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'출판물',?)", publication, "report-$publication")
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','공개 목록','공개 목록','','public')", publishedList, publication)
+        assertTrue(body(report(actor.first, reportInput("list", publishedList)))["blockedWriterId"].isNull)
+        val unavailableBlock = report(actor.first, reportInput("list", publishedList, version = 0))
+        error(unavailableBlock, 400, "VALIDATION_FAILED")
+        assertEquals("/alsoBlock", mapper.readTree(unavailableBlock.body())["fieldErrors"][0]["path"].asText())
+    }
+
+    /** 접근 철회와 표시 제한을 새 신고에 적용하며 이미 접수된 대상은 다시 쓰지 않는다. */
+    @Test
+    fun reportRejectsInvalidCurrentTargets() {
+        val actor = member()
+        val owner = member()
+        val author = member()
+        val storyId = story(owner.second).first
+        val list = fixtureList(owner.second)
+        val privateList = fixtureList(owner.second, "private")
+        val ownList = fixtureList(actor.second)
+        val reading = checkNotNull(sql.queryForObject("SELECT id FROM app.story_list WHERE owner_user_id=? AND kind='reading'", UUID::class.java, owner.second))
+        val ownReading = checkNotNull(sql.queryForObject("SELECT id FROM app.story_list WHERE owner_user_id=? AND kind='reading'", UUID::class.java, actor.second))
+        val discussion = fixtureDiscussion("story", storyId)
+        val id = fixtureResponse(discussion, author.second)
+        val hidden = fixtureResponse(discussion, author.second, hidden = true)
+        val underHidden = fixtureResponse(discussion, author.second, hidden)
+        val deleted = fixtureResponse(discussion, author.second, deleted = true)
+        fixtureResponse(discussion, author.second, deleted)
+        val own = fixtureResponse(discussion, actor.second)
+        for ((kind, target) in listOf("writer" to actor.second, "story" to story(actor.second).first, "list" to ownList, "list" to ownReading, "response" to own)) {
+            error(report(actor.first, reportInput(kind, target, parent = if (kind == "response") "story" to storyId else null)), 403, "ACTION_NOT_ALLOWED")
+        }
+        for (target in listOf(privateList, reading)) error(report(actor.first, reportInput("list", target)), 404, "RESOURCE_UNAVAILABLE")
+        for (target in listOf(hidden, underHidden, deleted, UUID.randomUUID())) {
+            error(report(actor.first, reportInput("response", target, parent = "story" to storyId)), 404, "RESOURCE_UNAVAILABLE")
+        }
+        error(report(actor.first, reportInput("response", id, parent = "list" to list)), 400, "VALIDATION_FAILED")
+        error(report(actor.first, reportInput("response", hidden, parent = "list" to list)), 404, "RESOURCE_UNAVAILABLE")
+        body(call(owner.first, "/v1/discussions/story/$storyId/state", stateInput(1, "hidden")))
+        error(report(actor.first, reportInput("response", id, parent = "story" to storyId)), 404, "RESOURCE_UNAVAILABLE")
+        body(call(owner.first, "/v1/discussions/story/$storyId/state", stateInput(2, "open")))
+        body(block(owner.first, author.second, 0, true))
+        error(report(owner.first, reportInput("response", id, parent = "story" to storyId)), 404, "RESOURCE_UNAVAILABLE")
+        val input = reportInput("list", list)
+        val result = body(report(actor.first, input))
+        body(deleteList(owner.first, list, 1))
+        error(report(actor.first, reportInput("list", list)), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(result["id"], body(report(actor.first, input))["id"])
+        assertEquals(result["id"], body(call(actor.first, "/v1/me/report-operations/${result["operationId"].asText()}"))["id"])
+        body(block(actor.first, owner.second, 0, true))
+        error(report(actor.first, reportInput("story", storyId)), 404, "RESOURCE_UNAVAILABLE")
+        error(report(actor.first, reportInput("response", id, parent = "story" to storyId)), 404, "RESOURCE_UNAVAILABLE")
+        assertEquals(1, count("app.report", "actor_id", actor.second))
+    }
+
+    /** 제출 경계에서 인증 및 조건부 필드를 검사하고 원시 UTF-16 설명을 보존한다. */
+    @Test
+    fun reportInputAndPrivateDetails() {
+        val actor = member()
+        val writer = member()
+        val operation = UUID.randomUUID()
+        val input = reportInput("writer", writer.second, operation = operation)
+        error(report(null, input), 401, "AUTH_REQUIRED")
+        error(call(actor.first, "/v1/me/reports", input, "POST", signed = "bad"), 401, "AUTH_INVALID")
+        error(report(authUser(), input), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (kind in listOf("service", "anonymous", "missingSession", "badSession")) {
+            assertTrue(call(actor.first, "/v1/me/reports", input, "POST", signed = token(actor.first, kind)).statusCode() in setOf(401, 403))
+        }
+        error(call(actor.first, "/v1/me/reports?writerId=a&writerId=b", input, "POST"), 400, "VALIDATION_FAILED")
+        error(report(actor.first, input + " ".repeat(65536)), 413, "PAYLOAD_TOO_LARGE")
+        val plain = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/me/reports")).header("Authorization", "Bearer ${token(actor.first)}").header("Content-Type", "text/plain").POST(HttpRequest.BodyPublishers.ofString(input)).build()
+        error(client.send(plain, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        for (patch in listOf(
+            "\"alsoBlock\":null", "\"reason\":\"Spam\"", "\"target\":null", "\"writerId\":\"${writer.second}\"",
+            "\"details\":null", "\"details\":3",
+            "\"parent\":null", "\"expectedBlockVersion\":null", "\"expectedBlockVersion\":-1", "\"expectedBlockVersion\":9007199254740992",
+            "\"expectedBlockVersion\":1.0", "\"operationId\":\"invalid\"",
+        )) {
+            val original = mapper.readTree(input) as com.fasterxml.jackson.databind.node.ObjectNode
+            original.setAll<com.fasterxml.jackson.databind.node.ObjectNode>(mapper.readTree("{$patch}") as com.fasterxml.jackson.databind.node.ObjectNode)
+            error(report(actor.first, original.toString()), 400, "VALIDATION_FAILED")
+        }
+        for (invalid in listOf("\\u0000", "\\uD800")) {
+            error(report(actor.first, input.dropLast(1) + ",\"details\":\"$invalid\"}"), 400, "VALIDATION_FAILED")
+        }
+        for (field in listOf("alsoBlock", "operationId", "target", "reason")) {
+            val original = mapper.readTree(input) as com.fasterxml.jackson.databind.node.ObjectNode
+            original.remove(field)
+            error(report(actor.first, original.toString()), 400, "VALIDATION_FAILED")
+        }
+        error(report(actor.first, input.dropLast(1) + ",\"alsoBlock\":false}"), 400, "VALIDATION_FAILED")
+        error(report(actor.first, input.replace("\"alsoBlock\":false", "\"alsoBlock\":true")), 400, "VALIDATION_FAILED")
+        error(report(actor.first, input.replace("\"alsoBlock\":false", "\"alsoBlock\":\"false\"")), 400, "VALIDATION_FAILED")
+        error(report(actor.first, reportInput("response", UUID.randomUUID())), 400, "VALIDATION_FAILED")
+        error(report(actor.first, reportInput("writer", writer.second, parent = "list" to UUID.randomUUID())), 400, "VALIDATION_FAILED")
+        error(report(actor.first, reportInput("author", writer.second)), 400, "VALIDATION_FAILED")
+        val raw = " \n가" + "😀".repeat(998)
+        assertEquals(2000, raw.length)
+        error(report(actor.first, reportInput("writer", writer.second, details = raw + " ")), 400, "VALIDATION_FAILED")
+        val accepted = report(actor.first, reportInput("writer", writer.second, details = raw))
+        assertFalse(accepted.body().contains("😀"))
+        val id = UUID.fromString(body(accepted)["id"].asText())
+        assertTrue(raw == sql.queryForObject("SELECT details FROM app.report WHERE id=?", String::class.java, id), "신고 설명 원문 보존")
+        assertFalse(body(report(actor.first, input))["replayed"].asBoolean())
+        assertTrue(body(report(actor.first, reportInput("writer", writer.second, details = "", operation = operation)))["replayed"].asBoolean())
+        error(report(actor.first, reportInput("writer", writer.second, details = " ", operation = operation)), 409, "OPERATION_CONFLICT")
+        val noBlock = input.replace(operation.toString(), UUID.randomUUID().toString()).dropLast(1) + ",\"expectedBlockVersion\":0}"
+        assertTrue(body(report(actor.first, noBlock))["blockedWriterId"].isNull)
+        assertEquals(0, count("app.block", "actor_id", actor.second))
+    }
+
+    /** 차단의 가상 버전과 같은 상태 승인 및 상한을 기존 차단 명령과 공유한다. */
+    @Test
+    fun reportBlockVersionAndReplay() {
+        val actor = member()
+        val writer = member()
+        val operation = UUID.randomUUID()
+        val input = reportInput("writer", writer.second, version = 0, operation = operation)
+        val first = body(report(actor.first, input))
+        val at = sql.queryForObject("SELECT updated_at::text FROM app.block WHERE actor_id=?", String::class.java, actor.second)
+        val second = body(report(actor.first, reportInput("writer", writer.second, version = 1)))
+        assertNotEquals(first["id"], second["id"])
+        assertEquals(at, sql.queryForObject("SELECT updated_at::text FROM app.block WHERE actor_id=?", String::class.java, actor.second))
+        error(report(actor.first, reportInput("writer", writer.second, version = 1)), 409, "VERSION_CONFLICT")
+        body(block(actor.first, writer.second, 2, false))
+        val replay = body(report(actor.first, input))
+        assertTrue(replay["replayed"].asBoolean())
+        for (field in listOf("id", "operationId", "blockedWriterId", "createdAt")) assertEquals(first[field], replay[field])
+        assertFalse(sql.queryForObject("SELECT active FROM app.block WHERE actor_id=?", Boolean::class.java, actor.second)!!)
+        assertEquals(3L, sql.queryForObject("SELECT version FROM app.block WHERE actor_id=?", Long::class.java, actor.second))
+        sql.update("UPDATE app.block SET version=9007199254740990 WHERE actor_id=?", actor.second)
+        val last = reportInput("writer", writer.second, version = 9007199254740990)
+        body(report(actor.first, last))
+        error(report(actor.first, reportInput("writer", writer.second, version = 9007199254740991)), 409, "VERSION_EXHAUSTED")
+        assertTrue(body(report(actor.first, last))["replayed"].asBoolean())
+        assertEquals(3, count("app.report", "actor_id", actor.second))
+    }
+
+    /** 원본 쓰기와 결과 구성 및 지연 커밋 실패 뒤 차단도 함께 되돌린다. */
+    @Test
+    fun reportFailuresRollBackBlockAndReport() {
+        for (phase in listOf("write", "result", "commit")) {
+            val actor = member()
+            val writer = member()
+            val input = reportInput("writer", writer.second, version = 0)
+            val action = if (phase == "result") "RETURN NULL;" else "RAISE EXCEPTION USING ERRCODE=''23514'', MESSAGE=''synthetic report failure'';"
+            val timing = if (phase == "commit") "CREATE CONSTRAINT TRIGGER report_failure AFTER INSERT ON app.report DEFERRABLE INITIALLY DEFERRED" else "CREATE TRIGGER report_failure BEFORE INSERT ON app.report"
+            admin("CREATE FUNCTION app.report_failure() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN $action END'; $timing FOR EACH ROW EXECUTE FUNCTION app.report_failure()")
+            try {
+                val failed = report(actor.first, input)
+                error(failed, 500, "INTERNAL_ERROR")
+                assertEquals("checkOperation", mapper.readTree(failed.body())["retry"].asText())
+            } finally {
+                admin("DROP TRIGGER report_failure ON app.report; DROP FUNCTION app.report_failure()")
+            }
+            assertEquals(0, count("app.report", "actor_id", actor.second))
+            assertEquals(0, count("app.block", "actor_id", actor.second))
+            assertFalse(body(report(actor.first, input))["replayed"].asBoolean())
+        }
+    }
+
+    /** 확정 결과 조회는 타인과 미접수를 구분해 노출하지 않고 조회 장애는 실패로 돌려준다. */
+    @Test
+    fun reportResultIsPrivateAndReadOnly() {
+        val actor = member()
+        val other = member()
+        val writer = member()
+        val operation = UUID.randomUUID()
+        val path = "/v1/me/report-operations/$operation"
+        val input = reportInput("writer", writer.second, details = "합성 비공개 설명", version = 0, operation = operation)
+        val missing = call(actor.first, path)
+        error(missing, 404, "OPERATION_NOT_FOUND")
+        assertEquals("checkOperation", mapper.readTree(missing.body())["retry"].asText())
+        assertEquals(0, count("app.report", "actor_id", actor.second))
+        error(call(null, path), 401, "AUTH_REQUIRED")
+        error(call(actor.first, path, signed = "bad"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(actor.first, "/v1/me/report-operations/invalid"), 400, "VALIDATION_FAILED")
+        error(call(actor.first, "$path?actor=a&actor=b"), 400, "VALIDATION_FAILED")
+        error(call(actor.first, path, "{}", "GET"), 400, "VALIDATION_FAILED")
+        val receiptCount = count("app.command_receipt", "actor_id", actor.second)
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/me/reports")).timeout(java.time.Duration.ofSeconds(20))
+            .header("Authorization", "Bearer ${token(actor.first)}").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(input)).build()
+        assertEquals(200, client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode())
+        val received = body(call(actor.first, path))
+        assertEquals(setOf("id", "operationId", "state", "blockedWriterId", "createdAt"), received.fieldNames().asSequence().toSet())
+        assertEquals(writer.second.toString(), received["blockedWriterId"].asText())
+        error(call(other.first, path), 404, "OPERATION_NOT_FOUND")
+        val otherReceipt = body(report(other.first, reportInput("writer", writer.second, operation = operation)))
+        assertNotEquals(received["id"], otherReceipt["id"])
+        assertEquals(otherReceipt["id"], body(call(other.first, path))["id"])
+        assertTrue(body(call(other.first, path))["blockedWriterId"].isNull)
+        body(block(actor.first, writer.second, 1, false))
+        assertEquals(received, body(call(actor.first, path)))
+        assertTrue(body(report(actor.first, input))["replayed"].asBoolean())
+        admin("REVOKE SELECT ON app.report FROM foundation_runtime")
+        try {
+            val failure = call(actor.first, path)
+            error(failure, 503, "WRITE_RETRY_REQUIRED")
+            assertEquals("later", mapper.readTree(failure.body())["retry"].asText())
+            assertFalse(failure.body().contains("합성 비공개 설명"))
+        } finally {
+            admin("GRANT SELECT ON app.report TO foundation_runtime")
+        }
+        assertEquals(received, body(call(actor.first, path)))
+        assertEquals(receiptCount + 1, count("app.command_receipt", "actor_id", actor.second))
+        assertEquals(1, count("app.report", "actor_id", actor.second))
+        assertFalse(sql.queryForObject("SELECT active FROM app.block WHERE actor_id=?", Boolean::class.java, actor.second)!!)
+        assertEquals(2L, sql.queryForObject("SELECT version FROM app.block WHERE actor_id=?", Long::class.java, actor.second))
+    }
+
+    /** 보고서가 쓰였어도 커밋 전 조회는 미확인이고 최초 접수 후 다시 확인할 수 있다. */
+    @Test
+    fun reportResultBeforeAndAfterCommit() {
+        val actor = member()
+        val writer = member()
+        val operation = UUID.randomUUID()
+        val input = reportInput("writer", writer.second, version = 0, operation = operation)
+        val path = "/v1/me/report-operations/$operation"
+        admin("CREATE FUNCTION app.report_commit_pause() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_advisory_xact_lock(71239); RETURN NEW; END'; CREATE CONSTRAINT TRIGGER report_commit_pause AFTER INSERT ON app.report DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.report_commit_pause()")
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                guard.createStatement().use { it.execute("SELECT pg_advisory_xact_lock(71239)") }
+                try {
+                    val pending = pool.submit<HttpResponse<String>> { report(actor.first, input) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    error(call(actor.first, path), 404, "OPERATION_NOT_FOUND")
+                    assertEquals(0, count("app.report", "actor_id", actor.second))
+                    assertEquals(0, count("app.block", "actor_id", actor.second))
+                    guard.commit()
+                    val accepted = body(pending.get(15, TimeUnit.SECONDS))
+                    assertEquals(accepted["id"], body(call(actor.first, path))["id"])
+                    assertTrue(body(report(actor.first, input))["replayed"].asBoolean())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            try {
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            } finally {
+                admin("DROP TRIGGER report_commit_pause ON app.report; DROP FUNCTION app.report_commit_pause()")
+            }
+        }
+        assertEquals(1, count("app.report", "actor_id", actor.second))
+        assertEquals(1, count("app.block", "actor_id", actor.second))
+    }
+
+    /** 동시에 도착한 최초 신고는 같은 내용과 다른 내용을 구분하고 차단 버전은 한 번만 승인한다. */
+    @Test
+    fun reportConcurrentOperationsShareActorLock() {
+        for (mode in listOf("duplicate", "conflict", "version")) {
+            val actor = member()
+            val writer = member()
+            val operation = UUID.randomUUID()
+            val first = reportInput("writer", writer.second, version = 0, operation = operation)
+            val second = when (mode) {
+                "duplicate" -> first
+                "conflict" -> reportInput("writer", writer.second, reason = "harassment", version = 0, operation = operation)
+                else -> reportInput("writer", writer.second, version = 0)
+            }
+            val results = concurrent(actor.second, listOf({ report(actor.first, first) }, { report(actor.first, second) }))
+            if (mode == "duplicate") {
+                val accepted = results.map(::body)
+                assertEquals(listOf(false, true), accepted.map { it["replayed"].asBoolean() }.sorted())
+                assertEquals(accepted[0]["id"], accepted[1]["id"])
+            } else {
+                assertEquals(listOf(200, 409), results.map { it.statusCode() }.sorted())
+                error(results.single { it.statusCode() == 409 }, 409, if (mode == "conflict") "OPERATION_CONFLICT" else "VERSION_CONFLICT")
+            }
+            assertEquals(1, count("app.report", "actor_id", actor.second))
+            assertEquals(1L, sql.queryForObject("SELECT version FROM app.block WHERE actor_id=?", Long::class.java, actor.second))
+            assertEquals(0, count("app.command_receipt", "actor_id", actor.second))
+        }
+    }
+
+    /** 차단 또는 해제가 먼저 확정되면 같은 버전의 늦은 신고 전체가 실패한다. */
+    @Test
+    fun reportAndIndependentBlockOrderedBothWays() {
+        for (reportFirst in listOf(false, true)) {
+            val actor = member()
+            val writer = member()
+            body(block(actor.first, writer.second, 0, true))
+            val input = reportInput("writer", writer.second, version = 1)
+
+            /** 기존 개인 설정 경로로 같은 버전의 차단 해제를 시도한다. */
+            val unblock = { block(actor.first, writer.second, 1, false) }
+
+            /** 현재 버전의 선택 차단을 신고 승인에 포함한다. */
+            val submit = { report(actor.first, input) }
+
+            val (first, second) = if (reportFirst) {
+                ordered("report", "INSERT", "", submit, unblock)
+            } else {
+                ordered("block", "UPDATE", "", unblock, submit)
+            }
+            body(first)
+            error(second, 409, "VERSION_CONFLICT")
+            assertEquals(2L, sql.queryForObject("SELECT version FROM app.block WHERE actor_id=?", Long::class.java, actor.second))
+            assertEquals(reportFirst, sql.queryForObject("SELECT active FROM app.block WHERE actor_id=?", Boolean::class.java, actor.second))
+            assertEquals(if (reportFirst) 1 else 0, count("app.report", "actor_id", actor.second))
+        }
+    }
+
+    /** 해제 커밋을 기다리는 동안 옛 신고와 결과 조회는 최초 결과만 확인한다. */
+    @Test
+    fun reportReplayOverlapsUnblock() {
+        val actor = member()
+        val writer = member()
+        val operation = UUID.randomUUID()
+        val input = reportInput("writer", writer.second, version = 0, operation = operation)
+        val accepted = body(report(actor.first, input))
+        admin("CREATE FUNCTION app.report_unblock_pause() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_advisory_xact_lock(71239); RETURN NEW; END'; CREATE TRIGGER report_unblock_pause AFTER UPDATE ON app.block FOR EACH ROW EXECUTE FUNCTION app.report_unblock_pause()")
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                guard.createStatement().use { it.execute("SELECT pg_advisory_xact_lock(71239)") }
+                try {
+                    val pending = pool.submit<HttpResponse<String>> { block(actor.first, writer.second, 1, false) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    val replay = body(report(actor.first, input))
+                    assertTrue(replay["replayed"].asBoolean())
+                    assertEquals(accepted["id"], replay["id"])
+                    assertEquals(accepted["blockedWriterId"], body(call(actor.first, "/v1/me/report-operations/$operation"))["blockedWriterId"])
+                    assertTrue(sql.queryForObject("SELECT active FROM app.block WHERE actor_id=?", Boolean::class.java, actor.second)!!)
+                    guard.commit()
+                    body(pending.get(15, TimeUnit.SECONDS))
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            try {
+                assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            } finally {
+                admin("DROP TRIGGER report_unblock_pause ON app.block; DROP FUNCTION app.report_unblock_pause()")
+            }
+        }
+        assertFalse(sql.queryForObject("SELECT active FROM app.block WHERE actor_id=?", Boolean::class.java, actor.second)!!)
+        assertEquals(2L, sql.queryForObject("SELECT version FROM app.block WHERE actor_id=?", Long::class.java, actor.second))
+        assertEquals(1, count("app.report", "actor_id", actor.second))
+    }
+
+    /** 목록 철회·삭제와 응답 숨김·삭제·토론 숨김이 대상 승인 순서에 반영된다. */
+    @Test
+    fun reportOrdersTargetRevocationBeforeNewSubmission() {
+        for (change in listOf("private", "deleteList", "hideResponse", "deleteResponse", "hideDiscussion")) {
+            val actor = member()
+            val owner = member()
+            val list = fixtureList(owner.second)
+            val id = fixtureResponse(fixtureDiscussion("list", list), owner.second)
+            val isList = change in setOf("private", "deleteList")
+            val input = if (isList) reportInput("list", list, version = 0) else reportInput("response", id, parent = "list" to list, version = 0)
+            val table = when (change) {
+                "private", "deleteList" -> "story_list"
+                "hideDiscussion" -> "discussion"
+                else -> "response"
+            }
+
+            /** 실제 제품 명령으로 현재 대상의 일반 접근을 먼저 철회한다. */
+            val revoke = {
+                when (change) {
+                    "private" -> visibility(owner.first, list, 1, "private")
+                    "deleteList" -> deleteList(owner.first, list, 1)
+                    "hideResponse" -> call(owner.first, "/v1/responses/$id/visibility", visibilityInput(1, true))
+                    "deleteResponse" -> deleteResponse(owner.first, id, 1)
+                    else -> call(owner.first, "/v1/discussions/list/$list/state", stateInput(1, "hidden"))
+                }
+            }
+            val (first, second) = ordered(table, "UPDATE", "", revoke) { report(actor.first, input) }
+            body(first)
+            error(second, 404, "RESOURCE_UNAVAILABLE")
+            assertEquals(0, count("app.report", "actor_id", actor.second))
+            assertEquals(0, count("app.block", "actor_id", actor.second))
+        }
+    }
+
+    /** Story 작성자 교체 뒤 이전 작성자에게 선택 차단이 적용되지 않는다. */
+    @Test
+    fun reportResolvesWriterAfterStoryLock() {
+        val actor = member()
+        val original = member()
+        val replacement = member()
+        val id = story(original.second).first
+        val input = reportInput("story", id, version = 0)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { guard ->
+                guard.autoCommit = false
+                try {
+                    guard.prepareStatement("UPDATE app.story SET author_id=? WHERE id=?").use {
+                        it.setObject(1, replacement.second)
+                        it.setObject(2, id)
+                        assertEquals(1, it.executeUpdate())
+                    }
+                    val pending = pool.submit<HttpResponse<String>> { report(actor.first, input) }
+                    awaitLocks(guard, 1)
+                    assertFalse(pending.isDone)
+                    guard.commit()
+                    assertEquals(replacement.second.toString(), body(pending.get(15, TimeUnit.SECONDS))["blockedWriterId"].asText())
+                } finally {
+                    guard.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(replacement.second, sql.queryForObject("SELECT writer_id FROM app.block WHERE actor_id=?", UUID::class.java, actor.second))
+    }
+
+    /** 같은 UUID의 글과 목록은 지문과 신고 외래키에서 서로 다른 대상이다. */
+    @Test
+    fun reportSeparatesTargetKindsForSameId() {
+        val actor = member()
+        val owner = member()
+        val storyId = story(owner.second).first
+        val operation = UUID.randomUUID()
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','같은 식별자','같은 식별자','','public')", storyId, owner.second)
+        val storyReceipt = body(report(actor.first, reportInput("story", storyId, operation = operation)))
+        error(report(actor.first, reportInput("list", storyId, operation = operation)), 409, "OPERATION_CONFLICT")
+        val listReceipt = body(report(actor.first, reportInput("list", storyId)))
+        assertNotEquals(storyReceipt["id"], listReceipt["id"])
+        val blockInput = """{"operationId":"$operation","expectedVersion":0,"blocked":true}"""
+        body(call(actor.first, "/v1/me/blocks/${owner.second}", blockInput))
+        assertEquals(storyReceipt["id"], body(call(actor.first, "/v1/me/report-operations/$operation"))["id"])
+        assertEquals(2, count("app.report", "actor_id", actor.second))
+    }
+
+    /** 접수에서 바뀐 개인 차단은 설정과 추천 및 접근에 반영되고 다른 원본은 보존된다. */
+    @Test
+    fun reportBlockUpdatesExistingReadersWithoutChangingOtherRecords() {
+        val actor = member()
+        val writer = member()
+        val other = member()
+        val article = story(writer.second).first
+        val list = fixtureList(writer.second)
+        val id = fixtureResponse(fixtureDiscussion("story", article), writer.second)
+        val placement = UUID.randomUUID()
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,slot,target_kind,writer_id,position) VALUES(?,'global','explore_suggestions','writer',?,2147483647)", placement, writer.second)
+        sql.update("INSERT INTO app.follow(id,actor_id,target_kind,writer_id,active,writer_email_enabled,followed_at) VALUES(?,?,'writer',?,true,true,clock_timestamp())", UUID.randomUUID(), actor.second, writer.second)
+        val readPaths = listOf("/v1/stories/$article", "/v1/lists/$list", "/v1/responses/$id")
+        val recommendations = "/v1/recommendations?context=explore&kind=writers"
+        val protected = listOf("follow", "mute", "hidden_story", "story_list", "response", "response_quote", "response_reaction", "discussion", "clap_contribution", "highlight", "reading_history", "display_preference", "command_receipt")
+
+        /** 다른 업무 원본의 전체 값은 외부로 출력하지 않고 커밋 전후 데이터베이스 지문으로 비교한다. */
+        fun original() = protected.map { table -> sql.queryForObject("SELECT md5(coalesce(jsonb_agg(to_jsonb(x) ORDER BY to_jsonb(x)::text),'[]')::text) FROM app.$table x", String::class.java) }
+
+        try {
+            val before = original()
+            for (path in readPaths) body(call(actor.first, path))
+            val initialTotal = body(call(actor.first, recommendations))["total"].asLong()
+            val input = reportInput("story", article, version = 0)
+            val result = body(report(actor.first, input))
+            assertEquals(writer.second.toString(), result["blockedWriterId"].asText())
+            val blocks = body(call(actor.first, "/v1/me/moderation-preferences?kind=blocks&targetKind=writer&targetIds=${writer.second}"))
+            assertEquals(1L, blocks["items"].single()["version"].asLong())
+            assertEquals(initialTotal - 1, body(call(actor.first, recommendations))["total"].asLong())
+            for (path in readPaths) {
+                if (path.startsWith("/v1/stories/")) {
+                    error(call(actor.first, path), 403, "STORY_ACCESS_DENIED")
+                } else {
+                    error(call(actor.first, path), 404, "RESOURCE_UNAVAILABLE")
+                }
+                body(call(other.first, path))
+            }
+            assertTrue(body(report(actor.first, input))["replayed"].asBoolean())
+            assertEquals(before, original())
+        } finally {
+            sql.update("DELETE FROM app.discovery_placement WHERE id=?", placement)
+        }
+    }
+
+    /** 선택 필드는 실제 요청에서 생략할 수 있도록 구성한다. */
+    private fun reportInput(kind: String, id: UUID, reason: String = "spam", details: String? = null, parent: Pair<String, UUID>? = null, version: Long? = null, operation: UUID = UUID.randomUUID()): String {
+        val input = mutableMapOf<String, Any>("operationId" to operation, "target" to mapOf("kind" to kind, "id" to id), "reason" to reason, "alsoBlock" to (version != null))
+        if (details != null) input["details"] = details
+        if (parent != null) input["parent"] = mapOf("kind" to parent.first, "id" to parent.second)
+        if (version != null) input["expectedBlockVersion"] = version
+        return mapper.writeValueAsString(input)
+    }
+
+    /** 현재 회원의 신고 명령을 실제 HTTP 접수 경계에 보낸다. */
+    private fun report(subject: UUID?, input: String): HttpResponse<String> = call(subject, "/v1/me/reports", input, "POST")
+
     /** 본인 응답 삭제 후 과거 숨김은 최소 삭제 표식만 확인하고 현재 관리권 철회도 다시 판정한다. */
     @Test
     fun moderationOwnDeletedResultAndRevokedManagement() {
@@ -5063,6 +5664,9 @@ class LibraryApiIntegrationTest {
     private fun redactedHistory(value: JsonNode): JsonNode {
         val result = value.deepCopy<JsonNode>()
         if (result.isObject) {
+            if (result.path("details").isTextual) {
+                (result as com.fasterxml.jackson.databind.node.ObjectNode).put("details", "x".repeat(result.path("details").textValue().length))
+            }
             val context = result.get("visitContext")
             if (context?.isTextual == true) (result as com.fasterxml.jackson.databind.node.ObjectNode).put("visitContext", "visit-v1.redacted")
             if (context?.isObject == true) (context as com.fasterxml.jackson.databind.node.ObjectNode).put("token", "visit-v1.redacted")

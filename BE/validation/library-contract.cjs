@@ -36,8 +36,16 @@ function validateHighlightHeaders(op, headers) {
   }
   validate(op['x-command-schema'], command, 'highlight DELETE command');
 }
+// 명세의 조건부 필드와 JSON 스키마를 성공 신고 표본에 함께 적용한다.
+function validateReportRequest(op, body) {
+  validate(op.requestBody.content['application/json'].schema, body, op.operationId + ' request');
+  if ((body.target.kind === 'response') !== Object.hasOwn(body, 'parent') ||
+      (body.alsoBlock && !Object.hasOwn(body, 'expectedBlockVersion'))) {
+    throw new Error('Invalid report request condition');
+  }
+}
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
-const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-014','API-COM-015','API-COM-016','API-COM-017','API-COM-018','API-COM-019','API-COM-020');
+const ids = ['001','002','003','004','005','006','007','008','009','010','011','012','013','014','015','016','017','018','019','020','021','022'].map(id => 'API-LIB-' + id).concat('API-COM-008','API-COM-009','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-014','API-COM-015','API-COM-016','API-COM-017','API-COM-018','API-COM-019','API-COM-020','API-COM-021','API-COM-022');
 // 고정 clear 경로가 가변 storyId 경로에 가려지는 검사기 회귀를 막는다.
 if (operation({path:'/v1/me/reading-history/clear', method:'post'})['x-api-id'] !== 'API-LIB-022') throw new Error('Static path matching failed');
 const observed = new Set();
@@ -48,7 +56,15 @@ for (const sample of samples) {
   validate(response.content['application/json'].schema, sample.response, op.operationId + ' response');
   if (sample.status === 200) {
     observed.add(op['x-api-id']);
-    if (sample.request !== null) validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
+    if (op['x-api-id'] === 'API-COM-021') {
+      validateReportRequest(op, sample.request);
+    } else if (sample.request !== null) {
+      validate(op.requestBody.content['application/json'].schema, sample.request, op.operationId + ' request');
+    }
+    if (op['x-api-id'] === 'API-COM-022') {
+      const parameter = op.parameters.find(p => p.in === 'path' && p.name === 'operationId');
+      validate(parameter.schema, sample.path.split('/').at(-1), 'report operation path');
+    }
     if (['API-LIB-018','API-LIB-021','API-COM-016'].includes(op['x-api-id'])) validateHighlightHeaders(op, sample.commandHeaders);
     if (['API-LIB-019','API-COM-010','API-COM-011','API-COM-012','API-COM-013','API-COM-020'].includes(op['x-api-id'])) {
       if (!sample.query || typeof sample.query !== 'object') throw new Error('Missing query sample');
@@ -306,5 +322,29 @@ for (const [name, value] of [['limit',101],['limit',null],['cursor','']]) {
   let failed = false;
   try { validate(parameter.schema, value, 'hidden query counterexample'); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('Hidden query counterexample accepted');
+}
+// 접수와 본인 확정 조회는 서로 다른 응답 필드와 비공개 경계를 유지한다.
+const report = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-021' && s.request.target.kind === 'response');
+const reportResult = samples.find(s => s.status === 200 && operation(s)['x-api-id'] === 'API-COM-022');
+reject(report, v => { delete v.replayed; });
+reject(report, v => { v.replayed = null; });
+reject(report, v => { v.state = 'resolved'; });
+reject(report, v => { delete v.blockedWriterId; });
+reject(reportResult, v => { v.replayed = false; });
+reject(reportResult, v => { v.details = 'synthetic'; });
+reject(reportResult, v => { v.blockedWriterId = 1; });
+for (const change of [
+  v => { delete v.parent; },
+  v => { v.target.kind = 'story'; },
+  v => { delete v.expectedBlockVersion; },
+  v => { v.details = '😀'.repeat(1001); },
+  v => { v.details = null; },
+  v => { v.target.writerId = v.target.id; },
+]) {
+  const value = JSON.parse(JSON.stringify(report.request));
+  change(value);
+  let failed = false;
+  try { validateReportRequest(operation(report), value); } catch (_) { failed = true; rejected++; }
+  if (!failed) throw new Error('Report request counterexample accepted');
 }
 console.log(JSON.stringify({operations:ids,samples:samples.length,counterexamples:rejected,result:'passed'}));

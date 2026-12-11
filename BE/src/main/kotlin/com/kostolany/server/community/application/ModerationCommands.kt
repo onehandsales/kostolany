@@ -9,6 +9,7 @@ import com.kostolany.server.community.infrastructure.PreferenceReceipts
 import com.kostolany.server.shared.api.ApiFailure
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
 import java.time.Instant
@@ -38,14 +39,24 @@ class ModerationCommands(private val accounts: AccountAccess, private val catalo
         receipts.find(actor, kind, operation)?.let { return replay(actor, "blocks", target, operation, fingerprint, it) }
         accounts.require(subject, true)
         receipts.find(actor, kind, operation)?.let { return replay(actor, "blocks", target, operation, fingerprint, it) }
+        val (saved, at) = changeBlock(actor, writer, expected, active)
+        receipts.save(actor, kind, operation, writer, fingerprint, saved.version, at)
+        return ModerationResult(operation, saved.version, false, AvailableModeration(saved))
+    }
+
+    /** 행위자를 잠근 신고 거래에서 동일 차단 규칙을 적용하고 접수에 쓸 시각을 반환한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun blockForReport(actor: UUID, writer: UUID, expected: Long): Instant = changeBlock(actor, writer, expected, true).second
+
+    /** 두 승인 경로에서 같은 차단 버전과 현재 작가 검사를 사용한다. */
+    private fun changeBlock(actor: UUID, writer: UUID, expected: Long, active: Boolean): Pair<ModerationEntry, Instant> {
         val before = storage.block(actor, writer)
         preferenceVersion(before?.value?.version ?: 0, expected)
         if (actor == writer) throw ApiFailure(HttpStatus.FORBIDDEN, "SELF_BLOCK_NOT_ALLOWED", "본인을 차단할 수 없어요.")
+        val target = Target("writer", writer)
         if (catalog.targets(setOf(target))[target]?.active != true) throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_UNAVAILABLE", "대상을 사용할 수 없어요.")
         val at = clock.time(before?.updatedAt ?: Instant.EPOCH)
-        val saved = storage.saveBlock(actor, writer, before, active, at)
-        receipts.save(actor, kind, operation, writer, fingerprint, saved.version, at)
-        return ModerationResult(operation, saved.version, false, AvailableModeration(saved))
+        return storage.saveBlock(actor, writer, before, active, at) to at
     }
 
     /** 본인 음소거도 허용하고 기존 Follow·이메일 선택에는 쓰지 않는다. */

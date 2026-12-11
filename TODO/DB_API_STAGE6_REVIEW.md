@@ -1,5 +1,7 @@
 # 서비스6 전체 상세 설계 검토
 
+**서비스7 후속 — 2026-12-11:** [신고 접수/결과 COM-021/022의 제품 검증](BACKEND_REPORT_RESULT.md#report-backend-20261211). 기존 DB-COM-03/10과 OpenAPI를 소비한다. 제품 격리 검증과 아래 서비스6 상세 설계는 별개 근거다.
+
 **서비스7 추가 재검토 — 2026-12-11:** [S7-D06 현재 결과·최초 commit 실패·관리 조회 snapshot 보강](BACKEND_DISCUSSION_RESULT.md#discussion-management-rereview-20261211). COM017~020의 제품 코드·원본 DDL/OpenAPI는 유지하며 실제 HTTP/PG 추가 검증과 커밋 인계는 위 기록을 따른다. 조건부9행/6사안과 실제 연결 잔여는 불변이다.
 
 **서비스7 후속 — 2026-12-11:** [S7-D05 응답 반응·토론 상태·숨김 관리](BACKEND_DISCUSSION_RESULT.md#discussion-management-20261210). 기존 COM017~020·DB-COM06~09/SYS01을 소비하며 원본 DDL/OpenAPI와 조건부9행/6사안을 유지한다. 실제 제품 실행과 아래 서비스6 설계 검토 근거는 구분한다.

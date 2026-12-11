@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 신고 `COM-021/022` — 2026-12-11: [접수와 확정 결과 검증 및 FE adapter 인계](BACKEND_REPORT_RESULT.md#report-backend-20261211). 기존 신고 UI의 typed UUID·표시 사유·본인 차단 버전·같은 operationId 및 늦은 결과 처리는 실제 연결에서 검증한다.
+
 서비스7 토론 관리 재검토 `S7-D06` — 2026-12-11: [삭제 후 현재 결과·최초 생성 실패·동시 표시 검증](BACKEND_DISCUSSION_RESULT.md#discussion-management-rereview-20261211). 제품/FE 계약은 유지하며 기존 관리 UI와 adapter 후속은 S7-D05를 따른다. 서버 격리 검증을 FE 취소·계정 전환·늦은 응답 폐기나 실제 기기 검증으로 확대하지 않는다.
 
 서비스7 토론 관리 `S7-D05` — 2026-12-11: [COM017~020 구현·검증과 FE adapter 인계](BACKEND_DISCUSSION_RESULT.md#discussion-management-20261210). 기존 반응/관리 UI는 구현되어 있으며 변경하지 않는다. UUID·operationId·개인 반응/응답/상태/조회 버전과 FE 집합 version을 구분하고, 일반/관리 표시·충돌 재조회·취소/계정 전환/늦은 응답은 실제 연결에서 검증한다. 신고·운영 심사·알림 발송은 이번 완료 범위가 아니다.
