@@ -44,7 +44,7 @@ internal class DraftDocument(val node: JsonNode) {
 }
 
 /** 브라우저의 공백과 줄 구분 문자를 빈 문서 판정에 사용한다. */
-private fun editorWhitespace(value: Char): Boolean = value in '\u0009'..'\u000D' || value in '\u2000'..'\u200A' ||
+internal fun editorWhitespace(value: Char): Boolean = value in '\u0009'..'\u000D' || value in '\u2000'..'\u200A' ||
     value in " \u00A0\u1680\u2028\u2029\u202F\u205F\u3000\uFEFF"
 
 /** 편집과 발행의 동일한 문서 검사에서 안전한 필드 경로만 HTTP로 전달한다. */
@@ -59,3 +59,18 @@ internal fun parseDraftDocument(node: JsonNode): DraftDocument {
 
 /** 값이나 미등록 필드명을 포함하지 않은 입력 오류를 생성한다. */
 internal fun draftValidation(field: String, reason: String, code: String = "VALIDATION_FAILED"): Nothing = throw ApiFailure(HttpStatus.BAD_REQUEST, code, "초안 입력을 확인해 주세요.", fields = listOf(FieldError(field, reason, "허용 조건을 확인해 주세요.")))
+
+/** 검증된 문서의 객체 키만 정렬하고 배열·문자열·안전 정수의 의미를 보존한다. */
+internal fun canonicalDraft(node: JsonNode): Any = when {
+    node.isObject -> node.properties().asSequence().associate { it.key to canonicalDraft(it.value) }.toSortedMap()
+    node.isArray -> node.map(::canonicalDraft)
+    node.isIntegralNumber -> node.longValue()
+    else -> checkNotNull(node.textValue())
+}
+
+/** 토픽 배열 순서와 Publication 미선택 상태를 명령 지문에 그대로 결속한다. */
+internal fun DraftPublishing.canonicalOptions(): Map<String, Any?> = sortedMapOf(
+    "topicIds" to topicIds.map(UUID::toString),
+    "publicationId" to publicationId?.toString(),
+    "unlisted" to unlisted,
+)

@@ -25,7 +25,7 @@ class ApiErrorWriter(private val mapper: ObjectMapper) {
         response.setHeader("X-Request-Id", id.toString())
         response.setHeader("Cache-Control", "private, no-store")
         response.setHeader("Retry-After", failure.retryAfterSeconds?.toString())
-        mapper.writeValue(response.outputStream, ApiError(failure.code, failure.publicMessage, id, failure.fields, failure.retry))
+        mapper.writeValue(response.outputStream, ApiError(failure.code, failure.publicMessage, id, failure.fields, failure.retry, failure.existingStoryId))
     }
 
     /** servlet 내부에서만 사용하는 식별자 키를 HTTP 입력과 구별한다. */

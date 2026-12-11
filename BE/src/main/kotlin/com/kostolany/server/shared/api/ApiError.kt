@@ -1,5 +1,6 @@
 package com.kostolany.server.shared.api
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.annotation.JsonValue
 import org.springframework.http.HttpStatus
 import java.util.UUID
@@ -24,6 +25,7 @@ data class ApiError(
     val requestId: UUID,
     val fieldErrors: List<FieldError> = emptyList(),
     val retry: RetryHint = RetryHint.NONE,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val existingStoryId: UUID? = null,
 )
 
 /** 명시된 공개 오류만 HTTP로 변환하며 예외 원인은 내부에서 보존한다. */
@@ -35,10 +37,12 @@ class ApiFailure(
     val fields: List<FieldError> = emptyList(),
     val retryAfterSeconds: Long? = null,
     cause: Throwable? = null,
+    val existingStoryId: UUID? = null,
 ) : RuntimeException(code, cause) {
     /** 일시 오류 외에 복구 시각을 강제하거나 잘못된 대기 시간을 공개하지 않는다. */
     init {
         require(status.isError)
         require(retryAfterSeconds == null || (retryAfterSeconds > 0 && status.value() in setOf(429, 502, 503)))
+        require(existingStoryId == null || (status == HttpStatus.CONFLICT && code == "DRAFT_ALREADY_PUBLISHED"))
     }
 }

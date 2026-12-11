@@ -26,14 +26,18 @@ const operations = new Set();
 const branches = new Set();
 for (const sample of samples) {
   const base = '/v1/me/drafts';
-  const actualId = sample.path.startsWith(base + '/') ? sample.path.slice(base.length + 1) : null;
-  const template = actualId === null ? sample.path : base + '/{draftId}';
+  const [actualId, action, checkedOperation] = sample.path.startsWith(base + '/') ? sample.path.slice(base.length + 1).split('/') : [];
+  const template = actualId === undefined ? sample.path : base + '/{draftId}' + (action ? '/publications' : '') + (checkedOperation ? '/{operationId}' : '');
   const operation = document.paths[template][sample.method];
   const response = operation.responses[String(sample.status)].content['application/json'].schema;
   validate(response, sample.response);
-  if (sample.status !== 200) continue;
+  if (sample.status === 409 && action === 'publications') {
+    if ((sample.response.code === 'DRAFT_ALREADY_PUBLISHED') !== ('existingStoryId' in sample.response)) throw new Error('Publication conflict target mismatch');
+  }
+  if (sample.status !== 200 && sample.status !== 201) continue;
   operations.add(template + ':' + sample.method);
-  if (actualId !== null) validate(operation.parameters.find(p => p.in === 'path').schema, actualId);
+  if (actualId !== undefined) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'draftId').schema, actualId);
+  if (checkedOperation) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'operationId').schema, checkedOperation);
   const query = new URLSearchParams(sample.query ?? '');
   for (const name of new Set(query.keys())) {
     const parameter = operation.parameters.find(p => p.in === 'query' && p.name === name);
@@ -47,14 +51,17 @@ for (const sample of samples) {
       if (parameter.schema['x-length-unit'] === 'UTF-16' && values[0].length > parameter.schema.maxLength) throw new Error('Unexpected successful UTF-16 overflow');
     }
   }
-  if (sample.method === 'put') {
+  if (operation.requestBody) {
     const schema = operation.requestBody.content['application/json'].schema;
     validate(schema, sample.request);
     const {operationId, ...missingId} = sample.request;
     rejects(schema, missingId);
     rejects(schema, {...sample.request, document: {...sample.request.document, body: null}});
     rejects(schema, {...sample.request, publishing: {...sample.request.publishing, unlisted: 'false'}});
-    branches.add(sample.response.current.state);
+    if (sample.response.current) branches.add(sample.response.current.state);
+  }
+  if (action === 'publications') {
+    validatePublicationState(sample, response, checkedOperation);
   }
   if (sample.response.state) branches.add(sample.response.state);
   const missing = {...sample.response};
@@ -76,6 +83,21 @@ for (const sample of samples) {
     if (available) rejectsVerdict(matchesSelection([{...available, status: 'unavailable'}], [available.id]));
   }
   if ('allowNoPublication' in sample.response) rejects(response, {...sample.response, allowNoPublication: false});
+}
+
+// 발행 판별 상태와 전송 코드의 의미를 대조하고 조합 반례를 거절한다.
+function validatePublicationState(sample, schema, checkedOperation) {
+  const value = sample.response;
+  if (value.state === 'unresolved') {
+    rejects(schema, {...value, result: {}});
+    return;
+  }
+  const result = value.state === 'committed' ? value.result : value;
+  if (result.replayed !== (sample.status === 200)) throw new Error('Publication HTTP and replay mismatch');
+  if (result.operationId !== (checkedOperation ?? sample.request.operationId).toLowerCase()) throw new Error('Publication operation mismatch');
+  if (result.terminalStoredVersion !== result.sourceStoredVersion + 1) throw new Error('Publication version mismatch');
+  if (value.state === 'committed') rejects(schema, {...value, result: null});
+  else rejects(schema, {...value, receiptId: null});
 }
 
 // 선택 응답의 순서와 ID가 요청과 같고 상태와 상세의 조합이 유효한지 확인한다.

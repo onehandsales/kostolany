@@ -38,7 +38,7 @@ class DraftCommands(
     fun save(subject: UUID, id: UUID, operation: UUID, expected: Long, node: JsonNode, options: DraftPublishing): DraftSaveResult {
         val actor = accounts.require(subject).id
         if (expected < 0) draftValidation("/expectedStoredVersion", "INVALID_VALUE")
-        if (options.topicIds.size > 5 || options.topicIds.distinct().size != options.topicIds.size) draftValidation("/publishing/topicIds", "INVALID_VALUE")
+        options.requireValidTopics()
         val document = parseDraftDocument(node)
         val fingerprint = fingerprint(actor, id, expected, node, options)
         checkOwner(actor, id)
@@ -68,9 +68,9 @@ class DraftCommands(
             draftConflict("VERSION_CONFLICT", RetryHint.RELOAD)
         }
         val protections = photos.lockPreparations(actor, document.imageIds)
-        verifyCatalog(actor, options)
+        catalog.verifyDraftCatalog(actor, options)
         val lockedAssets = photos.lockAssets(document.imageIds + oldDocument?.imageIds.orEmpty())
-        verifyAssets(actor, document, lockedAssets)
+        document.verifyDraftAssets(actor, lockedAssets)
         verifyMentions(document.mentions, oldDocument?.mentions.orEmpty())
         val at = maxOf(Instant.now().truncatedTo(ChronoUnit.MILLIS), editable?.updatedAt ?: reservedAt, protections.timeFloor)
         if (editable == null) {
@@ -96,30 +96,6 @@ class DraftCommands(
         return receipt
     }
 
-    /** 선택 토픽과 출판물의 현재 상태를 같은 잠금 순서 아래 확인한다. */
-    private fun verifyCatalog(actor: UUID, options: DraftPublishing) {
-        val topics = options.topicIds.map { Target("topic", it) }.toSet()
-        val publication = options.publicationId?.let { Target("publication", it) }
-        catalog.lock(topics + listOfNotNull(publication))
-        if (catalog.targets(topics).values.count { it.active } != topics.size) {
-            draftValidation("/publishing/topicIds", "INVALID_TOPIC", "INVALID_TOPIC")
-        }
-        if (publication != null && !catalog.lockPublicationAccess(actor, publication.id)) draftConflict("PUBLICATION_NOT_ALLOWED", RetryHint.RELOAD)
-    }
-
-    /** 잠근 새 사진이 현재 작성자와 문서의 메타데이터에 대응하는지 확인한다. */
-    private fun verifyAssets(actor: UUID, document: DraftDocument, locked: Map<UUID, ReadingAsset>) {
-        document.images.forEachIndexed { index, image ->
-            val ready = locked[image.reference.asset]
-            if (ready == null || ready.uploaderId != actor || ready.purpose != "editor" || ready.state != "ready") {
-                draftConflict("ASSET_NOT_ATTACHABLE", RetryHint.RELOAD)
-            }
-            if (ready.origin != image.source || ready.width.toLong() != image.width || ready.height.toLong() != image.height || ready.credit != image.credit) {
-                draftValidation("/document/images/$index", "METADATA_MISMATCH", "INVALID_ASSET_METADATA")
-            }
-        }
-    }
-
     /** 현재 공개 프로필 또는 이전 문서의 동일한 표시를 재사용할 수 있다. */
     private fun verifyMentions(mentions: List<DraftMention>, old: List<DraftMention>) {
         val current = profiles.read(mentions.map { it.writer }.toSet())
@@ -140,22 +116,37 @@ class DraftCommands(
             "commandKind" to "content.draft.save",
             "target" to id.toString(),
             "expectedStoredVersion" to expected,
-            "document" to canonical(node),
-            "publishing" to sortedMapOf(
-                "topicIds" to options.topicIds.map(UUID::toString),
-                "publicationId" to options.publicationId?.toString(),
-                "unlisted" to options.unlisted,
-            ),
+            "document" to canonicalDraft(node),
+            "publishing" to options.canonicalOptions(),
         )
         return MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(value))
     }
+}
 
-    /** 문서 검사에서 허용한 값만 지문 입력으로 옮긴다. */
-    private fun canonical(node: JsonNode): Any = when {
-        node.isObject -> node.properties().asSequence().associate { it.key to canonical(it.value) }.toSortedMap()
-        node.isArray -> node.map(::canonical)
-        node.isIntegralNumber -> node.longValue()
-        else -> checkNotNull(node.textValue())
+/** 토픽 선택의 중복과 개수 한도를 저장과 발행에서 동일하게 검사한다. */
+internal fun DraftPublishing.requireValidTopics() {
+    if (topicIds.size > 5 || topicIds.distinct().size != topicIds.size) draftValidation("/publishing/topicIds", "INVALID_VALUE")
+}
+
+/** 선택 토픽과 출판물의 현재 상태를 같은 잠금 순서 아래 확인한다. */
+internal fun CatalogQuery.verifyDraftCatalog(actor: UUID, options: DraftPublishing) {
+    val topics = options.topicIds.map { Target("topic", it) }.toSet()
+    val publication = options.publicationId?.let { Target("publication", it) }
+    lock(topics + listOfNotNull(publication))
+    if (targets(topics).values.count { it.active } != topics.size) draftValidation("/publishing/topicIds", "INVALID_TOPIC", "INVALID_TOPIC")
+    if (publication != null && !lockPublicationAccess(actor, publication.id)) draftConflict("PUBLICATION_NOT_ALLOWED", RetryHint.RELOAD)
+}
+
+/** 잠근 사진이 현재 작성자와 문서의 메타데이터에 대응하는지 확인한다. */
+internal fun DraftDocument.verifyDraftAssets(actor: UUID, locked: Map<UUID, ReadingAsset>) {
+    images.forEachIndexed { index, image ->
+        val ready = locked[image.reference.asset]
+        if (ready == null || ready.uploaderId != actor || ready.purpose != "editor" || ready.state != "ready") {
+            draftConflict("ASSET_NOT_ATTACHABLE", RetryHint.RELOAD)
+        }
+        if (ready.origin != image.source || ready.width.toLong() != image.width || ready.height.toLong() != image.height || ready.credit != image.credit) {
+            draftValidation("/document/images/$index", "METADATA_MISMATCH", "INVALID_ASSET_METADATA")
+        }
     }
 }
 

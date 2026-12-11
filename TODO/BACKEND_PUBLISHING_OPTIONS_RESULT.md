@@ -91,3 +91,5 @@ macOS 26.7.3 arm64, Corretto 21.0.5.11.1, PostgreSQL 17.12·ICU `153.120`의 전
 - `rereview-01`은 `BE/`에서 `./gradlew --no-daemon formatCheck koreanDocCheck architectureTest test bootJar integrationTest --tests com.kostolany.content.DraftApiIntegrationTest`를 08:01:36~08:03:10 UTC에 실행해 종료 0이었다. 단위 71·KDoc 2·아키텍처 3·실제 HTTP/PostgreSQL 통합 19개로 총 95개 통과, 실패·오류·JUnit skip 0이다. OpenAPI 대조 표본 220개와 거절한 위반 반례 386개를 기록했다. 이번 재실행은 추가 검증과 직접 영향 범위에 한정했고 전체 629개는 위 `full-01`의 결과다.
 - 제품 코드·OpenAPI·DDL은 직전 전체 검사 입력과 동일하다. 소스 213개의 매니페스트 SHA-256은 `9551547cacfc4b299e8e22ea1d8dcd1c6c6a69bff790994125e95dfec17a86ea`다. `bootJar`는 `UP-TO-DATE`였고 위 JAR 해시, 제품 클래스 469개의 바이트와 V1~V4 해시를 다시 대조했다.
 - 같은 로컬 소켓·고정 PostgreSQL 이미지·Corretto·Gradle Wrapper를 사용했다. 전용 DB `127.0.0.1:55000`, Spring `127.0.0.1:63137`, JWKS `127.0.0.1:63123`을 종료했다. 관측한 포트 3개에 남은 리스너가 없고 로컬 엔진의 컨테이너·볼륨은 각각 0개였다. `BE/build/supabase-stage7` 디렉터리를 보존했고 실제 프로젝트·공급자·FE·기기 연결은 후속이다. 시험 기록과 종료 확인은 `BE/build/reports/publishing-options-stage7/rereview-01/`에 있다.
+
+조회한 토픽과 Publication 작성권을 발행 시점에 재검사하는 실행 근거는 [후속 CNT-006·007 결과](BACKEND_PUBLISH_RESULT.md#publish-20261211)에 기록한다.
