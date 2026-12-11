@@ -23,6 +23,17 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
         return jdbc.query("SELECT * FROM app.story_list WHERE $ownerColumn=? AND visibility='public' AND kind='custom' AND deleted_at IS NULL ORDER BY created_at,id", { r, _ -> list(r) }, id)
     }
 
+    /** 현재 공개 목록의 식별자와 차단 판정에 필요한 개인 소유자만 읽는다. */
+    fun publicOwners(ids: Set<UUID>): Map<UUID, UUID?> = if (ids.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "SELECT id,owner_user_id FROM app.story_list WHERE id=ANY(?::uuid[]) AND visibility='public' AND deleted_at IS NULL",
+            { r, _ -> r.getObject(1, UUID::class.java) to r.getObject(2, UUID::class.java) },
+            ids.joinToString(",", "{", "}"),
+        ).toMap()
+    }
+
     /** 현재 공개 수명과 일치하는 본인 저장 후보만 저장 시각과 ID 순서로 읽는다. */
     fun savedCandidates(actor: UUID): List<SavedListCandidate> = jdbc.query("SELECT l.*,s.saved_at,s.version AS saved_version,s.updated_at AS saved_updated_at FROM app.saved_list s JOIN app.story_list l ON l.id=s.list_id WHERE s.saver_id=? AND s.active AND s.saved_public_epoch=l.public_epoch AND l.visibility='public' AND l.deleted_at IS NULL ORDER BY s.saved_at,l.id", { r, _ -> SavedListCandidate(list(r), r.getTimestamp("saved_at").toInstant(), r.getLong("saved_version"), r.getTimestamp("saved_updated_at").toInstant()) }, actor)
 

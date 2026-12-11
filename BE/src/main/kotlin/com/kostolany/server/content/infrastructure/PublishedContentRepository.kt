@@ -39,6 +39,16 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
         }, ids.joinToString(",", "{", "}"))
     }
 
+    /** 정식 토픽 소속의 공개 글만 집계하며 차단 작가의 글은 제외한다. */
+    fun publicTopicCount(topic: UUID, blocked: Set<UUID>): Long = checkNotNull(
+        jdbc.queryForObject(
+            "SELECT count(*) FROM app.story_topic st JOIN app.story s ON s.id=st.story_id WHERE st.topic_id=? AND s.visibility='public' AND NOT (s.author_id=ANY(?::uuid[]))",
+            Long::class.java,
+            topic,
+            blocked.joinToString(",", "{", "}"),
+        ),
+    )
+
     /** 네 단계의 지원 목록은 설명 본문을 전송하지 않고 순서만 조회한다. */
     fun levels(revision: UUID): List<String> = jdbc.query("SELECT level FROM app.level_content WHERE revision_id=? ORDER BY array_position(ARRAY['elementary','middle','high','adult'],level::text)", { r, _ -> r.getString(1) }, revision)
 

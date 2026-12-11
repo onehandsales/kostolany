@@ -5,6 +5,7 @@ import com.kostolany.server.account.application.AccountAccess
 import com.kostolany.server.account.application.PublicProfiles
 import com.kostolany.server.catalog.application.ReadingCatalog
 import com.kostolany.server.community.application.Relationships
+import com.kostolany.server.content.application.PublishedCardSource
 import com.kostolany.server.content.application.PublishedContents
 import com.kostolany.server.library.application.ItemRecord
 import com.kostolany.server.library.application.ListMembership
@@ -87,7 +88,9 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
         if (projection == "ids" && !owns(row, actor)) listForbidden()
         val items = lists.items(setOf(id))
         val relations = relationships.read(actor)
-        val visible = (if (projection == "ids") emptyMap() else contents.cards(items.map { it.storyId }.toSet())).filterValues { it.authorId !in relations.blocked && (view == "library" || it.visibility == "public" || it.authorId == actor) }
+        val visible = (if (projection == "ids") emptyMap() else contents.cards(items.map { it.storyId }.toSet())).filterValues {
+            if (view == "library") it.authorId !in relations.blocked else publicListStoryVisible(it, actor, relations.blocked)
+        }
         val rendered = if (projection == "cards") cards.read(visible.values.toList(), actor, relations.blocked) else emptyMap()
         val candidates = items.mapNotNull { item ->
             if (projection == "ids") {
@@ -141,7 +144,7 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
                 presentation.bundle(p.avatarBundleKey)
                 StoryIdentity("publication", p.id, p.name, p.handle, null, p.avatarBundleKey, p.verified)
             }
-            val count = items[row.id].orEmpty().count { id -> view == "library" || sources[id]?.let { it.authorId !in blocked && (it.visibility == "public" || it.authorId == actor) } == true }
+            val count = items[row.id].orEmpty().count { id -> view == "library" || sources[id]?.let { publicListStoryVisible(it, actor, blocked) } == true }
             val state = states.getValue(row.id)
             if (state.count !in 0..9007199254740991) throw ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "COUNT_UNAVAILABLE", "집계를 확인할 수 없어요.", RetryHint.LATER)
             row.id to ListView(row.id, owner, row.kind, checkNotNull(row.name), checkNotNull(row.description), row.visibility, row.version, row.metadataVersion, row.compositionVersion, row.publicEpoch, count, row.updatedAt, owns(row, actor), state.saved, state.version, state.count, row.reference.takeUnless { it.isEmpty })
@@ -168,6 +171,9 @@ class ListQueries(private val accounts: AccountAccess, private val lists: Lists,
     /** 표시 가능한 원문이 없더라도 소유 항목의 실제 incarnation을 버리지 않는다. */
     private fun itemView(item: ItemRecord, story: StoryCard?): ListItemView = ListItemView(item.storyId, item.incarnation, item.position, item.note, item.version, story, if (story == null) "unavailable" else "available")
 }
+
+/** 공개 목록과 큐레이션에서 글의 현재 차단 및 Unlisted 저자 예외를 동일하게 적용한다. */
+fun publicListStoryVisible(story: PublishedCardSource, actor: UUID?, blocked: Set<UUID>): Boolean = story.authorId !in blocked && (story.visibility == "public" || story.authorId == actor)
 
 /** 타인의 비공개 또는 삭제 목록의 상세 존재를 숨긴다. */
 fun listUnavailable(): Nothing = throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_UNAVAILABLE", "목록을 사용할 수 없어요.")

@@ -762,8 +762,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(64, mappings.size)
-        assertEquals(64, mappings.toSet().size)
+        assertEquals(67, mappings.size)
+        assertEquals(67, mappings.toSet().size)
+        assertTrue(mappings.containsAll(listOf("/v1/topics/{topicId}", "/v1/topics/{topicId}/stories", "/v1/curations/{curationId}").map { "GET" to it }))
         val identity = "/v1/identities/{kind}/{identityId}"
         assertTrue(mappings.containsAll(listOf("", "/stories", "/lists", "/relationships").map { "GET" to "$identity$it" }))
         assertTrue(mappings.containsAll(listOf("POST" to "/v1/me/reports", "GET" to "/v1/me/report-operations/{operationId}")))

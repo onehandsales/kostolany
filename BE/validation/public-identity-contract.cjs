@@ -1,4 +1,4 @@
-// 실제 공개 신원 HTTP 표본을 기존 OpenAPI 요청과 응답에 대조한다.
+// 실제 공개 신원과 토픽 탐색 HTTP 표본을 기존 OpenAPI 요청과 응답에 대조한다.
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
@@ -16,7 +16,11 @@ function validate(schema, value) {
 }
 
 const base = '/v1/identities/{kind}/{identityId}';
-const paths = ['', '/stories', '/lists', '/relationships'].map(suffix => base + suffix);
+const identityPaths = ['', '/stories', '/lists', '/relationships'].map(suffix => base + suffix);
+const topic = '/v1/topics/{topicId}';
+const topicStories = topic + '/stories';
+const curation = '/v1/curations/{curationId}';
+const paths = [...identityPaths, topic, topicStories, curation];
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
 const observed = new Map();
 
@@ -44,9 +48,10 @@ function validateRequest(op, match, rawQuery) {
 }
 
 for (const sample of samples) {
-  const match = sample.path.match(/^\/v1\/identities\/([^/]+)\/([^/]+)(\/stories|\/lists|\/relationships)?$/);
-  if (!match) throw new Error('Unknown public identity sample');
-  const endpoint = base + (match[3] ?? '');
+  const identity = sample.path.match(/^\/v1\/identities\/([^/]+)\/([^/]+)(\/stories|\/lists|\/relationships)?$/);
+  const match = identity ?? sample.path.match(/^\/v1\/(topics|curations)\/([^/]+)(\/stories)?$/);
+  if (!match) throw new Error('Unknown discovery sample');
+  const endpoint = (identity ? base : match[1] === 'topics' ? topic : curation) + (match[3] ?? '');
   const op = document.paths[endpoint].get;
   const response = op.responses[String(sample.status)];
   if (!response) throw new Error('Undocumented status: ' + sample.status);
@@ -54,8 +59,13 @@ for (const sample of samples) {
   if (sample.status === 200) {
     validateRequest(op, match, sample.query);
     const current = observed.get(endpoint);
-    if (!current || (sample.response.items?.length ?? 0) > (current.items?.length ?? 0)) observed.set(endpoint, sample.response);
+    if (!current || coverage(sample.response) > coverage(current)) observed.set(endpoint, sample.response);
   }
+}
+
+// 위반 반례에 쓸 채워진 표본을 빈 응답보다 우선한다.
+function coverage(sample) {
+  return sample.items?.length ?? sample.previewStories?.length ?? sample.related?.length ?? 0;
 }
 
 let rejected = 0;
@@ -81,13 +91,23 @@ for (const endpoint of paths) {
     reject(schema, value, v => { v.identity.kind = 'topic'; });
     reject(schema, value, v => { v.canReadLists = null; });
     if (value.identity.kind === 'writer') reject(schema, value, v => { v.membership = null; });
+  } else if (endpoint === topic) {
+    reject(schema, value, v => { v.topic = null; });
+    reject(schema, value, v => { delete v.related; });
+    reject(schema, value, v => { v.storyCount = '1'; });
+  } else if (endpoint === curation) {
+    if (!value.previewStories.length) throw new Error('Missing populated curation');
+    reject(schema, value, v => { v.curator.kind = 'topic'; });
+    reject(schema, value, v => { v.previewStories = null; });
+    reject(schema, value, v => { v.listId = null; });
   } else {
     if (!value.items.length) throw new Error('Missing populated success coverage');
     reject(schema, value, v => { delete v.snapshot; });
     reject(schema, value, v => { v.total = '1'; });
-    if (endpoint.endsWith('/stories')) reject(schema, value, v => { v.pinnedIds = null; });
+    if (endpoint === topicStories) reject(schema, value, v => { v.items[0].viewed = null; });
+    if (endpoint === base + '/stories') reject(schema, value, v => { v.pinnedIds = null; });
     if (endpoint.endsWith('/lists')) reject(schema, value, v => { v.items[0].itemCount = null; });
     if (endpoint.endsWith('/relationships')) reject(schema, value, v => { delete v.items[0].relationship.version; });
   }
 }
-console.log('Public identity HTTP samples=' + samples.length + ' operations=' + observed.size + ' rejected=' + rejected);
+console.log('Discovery HTTP samples=' + samples.length + ' operations=' + observed.size + ' rejected=' + rejected);

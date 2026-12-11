@@ -32,7 +32,12 @@ class RelationshipRepository(private val jdbc: JdbcTemplate, private val mapper:
 
     /** 조회 신원의 종류에 맞는 역관계와 작가의 활성 정관계를 구분한다. */
     fun publicCounts(target: Target): PublicFollowCounts {
-        val column = if (target.kind == "writer") "writer_id" else "publication_id"
+        val column = when (target.kind) {
+            "writer" -> "writer_id"
+            "publication" -> "publication_id"
+            "topic" -> "topic_id"
+            else -> error("Unsupported public follow count kind")
+        }
         val followers = checkNotNull(jdbc.queryForObject("SELECT count(*) FROM app.follow WHERE active AND target_kind=? AND $column=?", Long::class.java, target.kind, target.id))
         val following = if (target.kind == "writer") checkNotNull(jdbc.queryForObject("SELECT count(*) FROM app.follow WHERE actor_id=? AND active", Long::class.java, target.id)) else 0L
         return PublicFollowCounts(followers, following)

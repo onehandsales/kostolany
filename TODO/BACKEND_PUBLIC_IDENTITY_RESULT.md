@@ -84,3 +84,5 @@ B~E 명령은 `./gradlew --no-daemon integrationTest --tests com.kostolany.disco
 - 실제 연결은 승인된 작가/Publication/Story/List/Topic UUID 및 공개 소개·고정·카탈로그 배치 매핑, 검증된 자격과 시간을 입증하는 실제 공급자 데이터, 별도 Supabase 프로젝트의 권한·migration·Auth 세션·Storage asset 메타데이터와 파일, FE 실제 adapter·iOS/Android 기기 검증이 준비된 시점에 수행한다.
 - 다음 구현 후보는 [DIS-005~007 토픽 상세·글·큐레이션 미리보기](../AGENT/DESIGN/API_OUTLINE/DISCOVERY.md#api-dis-005)다. 기존 topic·related_topic·topic_curation·StoryList와 CAT-05의 typed 배치, 현재 Block·공개 접근, 원본 화면의 표시 순서를 선행 대조한다. DIS-013 관련 글은 기존 구현 범위이며 DIS-001~003 홈·Explore·검색은 별도 묶음이다.
 - 조건부 9행·6사안 CA-P03·MM-P01·MM-U01·NS-U01/02/03을 유지한다. CA-F17/MM-F15는 CA-P03 한 사안이다. 서비스8~10 및 실제 공급자·기기 연결은 남아 있다.
+
+이후 DIS-005~007의 구현과 검증은 [서비스7 열아홉 번째 묶음 기록](BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-20261211)을 따른다.

@@ -549,8 +549,16 @@ class PublicIdentityApiIntegrationTest {
         assertEquals(1, card["rootResponses"].asInt())
         assertEquals(30, card["referenceDisplay"]["claps"].asInt())
         assertEquals(20, card["referenceDisplay"]["roots"].asInt())
+        val topic = topic(1230)
+        scopedPlace("topic", topic, target, 0)
+        val curation = curation(list, viewer.second)
+        scopedPlace("curation", curation, target, 0)
+        assertEquals(card, ok(call("/v1/topics/$topic/stories", viewer.first))["items"].single())
+        assertEquals(card, ok(call("/v1/curations/$curation", viewer.first))["previewStories"].single())
         ok(call("/v1/me/mutes/writer/${writer.second}", viewer.first, method = "PUT", input = """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
         assertTrue(ids(ok(call(path, viewer.first))).contains(target.toString()))
+        assertTrue(ok(call("/v1/topics/$topic/stories", viewer.first))["items"].isEmpty)
+        assertEquals(card, ok(call("/v1/curations/$curation", viewer.first))["previewStories"].single())
     }
 
     /** 네 조회는 업무 행을 변경하지 않고 DB 오류는 빈 성공과 구분한다. */
@@ -581,7 +589,7 @@ class PublicIdentityApiIntegrationTest {
 
     /** 커밋된 합성 업무 행의 개수와 내용 변경을 독립 연결에서 확인한다. */
     private fun databaseFootprint(): Map<String, String?> {
-        val tables = listOf("app_user", "profile", "membership_account", "follow", "block", "story", "story_list", "saved_list", "command_receipt", "report", "reading_history", "clap_contribution")
+        val tables = listOf("app_user", "profile", "membership_account", "follow", "block", "mute", "hidden_story", "story", "story_topic", "story_list", "list_item", "saved_list", "topic", "related_topic", "curation", "topic_curation", "discovery_placement", "command_receipt", "report", "reading_history", "clap_contribution", "story_day_aggregate")
         return tables.associateWith {
             sql.queryForObject("SELECT md5(coalesce(string_agg(t::text,',' ORDER BY t::text),'')) FROM app.$it t", String::class.java)
         }
@@ -721,6 +729,396 @@ class PublicIdentityApiIntegrationTest {
         expect(call("/v1/identities/writer/${member().second}/stories?limit=1&cursor=$cursor", owner.first), 400, "INVALID_CURSOR")
     }
 
+    /** 토픽 상세의 관계 방향과 실제 집계 및 공개 큐레이션 순서를 확인한다. */
+    @Test
+    fun topicDetailUsesOwnedSourcesAndPublicLists() {
+        val viewer = member()
+        val owner = member()
+        val topic = topic(1201, reference = """{"followers":"7.1M","storyCount":"1.3M","evidenceRef":"synthetic"}""")
+        val firstChip = topic(1200)
+        val inactiveChip = topic(1202, active = false)
+        val reverseOnly = topic(1203)
+        sql.update("INSERT INTO app.related_topic(source_topic_id,target_topic_id,position) VALUES(?,?,0),(?,?,1),(?,?,0)", topic, inactiveChip, topic, firstChip, reverseOnly, topic)
+        val public = story(owner.second)
+        val unlisted = story(owner.second, visibility = "unlisted")
+        sql.update("INSERT INTO app.story_topic(story_id,topic_id,position) VALUES(?,?,0),(?,?,0)", public, topic, unlisted, topic)
+        val later = curation(newList(owner.first, "나중 목록"), owner.second)
+        val earlier = curation(newList(viewer.first, "먼저 목록"), viewer.second)
+        val private = curation(newList(viewer.first, "개인 목록", "private"), viewer.second)
+        sql.update("INSERT INTO app.topic_curation(topic_id,curation_id,position) VALUES(?,?,3),(?,?,1),(?,?,0)", topic, later, topic, earlier, topic, private)
+        follow(viewer.first, "topic", topic)
+        val path = "/v1/topics/$topic"
+        val result = ok(call(path, viewer.first))
+        assertEquals(topic.toString(), result["topic"]["id"].asText())
+        assertEquals(listOf(firstChip.toString(), topic.toString()), result["related"].map { it["id"].asText() })
+        assertEquals(listOf(earlier.toString(), later.toString()), result["curationIds"].map(JsonNode::asText))
+        assertEquals(1, result["storyCount"].asInt())
+        assertEquals(1, result["followerCount"].asInt())
+        assertEquals("1.3M", result["referenceDisplay"]["storyCount"].asText())
+        assertEquals("7.1M", result["referenceDisplay"]["followers"].asText())
+        block(viewer.first, owner.second, true, 0)
+        val blocked = ok(call(path, viewer.first))
+        assertEquals(listOf(earlier.toString()), blocked["curationIds"].map(JsonNode::asText))
+        assertEquals(0, blocked["storyCount"].asInt())
+        assertEquals(1, blocked["followerCount"].asInt())
+        assertEquals(0, ok(call("/v1/topics/$firstChip"))["storyCount"].asInt())
+        expect(call("/v1/topics/$inactiveChip"), 404, "RESOURCE_UNAVAILABLE")
+        expect(call("/v1/topics/${UUID.randomUUID()}"), 404, "RESOURCE_UNAVAILABLE")
+        expect(call("$path?limit=1"), 400, "VALIDATION_FAILED")
+        expect(call(path, bearer = "invalid"), 401, "AUTH_INVALID")
+    }
+
+    /** 토픽 글은 배치 순서를 보존하고 개인 필터 및 관심사 변경 뒤 예전 cursor를 폐기한다. */
+    @Test
+    fun topicStoriesFiltersPlacementsAndScopesCursor() {
+        val viewer = member()
+        val author = member()
+        val secondAuthor = member()
+        val target = topic(1210)
+        val interest = topic(1211)
+        val a = story(author.second)
+        val b = story(secondAuthor.second)
+        val c = story(secondAuthor.second)
+        val tagged = story(author.second)
+        val unlisted = story(viewer.second, visibility = "unlisted")
+        sql.update("INSERT INTO app.story_topic(story_id,topic_id,position) VALUES(?,?,0)", tagged, target)
+        scopedPlace("topic", target, b, 1)
+        scopedPlace("topic", target, unlisted, 2)
+        scopedPlace("topic", target, a, 3)
+        scopedPlace("topic", target, c, 4)
+        val path = "/v1/topics/$target/stories"
+        val first = ok(call("$path?limit=1", viewer.first))
+        val cursor = first["nextCursor"].asText()
+        assertEquals(listOf(b.toString()), ids(first))
+        assertEquals(3, first["total"].asInt())
+        assertEquals(listOf(b, a, c).map(UUID::toString), ids(ok(call(path, viewer.first))))
+        assertFalse(ids(ok(call(path, viewer.first))).contains(tagged.toString()))
+        expect(call("$path?limit=1&cursor=$cursor"), 400, "INVALID_CURSOR")
+        expect(call("/v1/topics/$interest/stories?limit=1&cursor=$cursor", viewer.first), 400, "INVALID_CURSOR")
+        expect(call("$path?limit=2&cursor=$cursor", viewer.first), 400, "INVALID_CURSOR")
+        expect(call("$path?limit=1&cursor=${cursor}A", viewer.first), 400, "INVALID_CURSOR")
+        expect(call("$path?limit=101", viewer.first), 400, "VALIDATION_FAILED")
+        expect(call("$path?limit=1&limit=2", viewer.first), 400, "VALIDATION_FAILED")
+        expect(call("$path?cursor=", viewer.first), 400, "VALIDATION_FAILED")
+        follow(viewer.first, "topic", interest)
+        expect(call("$path?limit=1&cursor=$cursor", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        block(viewer.first, author.second, true, 0)
+        assertEquals(listOf(b, c).map(UUID::toString), ids(ok(call(path, viewer.first))))
+        mute(viewer.first, "writer", secondAuthor.second)
+        assertTrue(ids(ok(call(path, viewer.first))).isEmpty())
+        assertEquals(listOf(b, a, c).map(UUID::toString), ids(ok(call(path))))
+        sql.update("UPDATE app.topic SET active=false,version=version+1 WHERE id=?", target)
+        expect(call(path), 404, "RESOURCE_UNAVAILABLE")
+    }
+
+    /** 미리보기는 목록 소속과 현재 공개 권한을 배치 순서에 적용한 뒤 여섯 글을 선택한다. */
+    @Test
+    fun curationPreviewUsesSameListAndDirectAccess() {
+        val owner = member()
+        val viewer = member()
+        val curator = member()
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'별도 큐레이터')", curator.second)
+        val list = newList(owner.first, "큐레이션 원본")
+        val id = curation(list, curator.second, publication = true)
+        val writerCuration = curation(list, curator.second)
+        val topic = topic(1220)
+        sql.update("INSERT INTO app.topic_curation(topic_id,curation_id,position) VALUES(?,?,0)", topic, id)
+        val unlisted = story(owner.second, visibility = "unlisted")
+        val ownUnlisted = story(viewer.second, visibility = "unlisted")
+        val public = List(7) { story(owner.second) }
+        val unplaced = story(owner.second)
+        val removed = story(owner.second)
+        val actualOrder = (public.reversed() + listOf(unplaced, unlisted, ownUnlisted))
+        actualOrder.forEachIndexed { position, story ->
+            sql.update("INSERT INTO app.list_item(list_id,story_id,incarnation,position) VALUES(?,?,?,?)", list, story, UUID.randomUUID(), position)
+        }
+        (listOf(removed, unlisted, ownUnlisted) + public).forEachIndexed { position, story -> scopedPlace("curation", id, story, position) }
+        val path = "/v1/curations/$id"
+        val preview = ok(call(path, viewer.first))
+        assertEquals(list.toString(), preview["listId"].asText())
+        assertEquals("publication", preview["curator"]["kind"].asText())
+        assertEquals(curator.second.toString(), preview["curator"]["id"].asText())
+        assertEquals("writer", ok(call("/v1/curations/$writerCuration"))["curator"]["kind"].asText())
+        assertTrue(ok(call("/v1/curations/$writerCuration"))["previewStories"].isEmpty)
+        assertEquals((listOf(ownUnlisted) + public.take(5)).map(UUID::toString), preview["previewStories"].map { it["id"].asText() })
+        assertEquals(public.take(6).map(UUID::toString), ok(call(path))["previewStories"].map { it["id"].asText() })
+        val items = ok(call("/v1/lists/${preview["listId"].asText()}/items?view=public", viewer.first))
+        assertEquals((public.reversed() + listOf(unplaced, ownUnlisted)).map(UUID::toString), items["items"].map { it["storyId"].asText() })
+        mute(viewer.first, "writer", owner.second)
+        hide(viewer.first, public.first())
+        assertEquals(preview["previewStories"], ok(call(path, viewer.first))["previewStories"])
+        block(viewer.first, owner.second, true, 0)
+        expect(call(path, viewer.first), 404, "RESOURCE_UNAVAILABLE")
+        assertTrue(ok(call("/v1/topics/$topic", viewer.first))["curationIds"].isEmpty)
+        block(viewer.first, owner.second, false, 1)
+        assertEquals(preview["previewStories"], ok(call(path, viewer.first))["previewStories"])
+        listVisibility(owner.first, list, "private", 1)
+        expect(call(path, owner.first), 404, "RESOURCE_UNAVAILABLE")
+        assertTrue(ok(call("/v1/topics/$topic"))["curationIds"].isEmpty)
+        listVisibility(owner.first, list, "public", 2)
+        assertEquals(preview["previewStories"], ok(call(path, viewer.first))["previewStories"])
+        val version = ok(call("/v1/lists/$list", owner.first))["version"].asText()
+        ok(call("/v1/lists/$list", owner.first, method = "DELETE", headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Version" to version)))
+        expect(call(path), 404, "RESOURCE_UNAVAILABLE")
+        assertTrue(ok(call("/v1/topics/$topic"))["curationIds"].isEmpty)
+    }
+
+    /** 세 제품 경로에서 입력 오류와 원본 장애 및 GET 무변경을 실제 HTTP로 확인한다. */
+    @Test
+    fun topicReadFailuresDoNotBecomeEmptySuccesses() {
+        val viewer = member()
+        val topic = topic(1221)
+        val curation = curation(newList(viewer.first, "공개 원본"), viewer.second)
+        val paths = listOf("/v1/topics/$topic", "/v1/topics/$topic/stories", "/v1/curations/$curation")
+        val before = databaseFootprint()
+        for (path in paths) {
+            ok(call(path))
+            ok(call(path, viewer.first))
+            expect(call(path, input = "{}"), 400, "VALIDATION_FAILED")
+            expect(call("$path?unknown=1"), 400, "VALIDATION_FAILED")
+            expect(call(path, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+            expect(call(path, bearer = "invalid"), 401, "AUTH_INVALID")
+            expect(call(path, bearer = token(UUID.randomUUID(), "service_role")), 401, "AUTH_INVALID")
+            expect(call(path.replace(topic.toString(), "short").replace(curation.toString(), "short")), 400, "VALIDATION_FAILED")
+        }
+        for ((table, path, code) in listOf(
+            Triple("story_topic", paths[0], "WRITE_RETRY_REQUIRED"),
+            Triple("follow", paths[0], "WRITE_RETRY_REQUIRED"),
+            Triple("discovery_placement", paths[1], "WRITE_RETRY_REQUIRED"),
+            Triple("block", paths[1], "FILTER_UNAVAILABLE"),
+            Triple("list_item", paths[2], "WRITE_RETRY_REQUIRED"),
+        )) {
+            admin("REVOKE SELECT ON app.$table FROM foundation_runtime")
+            try {
+                expect(call(path, viewer.first), 503, code, "later")
+            } finally {
+                admin("GRANT SELECT ON app.$table TO foundation_runtime")
+            }
+        }
+        assertEquals(before, databaseFootprint())
+    }
+
+    /** 큰 관련 토픽 배열을 일부 응답으로 보내지 않고 응답 한도 오류를 반환한다. */
+    @Test
+    fun topicDetailRejectsOversizedRelatedArray() {
+        val topic = topic(1222)
+        try {
+            admin("INSERT INTO app.topic(id,name,publishing_search_key,catalog_position) SELECT gen_random_uuid(),repeat('가',256),'큰 관련 토픽',10000+i FROM generate_series(1,1500) i")
+            sql.update("INSERT INTO app.related_topic(source_topic_id,target_topic_id,position) SELECT ?,id,catalog_position FROM app.topic WHERE catalog_position BETWEEN 10001 AND 11500", topic)
+            expect(call("/v1/topics/$topic"), 413, "PAYLOAD_TOO_LARGE")
+        } finally {
+            sql.update("DELETE FROM app.related_topic WHERE source_topic_id=?", topic)
+            admin("DELETE FROM app.topic WHERE catalog_position BETWEEN 10001 AND 11500")
+        }
+        assertEquals(1, ok(call("/v1/topics/$topic"))["related"].size())
+    }
+
+    /** 배치와 개인 상태를 바꾸는 독립 커밋은 진행 중 snapshot과 새 페이지를 분리한다. */
+    @Test
+    fun topicStoriesUseOneSnapshotAcrossPlacementAndFilterCommit() {
+        val viewer = member()
+        val owner = member()
+        val publication = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'토픽 출판물')", publication)
+        val topic = topic(1223)
+        val a = story(owner.second, publication = publication)
+        val b = story(owner.second)
+        val c = story(owner.second)
+        scopedPlace("topic", topic, a, 0)
+        scopedPlace("topic", topic, b, 1)
+        val path = "/v1/topics/$topic/stories?limit=1"
+        val during = overlap("SELECT id,story_id,position,version FROM app.discovery_placement", { ok(call(path, viewer.first)) }) {
+            scopedPlace("topic", topic, c, 2)
+            mute(viewer.first, "publication", publication)
+            hide(viewer.first, b)
+        }
+        assertEquals(listOf(a.toString()), ids(during))
+        assertEquals(2, during["total"].asInt())
+        assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.discovery_placement WHERE context_topic_id=?", Int::class.java, topic))
+        assertTrue(sql.queryForObject("SELECT active FROM app.hidden_story WHERE actor_id=? AND story_id=?", Boolean::class.java, viewer.second, b)!!)
+        expect(call("$path&cursor=${during["nextCursor"].asText()}", viewer.first), 409, "COLLECTION_CHANGED", "reload")
+        val fresh = ok(call(path, viewer.first))
+        assertEquals(listOf(c.toString()), ids(fresh))
+        assertEquals(1, fresh["total"].asInt())
+        assertTrue(fresh["nextCursor"].isNull)
+    }
+
+    /** 목록 공개 철회와 구성 변경은 진행 중인 응답과 후속 공개 조회를 분리한다. */
+    @Test
+    fun curationUsesOneSnapshotAcrossListVisibilityCommit() {
+        val owner = member()
+        val topic = topic(1224)
+        val list = newList(owner.first, "공개 범위 경합")
+        val curation = curation(list, owner.second)
+        val article = story(owner.second)
+        val incarnation = UUID.randomUUID()
+        sql.update("INSERT INTO app.topic_curation(topic_id,curation_id,position) VALUES(?,?,0)", topic, curation)
+        sql.update("INSERT INTO app.list_item(list_id,story_id,incarnation,position) VALUES(?,?,?,0)", list, article, incarnation)
+        scopedPlace("curation", curation, article, 0)
+        val path = "/v1/curations/$curation"
+        val during = overlap("SELECT list_id,story_id FROM app.list_item", { ok(call(path)) }) {
+            listVisibility(owner.first, list, "private", 1)
+        }
+        assertEquals(article.toString(), during["previewStories"].single()["id"].asText())
+        assertEquals("private", sql.queryForObject("SELECT visibility FROM app.story_list WHERE id=?", String::class.java, list))
+        expect(call(path), 404, "RESOURCE_UNAVAILABLE")
+        assertTrue(ok(call("/v1/topics/$topic"))["curationIds"].isEmpty)
+        listVisibility(owner.first, list, "public", 2)
+        val version = ok(call("/v1/lists/$list", owner.first))["compositionVersion"].asText()
+        val removing = overlap("SELECT list_id,story_id FROM app.list_item", { ok(call(path)) }) {
+            ok(call("/v1/lists/$list/items/$article", owner.first, method = "DELETE", headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Composition-Version" to version, "X-Item-Incarnation" to incarnation.toString())))
+        }
+        assertEquals(article.toString(), removing["previewStories"].single()["id"].asText())
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.list_item WHERE list_id=?", Int::class.java, list))
+        assertTrue(ok(call(path))["previewStories"].isEmpty)
+    }
+
+    /** 수치와 큐레이션은 독립 커밋이 진행돼도 같은 시점의 원본을 반환한다. */
+    @Test
+    fun reviewTopicDetailKeepsCountsAndCurationInOneSnapshot() {
+        val owner = member()
+        val viewer = member()
+        val topic = topic(1240)
+        val article = story(owner.second)
+        val list = newList(owner.first, "집계 공개 목록")
+        val curation = curation(list, owner.second)
+        sql.update("INSERT INTO app.story_topic(story_id,topic_id,position) VALUES(?,?,0)", article, topic)
+        sql.update("INSERT INTO app.topic_curation(topic_id,curation_id,position) VALUES(?,?,0)", topic, curation)
+        val path = "/v1/topics/$topic"
+        val during = overlap("SELECT count(*) FROM app.story_topic", { ok(call(path, viewer.first)) }) {
+            sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", article)
+            follow(viewer.first, "topic", topic)
+            listVisibility(owner.first, list, "private", 1)
+        }
+        assertEquals(1, during["storyCount"].asInt())
+        assertEquals(0, during["followerCount"].asInt())
+        assertEquals(curation.toString(), during["curationIds"].single().asText())
+        assertEquals("private", sql.queryForObject("SELECT visibility FROM app.story_list WHERE id=?", String::class.java, list))
+        assertEquals("unlisted", sql.queryForObject("SELECT visibility FROM app.story WHERE id=?", String::class.java, article))
+        val after = ok(call(path, viewer.first))
+        assertEquals(0, after["storyCount"].asInt())
+        assertEquals(1, after["followerCount"].asInt())
+        assertTrue(after["curationIds"].isEmpty)
+    }
+
+    /** 배치가 그대로여도 글 공개 철회가 이전 페이지를 무효화한다. */
+    @Test
+    fun reviewStoryWithdrawalInvalidatesTopicCursor() {
+        val author = member()
+        val topic = topic(1241)
+        val first = story(author.second)
+        val withdrawn = story(author.second)
+        scopedPlace("topic", topic, first, 0)
+        scopedPlace("topic", topic, withdrawn, 1)
+        val path = "/v1/topics/$topic/stories?limit=1"
+        val before = ok(call(path, author.first))
+        assertEquals(listOf(first.toString()), ids(before))
+        assertEquals(listOf(withdrawn.toString()), ids(ok(call("$path&cursor=${before["nextCursor"].asText()}", author.first))))
+
+        assertEquals(1, sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", withdrawn))
+        expect(call("$path&cursor=${before["nextCursor"].asText()}", author.first), 409, "COLLECTION_CHANGED", "reload")
+        val after = ok(call(path, author.first))
+        assertEquals(listOf(first.toString()), ids(after))
+        assertEquals(1, after["total"].asInt())
+        assertTrue(after["nextCursor"].isNull)
+        assertEquals(after["items"], ok(call(path))["items"])
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.discovery_placement WHERE context_topic_id=?", Int::class.java, topic))
+    }
+
+    /** 작가를 차단해도 같은 UUID의 Publication 목록은 항목별 접근 조건을 유지한다. */
+    @Test
+    fun reviewPublicationCurationSeparatesOwnerFromStoryBlock() {
+        val viewer = member()
+        val writer = member()
+        val other = member()
+        val topic = topic(1242)
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'작가와 같은 UUID의 Publication')", writer.second)
+        val publicationList = UUID.randomUUID()
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','배치 목록','배치 목록','','public')", publicationList, writer.second)
+        val personalList = newList(writer.first, "개인 큐레이션")
+        val publicationCuration = curation(publicationList, writer.second, publication = true)
+        val personalCuration = curation(personalList, writer.second)
+        sql.update("INSERT INTO app.topic_curation(topic_id,curation_id,position) VALUES(?,?,0),(?,?,1)", topic, personalCuration, topic, publicationCuration)
+        val blocked = story(writer.second, publication = writer.second)
+        val visible = story(other.second, publication = writer.second)
+        listOf(blocked, visible).forEachIndexed { position, article ->
+            sql.update("INSERT INTO app.list_item(list_id,story_id,incarnation,position) VALUES(?,?,?,?)", publicationList, article, UUID.randomUUID(), position)
+            scopedPlace("curation", publicationCuration, article, position)
+        }
+        val previewPath = "/v1/curations/$publicationCuration"
+        assertEquals(2, ok(call(previewPath, viewer.first))["previewStories"].size())
+        block(viewer.first, writer.second, true, 0)
+        expect(call("/v1/curations/$personalCuration", viewer.first), 404, "RESOURCE_UNAVAILABLE")
+        val ids = ok(call("/v1/topics/$topic", viewer.first))["curationIds"]
+        assertEquals(publicationCuration.toString(), ids.single().asText())
+        val preview = ok(call(previewPath, viewer.first))
+        assertEquals(publicationList.toString(), preview["listId"].asText())
+        assertEquals("publication", preview["curator"]["kind"].asText())
+        val item = ok(call("/v1/lists/$publicationList/items?view=public", viewer.first))["items"].single()
+        assertEquals(visible.toString(), item["storyId"].asText())
+        assertEquals(item["story"], preview["previewStories"].single())
+    }
+
+    /** 백 개의 항목을 읽어도 같은 수의 일괄 질의를 사용하고 마지막 페이지에 중복이 없다. */
+    @Test
+    fun topicMaximumPageUsesBulkQueries() {
+        val reader = member()
+        val author = member()
+        val topic = topic(1225)
+        scopedPlace("topic", topic, story(author.second), 0)
+        val path = "/v1/topics/$topic/stories?limit=100"
+        ReadingJdbcObservation.queries.set(0)
+        assertEquals(1, ok(call(path, reader.first))["total"].asInt())
+        val single = ReadingJdbcObservation.queries.get()
+        repeat(100) { scopedPlace("topic", topic, story(author.second), it + 1) }
+        ReadingJdbcObservation.queries.set(0)
+        val response = call(path, reader.first)
+        val maximum = ReadingJdbcObservation.queries.get()
+        val page = ok(response)
+        assertTrue(single > 0)
+        assertEquals(single, maximum)
+        assertEquals(100, page["items"].size())
+        assertEquals(101, page["total"].asInt())
+        val last = ok(call("$path&cursor=${page["nextCursor"].asText()}", reader.first))
+        assertEquals(1, last["items"].size())
+        assertTrue(last["nextCursor"].isNull)
+        assertFalse(ids(page).contains(ids(last).single()))
+        println("Topic stories maximum page: one=$single maximum=$maximum bytes=${response.body().toByteArray(Charsets.UTF_8).size}")
+    }
+
+    /** 숨김 명령과 scope를 동일한 인증 세션에서 실행한다. */
+    private fun hide(subject: UUID, story: UUID) {
+        val scope = UUID.randomUUID()
+        val signed = token(subject)
+        ok(call("/v1/me/library-scopes/$scope", bearer = signed, method = "PUT", input = """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"state":"active"}"""))
+        ok(call("/v1/me/hidden-stories/$story", bearer = signed, method = "PUT", input = """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$scope"}"""))
+    }
+
+    /** 현재 개인 음소거의 제품 명령으로 추천 필터만 바꾼다. */
+    private fun mute(actor: UUID, kind: String, target: UUID) {
+        ok(call("/v1/me/mutes/$kind/$target", actor, method = "PUT", input = """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+    }
+
+    /** 토픽과 큐레이션의 고정 종류를 기존 배치에 준비한다. */
+    private fun scopedPlace(kind: String, scope: UUID, story: UUID, position: Int) {
+        val slot = if (kind == "topic") "stories" else "preview"
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,context_topic_id,context_curation_id,slot,target_kind,story_id,position) VALUES(?,?,?,?,?,'story',?,?)", UUID.randomUUID(), kind, scope.takeIf { kind == "topic" }, scope.takeIf { kind == "curation" }, slot, story, position)
+    }
+
+    /** 토픽 카탈로그에는 순서 있고 이름이 같은 합성 원본을 준비한다. */
+    private fun topic(position: Int, active: Boolean = true, reference: String = "{}"): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.topic(id,name,publishing_search_key,catalog_position,active,reference_labels) VALUES(?,'같은 이름','같은이름',?,?,?::jsonb)", id, position, active, reference)
+        return id
+    }
+
+    /** 기존 목록 ID와 별도 큐레이터 FK를 가진 합성 큐레이션을 저장한다. */
+    private fun curation(list: UUID, curator: UUID, publication: Boolean = false): UUID {
+        val id = UUID.randomUUID()
+        sql.update("INSERT INTO app.curation(id,title,story_list_id,curator_user_id,curator_publication_id) VALUES(?,'큐레이션',?,?,?)", id, list, curator.takeUnless { publication }, curator.takeIf { publication })
+        return id
+    }
+
     /** 이미 발행된 합성 카드와 현재 revision을 같은 커밋으로 준비한다. */
     private fun story(author: UUID, publication: UUID? = null, kind: String = "reference", visibility: String = "public", publishedAt: String? = null): UUID {
         val id = UUID.randomUUID()
@@ -801,7 +1199,9 @@ class PublicIdentityApiIntegrationTest {
         if (input != null) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        if (uri.path.startsWith("/v1/identities/")) observations.add(mapOf("path" to uri.path, "query" to uri.rawQuery, "status" to response.statusCode(), "response" to mapper.readTree(response.body())))
+        if (listOf("/v1/identities/", "/v1/topics/", "/v1/curations/").any(uri.path::startsWith)) {
+            observations.add(mapOf("path" to uri.path, "query" to uri.rawQuery, "status" to response.statusCode(), "response" to mapper.readTree(response.body())))
+        }
         return response
     }
 

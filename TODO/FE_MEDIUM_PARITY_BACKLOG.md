@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 토픽 탐색 `DIS-005~007` — 2026-12-11. [토픽·큐레이션 구현과 FE adapter 인계](BACKEND_TOPIC_DISCOVERY_RESULT.md#topic-discovery-20261211). 토픽/큐레이션/목록의 UUID, 같은 listId의 공개 목록 진입, 미리보기와 전체 목록 순서, 실제 집계와 보관 표시, 계정·탭·토픽 전환의 cursor 및 늦은 응답 폐기를 실제 연결에서 검증한다.
+
 서비스7 공개 신원 `DIS-009~012` — 2026-12-11: [제품 구현·격리 검증 및 FE adapter 인계](BACKEND_PUBLIC_IDENTITY_RESULT.md#public-identity-20261211). 기존 About·Stories·Lists·Connections 화면의 UUID 매핑·cursor·계정/탭 수명·실제 공급자 연동은 이 인계를 따른다.
 
 서비스7 신고 `COM-021/022` — 2026-12-11: [접수와 확정 결과 검증 및 FE adapter 인계](BACKEND_REPORT_RESULT.md#report-backend-20261211). 기존 신고 UI의 typed UUID·표시 사유·본인 차단 버전·같은 operationId 및 늦은 결과 처리는 실제 연결에서 검증한다.
