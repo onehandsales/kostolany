@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.reading.ReadingJdbcObservation
 import com.kostolany.reading.ReadingTestApplication
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -31,7 +32,10 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.SecureRandom
+import java.sql.Connection
 import java.sql.Statement
 import java.time.Duration
 import java.time.Instant
@@ -42,6 +46,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
 /** 제품 초안 경로를 실제 Spring 서버와 전용 PostgreSQL로 검증한다. */
@@ -145,6 +150,185 @@ class DraftApiIntegrationTest {
         assertEquals(3, sql.queryForObject("SELECT count(*) FROM app.draft WHERE author_id=?", Int::class.java, owner))
         assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=?", Int::class.java, owner))
     }
+
+    /** 같은 시각의 남은 행과 더 오래된 행을 합칠 때 시각이 UUID보다 앞서는 순서를 확인한다. */
+    @Test
+    fun draftListMergesTheTwoCursorRangesByTimeBeforeId() {
+        val (subject, owner) = member()
+        val newest = UUID.fromString("f0000000-0000-4000-8000-000000000001")
+        val firstTie = UUID.fromString("90000000-0000-4000-8000-000000000001")
+        val secondTie = UUID.fromString("90000000-0000-4000-8000-000000000002")
+        val older = UUID.fromString("10000000-0000-4000-8000-000000000002")
+        val oldest = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        seedDraft(newest, owner, "2026-12-04T12:00:00.124Z")
+        seedDraft(firstTie, owner, "2026-12-04T12:00:00.123Z")
+        seedDraft(secondTie, owner, "2026-12-04T12:00:00.123Z")
+        seedDraft(older, owner, "2026-12-04T12:00:00.122Z")
+        seedDraft(oldest, owner, "2026-12-04T12:00:00.121Z")
+
+        val base = "/v1/me/drafts?limit=2"
+        val first = ok(call(base, subject))
+        assertEquals(listOf(newest.toString(), firstTie.toString()), draftIds(first))
+        val mixed = ok(call("$base&cursor=${first["nextCursor"].asText()}", subject))
+        assertEquals(listOf(secondTie.toString(), older.toString()), draftIds(mixed))
+        assertEquals(listOf("2026-12-04T12:00:00.123Z", "2026-12-04T12:00:00.122Z"), mixed["items"].map { it["updatedAt"].asText() })
+        val last = ok(call("$base&cursor=${mixed["nextCursor"].asText()}", subject))
+        assertEquals(listOf(oldest.toString()), draftIds(last))
+        assertTrue(last["nextCursor"].isNull)
+    }
+
+    /** 빈 목록과 동률이 밀집한 여러 페이지에서 응답 크기와 실제 조회 비용을 확인한다. */
+    @Test
+    fun draftListMeasuresProductionQueryAcrossPages() {
+        val (emptySubject, _) = member()
+        val (smallSubject, smallOwner) = member()
+        val (subject, owner) = member()
+        val base = "/v1/me/drafts"
+        seedListDrafts(smallOwner, ownerSlot = 1, size = 3)
+        seedListDrafts(owner, ownerSlot = 2, size = 1042, variedDocuments = true)
+        for (ownerSlot in 3..6) seedListDrafts(member().second, ownerSlot, size = 1536)
+
+        val photo = asset(owner)
+        val photoDraft = UUID.fromString("44000000-0000-4000-8000-000000000001")
+        val photoDocument = document(body = "\uFFFC\n" + "😀".repeat(170))
+        photoDocument.set<JsonNode>("images", mapper.readTree("""[{"id":"cost-photo","offset":0,"assetId":"$photo","source":"library","description":"","credit":"","width":64,"height":64}]"""))
+        seedDraft(photoDraft, owner, "2026-12-04T12:01:00Z", photoDocument)
+        sql.update("INSERT INTO app.document_reference(id,draft_id,occurrence_key,kind,asset_id,start_offset) VALUES(?,?,'image:cost-photo','image',?,0)", UUID.randomUUID(), photoDraft, photo)
+        val terminal = UUID.fromString("44000000-0000-4000-8000-000000000002")
+        seedDraft(terminal, owner, "2026-12-04T12:02:00Z")
+        publishFixture(terminal, owner)
+        admin("ANALYZE app.draft; ANALYZE app.app_user")
+
+        val expected = listOf(photoDraft.toString()) + (1..1042).map { listFixtureId(it, ownerSlot = 2) }
+        val before = draftListStorageFingerprint()
+        val measurements = mutableMapOf<String, Map<String, Any>>()
+        assertEquals(emptyList<String>(), draftIds(measureDraftList("empty20", base, emptySubject, measurements)))
+        val small = measureDraftList("small20", base, smallSubject, measurements)
+        assertEquals((1..3).map { listFixtureId(it, ownerSlot = 1) }, draftIds(small))
+        assertTrue(small["nextCursor"].isNull)
+        val first = measureDraftList("first1", "$base?limit=1", subject, measurements)
+        assertEquals(expected.take(1), draftIds(first))
+        assertEquals("\n" + "😀".repeat(159), first["items"][0]["preview"].asText())
+        assertEquals(expected.take(20), draftIds(measureDraftList("first20", base, subject, measurements)))
+        var page = measureDraftList("first100", "$base?limit=100", subject, measurements)
+        assertEquals(expected.take(100), draftIds(page))
+        val firstCursor = page["nextCursor"].asText()
+        expect(call("$base?limit=100&cursor=$firstCursor", smallSubject), 400, "INVALID_CURSOR")
+        expect(call("$base?limit=20&cursor=$firstCursor", subject), 400, "INVALID_CURSOR")
+        for (consumed in 100..1000 step 100) {
+            val next = "$base?limit=100&cursor=${page["nextCursor"].asText()}"
+            page = when (consumed) {
+                100, 700, 900, 1000 -> measureDraftList("after${consumed}At100", next, subject, measurements)
+                else -> ok(call(next, subject))
+            }
+            assertEquals(expected.drop(consumed).take(100), draftIds(page))
+        }
+        assertTrue(page["nextCursor"].isNull)
+        assertEquals(before, draftListStorageFingerprint())
+        val deepTiePage = measurements.getValue("after700At100")
+        assertTrue((deepTiePage.getValue("filteredRows") as Int) < (deepTiePage.getValue("items") as Int), "Previously returned rows must not dominate the tied page scan")
+
+        val runtime = sql.queryForMap(
+            """
+            SELECT current_database() AS database, current_user AS role,
+                   current_setting('server_version') AS version, current_setting('server_encoding') AS encoding,
+                   has_table_privilege(current_user,'app.draft','SELECT') AS draft_select,
+                   has_schema_privilege(current_user,'app','CREATE') AS app_create,
+                   has_schema_privilege(current_user,'auth','USAGE') AS auth_usage,
+                   pg_relation_size('app.db_cnt_01_ix_1') AS index_bytes
+            """.trimIndent(),
+        )
+        assertEquals("kostolany_integration_stage7", runtime["database"])
+        assertEquals("foundation_runtime", runtime["role"])
+        assertEquals("UTF8", runtime["encoding"])
+        assertEquals(true, runtime["draft_select"])
+        assertEquals(false, runtime["app_create"])
+        assertEquals(false, runtime["auth_usage"])
+
+        val output = Path.of(System.getProperty("project.root"), "build", "reports", "draft-stage7", "query-cost", "measurement.json")
+        Files.createDirectories(output.parent)
+        mapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), mapOf("runtime" to runtime, "requests" to measurements))
+    }
+
+    /** 다른 계정의 UUID가 목록 ID 사이에 섞이도록 초안과 동률 수정 시각을 생성한다. */
+    private fun seedListDrafts(owner: UUID, ownerSlot: Int, size: Int, variedDocuments: Boolean = false) {
+        sql.update(
+            """
+            INSERT INTO app.draft(id,author_id,document,document_version,created_at,updated_at)
+            SELECT ('42000000-0000-4000-8000-' || lpad(to_hex(n*8+?),12,'0'))::uuid, ?,
+                   jsonb_build_object('schemaVersion',3,'version',0,'title','합성 초안 ' || n,
+                       'body',repeat('합성😀x',CASE WHEN NOT ? THEN 12 WHEN n%257=0 THEN 2048 WHEN n%4=0 THEN 256 ELSE 12 END),
+                       'blocks',jsonb_build_array('paragraph'),'marks','[]'::jsonb,'images','[]'::jsonb,'mentions','[]'::jsonb),
+                   0, TIMESTAMPTZ '2026-12-04 11:00:00+00', TIMESTAMPTZ '2026-12-04 12:00:00+00'
+                       - (CASE WHEN n<=120 THEN (n-1)/4 WHEN n<=820 THEN 30 ELSE 31+(n-821)/4 END) * INTERVAL '1 second'
+            FROM generate_series(1,?) n
+            """.trimIndent(),
+            ownerSlot,
+            owner,
+            variedDocuments,
+            size,
+        )
+    }
+
+    /** 고정된 삽입 식과 같은 UUID로 계정별 기대 순서를 대조한다. */
+    private fun listFixtureId(ordinal: Int, ownerSlot: Int): String = "42000000-0000-4000-8000-${(ordinal * 8 + ownerSlot).toString(16).padStart(12, '0')}"
+
+    /** HTTP에서 성공한 조회를 세고 제품과 같은 SQL과 바인딩으로 실행 계획을 확인한다. */
+    private fun measureDraftList(label: String, path: String, subject: UUID, measurements: MutableMap<String, Map<String, Any>>): JsonNode {
+        val statements = ConcurrentLinkedQueue<String>()
+        val listQuery = AtomicReference<Pair<String, Array<*>>>()
+        val installed = ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, arguments ->
+            statements.add(statement)
+            if (statement.contains("FROM app.draft")) check(listQuery.compareAndSet(null, statement to (arguments.last() as Array<*>)))
+        }
+        check(installed)
+        val attemptsBeforeRequest = ReadingJdbcObservation.queries.get()
+        val response = try {
+            call(path, subject)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val page = ok(response)
+        val queryAttempts = ReadingJdbcObservation.queries.get() - attemptsBeforeRequest
+        assertEquals(statements.size, queryAttempts, "The request must not hide a failed JDBC query attempt")
+        assertEquals(2, statements.size)
+        assertEquals(1, statements.count { it.contains("FROM app.app_user") })
+        assertTrue(response.headers().firstValue("Content-Encoding").isEmpty)
+        val (statement, bindings) = checkNotNull(listQuery.get())
+        val plan = database.runtime.connection.use { connection ->
+            connection.isReadOnly = true
+            connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
+            connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement").use { query ->
+                bindings.forEachIndexed { index, value -> query.setObject(index + 1, value) }
+                query.executeQuery().use { rows ->
+                    check(rows.next())
+                    mapper.readTree(rows.getString(1)).single()
+                }
+            }
+        }
+        measurements[label] = mapOf(
+            "items" to page["items"].size(),
+            "sqlQueries" to statements.size,
+            "queryAttempts" to queryAttempts,
+            "bodyBytes" to response.body().toByteArray(Charsets.UTF_8).size,
+            "filteredRows" to plan["Plan"].findValues("Rows Removed by Filter").sumOf { it.asInt() },
+            "explain" to plan,
+        )
+        return page
+    }
+
+    /** 응답 순서를 비교할 때 서버가 보낸 ID만 읽는다. */
+    private fun draftIds(page: JsonNode): List<String> = page["items"].map { it["draftId"].asText() }
+
+    /** 읽기 전후의 원본과 참조 및 명령 확정 행을 원문 노출 없이 비교한다. */
+    private fun draftListStorageFingerprint(): Map<String, Any> = sql.queryForMap(
+        """
+        SELECT (SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY id)) FROM app.draft r) AS drafts,
+               (SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY id)) FROM app.document_reference r) AS references,
+               (SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY actor_id,command_kind,operation_id)) FROM app.command_receipt r) AS commands,
+               (SELECT md5(string_agg(md5(to_jsonb(r)::text),'' ORDER BY id)) FROM app.publish_receipt r) AS publications
+        """.trimIndent(),
+    )
 
     /** 본인만 저장 문서를 재개하며 종결 초안은 발행 참조만 받는다. */
     @Test

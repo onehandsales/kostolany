@@ -986,22 +986,28 @@ class ReadingJdbcObservation : org.springframework.beans.factory.config.BeanPost
 
         /** 지정한 조회 한 건만 latch로 멈추며 SQL 인자와 원문을 보관하지 않는다. */
         val beforeNextQuery = java.util.concurrent.atomic.AtomicReference<Pair<String, () -> Unit>?>()
+
+        /** 실행 계획을 확인할 시험에만 성공한 JDBC 조회와 바인딩을 바로 전달한다. */
+        val afterSuccessfulQuery = java.util.concurrent.atomic.AtomicReference<((String, Array<out Any?>) -> Unit)?>()
     }
 
-    /** 제품 JdbcTemplate을 위임하는 proxy에 조회 횟수 계측만 추가한다. */
+    /** 제품 JdbcTemplate을 호출하면서 조회 시도 횟수와 성공 관측 지점을 제공한다. */
     override fun postProcessAfterInitialization(bean: Any, beanName: String): Any {
         if (bean !is JdbcTemplate) return bean
         val factory = org.springframework.aop.framework.ProxyFactory(bean)
         factory.isProxyTargetClass = true
         factory.addAdvice(
             org.aopalliance.intercept.MethodInterceptor { invocation ->
-                if (invocation.method.name.startsWith("query")) {
+                val query = invocation.method.name.startsWith("query")
+                val statement = invocation.arguments.firstOrNull() as? String
+                if (query) {
                     queries.incrementAndGet()
                     val gate = beforeNextQuery.get()
-                    val statement = invocation.arguments.firstOrNull() as? String
                     if (gate != null && statement?.startsWith(gate.first) == true && beforeNextQuery.compareAndSet(gate, null)) gate.second()
                 }
-                invocation.proceed()
+                val result = invocation.proceed()
+                if (query && statement != null) afterSuccessfulQuery.get()?.invoke(statement, invocation.arguments)
+                result
             },
         )
         return factory.proxy

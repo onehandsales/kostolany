@@ -18,14 +18,27 @@ import java.util.UUID
 class DraftRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
     /** 인덱스 순서로 최대 한 페이지를 읽고 사진 표시 문자를 제외한 미리보기를 투영한다. */
     fun summaries(actor: UUID, boundary: Pair<Instant, UUID>?, limit: Int): List<DraftSummary> {
-        val after = if (boundary == null) "" else "AND updated_at <= ? AND (updated_at < ? OR id > ?)"
-        val args: Array<Any> = if (boundary == null) arrayOf(actor, limit) else arrayOf(actor, Timestamp.from(boundary.first), Timestamp.from(boundary.first), boundary.second, limit)
+        val editable = "FROM app.draft WHERE author_id = ? AND state = 'editable'"
+        val orderedPage = "ORDER BY updated_at DESC, id ASC LIMIT ?"
+        val (source, args) = if (boundary == null) {
+            editable to arrayOf<Any>(actor, limit)
+        } else {
+            val updatedAt = Timestamp.from(boundary.first)
+            val rows = "SELECT id, document, stored_version, document_version, updated_at $editable"
+            // 같은 시각과 이전 시각을 별도 범위로 읽어 이미 반환한 동률 행의 재검사를 피한다.
+            """
+            FROM (
+                ($rows AND updated_at = ? AND id > ? $orderedPage)
+                UNION ALL
+                ($rows AND updated_at < ? $orderedPage)
+            ) AS candidates
+            """.trimIndent() to arrayOf<Any>(actor, updatedAt, boundary.second, limit, actor, updatedAt, limit, limit)
+        }
         return jdbc.query(
             """
             SELECT id, document->>'title', left(replace(document->>'body', chr(65532), ''), 160),
                    stored_version, document_version, updated_at
-            FROM app.draft WHERE author_id = ? AND state = 'editable' $after
-            ORDER BY updated_at DESC, id ASC LIMIT ?
+            $source $orderedPage
             """.trimIndent(),
             { row, _ -> DraftSummary(row.getObject(1, UUID::class.java), row.getString(2), row.getString(3), row.getLong(4), row.getLong(5), row.getTimestamp(6).toInstant()) },
             *args,

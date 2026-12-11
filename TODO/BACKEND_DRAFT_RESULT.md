@@ -99,3 +99,77 @@ FE adapter에서 초안 UUID, 편집 버전과 저장 버전, 첫 송신에서 �
 - 실행 전후 및 커밋 직전 입력 209개가 일치했다. 입력 매니페스트 SHA-256은 `e162de8082c64522ba4935ac46111945181f6885241f50a813c22a05a5a5645a`다. 재생성한 `bootJar` SHA-256은 `6c17b676ab38ce3d509a66bb17b0bbb6183efda61499c96aee53894af87a5b48`이며 제품 클래스 447개가 패키지와 바이트 일치했다. 원본 DDL 및 Flyway V1~V4 해시는 직전 근거와 일치했다. FE·Web·보관 medium·통합 OpenAPI에도 변경이 없다.
 - 전용 PostgreSQL 17.12·UTF8을 `127.0.0.1:55037`에서 관측했다. `kostolany_integration_stage7`의 migration 역할은 DB CREATE, runtime 역할은 app USAGE·초안 읽기와 쓰기·참조 삭제 권한을 가졌다. runtime 역할에 app CREATE와 auth USAGE는 없었다. 전용 DB 17개를 모두 종료했고 관측 포트에 남은 리스너가 없었다. 확인한 로컬 엔진의 컨테이너·볼륨은 각각 0개였고 기존 `BE/build/supabase-stage7` 디렉터리는 남아 있다. 이번 검증은 일반 PostgreSQL과 통제된 로컬 Auth/JWKS에서 수행했다. 실제 Auth·Storage·FE·기기 연결은 후속 범위다.
 - 실행 정보·JUnit XML은 `BE/build/reports/draft-stage7/rereview/full-01/`에, 입력·JAR·DDL·자원 최종 대조는 같은 재검토 디렉터리의 `final-audit.json`에 있다.
+
+<a id="draft-list-query-cost-20261211"></a>
+
+## CNT-003 조회 비용 보완 · 2026-12-11
+
+착수 HEAD는 `3d2234e406c954b5231328d1c1bb46969fe4e7c9`였으며 작업 트리와 스테이징은 비어 있었다. 최근 제품 이력은 `3d2234e` 초안, `32a5797` 홈·Explore·검색, `8409ffb` 토픽 탐색, `7550d2b` 공개 신원이었다. 앞선 전체 검사 623개는 해당 커밋의 근거다.
+
+### 계약·측정 범위
+
+- `REQ-WRITE-004/007` → 본인 Drafts 목록의 제목·수정 시각 → `GET /v1/me/drafts`의 `SimplePageDraftSummary` → `DB-CNT-01 app.draft` → [DraftQueries](../BE/src/main/kotlin/com/kostolany/server/content/application/DraftQueries.kt)와 [DraftRepository](../BE/src/main/kotlin/com/kostolany/server/content/infrastructure/DraftRepository.kt) → [HTTP/PostgreSQL 비용 시험](../BE/src/test/kotlin/com/kostolany/content/DraftApiIntegrationTest.kt)으로 연결했다. Drafts 보관 화면 `03_sc_c020fbe7604a43569b5bf77da2725119.png`에서 제목·수정 시각을 다시 확인했다. 현재 FE mock의 본인 목록 및 저장 원본과 서버 요약·keyset 페이지의 대응은 기존 인계를 유지한다. [HTTP 상세](../AGENT/DESIGN/DB_API_DETAIL/CONTENT_ASSETS/API.md#api-cnt-003) · [FE 목록](../FE/src/features/editor/DraftsScreen.tsx) · [보관 분석](<../medium/flows/Home/Publishing a story/Drafts/ANALYSIS.md>)
+- `BE-QUERY-001`·`NFR-008`은 실제 요청의 SQL 횟수·응답 바이트와 측정 범위로, `DB-INDEX-001`·`CA-AC12`는 실제 SQL의 실행 계획·필터·버퍼와 기존 편집 가능 초안 부분 인덱스로 확인한다. `API-LIST-001`은 본인/타 계정, limit 결속, 동률 순서, 수정 시각으로 이동한 항목의 새로고침, 마지막 cursor, 미리보기와 연결한다. [BE 조회 규칙](../AGENT/SOFTWARE_AGENT/BACKEND_AGENT/README.md#be-query-001--조회-비용과-응답-경계) · [DB 인덱스 규칙](../AGENT/SOFTWARE_AGENT/DB_AGENT/README.md#db-index-001--조회-근거가-있는-인덱스와-집계)
+- 기존 `ReadingJdbcObservation`의 실제 JDBC 호출에 연결했다. HTTP가 완료한 계정 조회와 목록 조회를 세고 목록 SQL과 동일 바인딩을 메모리에서 받아 runtime 역할의 별도 연결로 `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`을 실행한다. 응답 바이트는 HTTP 본문의 UTF-8 길이이며 헤더·프레이밍은 제외한다. DB 프로토콜의 거래 제어·커넥션 초기화는 JDBC 업무 조회 횟수에서 제외한다. 계획은 각 HTTP 뒤 동일 데이터에서 1회 실행했고 독립 연결의 계획 수치로 기록한다. 전체 조회 전후에는 초안·문서 참조·저장 receipt·발행 receipt 지문을 비교한다.
+- 합성 계정 7개에 편집 가능 초안 7,190개와 발행 종결 1개를 넣었다. 빈 계정 1개, 소량 계정 3건, 대상 계정 1,043건, 다른 계정 4개에 각 1,536건이다. 대상의 같은 millisecond 수정 시각 700건은 ID 조건이 늦은 페이지에서 실제로 어느 범위를 읽는지 보기 위한 집중 사례다. 일반 본문은 반복된 한글·보조 평면 이모지 등을 포함한 48·1,024·8,192 code point이며 장문은 대상 계정에만 만들었다. 사진 표식·문서 참조가 있는 별도 행과 실제 발행 receipt를 갖는 종결 행을 준비했다. 제약을 적용한 상태에서 적재하고 `ANALYZE app.draft`·`ANALYZE app.app_user` 뒤 단일 HTTP 클라이언트로 순차 측정했다.
+
+### 재현과 변경
+
+변경 전 첫 페이지는 대상 계정의 `db_cnt_01_ix_1` 범위를 사용했다. 대상의 첫 페이지 1·20·100개와 후속 페이지까지 모두 계정 조회 1회와 목록 조회 1회였다. 700건을 읽은 뒤의 cursor는 인덱스에서 `updated_at <= 경계`까지만 조건으로 사용했다. 이미 반환된 동률 행 579개를 필터에서 제거하면서 101개를 읽어 100개를 응답했고 공유 버퍼 적중은 45개였다. 동률이 적은 후속 구간의 제거 행은 3개였다. 소량 3건의 별도 정렬은 작은 입력에서 관측한 계획으로 기록했다.
+
+후속 페이지에서 `(updated_at = 경계 AND id > 경계 ID)`와 `(updated_at < 경계)`를 한 SQL의 서로 겹치지 않는 범위로 읽는다. 각 범위는 동일한 본인·편집 가능 조건과 순서로 `limit + 1`까지만 후보를 공급하고 최종 정렬·행 한도를 원래와 같게 적용한다. 두 범위는 기존 인덱스의 탐색 조건으로 표현할 수 있다. 인덱스를 추가하거나 정렬 키·cursor 형식을 바꿀 경우의 마이그레이션·캐시 이행 비용을 피했다. 후보 범위별 탐색이 추가될 수 있어 동률이 적은 후속 구간도 같은 자료로 비교했다. [제품 SQL](../BE/src/main/kotlin/com/kostolany/server/content/infrastructure/DraftRepository.kt)
+
+### 측정 결과
+
+계정별로 초안 UUID가 모여 있던 최초 자료의 전후 대조다. 각 성공 요청의 JDBC 조회는 모두 계정 1회·목록 1회였다. 동일 응답 본문 바이트, 전후 공유 버퍼 적중과 필터 제거 행을 아래에 기록한다. 버퍼 디스크 읽기는 이 실행에서 모두 0이었다.
+
+| 요청 | 응답 항목 | 본문 B | 공유 버퍼 적중 전→후 | 필터 제거 행 전→후 |
+| --- | ---: | ---: | ---: | ---: |
+| 빈 계정 기본 | 0 | 30 | 2→2 | 0→0 |
+| 소량 계정 기본 | 3 | 1,214 | 9→9 | 0→0 |
+| 첫 1개 | 1 | 2,313 | 4→4 | 0→0 |
+| 첫 기본 20개 | 20 | 11,956 | 5→5 | 0→0 |
+| 첫 최대 100개 | 100 | 54,276 | 10→10 | 0→0 |
+| 100건 뒤 | 100 | 53,245 | 9→12 | 3→0 |
+| 700건 뒤, 다수 동률 중간 | 100 | 53,777 | 45→12 | 579→0 |
+| 900건 뒤 | 100 | 53,245 | 9→12 | 3→0 |
+| 1,000건 뒤, 마지막 | 43 | 22,995 | 6→8 | 3→0 |
+
+수정 뒤 동률 구간에서 `Merge Append`가 두 범위의 순서를 합쳤다. 오래된 범위에는 `db_cnt_01_ix_1`, 이 자료의 밀집 동률 범위에는 UUID 기본 키 인덱스와 한 범위의 정렬을 선택했다. 작은 동률 범위에는 bitmap 탐색과 정렬도 관측했다. 첫 페이지는 같은 부분 인덱스를 썼고, 후속 페이지의 범위 탐색으로 동률이 적을 때 버퍼 적중이 2~3개 늘었다. 수정 전후 한 번씩 관측한 DB 실행 시간은 700건 뒤에서 1.336→1.039ms였다. 응답 지연이나 운영 p95 산출에는 사용하지 않는다.
+
+기본 키 인덱스 선택이 계정별 UUID 배치에 기대는지 추가 검토했다. 각 계정의 UUID가 동일한 순서 범위 안에 섞이도록 합성 자료만 수정하고, 같은 크기와 수정 시각 분포에서 제품 SQL을 다시 실행했다. 이 자료에서 700건 뒤 동률 범위는 `db_cnt_01_ix_1`에 `author_id = … AND updated_at = … AND id > …`를 모두 넣어 101개를 읽었다. 이전 시각 범위도 같은 부분 인덱스를 사용해 합치기용 다음 후보 1개를 읽었다. 총 공유 버퍼 적중 12·디스크 읽기 0·필터 제거 행 0, DB 실행 시간 0.693ms였다. HTTP 100개·53,777B와 총 SQL 2회는 동일했다. 11페이지를 돌며 본인 1,043건의 ID 순서를 모두 대조했고 업무 원본·참조·receipt 지문이 GET 전후 같았다. 수정 전후 부분 인덱스의 실측 크기는 각 581,632B와 655,360B였고 UUID를 섞은 자료에서는 647,168B였다. 별도 적재와 인덱스 페이지 배치에 따른 관측치이며, 이번 변경의 인덱스 정의·유지 비용 추가는 없다.
+
+### 실행 기록
+
+작업 위치 `BE/`, 호스트 macOS 26.7.3 arm64, Corretto 21.0.5.11.1, Gradle Wrapper 8.14.3, Docker Client/Engine 28.5.1 linux/arm64, `unix:///Users/jaegeunsong/.docker/run/docker.sock`을 사용했다. 고정 `docker.io/library/postgres:17.12-bookworm` manifest는 `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7`이다. 전용 DB `kostolany_integration_stage7`는 PostgreSQL 17.12·UTF8이며 컨테이너 데이터 위치는 `/var/lib/postgresql/data`다. `fixture_admin`은 합성 자료 준비와 통계 수집에, `foundation_runtime`은 제품 조회와 계획 검증에 사용했다. runtime의 초안 SELECT 권한은 있었고 app CREATE·auth USAGE 권한은 없었다. 승인 변수를 설정하고 자신의 DB만 `close`하는 기존 시험 환경을 사용했다.
+
+| 실행 | 2026-12-11 UTC | 명령과 판정 |
+| --- | --- | --- |
+| `baseline` | 06:26:15~06:26:51 | `./gradlew --no-daemon formatCheck koreanDocCheck integrationTest --tests com.kostolany.content.DraftApiIntegrationTest.draftListMeasuresProductionQueryAcrossPages`, 종료 1. 포맷 문제로 DB 시험 미실행. 해당 줄바꿈을 수정했다. |
+| `baseline-02` | 06:27:27~06:32:17 | 같은 명령, 종료 1. 긴 본문으로 주변 계정까지 적재하는 도중 전용 DB의 합성 자료 INSERT를 취소했다. 포맷·KDoc 통과, 요청과 계획은 미측정이다. 행 수·동률 그룹을 유지하고 긴 본문을 대상 계정에 제한했다. DB `127.0.0.1:55000` 종료. |
+| `baseline-03` | 06:32:42~06:34:20 | 같은 명령, 종료 0. 수정 전 제품 SQL로 측정 시험 1개와 KDoc 검사 2개 통과. DB `127.0.0.1:55001`, Spring `127.0.0.1:54857`, JWKS `127.0.0.1:54846`. |
+| `range-01` | 06:35:14~06:40:22 | `./gradlew --no-daemon formatCheck koreanDocCheck architectureTest test bootJar integrationTest`에서 `DraftApiIntegrationTest`, `ReadingApiIntegrationTest`, `PublicIdentityApiIntegrationTest` 선택. 종료 0. 단위 71·KDoc 2·아키텍처 3·통합 92개로 168개 통과. 초안 HTTP 표본 131개 및 위반 반례 144개를 대조했다. |
+| `interleaved-01` | 06:40:54~06:43:03 | `./gradlew --no-daemon formatCheck koreanDocCheck integrationTest`에서 초안 측정과 `LibraryApiIntegrationTest.moderationHiddenBatchPlanAndBound` 선택. 두 시험 메서드와 포맷·KDoc은 통과했다. 목록 클래스의 종료 검사에서 전체 클래스가 공급하는 `API-LIB-001` 표본이 없어 작업 종료 1. 초안은 HTTP 표본 17개와 위반 반례 30개를 대조했다. 초안 DB `127.0.0.1:55006`, Spring `127.0.0.1:57320`, JWKS `127.0.0.1:57293`. |
+| `library-01` | 06:43:14~06:50:19 | `./gradlew --no-daemon integrationTest --tests com.kostolany.collections.LibraryApiIntegrationTest`, 종료 0. 클래스 전체 347개 통과, 실제 HTTP 표본 4,703개 및 위반 반례 269개를 대조했다. DB `127.0.0.1:55007`, Spring `127.0.0.1:57402`, Auth/JWKS `127.0.0.1:57391`. |
+
+### 종료 판정
+
+- 수정한 범위의 최종 통합 실행과 목록 클래스 전체는 실패·오류·JUnit skip 0건이다. UUID를 섞은 초안 측정 1개도 독립적으로 통과했다. 대상 SQL·시험 관측기·기록을 변경했다. 별도 `migrationTest`·`schemaCommentTest`·전체 `check`는 이번에 재실행하지 않았다. 통합 시험은 새 PostgreSQL에 기존 Flyway V1~V4를 적용했다.
+- 최신 실행 입력 203개가 실행 전후와 현재 파일에 일치했다. 입력 매니페스트 SHA-256은 `a34dfc8c26ec4d9a13ffb32d3f273f87ebda2aaf40d605c65555188f2b4a95ad`다. 재생성한 `bootJar` SHA-256은 `ec0ac8b3acbe057655b82ba73a719f9c4623347e94807021c1bdb61069db3ea7`이며 제품 클래스 447개가 패키지와 바이트 일치했다. 원본 DDL, Flyway V1~V4와 패키지 내 SQL의 해시는 직전 기준과 일치했다. OpenAPI·FE·Web·보관 medium의 Git 변경은 없다.
+- 시험이 만든 전용 DB 8개를 모두 종료했다. 관측한 임시 포트 26개에 남은 리스너는 없었고 확인한 로컬 엔진의 컨테이너·볼륨은 각각 0개였다. 기존 `BE/build/supabase-stage7` 디렉터리를 확인했다. Supabase 프로젝트·Storage·FE 실연결은 기존 잔여로 유지한다.
+- 측정 JSON·JUnit XML·실행 기록은 `BE/build/reports/draft-stage7/query-cost/` 아래의 실행별 디렉터리, 입력·DDL/JAR·자원 대조는 `final-audit.json`에 있다. HEAD와 빈 스테이징을 유지하고 이번 변경은 작업 트리에 둔다.
+
+<a id="draft-query-cost-rereview-20261211"></a>
+
+## CNT-003 추가 재검토와 커밋 인계 · 2026-12-11
+
+착수 HEAD `3d2234e406c954b5231328d1c1bb46969fe4e7c9`와 위 작업의 변경 4개, 빈 스테이징을 다시 확인했다. 추가 재검토에서 보강한 두 Kotlin 시험 파일과 이 기록을 기존 변경에 포함한다.
+
+- `API-LIST-001`과 CNT-003을 대조했다. 커서 조건은 같은 수정 시각의 더 큰 UUID와 더 오래된 시각의 합집합이다. 전역 상위 `limit + 1`개에 포함될 행은 자기 범위에서도 상위 `limit + 1`개 안에 있으므로 각 범위에 한도를 적용해도 결과가 같다. 두 범위의 정렬 키와 소유자·editable 조건을 확인했다. 제품 SQL과 서명 cursor의 형식·문맥은 직전 검증본과 일치한다.
+- `QLT-TEST-001`의 순서 경계를 보강했다. 수정 시각 끝 1ms 차이와 역순 UUID로, 한 페이지의 같은 시각 행이 UUID가 더 작은 오래된 행보다 먼저 오고 다음 cursor가 세 번째 페이지까지 이어지는지 실제 HTTP로 확인한다. [추가 회귀 시험](../BE/src/test/kotlin/com/kostolany/content/DraftApiIntegrationTest.kt)
+- `BE-QUERY-001`과 `DB-INDEX-001`의 측정 근거를 대조했다. 직전 시험은 JDBC에서 성공한 호출을 셌다. 재검토에서는 같은 요청 구간의 JDBC 시도 횟수도 비교하여 중간 실패가 있으면 성공 횟수에 가려지지 않게 했다. 기존 호출 수 관측기를 재사용하고 활성 관측은 `finally`에서 해제한다.
+
+- `rereview-01`은 `BE/`에서 `./gradlew --no-daemon formatCheck koreanDocCheck architectureTest test bootJar integrationTest --tests com.kostolany.content.DraftApiIntegrationTest`를 2026-12-11 07:09:37~07:14:54 UTC에 실행해 종료 0이었다. 포맷 검사와 단위 71개·KDoc 2개·아키텍처 3개·초안 HTTP/PostgreSQL 통합 14개가 통과했다. 실패·오류·JUnit skip은 각각 0개다. 실제 초안 HTTP 표본 134개를 대조했고 OpenAPI 위반 반례 150개를 거절했다. 측정 요청 9개는 각각 JDBC 시도 2회·성공 2회였다. 동률 구간 700건 뒤 페이지의 필터 제거 행 0개와 HTTP 본문 53,777B를 다시 확인했다.
+- 기존 Corretto 21.0.5·Wrapper 8.14.3과 Docker 28.5.1의 로컬 Unix 소켓·고정 PostgreSQL 17.12 이미지를 사용했다. 실제 DB `127.0.0.1:55000`, Spring `127.0.0.1:49468`, JWKS `127.0.0.1:49432`를 확인했고 전용 컨테이너와 리스너를 모두 종료했다. 확인한 엔진의 컨테이너·볼륨은 0개였으며 `BE/build/supabase-stage7` 디렉터리를 확인했다.
+- 실행 입력 203개의 최종 매니페스트 SHA-256은 `1c4ed45ec046e863f21783a776b8560f7d407906f5418a195c1109355b0fe512`이다. `bootJar`는 `UP-TO-DATE`였고 직전 SHA-256 `ec0ac8b3acbe057655b82ba73a719f9c4623347e94807021c1bdb61069db3ea7`와 제품 클래스 447개의 바이트 및 패키지 V1~V4 해시를 대조했다. 원본 DDL·OpenAPI·FE·Web·보관 medium은 기존 커밋 내용과 일치한다. 이번 실행은 직접 변경된 범위와 정적 검사에 한정했고 전체 `check`는 직전 기록을 유지한다.
+- 실행 명령·시각·JUnit XML·입력/패키지와 자원 대조는 `BE/build/reports/draft-stage7/query-cost/rereview-01/`에 남겼다. 이번 묶음 4개 파일만 로컬 커밋 대상으로 확정했다.
