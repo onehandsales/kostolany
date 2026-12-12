@@ -111,6 +111,324 @@ class DraftApiIntegrationTest {
         }
     }
 
+    /** 인증과 원시 UTF-16 입력을 확인하고 편집기의 리터럴 검색 규칙을 대조한다. */
+    @Test
+    fun mentionCandidatesValidateInputAndSearchPublicFields() {
+        val (subject, _) = member()
+        val (_, writer) = member()
+        val endpoint = "/v1/mention-candidates"
+        val path = "$endpoint?q=alias01"
+        val name = "멘션별칭 Étoile 🚀 %_"
+        sql.update("UPDATE app.profile SET name=?,bio='비공개검색근거',public_metadata=?::jsonb WHERE user_id=?", name, """{"handle":"Alias-0.1"}""", writer)
+        publishingPublication("Mention Publication Alias01")
+        val before = draftListStorageFingerprint()
+        val notifications = sql.queryForObject("SELECT count(*) FROM app.notification", Int::class.java)
+
+        expect(call(path), 401, "AUTH_REQUIRED")
+        expect(call(path, bearer = "invalid"), 401, "AUTH_INVALID")
+        expect(call(path, bearer = token(subject, "service_role")), 401, "AUTH_INVALID")
+        expect(call(path, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+        expect(call(endpoint, subject), 400, "QUERY_REQUIRED")
+        expect(call("$endpoint?q=", subject), 400, "QUERY_REQUIRED")
+        for (query in listOf("alias 01", "\u00a0alias", "alias\ufeff", "alias\n01", "@alias", "🚀".repeat(51))) {
+            val response = call("$endpoint?q=${encoded(query)}", subject)
+            expect(response, 400, "VALIDATION_FAILED")
+            assertEquals("/query/q", mapper.readTree(response.body())["fieldErrors"][0]["path"].asText())
+        }
+        for (query in listOf("q=a&q=b", "q=a&actor=$writer", "q=a&limit=0", "q=a&limit=101", "q=a&limit=1&limit=2")) {
+            expect(call("$endpoint?$query", subject), 400, "VALIDATION_FAILED")
+        }
+        for (cursor in listOf("", "tampered")) expect(call("$path&cursor=$cursor", subject), 400, "INVALID_CURSOR")
+        expect(call(path, subject, input = "{}"), 400, "VALIDATION_FAILED")
+        for (query in listOf("Alias.01", "éTOILE", "멘션별칭", "🚀", "%_")) {
+            assertEquals(listOf(writer.toString()), mentionIds(ok(call("$endpoint?q=${encoded(query)}", subject))))
+        }
+        for (query in listOf("etoile", "e\u0301toile", "_X", "hidden", "비공개검색근거", "Publication", "🚀".repeat(50))) {
+            assertEquals(emptyList<String>(), mentionIds(ok(call("$endpoint?q=${encoded(query)}", subject))))
+        }
+        val punctuation = ok(call("$endpoint?q=.-&limit=100", subject))
+        assertTrue(punctuation["items"].size() >= 2)
+        assertEquals(ok(call(path, subject))["catalogVersion"], punctuation["catalogVersion"])
+        assertEquals(listOf(writer.toString()), mentionIds(ok(call(path, subject))))
+        assertEquals(before, draftListStorageFingerprint())
+        assertEquals(notifications, sql.queryForObject("SELECT count(*) FROM app.notification", Int::class.java))
+    }
+
+    /** 공개 프로필과 배치의 전체 지문을 요청 문맥 및 실제 읽기 스냅샷에 결속한다. */
+    @Test
+    fun mentionCandidatesPageAndInvalidateOnConcurrentChanges() {
+        val (subject, _) = member()
+        val (other, older) = member()
+        val (_, tieA) = member()
+        val (_, tieB) = member()
+        val (_, earlyPlacement) = member()
+        val (_, latePlacement) = member()
+        val (_, unrelated) = member()
+        val endpoint = "/v1/mention-candidates"
+        val path = "$endpoint?q=pagewriter24&limit=1"
+        for (writer in listOf(older, tieA, tieB, earlyPlacement, latePlacement)) {
+            val joined = if (writer == older) "2026-01-01" else "2026-02-01"
+            sql.update("UPDATE app.app_user SET created_at=?::timestamptz WHERE id=?", joined, writer)
+            sql.update("UPDATE app.profile SET name='PageWriter24 같은 이름',public_metadata=?::jsonb WHERE user_id=?", """{"handle":"same-handle24"}""", writer)
+        }
+        val photo = asset(earlyPlacement, "profile")
+        sql.update("UPDATE app.profile SET photo_asset_id=? WHERE user_id=?", photo, earlyPlacement)
+        sql.update("UPDATE app.profile SET public_metadata='{}'::jsonb WHERE user_id=?", older)
+        mentionPlacement(earlyPlacement, 24001)
+        mentionPlacement(latePlacement, 24002)
+
+        val first = ok(call(path, subject))
+        assertEquals(photo.toString(), first["items"][0]["photoAssetId"].asText())
+        val cursor = first["nextCursor"].asText()
+        assertFalse(String(Base64.getUrlDecoder().decode(cursor.substringBefore('.')), Charsets.UTF_8).contains("pagewriter24"))
+        val (second, third, fourth, last) = (1..4).runningFold(first) { page, _ -> ok(call("$path&cursor=${page["nextCursor"].asText()}", subject)) }.drop(1)
+        val pages = listOf(first, second, third, fourth, last)
+        assertEquals(listOf(earlyPlacement, latePlacement, older).map(UUID::toString) + listOf(tieA.toString(), tieB.toString()).sorted(), pages.flatMap(::mentionIds))
+        assertEquals(1, pages.map { it["catalogVersion"] }.distinct().size)
+        assertEquals(older.toString(), third["items"][0]["handle"].asText())
+        assertTrue(third["items"][0]["photoAssetId"].isNull)
+        assertTrue(last["nextCursor"].isNull)
+
+        val next = "$path&cursor=$cursor"
+        val signature = cursor.substringAfter('.')
+        val alteredSignature = (if (signature.first() == 'A') 'B' else 'A') + signature.drop(1)
+        expect(call("$path&cursor=${cursor.substringBefore('.')}.$alteredSignature", subject), 400, "INVALID_CURSOR")
+        expect(call(next, other), 400, "INVALID_CURSOR")
+        expect(call(next.replace("pagewriter24", "PAGEWRITER24"), subject), 400, "INVALID_CURSOR")
+        expect(call(next.replace("limit=1", "limit=2"), subject), 400, "INVALID_CURSOR")
+        expect(call("/v1/publishing/topics?q=pagewriter24&limit=1&cursor=$cursor", subject), 400, "INVALID_CURSOR")
+        val beforeChange = afterAccountRead("SELECT p.user_id,p.name,p.public_metadata", { call(next, subject) }) {
+            admin("UPDATE app.profile SET name='검색 밖 프로필 변경',version=version+1 WHERE user_id='$unrelated'")
+        }
+        assertEquals(second, ok(beforeChange))
+        assertEquals("검색 밖 프로필 변경", sql.queryForObject("SELECT name FROM app.profile WHERE user_id=?", String::class.java, unrelated))
+        expect(call(next, subject), 409, "CATALOG_CHANGED", "reload")
+
+        val current = ok(call(path, subject))
+        val currentNext = "$path&cursor=${current["nextCursor"].asText()}"
+        val beforeReorder = afterAccountRead("SELECT id,target_kind,coalesce", { call(currentNext, subject) }) {
+            admin("UPDATE app.discovery_placement SET position=24000,version=version+1 WHERE writer_id='$latePlacement' AND slot='mention_directory'")
+        }
+        assertEquals(listOf(latePlacement.toString()), mentionIds(ok(beforeReorder)))
+        assertEquals(24000, sql.queryForObject("SELECT position FROM app.discovery_placement WHERE writer_id=? AND slot='mention_directory'", Int::class.java, latePlacement))
+        expect(call(currentNext, subject), 409, "CATALOG_CHANGED", "reload")
+        assertEquals(listOf(latePlacement.toString()), mentionIds(ok(call(path, subject))))
+
+        try {
+            admin("REVOKE SELECT ON app.profile FROM foundation_runtime")
+            expect(call(path, subject), 503, "WRITE_RETRY_REQUIRED", "later")
+        } finally {
+            admin("GRANT SELECT ON app.profile TO foundation_runtime")
+        }
+        ok(call(path, subject))
+    }
+
+    /** 실제 프로필 사진 제거가 겹쳐도 진행 중인 멘션 페이지와 새 사전의 표시를 일관되게 반환한다. */
+    @Test
+    fun mentionCandidatesRefreshAfterCommittedProfilePhotoRemoval() {
+        val (subject, firstWriter) = member()
+        val (editor, secondWriter) = member()
+        val name = "PhotoReviewMention24"
+        val photo = asset(secondWriter, "profile")
+        sql.update("UPDATE app.profile SET name=? WHERE user_id IN (?,?)", name, firstWriter, secondWriter)
+        sql.update("UPDATE app.profile SET photo_asset_id=? WHERE user_id=?", photo, secondWriter)
+        mentionPlacement(firstWriter, 24009)
+        mentionPlacement(secondWriter, 24010)
+        val path = "/v1/mention-candidates?q=photoreviewmention24&limit=1"
+        val first = ok(call(path, subject))
+        assertEquals(listOf(firstWriter.toString()), mentionIds(first))
+        val next = "$path&cursor=${first["nextCursor"].asText()}"
+        val removingPhoto = mapper.createObjectNode().put("operationId", UUID.randomUUID().toString()).put("expectedVersion", 1)
+            .put("name", name).put("bio", "").putNull("photoAssetId")
+        removingPhoto.putArray("pronouns")
+
+        val inFlight = afterAccountRead("SELECT p.user_id,p.name,p.public_metadata", { call(next, subject) }) {
+            val changed = ok(call("/v1/me/profile", editor, method = "PUT", input = removingPhoto.toString()))["current"]
+            assertEquals(2, changed["version"].asInt())
+            assertTrue(changed["photoAssetId"].isNull)
+            assertEquals(null, sql.queryForObject("SELECT photo_asset_id FROM app.profile WHERE user_id=?", UUID::class.java, secondWriter))
+        }
+        val oldPage = ok(inFlight)
+        assertEquals(first["catalogVersion"], oldPage["catalogVersion"])
+        assertEquals(listOf(secondWriter.toString()), mentionIds(oldPage))
+        assertEquals(photo.toString(), oldPage["items"][0]["photoAssetId"].asText())
+        expect(call(next, subject), 409, "CATALOG_CHANGED", "reload")
+
+        val fresh = ok(call(path, subject))
+        assertFalse(first["catalogVersion"] == fresh["catalogVersion"])
+        assertEquals(mentionIds(first), mentionIds(fresh))
+        val last = ok(call("$path&cursor=${fresh["nextCursor"].asText()}", subject))
+        assertEquals(mentionIds(oldPage), mentionIds(last))
+        assertTrue(last["items"][0]["photoAssetId"].isNull)
+        assertTrue(last["nextCursor"].isNull)
+    }
+
+    /** 멘션 사전 배치에 합성 공개 작가를 기존 제약과 함께 추가한다. */
+    private fun mentionPlacement(writer: UUID, position: Int) {
+        sql.update("INSERT INTO app.discovery_placement(id,context_kind,slot,target_kind,writer_id,position) VALUES(?,'global','mention_directory','writer',?,?)", UUID.randomUUID(), writer, position)
+    }
+
+    /** 멘션 응답에서 같은 이름의 작가를 UUID로 구별한다. */
+    private fun mentionIds(page: JsonNode): List<String> = page["items"].map { it["writerId"].asText() }
+
+    /** 후보의 공개 표시가 기존 초안에 저장되고 발행 후에는 같은 작가의 현재 신원으로 이어지는지 확인한다. */
+    @Test
+    fun mentionCandidateFlowsThroughSnapshotAndPublication() {
+        val (subject, _) = member()
+        val (_, writer) = member()
+        sql.update("UPDATE app.profile SET name='편집후보24',public_metadata=?::jsonb WHERE user_id=?", """{"handle":""}""", writer)
+        val query = "/v1/mention-candidates?q="
+        val notifications = sql.queryForMap("SELECT (SELECT count(*) FROM app.notification) AS notifications,(SELECT count(*) FROM app.outbox_event) AS events")
+        val candidate = ok(call(query + encoded("편집후보24"), subject))["items"].single()
+        assertEquals(writer.toString(), candidate["writerId"].asText())
+        assertEquals(writer.toString(), candidate["handle"].asText())
+        val prefix = "🚀앞 "
+        val name = candidate["name"].asText()
+        val doc = document(body = "$prefix$name 뒤")
+        val mention = doc.withArray("mentions").addObject().put("start", prefix.length).put("end", prefix.length + name.length)
+        mention.putObject("target").put("id", candidate["writerId"].asText()).put("name", name).put("handle", candidate["handle"].asText())
+        val draft = UUID.randomUUID()
+        assertEquals(doc, ok(save(subject, draft, command(doc = doc)))["current"]["document"])
+        val offsets = mapOf("mentioned_user_id" to writer, "start_offset" to 4, "end_offset" to 4 + name.length)
+        val referenceFields = "SELECT mentioned_user_id,start_offset,end_offset FROM app.document_reference"
+        assertEquals(offsets, sql.queryForMap("$referenceFields WHERE draft_id=?", draft))
+
+        sql.update("UPDATE app.profile SET name='현재후보24',public_metadata=?::jsonb,version=version+1 WHERE user_id=?", """{"handle":"current-handle24"}""", writer)
+        assertTrue(ok(call(query + encoded(name), subject))["items"].isEmpty)
+        val current = ok(call(query + "currenthandle24", subject))["items"].single()
+        assertEquals(candidate["writerId"], current["writerId"])
+        assertEquals("현재후보24", current["name"].asText())
+        assertEquals(doc, ok(call("/v1/me/drafts/$draft", subject))["document"])
+        expect(save(subject, UUID.randomUUID(), command(doc = doc)), 400, "MENTION_TARGET_CHANGED")
+        val updated = doc.deepCopy().put("version", 1).put("title", "멘션이 포함된 발행 원문")
+        assertEquals(updated, ok(save(subject, draft, command(1, updated)))["current"]["document"])
+        assertEquals(offsets, sql.queryForMap("$referenceFields WHERE draft_id=?", draft))
+        assertEquals(notifications, sql.queryForMap("SELECT (SELECT count(*) FROM app.notification) AS notifications,(SELECT count(*) FROM app.outbox_event) AS events"))
+
+        val input = command(2, updated)
+        val published = ok(publishDraft(subject, draft, input), 201)
+        val story = published["storyId"].asText()
+        val revision = UUID.fromString(published["revisionId"].asText())
+        val outcome = ok(call("/v1/me/drafts/$draft/publications/${input["operationId"].asText()}", subject))
+        assertEquals("committed", outcome["state"].asText())
+        assertEquals(updated, outcome["result"]["document"])
+        assertEquals(offsets, sql.queryForMap("$referenceFields WHERE revision_id=?", revision))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=?", Int::class.java, draft))
+        val body = ok(call("/v1/stories/$story"))["body"]["document"]
+        assertEquals(updated, body)
+        val identity = ok(call("/v1/identities/writer/${body["mentions"][0]["target"]["id"].asText()}"))["identity"]
+        assertEquals(candidate["writerId"], identity["id"])
+        assertEquals(current["name"], identity["name"])
+    }
+
+    /** 소량 사전과 대표 사전의 기본·최대·후속 페이지를 실제 SQL과 응답 크기로 대조한다. */
+    @Test
+    fun mentionCandidatesMeasureDirectoryAndPages() {
+        val (subject, writer) = member()
+        val base = "/v1/mention-candidates?q=metricmention24"
+        sql.update("UPDATE app.profile SET name='MetricMention24 reader' WHERE user_id=?", writer)
+        val small = sql.queryForMap("SELECT (SELECT count(*) FROM app.profile) AS profiles,(SELECT count(*) FROM app.discovery_placement WHERE slot='mention_directory') AS placements")
+        val metrics = mutableMapOf<String, Map<String, Any>>()
+        assertEquals(listOf(writer.toString()), mentionIds(measureMentions("small", base, subject, metrics)))
+
+        admin(
+            """
+            WITH inserted_auth AS (
+                INSERT INTO auth.users(id)
+                SELECT ('24000000-0000-4000-8000-' || lpad(to_hex(n),12,'0'))::uuid FROM generate_series(1,1200) n RETURNING id
+            ), inserted_members AS (
+                INSERT INTO app.app_user(id,auth_subject,created_at)
+                SELECT ('24010000' || substring(id::text from 9))::uuid,id,'2026-03-01'::timestamptz FROM inserted_auth RETURNING id
+            )
+            INSERT INTO app.profile(user_id,name,public_metadata)
+            SELECT id,CASE WHEN get_byte(uuid_send(id),15)%3=0 THEN 'Unmatched writer ' ELSE 'MetricMention24 ' END || right(id::text,4),
+                   CASE WHEN get_byte(uuid_send(id),15)%5=0 THEN '{}'::jsonb ELSE jsonb_build_object('handle','metric-' || right(id::text,4)) END
+              FROM inserted_members;
+            INSERT INTO app.discovery_placement(id,context_kind,slot,target_kind,writer_id,position)
+            SELECT ('24020000-0000-4000-8000-' || lpad(to_hex(n),12,'0'))::uuid,'global',
+                   CASE WHEN n<=240 THEN 'mention_directory' ELSE 'suggested_writers' END,'writer',
+                   ('24010000-0000-4000-8000-' || lpad(to_hex(n),12,'0'))::uuid,25000+n FROM generate_series(1,720) n;
+            ANALYZE app.profile; ANALYZE app.app_user; ANALYZE app.discovery_placement;
+            """.trimIndent(),
+        )
+        val default = measureMentions("default20", base, subject, metrics)
+        val maximum = measureMentions("maximum100", "$base&limit=100", subject, metrics)
+        val next = measureMentions("next100", "$base&limit=100&cursor=${maximum["nextCursor"].asText()}", subject, metrics)
+        assertEquals(20, mentionIds(default).size)
+        assertEquals(100, mentionIds(maximum).size)
+        assertEquals(100, mentionIds(next).size)
+        assertEquals(mentionIds(default), mentionIds(maximum).take(20))
+        assertTrue(mentionIds(maximum).intersect(mentionIds(next).toSet()).isEmpty())
+        assertEquals(maximum["catalogVersion"], next["catalogVersion"])
+
+        val environment = sql.queryForMap(
+            """
+            SELECT current_database() AS database,current_user AS role,current_setting('server_version') AS version,
+                   current_setting('server_encoding') AS encoding,(SELECT count(*) FROM app.profile) AS profiles,
+                   (SELECT count(*) FROM app.profile WHERE name LIKE 'MetricMention24%') AS matches,
+                   (SELECT count(*) FROM app.discovery_placement WHERE context_kind='global' AND slot='mention_directory') AS placements,
+                   (SELECT count(*) FROM app.discovery_placement) AS all_placements,
+                   pg_relation_size('app.db_cat_05_ix_31') AS placement_index_bytes,
+                   has_table_privilege(current_user,'app.profile','SELECT') AND has_table_privilege(current_user,'app.discovery_placement','SELECT') AS directory_read,
+                   has_schema_privilege(current_user,'app','CREATE') AS app_create,has_schema_privilege(current_user,'auth','USAGE') AS auth_usage
+            """.trimIndent(),
+        )
+        assertEquals(true, environment["directory_read"])
+        assertEquals(false, environment["app_create"])
+        assertEquals(false, environment["auth_usage"])
+        val output = Path.of(System.getProperty("project.root"), "build", "reports", "mention-stage7", "measurement.json")
+        Files.createDirectories(output.parent)
+        mapper.writerWithDefaultPrettyPrinter().writeValue(output.toFile(), mapOf("environment" to environment, "small" to small, "requests" to metrics))
+    }
+
+    /** 실제 요청에서 성공한 조회를 포착하고 두 사전 SQL을 전용 읽기 연결에서 설명한다. */
+    private fun measureMentions(label: String, path: String, subject: UUID, metrics: MutableMap<String, Map<String, Any>>): JsonNode {
+        val calls = ConcurrentLinkedQueue<Pair<String, Array<*>>>()
+        val fingerprint = ConcurrentLinkedQueue<Long>()
+        val reading = ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, args ->
+            calls.add(statement to (args.lastOrNull() as? Array<*> ?: emptyArray<Any>()))
+        }
+        check(reading)
+        val attempts = ReadingJdbcObservation.queries.get()
+        val started = System.nanoTime()
+        val response = try {
+            check(PublishingFingerprintProbe.elapsed.compareAndSet(null) { fingerprint.add(it) })
+            call(path, subject)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            PublishingFingerprintProbe.elapsed.set(null)
+        }
+        val elapsed = System.nanoTime() - started
+        val page = ok(response)
+        val attempted = ReadingJdbcObservation.queries.get() - attempts
+        assertEquals(3, attempted)
+        assertEquals(attempted, calls.size)
+        assertEquals(1, fingerprint.size)
+        val plans = mapOf("profiles" to "SELECT p.user_id,p.name,p.public_metadata", "placements" to "SELECT id,target_kind,coalesce").mapValues { (_, prefix) ->
+            val (statement, args) = calls.single { it.first.startsWith(prefix) }
+            database.runtime.connection.use { connection ->
+                connection.isReadOnly = true
+                connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement").use { query ->
+                    args.forEachIndexed { index, value -> query.setObject(index + 1, value) }
+                    query.executeQuery().use { rows ->
+                        check(rows.next())
+                        mapper.readTree(rows.getString(1)).single()
+                    }
+                }
+            }
+        }
+        metrics[label] = mapOf(
+            "items" to page["items"].size(),
+            "queryAttempts" to attempted,
+            "successfulQueries" to calls.size,
+            "bodyBytes" to response.body().toByteArray(Charsets.UTF_8).size,
+            "fingerprintNanos" to fingerprint.single(),
+            "clientNanos" to elapsed,
+            "explain" to plans,
+        )
+        return page
+    }
+
     /** 발행본과 종결된 초안이 같은 확정 결과를 유지하고 사진 및 멘션 참조를 이전하는지 검증한다. */
     @Test
     fun publishStoredDocumentAndReplay() {
@@ -1897,7 +2215,7 @@ class DraftApiIntegrationTest {
         if (input != null && "Content-Type" !in headers) request.header("Content-Type", "application/json")
         request.method(method, if (input == null) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-        if (uri.path.startsWith("/v1/me/drafts") || uri.path in setOf("/v1/publishing/topics", "/v1/me/publishing/publications")) {
+        if (uri.path.startsWith("/v1/me/drafts") || uri.path in setOf("/v1/publishing/topics", "/v1/me/publishing/publications", "/v1/mention-candidates")) {
             observations.add(mapOf("path" to uri.path, "query" to uri.rawQuery, "method" to method.lowercase(), "status" to response.statusCode(), "request" to input?.takeIf { response.statusCode() in 200..201 }?.let { runCatching { mapper.readTree(it) }.getOrNull() }, "response" to mapper.readTree(response.body())))
         }
         return response

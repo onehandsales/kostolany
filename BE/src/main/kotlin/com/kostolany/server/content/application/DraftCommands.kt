@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.account.application.AccountAccess
 import com.kostolany.server.account.application.PublicProfiles
+import com.kostolany.server.account.application.writerMentionHandle
 import com.kostolany.server.assets.application.DraftPhotoReferences
 import com.kostolany.server.assets.application.ReadingAsset
 import com.kostolany.server.catalog.application.CatalogQuery
@@ -102,7 +103,7 @@ class DraftCommands(
         val previous = old.toSet()
         mentions.forEachIndexed { index, mention ->
             val profile = current[mention.writer]
-            val handle = profile?.metadata?.get("handle")?.textValue() ?: mention.writer.toString()
+            val handle = writerMentionHandle(mention.writer, profile?.metadata?.get("handle")?.textValue())
             if (profile == null || (mention !in previous && (profile.name != mention.name || handle != mention.handle))) {
                 draftValidation("/document/mentions/$index/target", "PROFILE_CHANGED", "MENTION_TARGET_CHANGED")
             }

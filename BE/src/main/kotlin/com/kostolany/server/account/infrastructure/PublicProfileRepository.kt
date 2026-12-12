@@ -1,6 +1,7 @@
 package com.kostolany.server.account.infrastructure
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.account.application.PublicProfile
+import com.kostolany.server.account.application.PublicWriterMention
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet
@@ -13,6 +14,17 @@ class PublicProfileRepository(private val jdbc: JdbcTemplate, private val mapper
 
     /** 검색에서는 같은 공개 필드만 사용하며 차단한 ID는 후보에서 제거한다. */
     fun searchable(blocked: Set<UUID>): List<PublicProfile> = select("NOT(user_id=ANY(?::uuid[]))", blocked)
+
+    /** 공개 프로필에 대응하는 계정 가입 시각만 조합하며 인증 필드는 읽지 않는다. */
+    fun mentionDirectory(): List<PublicWriterMention> = jdbc.query(
+        """
+        SELECT p.user_id,p.name,p.public_metadata->>'handle',p.photo_asset_id,p.version,u.created_at
+          FROM app.profile p JOIN app.app_user u ON u.id=p.user_id
+         ORDER BY u.created_at,p.user_id
+        """.trimIndent(),
+    ) { row, _ ->
+        PublicWriterMention(row.getObject(1, UUID::class.java), row.getString(2), row.getString(3), row.getObject(4, UUID::class.java), row.getLong(5), row.getTimestamp(6).toInstant())
+    }
 
     /** 검증된 내부 조건으로만 공개 투영을 읽는다. */
     private fun select(predicate: String, ids: Set<UUID>): List<PublicProfile> = jdbc.query(

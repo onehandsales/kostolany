@@ -1,4 +1,4 @@
-// 실제 초안과 발행 옵션 HTTP 표본을 기존 OpenAPI에 대조한다.
+// 실제 초안·발행·멘션 HTTP 표본을 기존 OpenAPI에 대조한다.
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
@@ -39,6 +39,9 @@ for (const sample of samples) {
   if (actualId !== undefined) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'draftId').schema, actualId);
   if (checkedOperation) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'operationId').schema, checkedOperation);
   const query = new URLSearchParams(sample.query ?? '');
+  for (const {name} of operation.parameters.filter(p => p.in === 'query' && p.required)) {
+    if (!query.has(name)) throw new Error('Required successful query is missing');
+  }
   for (const name of new Set(query.keys())) {
     const parameter = operation.parameters.find(p => p.in === 'query' && p.name === name);
     if (!parameter) throw new Error('Unexpected successful query');
@@ -83,6 +86,13 @@ for (const sample of samples) {
     if (available) rejectsVerdict(matchesSelection([{...available, status: 'unavailable'}], [available.id]));
   }
   if ('allowNoPublication' in sample.response) rejects(response, {...sample.response, allowNoPublication: false});
+  if (template === '/v1/mention-candidates' && sample.response.items.length) {
+    const [candidate] = sample.response.items;
+    const {handle, ...missingHandle} = candidate;
+    for (const variant of [missingHandle, {...candidate, handle: ''}, {...candidate, writerId: null}, {...candidate, photoAssetId: 1}, {...candidate, email: 'synthetic@example.test'}]) {
+      rejects(response, {...sample.response, items: [variant]});
+    }
+  }
 }
 
 // 발행 판별 상태와 전송 코드의 의미를 대조하고 조합 반례를 거절한다.

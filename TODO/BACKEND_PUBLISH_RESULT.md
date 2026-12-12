@@ -72,3 +72,5 @@ REQ-WRITE-006·007 → FE의 결과 불명 복구 → CNT-007의 `PublicationOut
 직전 전체 실행과 비교해 Kotlin 통합 시험 파일 한 개를 보강했다. 제품 코드·OpenAPI·DDL은 직전 검증본과 일치한다. 입력 217개의 매니페스트 SHA-256은 `511b5ab8d6e9e917f43a627151921a1fae95eec3e238cfd403ccf9e9e5830cb9`다. `bootJar`는 `UP-TO-DATE`였고 JAR 해시·클래스 482개의 바이트·V1~V4의 해시를 재대조했다.
 
 같은 로컬 소켓·고정 PostgreSQL 이미지·Corretto·Gradle Wrapper를 사용했다. 전용 DB `127.0.0.1:55000`, Spring `127.0.0.1:62584`, JWKS `127.0.0.1:62568`를 종료했다. 관측 포트 3개 모두 리스너가 사라졌고 로컬 엔진의 컨테이너·볼륨은 각각 0개였다. 기존 `BE/build/supabase-stage7` 디렉터리를 확인했다. 실행 및 대조 근거는 `BE/build/reports/publish-stage7/rereview-01/`에 있다.
+
+다음 제품 범위와 검증 근거는 [CNT-010 편집기 멘션 후보](BACKEND_MENTION_RESULT.md#mentions-20261212)에 기록한다.

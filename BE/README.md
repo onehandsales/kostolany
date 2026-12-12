@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물네 번째 묶음 — 2026-12-12.** [CNT-010 편집기 멘션 후보](../TODO/BACKEND_MENTION_RESULT.md#mentions-20261212)에 공개 작가 조회·검색·페이지 및 저장·발행·본문 연결을 기록한다.
+
 **서비스7 스물세 번째 묶음 — 2026-12-11.** 저장된 초안의 발행 확정, 같은 명령 재확인, 초안 종결과 공개 범위는 [CNT-006·007 결과](../TODO/BACKEND_PUBLISH_RESULT.md#publish-20261211)를 따른다.
 
 **서비스7 스물두 번째 묶음 — 2026-12-11.** 발행 토픽 사전과 본인 Publication 작성권의 조회·페이지 일관성·비용 및 FE 연결 조건은 [CNT-008·009 결과](../TODO/BACKEND_PUBLISHING_OPTIONS_RESULT.md#publishing-options-20261211)를 따른다.
