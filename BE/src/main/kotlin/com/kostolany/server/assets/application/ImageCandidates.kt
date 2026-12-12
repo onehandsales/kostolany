@@ -41,7 +41,7 @@ interface UnsplashPhotos {
 /** account 소유 모듈에서 확인한 본인 AppUser ID만 사진 조회에 전달한다. */
 interface AssetActorAccess {
     /** 검증된 Auth subject로 초기화된 계정의 식별자를 반환한다. */
-    fun require(subject: UUID): UUID
+    fun require(subject: UUID, lock: Boolean = false): UUID
 }
 
 /** 편집기 후보 응답은 공개 표시와 한시적 선택 권한을 전달한다. */
@@ -86,22 +86,10 @@ class ImageCandidates(private val accounts: AssetActorAccess, private val photos
 /** 현재 애플리케이션 인스턴스에서 계정별 사진 공급자 호출을 분당 30회로 제한한다. */
 @Component
 class ImageCandidateRateLimit(private val clock: Clock) {
-    private var minute = Long.MIN_VALUE
-    private val counts = mutableMapOf<UUID, Int>()
+    private val quota = AssetMinuteQuota(clock, 30, "잠시 후 사진을 다시 검색해 주세요.")
 
-    /** 계정별 허용량을 원자적으로 차감하고 다음 분까지 남은 초를 반환한다. */
-    @Synchronized
-    fun acquire(actor: UUID) {
-        val now = clock.instant().epochSecond
-        val window = Math.floorDiv(now, 60L)
-        if (window != minute) {
-            minute = window
-            counts.clear()
-        }
-        val count = counts.getOrDefault(actor, 0)
-        if (count >= 30) imageProviderRateLimited(60L - Math.floorMod(now, 60L))
-        counts[actor] = count + 1
-    }
+    /** 사진 후보의 계정별 호출 예산을 차감한다. */
+    fun acquire(actor: UUID) = quota.acquire(actor)
 }
 
 /** 공급자 원문을 포함하지 않고 검증을 통과하지 못한 외부 결과를 거절한다. */

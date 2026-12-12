@@ -75,3 +75,5 @@
 - 등록 제품 API 79/115개와 AST-001 통합 시험 8개를 확인했다. 실제 HTTP 표본 79개와 OpenAPI 위반 반례 115개를 대조했다. 원본 순서·계정에 결속한 커서·용도와 만료가 있는 토큰·권한 오류·쓰기 부작용을 회귀했다. `BE-QUERY-001`·`DB-INDEX-001` 대조에서 기본 20개와 최대 30개는 JDBC 시도·성공이 각 1회, 공급자 HTTP 대역 호출 1회이며 응답 크기는 각각 29,209B·43,829B였다. 기존 계정 조회를 재사용했고 SQL·인덱스 변경은 없다. [격리 측정 원본](../BE/build/reports/asset-candidates-stage7/rereview-full-02/measurement.json)
 - 이전 전체 실행의 검증 입력과 비교해 제품 adapter와 AST-001 통합 시험만 달라졌다. 이번 실행 전후 및 현재의 입력 228개가 일치한다. 입력 매니페스트 SHA-256은 `e980ac99882dfe56776a6f81ecbfaaf9a4b1012fdfe858d9a793f05fb27d5b56`, 재생성한 JAR SHA-256은 `c7161715494fce305fd1fa8a82d221f3cd96d6420d008003db753d964d4d5fb5`다. 제품 클래스 513개가 컴파일 결과와 바이트 단위로 일치한다. 원본 DDL·OpenAPI·FE/Web/보관 medium을 보존했으며 패키지의 V1~V4도 기존 적용 파일과 해시가 같다. [소스·DDL·패키지 감사](../BE/build/reports/asset-candidates-stage7/rereview-final-audit.json)
 - 최종 실행의 전용 DB 18개를 모두 종료했다. 이번 및 이전 AST-001 실행에서 관측한 임시 포트 157개에 리스너가 없고 로컬 Docker 컨테이너와 볼륨은 각각 0개다. `BE/build/supabase-stage7`은 보존했다. 실제 Unsplash·Supabase/Auth/Storage·FE·기기 및 운영 인스턴스 간 합산 제한은 후속 검증 범위다.
+
+다음 묶음의 준비 접수, 로컬 서명 업로드 권한, Unsplash 선택 증거는 [AST-002 사진 자산 준비](BACKEND_ASSET_PREPARATION_RESULT.md#asset-preparation-20261212)를 따른다.

@@ -762,9 +762,10 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(79, mappings.size)
-        assertEquals(79, mappings.toSet().size)
+        assertEquals(80, mappings.size)
+        assertEquals(80, mappings.toSet().size)
         assertTrue(mappings.contains("GET" to "/v1/assets/image-candidates"))
+        assertTrue(mappings.contains("POST" to "/v1/me/asset-preparations"))
         assertTrue(mappings.contains("GET" to "/v1/mention-candidates"))
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/drafts", "GET" to "/v1/me/drafts/{draftId}", "PUT" to "/v1/me/drafts/{draftId}")))
         assertTrue(mappings.containsAll(listOf("POST" to "/v1/me/drafts/{draftId}/publications", "GET" to "/v1/me/drafts/{draftId}/publications/{operationId}")))
@@ -987,6 +988,7 @@ class ReadingJdbcObservation : org.springframework.beans.factory.config.BeanPost
     /** 각 HTTP 시험 구간의 횟수만 세며 SQL·인자·개인 원문은 저장하지 않는다. */
     companion object {
         val queries = java.util.concurrent.atomic.AtomicInteger()
+        val updates = java.util.concurrent.atomic.AtomicInteger()
 
         /** 지정한 조회 한 건만 latch로 멈추며 SQL 인자와 원문을 보관하지 않는다. */
         val beforeNextQuery = java.util.concurrent.atomic.AtomicReference<Pair<String, () -> Unit>?>()
@@ -1003,6 +1005,7 @@ class ReadingJdbcObservation : org.springframework.beans.factory.config.BeanPost
         factory.addAdvice(
             org.aopalliance.intercept.MethodInterceptor { invocation ->
                 val query = invocation.method.name.startsWith("query")
+                if (invocation.method.name == "update") updates.incrementAndGet()
                 val statement = invocation.arguments.firstOrNull() as? String
                 if (query) {
                     queries.incrementAndGet()

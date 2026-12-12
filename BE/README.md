@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물여섯 번째 묶음 — 2026-12-12.** [AST-002 사진 자산 준비 결과](../TODO/BACKEND_ASSET_PREPARATION_RESULT.md#asset-preparation-20261212)에 준비 접수·서명 업로드 권한·선택 사용 기록 예약과 실제 연결 전제 조건을 기록한다.
+
 **서비스7 스물다섯 번째 묶음 — 2026-12-12.** [AST-001 Unsplash 사진 후보 결과](../TODO/BACKEND_ASSET_CANDIDATES_RESULT.md#asset-candidates-20261212)에 후보 조회·페이지·선택 토큰과 공급자 격리 검증을 기록한다.
 
 **서비스7 스물네 번째 묶음 — 2026-12-12.** [CNT-010 편집기 멘션 후보](../TODO/BACKEND_MENTION_RESULT.md#mentions-20261212)에 공개 작가 조회·검색·페이지 및 저장·발행·본문 연결을 기록한다.

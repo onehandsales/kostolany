@@ -13,9 +13,9 @@ import kotlin.io.path.readText
 
 /** 기존 통합 계약의 변경을 제한하고 기존 정적 검사 결과는 별도 build 경로에 보존한다. */
 class FoundationContractTest {
-    /** 확인한 UUID와 프로필·메모 정규화 입력 수정 외에는 인계 OpenAPI 전체 계약을 보존한다. */
+    /** 검토한 입력 수정과 준비 서명 오류를 제외한 인계 OpenAPI 전체 계약을 보존한다. */
     @Test
-    fun onlyReviewedUuidInputCorrectionChangesTheSpecification() {
+    fun onlyReviewedCorrectionsChangeTheSpecification() {
         val root = Path.of(System.getProperty("project.root")).parent
         val relative = "AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json"
         val process = ProcessBuilder("git", "show", "b307c4ae61d6c4668eed42f615e54359e1a5b991:$relative").directory(root.toFile()).start()
@@ -41,6 +41,10 @@ class FoundationContractTest {
         note.put("x-normalized-maxLength", 32768)
         note.put("x-normalization", "note-utf8")
         note.put("description", "NFC 정규화 후 최대 32768 UTF-8 bytes다. 공백뿐인 입력도 정규 바이트 한도 검사 후 null로 저장한다. 요청 JSON 원문은 2MiB 상한으로 별도 제한한다.")
+        val preparationResponses = before["paths"]["/v1/me/asset-preparations"]["post"]["responses"] as ObjectNode
+        val invalidSigningResponse = preparationResponses["500"].deepCopy<ObjectNode>()
+        invalidSigningResponse.put("description", "준비가 접수됐지만 Storage 서명 응답을 검증하지 못했다. 같은 명령으로 준비를 재확인한다.")
+        preparationResponses.set<ObjectNode>("502", invalidSigningResponse)
         assertEquals(before, after)
         val accepts = Regex(pattern)
         assertTrue(accepts.matches("FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"))

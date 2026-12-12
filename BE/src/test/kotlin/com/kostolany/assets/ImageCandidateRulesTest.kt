@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper
 import com.kostolany.server.assets.application.AssetAttribution
 import com.kostolany.server.assets.application.ImageCandidateRateLimit
 import com.kostolany.server.assets.application.UnsplashPhoto
+import com.kostolany.server.assets.application.uploadExpiry
 import com.kostolany.server.assets.infrastructure.UnsplashCapabilities
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.application.PageInput
@@ -55,6 +56,18 @@ class ImageCandidateRulesTest {
         limiter.acquire(UUID.randomUUID())
         clock.now = clock.now.plusMillis(1)
         limiter.acquire(actor)
+    }
+
+    /** 두 시간과 발급 예산이 마감에 정확히 도달하면 허용하고 일 밀리초를 넘으면 거절한다. */
+    @Test
+    fun uploadWindowIncludesExactBudgetBoundary() {
+        val now = Instant.parse("2026-12-12T00:00:00.123Z")
+        val deadline = now.plusSeconds(7210)
+        assertEquals(now.minusMillis(1).plusSeconds(7200), uploadExpiry(now.minusMillis(1), deadline))
+        assertEquals(now.plusSeconds(7200), uploadExpiry(now, deadline))
+        val failure = assertThrows(ApiFailure::class.java) { uploadExpiry(now.plusMillis(1), deadline) }
+        assertEquals("UPLOAD_WINDOW_CLOSED", failure.code)
+        assertEquals("none", failure.retry.wire)
     }
 
     /** 공통 MAC 추출 뒤에도 종전의 페이지 payload와 서명을 같은 바이트로 재현한다. */

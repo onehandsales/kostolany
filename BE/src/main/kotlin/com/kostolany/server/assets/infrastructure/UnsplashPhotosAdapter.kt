@@ -33,9 +33,6 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Clock
 import java.time.Duration
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -78,8 +75,8 @@ class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environm
             } catch (_: IOException) {
                 // 전송 정리 실패와 별개로 수신한 응답 헤더를 적용한다.
             }
-            if (status == 429) imageProviderRateLimited(retryAfter(response) ?: 3600)
-            if (status in 500..599 || status in setOf(401, 403)) unavailable(retryAfter(response))
+            if (status == 429) imageProviderRateLimited(providerRetryAfter(response.headers(), clock.instant()) ?: 3600)
+            if (status in 500..599 || status in setOf(401, 403)) unavailable(providerRetryAfter(response.headers(), clock.instant()))
             invalidImageProviderResponse()
         }
         val body = try {
@@ -190,19 +187,6 @@ class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environm
     private fun JsonNode.positive(): Long {
         if (!isIntegralNumber || !canConvertToLong() || longValue() !in 1..9007199254740991L) invalidImageProviderResponse()
         return longValue()
-    }
-
-    /** 공급자의 유효한 초 또는 HTTP-date를 지연 하한을 보존하는 정수 초로 변환한다. */
-    private fun retryAfter(response: HttpResponse<InputStream>): Long? {
-        val value = response.headers().allValues("Retry-After").singleOrNull()?.trim() ?: return null
-        if (value.isNotEmpty() && value.all { it in '0'..'9' }) return value.toLongOrNull()?.coerceAtLeast(1)
-        return try {
-            val time = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
-            val wait = Duration.between(clock.instant(), time)
-            (wait.seconds + if (wait.nano > 0) 1 else 0).coerceAtLeast(1)
-        } catch (_: DateTimeParseException) {
-            null
-        }
     }
 
     /** 검색의 일시 장애에는 재시도 안내만 반환하고 외부 메시지는 노출하지 않는다. */

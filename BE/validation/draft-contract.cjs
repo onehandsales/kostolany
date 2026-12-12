@@ -59,12 +59,29 @@ for (const sample of samples) {
     validate(schema, sample.request);
     const {operationId, ...missingId} = sample.request;
     rejects(schema, missingId);
-    rejects(schema, {...sample.request, document: {...sample.request.document, body: null}});
-    rejects(schema, {...sample.request, publishing: {...sample.request.publishing, unlisted: 'false'}});
+    if (template === '/v1/me/asset-preparations') {
+      rejects(schema, {...sample.request, bucket: 'wrong-bucket'});
+      rejects(schema, {...sample.request, ...(sample.request.file ? {selectionToken: 'fixture'} : {file: {}})});
+      rejects(schema, {...sample.request, recoveryOfAssetId: null});
+    } else {
+      rejects(schema, {...sample.request, document: {...sample.request.document, body: null}});
+      rejects(schema, {...sample.request, publishing: {...sample.request.publishing, unlisted: 'false'}});
+    }
     if (sample.response.current) branches.add(sample.response.current.state);
   }
   if (action === 'publications') {
     validatePublicationState(sample, response, checkedOperation);
+  }
+  if (template === '/v1/me/asset-preparations') {
+    const {preparation, upload, replayed} = sample.response;
+    if (replayed !== (sample.status === 200) || preparation.operationId !== sample.request.operationId.toLowerCase()) {
+      throw new Error('Preparation replay or operation mismatch');
+    }
+    if ((upload !== null) !== (preparation.state === 'awaiting_upload')) throw new Error('Preparation upload state mismatch');
+    if (upload && upload.path !== 'staging/' + preparation.preparationId + '/source') throw new Error('Preparation staging path mismatch');
+    rejects(response, {...sample.response, preparation: {...preparation, assetAvailability: 'wrong'}});
+    rejects(response, {...sample.response, preparation: {...preparation, deadlineAt: null}});
+    if (upload) rejects(response, {...sample.response, upload: {...upload, upsert: true}});
   }
   if (sample.response.state) branches.add(sample.response.state);
   const missing = {...sample.response};

@@ -494,8 +494,8 @@ class AccountApiIntegrationTest {
     @Test
     fun eAllEightOperationsConsumeRealSecurityAndTransport() {
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(setOf("GET" to "/v1/me", "PUT" to "/v1/me/bootstrap", "GET" to "/v1/me/profile", "PUT" to "/v1/me/profile", "GET" to "/v1/me/preferences/reading", "PUT" to "/v1/me/preferences/reading", "GET" to "/v1/me/preferences/display", "PUT" to "/v1/me/preferences/display", "PUT" to "/v1/me/library-scopes/{scopeId}", "GET" to "/v1/assets/image-candidates"), mappings.toSet())
-        assertEquals(10, mappings.size)
+        assertEquals(setOf("GET" to "/v1/me", "PUT" to "/v1/me/bootstrap", "GET" to "/v1/me/profile", "PUT" to "/v1/me/profile", "GET" to "/v1/me/preferences/reading", "PUT" to "/v1/me/preferences/reading", "GET" to "/v1/me/preferences/display", "PUT" to "/v1/me/preferences/display", "PUT" to "/v1/me/library-scopes/{scopeId}", "GET" to "/v1/assets/image-candidates", "POST" to "/v1/me/asset-preparations"), mappings.toSet())
+        assertEquals(11, mappings.size)
         val subject = authUser()
         bootstrap(subject)
         val routes = listOf(
