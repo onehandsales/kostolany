@@ -1,4 +1,4 @@
-// 실제 초안·발행·멘션·사진 후보 HTTP 표본을 기존 OpenAPI에 대조한다.
+// 실제 초안·발행·멘션·사진 준비 HTTP 표본을 기존 OpenAPI에 대조한다.
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
@@ -27,17 +27,22 @@ const branches = new Set();
 for (const sample of samples) {
   const base = '/v1/me/drafts';
   const [actualId, action, checkedOperation] = sample.path.startsWith(base + '/') ? sample.path.slice(base.length + 1).split('/') : [];
-  const template = actualId === undefined ? sample.path : base + '/{draftId}' + (action ? '/publications' : '') + (checkedOperation ? '/{operationId}' : '');
+  const preparationBase = '/v1/me/asset-preparations';
+  const [preparationId, preparationAction] = sample.path.startsWith(preparationBase + '/') ? sample.path.slice(preparationBase.length + 1).split('/') : [];
+  const template = preparationId !== undefined
+    ? preparationBase + '/{preparationId}' + (preparationAction ? '/confirmation' : '')
+    : actualId === undefined ? sample.path : base + '/{draftId}' + (action ? '/publications' : '') + (checkedOperation ? '/{operationId}' : '');
   const operation = document.paths[template][sample.method];
   const response = operation.responses[String(sample.status)].content['application/json'].schema;
   validate(response, sample.response);
   if (sample.status === 409 && action === 'publications') {
     if ((sample.response.code === 'DRAFT_ALREADY_PUBLISHED') !== ('existingStoryId' in sample.response)) throw new Error('Publication conflict target mismatch');
   }
-  if (sample.status !== 200 && sample.status !== 201) continue;
+  if (![200, 201, 202].includes(sample.status)) continue;
   operations.add(template + ':' + sample.method);
   if (actualId !== undefined) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'draftId').schema, actualId);
   if (checkedOperation) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'operationId').schema, checkedOperation);
+  if (preparationId !== undefined) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'preparationId').schema, preparationId);
   const query = new URLSearchParams(sample.query ?? '');
   for (const {name} of operation.parameters.filter(p => p.in === 'query' && p.required)) {
     if (!query.has(name)) throw new Error('Required successful query is missing');
@@ -48,6 +53,10 @@ for (const sample of samples) {
     const values = query.getAll(name);
     if (parameter.schema.type === 'array' && parameter.explode) {
       validate(parameter.schema, values);
+    } else if (preparationAction) {
+      rejects(schema, {...sample.request, sha256: null});
+      rejects(schema, {...sample.request, sha256: 'AB'.repeat(32)});
+      rejects(schema, {...sample.request, ownerId: operationId});
     } else {
       if (values.length !== 1) throw new Error('Unexpected repeated successful query');
       validate(parameter.schema, name === 'limit' ? Number(values[0]) : values[0]);
@@ -71,6 +80,17 @@ for (const sample of samples) {
   }
   if (action === 'publications') {
     validatePublicationState(sample, response, checkedOperation);
+  }
+  if (preparationId !== undefined) {
+    const value = sample.response;
+    if (value.preparationId !== preparationId.toLowerCase()) throw new Error('Preparation path mismatch');
+    if (preparationAction && ((sample.status === 202) !== (value.state === 'verifying'))) throw new Error('Preparation status mismatch');
+    if (sample.status === 202 && value.confirmationOperationId !== sample.request.operationId.toLowerCase()) throw new Error('Confirmation operation mismatch');
+    rejects(response, {...value, preparationId: null});
+    rejects(response, {...value, asset: value.asset === null ? {} : null});
+    rejects(response, {...value, storageKey: 'internal'});
+    const {confirmationOperationId, ...missingConfirmation} = value;
+    rejects(response, missingConfirmation);
   }
   if (template === '/v1/me/asset-preparations') {
     const {preparation, upload, replayed} = sample.response;

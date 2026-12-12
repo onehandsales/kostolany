@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.kostolany.foundation.IsolatedDatabase
 import com.kostolany.reading.ReadingJdbcObservation
 import com.kostolany.reading.ReadingTestApplication
+import com.kostolany.server.assets.application.LocalPhotoVerificationWorker
 import com.kostolany.server.assets.infrastructure.UnsplashCapabilities
 import com.kostolany.server.shared.api.ApiFailure
 import com.nimbusds.jose.JWSAlgorithm
@@ -19,6 +20,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -35,6 +37,8 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.core.env.MapPropertySource
 import org.springframework.jdbc.core.JdbcTemplate
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
@@ -45,6 +49,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Duration
@@ -53,12 +58,15 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Base64
 import java.util.Date
+import java.util.HexFormat
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.imageio.ImageIO
 
 /** 실제 Spring·PostgreSQL과 로컬 Unsplash·Auth 대역을 연결해 사진 후보 계약을 확인한다. */
 @Tag("integration")
@@ -75,9 +83,14 @@ class ImageCandidatesIntegrationTest {
     private val observations = ConcurrentLinkedQueue<Map<String, Any?>>()
     private val reply = AtomicReference<(HttpExchange) -> Unit>()
     private val storageKey = "sb_secret_" + UUID.randomUUID().toString()
+    private val rawAlphaWebp = Base64.getDecoder().decode("UklGRlQAAABXRUJQVlA4WAoAAAAQAAAAAQAAAAAAQUxQSAMAAAAAWngAVlA4ICoAAACQAQCdASoCAAEAAgA0JYgCdLoAA5gA/vDH53VGOdr1Iwxdj/igFI4k4AA=")
     private val storageRequests = ConcurrentLinkedQueue<String>()
     private val preparationLookupSql = AtomicReference<String>()
     private val storageReply = AtomicReference<(HttpExchange) -> Unit>(::signed)
+    private val objects = ConcurrentHashMap<String, ByteArray>()
+    private val objectCalls = ConcurrentLinkedQueue<Pair<String, String>>()
+    private val onObject = AtomicReference<(HttpExchange) -> Boolean>({ false })
+    private val storageThreads = Executors.newFixedThreadPool(6)
     private val signedToken = UUID.randomUUID().toString()
     private val preparationPath = "/v1/me/asset-preparations"
     private val storagePrefix = "/storage/v1/object/upload/sign/private-staging/"
@@ -118,6 +131,8 @@ class ImageCandidatesIntegrationTest {
                 exchange.close()
             }
         }
+        supplier.createContext("/storage/v1/object/", ::serveObject)
+        supplier.executor = storageThreads
         jwks.start()
         supplier.start()
         try {
@@ -134,7 +149,7 @@ class ImageCandidatesIntegrationTest {
     }
 
     /** 실제 runtime 역할과 테스트 전용으로 짧은 공급자 예산을 사용한다. */
-    private fun launch(key: String): ServletWebServerApplicationContext {
+    private fun launch(key: String, scheduled: Boolean = false): ServletWebServerApplicationContext {
         val db = database.runtimeProperties()
         val server = SpringApplicationBuilder(ReadingTestApplication::class.java, AssetFixtureClock::class.java).profiles("test").initializers({ context ->
             context.environment.propertySources.addFirst(MapPropertySource("asset-fixture-provider", mapOf("app.unsplash.access-key" to key, "app.storage-signing.api-key" to if (key.isEmpty()) "" else storageKey)))
@@ -145,7 +160,7 @@ class ImageCandidatesIntegrationTest {
                 "app.auth-user.publishable-key" to "sb_publishable_synthetic",
                 "app.pagination.signing-key" to Base64.getEncoder().encodeToString(SecureRandom().generateSeed(32)),
             ),
-        ).run("--server.port=0", "--server.address=127.0.0.1", "--app.unsplash.origin=http://127.0.0.1:${supplier.address.port}", "--app.unsplash.request-timeout-millis=1500", "--app.storage-signing.origin=http://127.0.0.1:${supplier.address.port}") as ServletWebServerApplicationContext
+        ).run("--server.port=0", "--server.address=127.0.0.1", "--app.unsplash.origin=http://127.0.0.1:${supplier.address.port}", "--app.unsplash.request-timeout-millis=1500", "--app.storage-signing.origin=http://127.0.0.1:${supplier.address.port}", "--app.asset-verification.scheduled=$scheduled") as ServletWebServerApplicationContext
         val protocol = (server.webServer as TomcatWebServer).tomcat.connector.protocolHandler as org.apache.coyote.AbstractProtocol<*>
         assertEquals("127.0.0.1", protocol.address.hostAddress)
         assertEquals(server.webServer.port, protocol.localPort)
@@ -161,6 +176,7 @@ class ImageCandidatesIntegrationTest {
             if (::disabled.isInitialized) disabled.close()
             if (::app.isInitialized) app.close()
             supplier.stop(0)
+            storageThreads.shutdownNow()
             jwks.stop(0)
             client.shutdownNow()
             if (::database.isInitialized) database.close()
@@ -171,6 +187,10 @@ class ImageCandidatesIntegrationTest {
     @AfterEach
     fun resetPreparationFixtures() {
         storageReply.set(::signed)
+        onObject.set { false }
+        objects.clear()
+        objectCalls.clear()
+        if (::sql.isInitialized) sql.update("UPDATE app.asset_preparation SET next_attempt_at=NULL WHERE confirmation_operation_id IS NOT NULL AND state='verifying'")
         if (::app.isInitialized) (app.getBean(Clock::class.java) as AdjustableAssetFixtureClock).now = assetTime
     }
 
@@ -1079,6 +1099,832 @@ class ImageCandidatesIntegrationTest {
         val output = Path.of(System.getProperty("project.root"), "build", "reports", "asset-preparation-stage7", "lookup-plan.json")
         Files.createDirectories(output.parent)
         Files.writeString(output, plan)
+    }
+
+    /** 인증과 명령 키 충돌 범위를 실제 확인·조회 경로에서 검사한다. */
+    @Test
+    fun confirmsOnlyOwnedLocalPreparations() {
+        val (subject, _) = member()
+        val (other, _) = member()
+        val photo = syntheticPhoto("png")
+        val id = preparePhoto(subject, photo)
+        val second = preparePhoto(subject, photo)
+        val otherId = preparePhoto(other, photo)
+        val command = confirmation(photo)
+        val path = "$id/confirmation"
+        expect(assetCall(null, path, command.toString()), 401, "AUTH_REQUIRED")
+        expect(assetCall(subject, path, command.toString(), bearer = "invalid"), 401, "AUTH_INVALID")
+        expect(assetCall(UUID.randomUUID(), path, command.toString()), 409, "ACCOUNT_NOT_INITIALIZED")
+        expect(assetCall(other, path, command.toString()), 404, "RESOURCE_NOT_FOUND")
+        expect(assetCall(subject, "${UUID.randomUUID()}/confirmation", command.toString()), 404, "RESOURCE_NOT_FOUND")
+        expect(assetCall(subject, "bad/confirmation", command.toString()), 400, "VALIDATION_FAILED")
+        expect(assetCall(subject, "$path?unused=true", command.toString()), 400, "VALIDATION_FAILED")
+        expect(assetCall(subject, path, " ".repeat(65537)), 413, "PAYLOAD_TOO_LARGE")
+        expect(assetCall(subject, path, command.toString(), media = "text/plain"), 415, "UNSUPPORTED_MEDIA_TYPE")
+        val inputs = listOf(
+            "{}",
+            command.deepCopy().putNull("operationId").toString(),
+            command.deepCopy().putNull("sha256").toString(),
+            command.deepCopy().put("operationId", "bad").toString(),
+            command.deepCopy().put("sha256", "AB".repeat(32)).toString(),
+            command.deepCopy().put("ownerId", subject.toString()).toString(),
+            command.deepCopy().put("sha256", 1).toString(),
+            command.toString().dropLast(1) + ",\"sha256\":\"${sha256(photo)}\"}",
+        )
+        for (input in inputs) expect(assetCall(subject, path, input), 400, "VALIDATION_FAILED")
+        expect(assetCall(null, id.toString()), 401, "AUTH_REQUIRED")
+        expect(assetCall(other, id.toString()), 404, "RESOURCE_NOT_FOUND")
+        expect(assetCall(subject, "$id?unused=true"), 400, "VALIDATION_FAILED")
+        expect(assetCall(subject, id.toString(), "{}", method = "GET"), 400, "VALIDATION_FAILED")
+        assertEquals("awaiting_upload", success(assetCall(subject, id.toString()), 200)["state"].asText())
+        val pending = success(assetCall(subject, path, command.toString()), 202)
+        assertEquals(2, pending["version"].asInt())
+        assertEquals(command["operationId"], pending["confirmationOperationId"])
+        assertEquals(pending, success(assetCall(subject, path, command.toString()), 202))
+        expect(assetCall(subject, path, command.deepCopy().put("sha256", "a".repeat(64)).toString()), 409, "OPERATION_CONFLICT")
+        expect(assetCall(subject, "$second/confirmation", command.toString()), 409, "OPERATION_CONFLICT")
+        expect(assetCall(subject, path, confirmation(photo).toString()), 409, "CONFIRMATION_ALREADY_STARTED", "checkOperation")
+        success(assetCall(other, "$otherId/confirmation", command.toString()), 202)
+        assertTrue(objectCalls.isEmpty())
+    }
+
+    /** Unsplash는 확인을 거절하며 준비 상태 조회가 별도 작업을 만들지 않는다. */
+    @Test
+    fun readsUnsplashWithoutStartingLocalVerification() {
+        val (subject, _) = member()
+        reply.set { exchange -> respond(exchange, 200, "[${photo("confirmation-provider")}]") }
+        val token = json(call(subject))["items"][0]["selectionToken"].asText()
+        val preparation = success(startPreparation(subject, externalInput(token).toString()), 201)["preparation"]
+        val id = preparation["preparationId"].asText()
+        expect(assetCall(subject, "$id/confirmation", confirmation(byteArrayOf(1)).toString()), 409, "CONFIRMATION_NOT_REQUIRED", "checkOperation")
+        assertEquals(preparation, success(assetCall(subject, id), 200))
+        assertFalse(worker().runOnce())
+        assertTrue(objectCalls.isEmpty())
+    }
+
+    /** PNG·JPEG·WebP 실제 바이트를 검증하고 예약 및 반환 메타데이터를 확인한다. */
+    @Test
+    fun verifiesAllStaticFormatsAndCurrentAvailability() {
+        val (subject, _) = member()
+        for ((format, bytes) in listOf(
+            "png" to syntheticPhoto("png"),
+            "jpeg" to jpegWithMetadata(),
+            "webp" to Base64.getDecoder().decode("UklGRiIAAABXRUJQVlA4TBUAAAAvAQAAAA9wCqgLIR8Gc/5DCxnR/wAA"),
+            "webp" to Base64.getDecoder().decode("UklGRjYAAABXRUJQVlA4ICoAAABwAQCdASoCAAEAAgA0JZACdAFAAAD+8MfndUY52vyS78PNZRGBJWrMIAA="),
+            "webp" to rawAlphaWebp,
+        )) {
+            val id = preparePhoto(subject, bytes, "image/$format", purpose = if (format == "jpeg") "profile" else "editor")
+            val command = confirmation(bytes)
+            stage(id, bytes)
+            success(assetCall(subject, "$id/confirmation", command.toString()), 202)
+            val queries = ReadingJdbcObservation.queries.get()
+            val updates = ReadingJdbcObservation.updates.get()
+            val calls = objectCalls.size
+            assertTrue(worker().runOnce())
+            println("AST-003 $format jdbcReads=${ReadingJdbcObservation.queries.get() - queries} jdbcWrites=${ReadingJdbcObservation.updates.get() - updates} storage=${objectCalls.size - calls}")
+            val counter = ReadingJdbcObservation.queries.get()
+            val changes = ReadingJdbcObservation.updates.get()
+            val http = assetCall(subject, id.toString())
+            val ready = success(http, 200)
+            assertEquals(2, ReadingJdbcObservation.queries.get() - counter)
+            assertEquals(0, ReadingJdbcObservation.updates.get() - changes)
+            println("AST-007 $format jdbcReads=2 jdbcWrites=0 bytes=${http.body().toByteArray().size}")
+            assertEquals("ready", ready["state"].asText(), "형식=$format 오류=${ready["errorCode"].asText()}")
+            assertEquals("available", ready["assetAvailability"].asText())
+            assertTrue(ready["retryAt"].isNull)
+            assertEquals("active", ready["protection"].asText())
+            val asset = UUID.fromString(ready["assetId"].asText())
+            val row = sql.queryForMap("SELECT storage_bucket,storage_key,ready_at FROM app.asset WHERE id=?", asset)
+            val bytesAtRest = checkNotNull(objects["${row["storage_bucket"]}/${row["storage_key"]}"])
+            if (bytes === rawAlphaWebp) assertTrue(bytesAtRest.contentEquals(rawAlphaWebp))
+            val metadata = ready["asset"]
+            assertEquals("image/$format", metadata["mimeType"].asText())
+            assertEquals(2, metadata["width"].asInt())
+            assertEquals(1, metadata["height"].asInt())
+            assertEquals(bytesAtRest.size, metadata["byteSize"].asInt())
+            assertEquals(sha256(bytesAtRest), metadata["sha256"].asText())
+            assertEquals("final/$id/1/${sha256(bytesAtRest)}.${if (format == "jpeg") "jpg" else format}", row["storage_key"])
+            assertFalse(bytesAtRest.decodeToString().contains("SyntheticLocation"))
+            assertEquals((row["ready_at"] as java.sql.Timestamp).toInstant().plusSeconds(604800), Instant.parse(ready["protectionExpiresAt"].asText()))
+            assertEquals(ready, success(assetCall(subject, "$id/confirmation", command.toString()), 200))
+            sql.update("UPDATE app.asset SET state='deleted',deleted_at=clock_timestamp() WHERE id=?", asset)
+            val unavailable = success(assetCall(subject, id.toString()), 200)
+            assertEquals("ready", unavailable["state"].asText())
+            assertEquals("unavailable", unavailable["assetAvailability"].asText())
+            assertEquals("ASSET_UNAVAILABLE", unavailable["errorCode"].asText())
+            assertTrue(unavailable["asset"].isNull)
+            assertEquals(ready["version"], unavailable["version"])
+        }
+    }
+
+    /** 아직 관찰하지 못한 업로드와 형식·치수·해시 불일치를 구분한다. */
+    @Test
+    fun distinguishesMissingPartialAndInvalidUploads() {
+        val (subject, _) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        val command = confirmation(bytes)
+        success(assetCall(subject, "$id/confirmation", command.toString()), 202)
+        assertMissingBucketIsProviderFailure(subject, id)
+        assertTrue(worker().runOnce())
+        val absent = success(assetCall(subject, id.toString()), 200)
+        assertEquals("UPLOAD_NOT_OBSERVED", absent["errorCode"].asText())
+        assertEquals("active", absent["protection"].asText())
+        stage(id, bytes.copyOf(bytes.size / 2))
+        makeDue(id)
+        assertTrue(worker().runOnce())
+        assertEquals("UPLOAD_NOT_OBSERVED", success(assetCall(subject, id.toString()), 200)["errorCode"].asText())
+        stage(id, bytes)
+        makeDue(id)
+        assertTrue(worker().runOnce())
+        assertEquals("ready", success(assetCall(subject, id.toString()), 200)["state"].asText())
+        for ((actual, mime, width, commandToSend, declaredSize) in listOf(
+            InvalidPhoto(bytes, "image/jpeg", 2, confirmation(bytes)),
+            InvalidPhoto(bytes, "image/png", 3, confirmation(bytes)),
+            InvalidPhoto(bytes, "image/png", 2, confirmation(byteArrayOf(1))),
+            InvalidPhoto(bytes.copyOf().also { it[it.lastIndex] = 0 }, "image/png", 2, null),
+            InvalidPhoto(ByteArray(6 * 1024 * 1024 + 1), "image/png", 2, confirmation(bytes), bytes.size),
+            InvalidPhoto(rawAlphaWebp.copyOf().also { it[38] = 3 }, "image/webp", 2, null),
+            InvalidPhoto(
+                Base64.getDecoder().decode("UklGRpAAAABXRUJQVlA4WAoAAAACAAAAAQAAAAAAQU5JTQYAAAD/////AABBTk1GLgAAAAAAAAAAAAEAAAAAAHgAAAJWUDhMFQAAAC8BAAAAD3AKqAshHwZz/kMLGdH/AABBTk1GLgAAAAAAAAAAAAEAAAAAAHgAAABWUDhMFgAAAC8BAAAAD3AKqAshHwZz/kMLFYjofwA="),
+                "image/webp",
+                2,
+                null,
+            ),
+        )) {
+            val invalid = preparePhoto(subject, actual, mime, width = width, declaredSize = declaredSize)
+            stage(invalid, actual)
+            success(assetCall(subject, "$invalid/confirmation", (commandToSend ?: confirmation(actual)).toString()), 202)
+            assertTrue(worker().runOnce())
+            val failed = success(assetCall(subject, invalid.toString()), 200)
+            assertEquals("failed", failed["state"].asText())
+            assertEquals("FILE_INVALID", failed["errorCode"].asText())
+            assertEquals("released", failed["protection"].asText())
+            assertEquals("failed", sql.queryForObject("SELECT state FROM app.asset WHERE id=?", String::class.java, UUID.fromString(failed["assetId"].asText())))
+        }
+    }
+
+    /** 불완전하거나 요청과 다른 시험 사진과 그 선언의 조합이다. */
+    private data class InvalidPhoto(val actual: ByteArray, val mime: String, val width: Int, val command: ObjectNode?, val declaredSize: Int = actual.size)
+
+    /** 같은 외부 HTTP 404라도 버킷 부재는 파일 미관찰로 바꾸지 않는다. */
+    private fun assertMissingBucketIsProviderFailure(subject: UUID, id: UUID) {
+        onObject.set { exchange ->
+            respond(exchange, 404, """{"code":"NoSuchBucket","message":"fixture-private"}""")
+            true
+        }
+        try {
+            assertTrue(worker().runOnce())
+            val state = success(assetCall(subject, id.toString()), 200)
+            assertEquals("verifying", state["state"].asText())
+            assertEquals("PROVIDER_UNAVAILABLE", state["errorCode"].asText())
+        } finally {
+            onObject.set { false }
+        }
+        makeDue(id)
+    }
+
+    /** 복구는 기존 검증 파일에서만 바이트를 그대로 새 객체로 옮긴다. */
+    @Test
+    fun recoversVerifiedLocalBytesWithoutRecompression() {
+        val (subject, _) = member()
+        val bytes = jpegWithMetadata()
+        val original = preparePhoto(subject, bytes, "image/jpeg")
+        stage(original, bytes)
+        success(assetCall(subject, "$original/confirmation", confirmation(bytes).toString()), 202)
+        assertTrue(worker().runOnce())
+        val originalAsset = UUID.fromString(success(assetCall(subject, original.toString()), 200)["assetId"].asText())
+        val oldKey = checkNotNull(sql.queryForObject("SELECT storage_key FROM app.asset WHERE id=?", String::class.java, originalAsset))
+        val source = checkNotNull(objects["private-final/$oldKey"])
+        for (changed in listOf(false, true)) {
+            val recovered = preparePhoto(subject, source, "image/jpeg", recovery = originalAsset)
+            val input = source.copyOf().also { if (changed) it[18] = (it[18] + 1).toByte() }
+            stage(recovered, input)
+            success(assetCall(subject, "$recovered/confirmation", confirmation(input).toString()), 202)
+            assertTrue(worker().runOnce())
+            val result = success(assetCall(subject, recovered.toString()), 200)
+            if (changed) {
+                assertEquals("RECOVERY_BYTES_MISMATCH", result["errorCode"].asText())
+            } else {
+                assertEquals("ready", result["state"].asText())
+                assertEquals(sha256(source), result["asset"]["sha256"].asText())
+                assertTrue(source.contentEquals(objects["private-final/final/$recovered/1/${sha256(source)}.jpg"]))
+            }
+        }
+        assertTrue(source.contentEquals(objects["private-final/$oldKey"]))
+    }
+
+    /** 독립 연결 잠금 아래 요청을 겹쳐 실행하여 확인 명령의 단일 접수를 확인한다. */
+    @Test
+    fun concurrentlyAcceptsOneConfirmationAndKeepsOperationScope() {
+        val (subject, actor) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        val command = confirmation(bytes)
+        val altered = command.deepCopy().put("sha256", "d".repeat(64))
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            database.admin().use { connection ->
+                connection.autoCommit = false
+                val blocker = connection.prepareStatement("SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use {
+                    it.setObject(1, actor)
+                    it.executeQuery().use { rows ->
+                        check(rows.next())
+                        rows.getInt(1)
+                    }
+                }
+                try {
+                    val first = pool.submit<HttpResponse<String>> { assetCall(subject, "$id/confirmation", command.toString()) }
+                    awaitDatabaseWait(blocker, 1)
+                    val replay = pool.submit<HttpResponse<String>> { assetCall(subject, "$id/confirmation", command.toString()) }
+                    val conflict = pool.submit<HttpResponse<String>> { assetCall(subject, "$id/confirmation", altered.toString()) }
+                    awaitDatabaseWait(blocker, 3)
+                    assertFalse(first.isDone || replay.isDone || conflict.isDone)
+                    connection.commit()
+                    val accepted = success(first.get(5, TimeUnit.SECONDS), 202)
+                    assertEquals(accepted, success(replay.get(5, TimeUnit.SECONDS), 202))
+                    expect(conflict.get(5, TimeUnit.SECONDS), 409, "OPERATION_CONFLICT")
+                } finally {
+                    connection.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(1, preparationCount(actor))
+        assertEquals(2L, sql.queryForObject("SELECT version FROM app.asset_preparation WHERE id=?", Long::class.javaObjectType, id))
+        assertTrue(objectCalls.isEmpty())
+    }
+
+    /** 기한과 자동 재시도 소진이 재전송으로 연장되지 않는지 확인한다. */
+    @Test
+    fun retainsStalledAndExpiredResultsWithoutGetWrites() {
+        val (subject, _) = member()
+        val photo = syntheticPhoto("png")
+        val id = preparePhoto(subject, photo)
+        val payload = confirmation(photo).toString()
+        success(assetCall(subject, "$id/confirmation", payload), 202)
+        repeat(5) {
+            makeDue(id)
+            assertTrue(worker().runOnce())
+        }
+        val stalled = success(assetCall(subject, id.toString()), 200)
+        assertEquals("PREPARATION_STALLED", stalled["errorCode"].asText())
+        assertTrue(stalled["retryAt"].isNull)
+        assertEquals(stalled, success(assetCall(subject, "$id/confirmation", payload), 202))
+        assertFalse(worker().runOnce())
+        val expired = preparePhoto(subject, photo)
+        moveDeadline(expired, -1)
+        val before = databaseCounts()
+        assertEquals("awaiting_upload", success(assetCall(subject, expired.toString()), 200)["state"].asText())
+        assertEquals(before, databaseCounts())
+        val failed = success(assetCall(subject, "$expired/confirmation", confirmation(photo).toString()), 200)
+        assertEquals("PREPARATION_EXPIRED", failed["errorCode"].asText())
+        assertEquals("expired", failed["protection"].asText())
+        assertEquals(failed, success(assetCall(subject, expired.toString()), 200))
+        assertEquals(5, objectCalls.count { it.first == "GET" })
+    }
+
+    /** 준비가 곧 만료되면 임대와 다음 재시도 모두 마감에 맞추고 외부 호출 없이 종결한다. */
+    @Test
+    fun boundsVerificationLeaseAndRetryByPreparationDeadline() {
+        val (subject, _) = member()
+        val bytes = syntheticPhoto("png")
+        val request = localInput(origin = "camera")
+        (request["file"] as ObjectNode).put("mimeType", "image/png").put("byteSize", bytes.size).put("width", 2).put("height", 1)
+        val prepared = success(startPreparation(subject, request.toString()), 201)["preparation"]
+        val id = UUID.fromString(prepared["preparationId"].asText())
+        success(assetCall(subject, "$id/confirmation", confirmation(bytes).toString()), 202)
+        moveDeadline(id, 20)
+        assertEquals(1, sql.update("UPDATE app.asset_preparation SET attempts=3 WHERE id=?", id))
+        val reached = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        onObject.set {
+            reached.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            false
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        val observed = try {
+            val pending = pool.submit<Boolean> { worker().runOnce() }
+            assertTrue(reached.await(5, TimeUnit.SECONDS))
+            val timing = sql.queryForMap("SELECT deadline_at,lease_until FROM app.asset_preparation WHERE id=?", id)
+            release.countDown()
+            assertTrue(pending.get(5, TimeUnit.SECONDS))
+            timing
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            onObject.set { false }
+        }
+        val retry = success(assetCall(subject, id.toString()), 200)
+        assertEquals("UPLOAD_NOT_OBSERVED", retry["errorCode"].asText())
+        assertAll(
+            { assertEquals(observed["deadline_at"], observed["lease_until"], "작업 임대의 상한") },
+            { assertEquals(retry["deadlineAt"], retry["retryAt"], "재시도 시각의 상한") },
+        )
+        moveDeadline(id, -1)
+        assertEquals(1, sql.update("UPDATE app.asset_preparation SET next_attempt_at=deadline_at WHERE id=?", id))
+        assertFalse(worker().runOnce())
+        val expired = success(assetCall(subject, id.toString()), 200)
+        assertEquals("PREPARATION_EXPIRED", expired["errorCode"].asText())
+        assertEquals("expired", expired["protection"].asText())
+        assertTrue(expired["retryAt"].isNull)
+        assertEquals("failed", sql.queryForObject("SELECT state FROM app.asset WHERE id=?", String::class.java, UUID.fromString(expired["assetId"].asText())))
+        assertEquals(1, objectCalls.size)
+    }
+
+    /** 외부 쓰기 뒤 확정 거래가 실패하면 같은 예약 객체에서만 복구한다. */
+    @Test
+    fun reusesReservedObjectAfterDeferredCommitFailure() {
+        val (subject, _) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        val command = confirmation(bytes).toString()
+        stage(id, bytes)
+        success(assetCall(subject, "$id/confirmation", command), 202)
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.reject_photo_commit() RETURNS trigger LANGUAGE plpgsql AS '
+            BEGIN IF NEW.id = ''$id'' AND NEW.state = ''ready'' THEN RAISE EXCEPTION USING ERRCODE = ''23514''; END IF; RETURN NEW; END';
+            CREATE CONSTRAINT TRIGGER reject_photo_commit AFTER UPDATE ON app.asset_preparation
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION foundation_fixture.reject_photo_commit()
+            """.trimIndent(),
+        )
+        val key = try {
+            assertEquals("INTERNAL_ERROR", assertThrows(ApiFailure::class.java) { worker().runOnce() }.code)
+            val pending = success(assetCall(subject, id.toString()), 200)
+            assertEquals("verifying", pending["state"].asText())
+            assertEquals("preparing", sql.queryForObject("SELECT state FROM app.asset WHERE id=?", String::class.java, UUID.fromString(pending["assetId"].asText())))
+            val reserved = checkNotNull(sql.queryForObject("SELECT reserved_final_key FROM app.asset_preparation WHERE id=?", String::class.java, id))
+            assertTrue(objects.containsKey("private-final/$reserved"))
+            reserved
+        } finally {
+            admin("DROP TRIGGER reject_photo_commit ON app.asset_preparation; DROP FUNCTION foundation_fixture.reject_photo_commit()")
+        }
+        objects.remove("private-staging/staging/$id/source")
+        sql.update("UPDATE app.asset_preparation SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", id)
+        assertTrue(worker().runOnce())
+        assertEquals("ready", success(assetCall(subject, "$id/confirmation", command), 200)["state"].asText())
+        assertEquals(listOf("private-final/$key"), objectCalls.filter { it.first == "POST" }.map { it.second })
+        assertTrue(objectCalls.contains("GET" to "authenticated/private-final/$key"))
+    }
+
+    /** 확정 결과 수신 유실과 늦은 임대 결과를 실제 파일 쓰기 대역에서 경합시킨다. */
+    @Test
+    fun expiredLeaseCannotOverwriteNewWorkerResult() {
+        val (subject, actor) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        stage(id, bytes)
+        success(assetCall(subject, "$id/confirmation", confirmation(bytes).toString()), 202)
+        val firstFinal = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = java.util.concurrent.atomic.AtomicBoolean(true)
+        onObject.set { exchange ->
+            if (exchange.requestMethod != "POST" || !first.getAndSet(false)) {
+                false
+            } else {
+                firstFinal.countDown()
+                check(release.await(8, TimeUnit.SECONDS))
+                respond(exchange, 503, """{"message":"fixture-private ignored"}""")
+                true
+            }
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val pending = pool.submit<Boolean> { worker().runOnce() }
+            assertTrue(firstFinal.await(5, TimeUnit.SECONDS))
+            val old = sql.queryForObject("SELECT lease_token FROM app.asset_preparation WHERE id=?", UUID::class.java, id)
+            database.admin().use { connection ->
+                connection.autoCommit = false
+                try {
+                    connection.prepareStatement("SELECT id FROM app.app_user WHERE id=? FOR NO KEY UPDATE NOWAIT").use {
+                        it.setObject(1, actor)
+                        assertTrue(it.executeQuery().use { rows -> rows.next() })
+                    }
+                    connection.prepareStatement("UPDATE app.asset_preparation SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?").use {
+                        it.setObject(1, id)
+                        assertEquals(1, it.executeUpdate())
+                    }
+                    connection.commit()
+                } finally {
+                    connection.rollback()
+                }
+            }
+            assertFalse(pending.isDone)
+            assertTrue(worker().runOnce())
+            val ready = success(assetCall(subject, id.toString()), 200)
+            assertEquals("ready", ready["state"].asText())
+            assertEquals("2", sql.queryForObject("SELECT attempts::text FROM app.asset_preparation WHERE id=? AND lease_token IS DISTINCT FROM ?", String::class.java, id, old))
+            release.countDown()
+            assertTrue(pending.get(5, TimeUnit.SECONDS))
+            assertEquals(ready, success(assetCall(subject, id.toString()), 200))
+            assertEquals(1, objects.keys.count { it.startsWith("private-final/final/$id/") })
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 실제 외부 쓰기 완료 뒤 응답이 없어도 예약 위치의 해시를 대조한다. */
+    @Test
+    fun recoversStorageResponseLossAndRejectsConflictingExistingBytes() {
+        val (subject, _) = member()
+        val bytes = syntheticPhoto("png")
+        for (differentBytes in listOf(false, true)) {
+            val id = preparePhoto(subject, bytes)
+            stage(id, bytes)
+            success(assetCall(subject, "$id/confirmation", confirmation(bytes).toString()), 202)
+            onObject.set { exchange ->
+                if (exchange.requestMethod == "POST") {
+                    val path = exchange.requestURI.rawPath.removePrefix("/storage/v1/object/")
+                    val body = exchange.requestBody.readAllBytes()
+                    assertFalse(objects.containsKey(path))
+                    objects[path] = if (differentBytes) byteArrayOf(1, 2, 3) else body
+                    exchange.sendResponseHeaders(200, 64)
+                    exchange.responseBody.write(byteArrayOf(1))
+                    exchange.responseBody.flush()
+                    true
+                } else {
+                    false
+                }
+            }
+            val writesBefore = objectCalls.count { it.first == "POST" }
+            assertTrue(worker().runOnce())
+            val pending = success(assetCall(subject, id.toString()), 200)
+            assertEquals("PROVIDER_UNAVAILABLE", pending["errorCode"].asText())
+            assertTrue(pending["asset"].isNull)
+            makeDue(id)
+            assertTrue(worker().runOnce())
+            val result = success(assetCall(subject, id.toString()), 200)
+            assertEquals(if (differentBytes) "failed" else "ready", result["state"].asText())
+            if (differentBytes) assertEquals("TRANSFORM_RESULT_CONFLICT", result["errorCode"].asText())
+            assertEquals(writesBefore + 1, objectCalls.count { it.first == "POST" })
+        }
+    }
+
+    /** 작업 중 heartbeat를 관측하고 마감이 지나면 늦은 파일 저장의 확정을 차단한다. */
+    @Test
+    fun renewsLeaseAndFencesDeadlineDuringExternalWrite() {
+        val (subject, _) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        stage(id, bytes)
+        val command = confirmation(bytes).toString()
+        success(assetCall(subject, "$id/confirmation", command), 202)
+        val reached = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        onObject.set { exchange ->
+            if (exchange.requestMethod == "POST") {
+                reached.countDown()
+                check(release.await(9, TimeUnit.SECONDS))
+            }
+            false
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val pending = pool.submit<Boolean> { worker().runOnce() }
+            assertTrue(reached.await(5, TimeUnit.SECONDS))
+            val initial = checkNotNull(sql.queryForObject("SELECT lease_until FROM app.asset_preparation WHERE id=?", java.sql.Timestamp::class.java, id))
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(7)
+            var renewed = false
+            while (!renewed && System.nanoTime() < end) {
+                renewed = checkNotNull(sql.queryForObject("SELECT lease_until>? FROM app.asset_preparation WHERE id=?", Boolean::class.javaObjectType, initial, id))
+                if (!renewed) java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(30))
+            }
+            assertTrue(renewed)
+            moveDeadline(id, -1)
+            assertFalse(pending.isDone)
+            assertEquals("verifying", success(assetCall(subject, id.toString()), 200)["state"].asText())
+            release.countDown()
+            assertTrue(pending.get(5, TimeUnit.SECONDS))
+            val result = success(assetCall(subject, "$id/confirmation", command), 200)
+            assertEquals("PREPARATION_EXPIRED", result["errorCode"].asText())
+            assertEquals("expired", result["protection"].asText())
+            assertTrue(result["asset"].isNull)
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 대표 준비 분포에서 조회와 due 스캔이 기존 인덱스를 사용하는지 확인한다. */
+    @Test
+    fun measuresPreparationStatusAndClaimPlans() {
+        val (subject, actor) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        success(assetCall(subject, "$id/confirmation", confirmation(bytes).toString()), 202)
+        sql.update(
+            """
+            WITH rows AS (
+                INSERT INTO app.asset(id,uploader_id,purpose,origin)
+                SELECT gen_random_uuid(),?,'editor','library' FROM generate_series(1,2400) RETURNING id,uploader_id
+            )
+            INSERT INTO app.asset_preparation(id,actor_id,asset_id,operation_id,request_fingerprint,purpose,state,staging_bucket,staging_key,
+              declared_mime,declared_size,declared_width,declared_height,transform_version,deadline_at,protection_expires_at)
+            SELECT gen_random_uuid(),uploader_id,id,gen_random_uuid(),decode(repeat('ab',32),'hex'),'editor','awaiting_upload','private-staging','fixture/'||id,
+              'image/png',1234,2,1,1,CURRENT_TIMESTAMP+interval '24 hours',CURRENT_TIMESTAMP+interval '24 hours' FROM rows
+            """.trimIndent(),
+            actor,
+        )
+        admin("ANALYZE app.asset_preparation; ANALYZE app.asset")
+        val observed = ConcurrentLinkedQueue<String>()
+        check(
+            ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { query, _ ->
+                if (query.startsWith("SELECT p.id,p.operation_id") || query.startsWith("SELECT actor_id,id FROM app.asset_preparation")) observed.add(query)
+            },
+        )
+        try {
+            success(assetCall(subject, id.toString()), 200)
+            assertEquals(1, app.getBean(com.kostolany.server.assets.application.LocalPhotoVerification::class.java).due().count { it.id == id })
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val prefix = "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "
+        val status = sql.queryForList(prefix + observed.single { it.startsWith("SELECT p.id,p.operation_id") }, actor, id).first().values.first().toString()
+        val due = sql.queryForList(prefix + observed.single { it.startsWith("SELECT actor_id,id") }).first().values.first().toString()
+        assertTrue(status.contains("db_ast_02_10"))
+        assertTrue(due.contains("db_ast_02_ix_4"))
+        val output = Path.of(System.getProperty("project.root"), "build/reports/asset-confirmation-stage7/query-plans.json")
+        Files.createDirectories(output.parent)
+        Files.writeString(output, mapper.writeValueAsString(mapOf("status" to mapper.readTree(status), "claimDue" to mapper.readTree(due))))
+    }
+
+    /** 확인 접수 실패의 롤백과 연결을 잃은 요청의 커밋을 독립 DB 연결로 확인한다. */
+    @Test
+    fun recoversConfirmationAfterCommitFailureAndClientDisconnect() {
+        val (subject, actor) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        val command = confirmation(bytes)
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.reject_confirmation_commit() RETURNS trigger LANGUAGE plpgsql AS '
+            BEGIN IF NEW.id = ''$id'' AND NEW.state = ''verifying'' THEN RAISE EXCEPTION USING ERRCODE = ''23514''; END IF; RETURN NEW; END';
+            CREATE CONSTRAINT TRIGGER reject_confirmation_commit AFTER UPDATE ON app.asset_preparation
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION foundation_fixture.reject_confirmation_commit()
+            """.trimIndent(),
+        )
+        try {
+            expect(assetCall(subject, "$id/confirmation", command.toString()), 500, "INTERNAL_ERROR", "checkOperation")
+            val current = success(assetCall(subject, id.toString()), 200)
+            assertEquals(1, current["version"].asInt())
+            assertEquals("awaiting_upload", current["state"].asText())
+            assertTrue(current["confirmationOperationId"].isNull && current["retryAt"].isNull)
+        } finally {
+            admin("DROP TRIGGER reject_confirmation_commit ON app.asset_preparation; DROP FUNCTION foundation_fixture.reject_confirmation_commit()")
+        }
+        database.admin().use { connection ->
+            connection.autoCommit = false
+            try {
+                val blocker = connection.prepareStatement("SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use {
+                    it.setObject(1, actor)
+                    it.executeQuery().use { rows ->
+                        check(rows.next())
+                        rows.getInt(1)
+                    }
+                }
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", app.webServer.port), 3000)
+                    socket.setSoLinger(true, 0)
+                    val body = command.toString().encodeToByteArray()
+                    val head = "POST $preparationPath/$id/confirmation HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${token(subject)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(body)
+                        flush()
+                    }
+                    awaitDatabaseWait(blocker, 1)
+                }
+                connection.commit()
+            } finally {
+                connection.rollback()
+            }
+        }
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        var committed: UUID? = null
+        while (committed == null && System.nanoTime() < end) {
+            committed = sql.queryForObject("SELECT confirmation_operation_id FROM app.asset_preparation WHERE id=?", UUID::class.java, id)
+            if (committed == null) java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20))
+        }
+        assertEquals(command["operationId"].asText(), committed.toString())
+        val current = success(assetCall(subject, id.toString()), 200)
+        assertEquals(2, current["version"].asInt())
+        assertEquals(current, success(assetCall(subject, "$id/confirmation", command.toString()), 202))
+        assertEquals(1, preparationCount(actor))
+    }
+
+    /** 상태 조회 장애를 부재나 기본값으로 해석하지 않고 복구 뒤 동일 결과를 읽는다. */
+    @Test
+    fun reportsDatabaseReadFailureWithoutChangingPreparation() {
+        val (subject, _) = member()
+        val id = preparePhoto(subject, syntheticPhoto("png"))
+        val before = success(assetCall(subject, id.toString()), 200)
+        admin("REVOKE SELECT ON app.asset FROM foundation_runtime")
+        try {
+            expect(assetCall(subject, id.toString()), 503, "WRITE_RETRY_REQUIRED", "later")
+        } finally {
+            admin("GRANT SELECT ON app.asset TO foundation_runtime")
+        }
+        assertEquals(before, success(assetCall(subject, id.toString()), 200))
+    }
+
+    /** 자동으로 확인을 마친 프로필 자산이 기존 Save에서만 확정 참조가 된다. */
+    @Test
+    fun scheduledWorkerMakesProfileAssetAttachable() {
+        val (subject, actor) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes, purpose = "profile")
+        val pending = success(assetCall(subject, id.toString()), 200)
+        val assetId = pending["assetId"].asText()
+        val body = mapper.writeValueAsString(mapOf("operationId" to UUID.randomUUID(), "expectedVersion" to 1, "name" to "합성 사용자", "bio" to "", "pronouns" to emptyList<String>(), "photoAssetId" to assetId))
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${app.webServer.port}/v1/me/profile"))
+            .header("Authorization", "Bearer ${token(subject)}").header("Content-Type", "application/json").timeout(Duration.ofSeconds(10))
+            .PUT(HttpRequest.BodyPublishers.ofString(body)).build()
+        expect(client.send(request, HttpResponse.BodyHandlers.ofString()), 409, "ASSET_NOT_ATTACHABLE")
+        stage(id, bytes)
+        val externalWrite = CountDownLatch(1)
+        onObject.set { exchange ->
+            if (exchange.requestMethod == "POST") externalWrite.countDown()
+            false
+        }
+        success(assetCall(subject, "$id/confirmation", confirmation(bytes).toString()), 202)
+        val scheduler = launch(accessKey, scheduled = true)
+        try {
+            assertTrue(externalWrite.await(5, TimeUnit.SECONDS))
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var ready = checkNotNull(sql.queryForObject("SELECT state FROM app.asset_preparation WHERE id=?", String::class.java, id))
+            while (ready != "ready" && System.nanoTime() < end) {
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(30))
+                ready = checkNotNull(sql.queryForObject("SELECT state FROM app.asset_preparation WHERE id=?", String::class.java, id))
+            }
+            assertEquals("ready", ready)
+            assertEquals(null, sql.queryForObject("SELECT photo_asset_id FROM app.profile WHERE user_id=?", UUID::class.java, actor))
+            success(client.send(request, HttpResponse.BodyHandlers.ofString()), 200)
+            assertEquals(assetId, sql.queryForObject("SELECT photo_asset_id::text FROM app.profile WHERE user_id=?", String::class.java, actor))
+            assertEquals("transferred", success(assetCall(subject, id.toString()), 200)["protection"].asText())
+            println("Asset scheduler endpoints: Spring=127.0.0.1:${scheduler.webServer.port}")
+        } finally {
+            scheduler.close()
+        }
+    }
+
+    /** 전체 외부 응답이 지연되면 준비를 보존하고 동시 객체 생성은 기존 바이트로 판정한다. */
+    @Test
+    fun retriesStorageTimeoutAndVerifiesDuplicateWrite() {
+        val (subject, _) = member()
+        val bytes = syntheticPhoto("png")
+        val id = preparePhoto(subject, bytes)
+        stage(id, bytes)
+        val command = confirmation(bytes).toString()
+        success(assetCall(subject, "$id/confirmation", command), 202)
+        val reached = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        onObject.set { exchange ->
+            if (exchange.requestMethod == "GET") {
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.write(bytes, 0, 1)
+                exchange.responseBody.flush()
+                reached.countDown()
+                check(release.await(16, TimeUnit.SECONDS))
+                true
+            } else {
+                false
+            }
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val working = pool.submit<Boolean> { worker().runOnce() }
+            assertTrue(reached.await(5, TimeUnit.SECONDS))
+            assertFalse(working.isDone)
+            assertTrue(working.get(13, TimeUnit.SECONDS))
+            val current = success(assetCall(subject, id.toString()), 200)
+            assertEquals("verifying", current["state"].asText())
+            assertEquals("PROVIDER_UNAVAILABLE", current["errorCode"].asText())
+            assertTrue(current["asset"].isNull)
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        onObject.set { exchange ->
+            if (exchange.requestMethod == "POST") {
+                val path = exchange.requestURI.rawPath.removePrefix("/storage/v1/object/")
+                objects[path] = exchange.requestBody.readAllBytes()
+                respond(exchange, 400, """{"statusCode":"409","error":"Duplicate","message":"The resource already exists"}""")
+                true
+            } else {
+                false
+            }
+        }
+        makeDue(id)
+        assertTrue(worker().runOnce())
+        assertEquals("ready", success(assetCall(subject, "$id/confirmation", command), 200)["state"].asText())
+        assertEquals(1, objectCalls.count { it.first == "POST" })
+        assertEquals(1, objectCalls.count { it.second.startsWith("authenticated/private-final/") })
+    }
+
+    /** 제품 검증 worker에 다음 작업을 한 번 수행하도록 요청한다. */
+    private fun worker(): LocalPhotoVerificationWorker = app.getBean(LocalPhotoVerificationWorker::class.java)
+
+    /** 재시도 도래를 시험 시각으로 조성하여 실제 대기 대신 동일 후보 쿼리를 실행한다. */
+    private fun makeDue(id: UUID) {
+        assertEquals(1, sql.update("UPDATE app.asset_preparation SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=?", id))
+    }
+
+    /** 이미 배포된 준비 API로 실물 합성 사진의 선언을 접수한다. */
+    private fun preparePhoto(subject: UUID, bytes: ByteArray, mime: String = "image/png", purpose: String = "editor", width: Int = 2, recovery: UUID? = null, declaredSize: Int = bytes.size): UUID {
+        val input = localInput(purpose = purpose)
+        (input["file"] as ObjectNode).put("mimeType", mime).put("byteSize", declaredSize).put("width", width).put("height", 1)
+        if (recovery != null) input.put("recoveryOfAssetId", recovery.toString())
+        return UUID.fromString(success(startPreparation(subject, input.toString()), 201)["preparation"]["preparationId"].asText())
+    }
+
+    /** 테스트 Storage의 준비 경로에 합성 바이트를 놓는다. */
+    private fun stage(id: UUID, bytes: ByteArray) {
+        objects["private-staging/staging/$id/source"] = bytes
+    }
+
+    /** 테스트에서 합성 바이트로 계산한 선언 해시다. */
+    private fun sha256(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    /** 독립적인 확인 명령 식별자와 바이트 해시를 만든다. */
+    private fun confirmation(bytes: ByteArray): ObjectNode = mapper.createObjectNode().put("operationId", UUID.randomUUID().toString()).put("sha256", sha256(bytes))
+
+    /** 외부 사진이나 사용자 정보를 사용하지 않고 정적 테스트 픽셀을 인코딩한다. */
+    private fun syntheticPhoto(kind: String): ByteArray {
+        val image = BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB)
+        image.setRGB(0, 0, 0x29ac65)
+        image.setRGB(1, 0, 0x725432)
+        return ByteArrayOutputStream().use {
+            assertTrue(ImageIO.write(image, kind, it))
+            it.toByteArray()
+        }
+    }
+
+    /** 사용자 위치가 아닌 합성 EXIF 표식을 추가해 최종 변환에서 제거되는지 확인한다. */
+    private fun jpegWithMetadata(): ByteArray {
+        val jpeg = syntheticPhoto("jpeg")
+        val metadata = "Exif\u0000\u0000SyntheticLocation".encodeToByteArray()
+        return jpeg.copyOfRange(0, 2) + byteArrayOf(0xff.toByte(), 0xe1.toByte(), 0, (metadata.size + 2).toByte()) + metadata + jpeg.copyOfRange(2, jpeg.size)
+    }
+
+    /** 토큰과 내부 경로를 저장하지 않고 실제 확인·조회 표본을 수집한다. */
+    private fun assetCall(subject: UUID?, suffix: String, input: String? = null, method: String = if (input == null) "GET" else "POST", bearer: String? = subject?.let(::token), media: String = "application/json"): HttpResponse<String> {
+        val uri = URI("http://127.0.0.1:${app.webServer.port}$preparationPath/$suffix")
+        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
+            .method(method, input?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
+        if (bearer != null) request.header("Authorization", "Bearer $bearer")
+        if (input != null) request.header("Content-Type", media)
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        assertFalse(response.body().contains("private-staging") || response.body().contains("private-final") || response.body().contains(signedToken))
+        observations.add(
+            mapOf(
+                "path" to uri.path,
+                "method" to method.lowercase(),
+                "query" to uri.rawQuery,
+                "status" to response.statusCode(),
+                "request" to if (response.statusCode() in setOf(200, 202) && input != null) mapper.readTree(input) else null,
+                "response" to mapper.readTree(response.body()),
+            ),
+        )
+        return response
+    }
+
+    /** 공급자 REST 대역은 지정 버킷의 읽기와 덮어쓰기 없는 쓰기만 허용한다. */
+    private fun serveObject(exchange: HttpExchange) {
+        exchange.use {
+            val path = exchange.requestURI.rawPath.removePrefix("/storage/v1/object/")
+            val method = exchange.requestMethod
+            objectCalls.add(method to path)
+            if (exchange.requestHeaders.getFirst("apikey") != storageKey || exchange.requestURI.rawQuery != null) {
+                respond(exchange, 401, "{}")
+                return
+            }
+            if (onObject.get().invoke(exchange)) return
+            if (method == "GET" && path.startsWith("authenticated/private-")) {
+                val bytes = objects[path.removePrefix("authenticated/")]
+                if (bytes == null) {
+                    respond(exchange, 400, """{"statusCode":"404","error":"NotFound"}""")
+                } else {
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.write(bytes)
+                }
+            } else if (method == "POST" && path.startsWith("private-final/final/") && exchange.requestHeaders.getFirst("x-upsert") == "false") {
+                val bytes = exchange.requestBody.readAllBytes()
+                val existing = objects.putIfAbsent(path, bytes)
+                respond(exchange, if (existing == null) 200 else 409, "{}")
+            } else {
+                respond(exchange, 400, "{}")
+            }
+        }
     }
 
     /** 전용 계정과 기존 SQL의 FK·스키마 제약만 사용한다. */

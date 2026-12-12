@@ -42,6 +42,9 @@ interface UnsplashPhotos {
 interface AssetActorAccess {
     /** 검증된 Auth subject로 초기화된 계정의 식별자를 반환한다. */
     fun require(subject: UUID, lock: Boolean = false): UUID
+
+    /** 백그라운드 작업이 이미 저장된 행위자의 잠금을 획득한다. */
+    fun lockActor(actor: UUID): Boolean
 }
 
 /** 편집기 후보 응답은 공개 표시와 한시적 선택 권한을 전달한다. */

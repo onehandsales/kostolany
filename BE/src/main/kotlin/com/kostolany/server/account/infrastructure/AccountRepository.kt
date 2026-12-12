@@ -17,6 +17,9 @@ class AccountRepository(private val jdbc: JdbcTemplate) {
     /** 검증된 Auth subject에 대응하는 앱 계정을 찾고 필요할 때 비키 잠금을 획득한다. */
     fun find(subject: UUID, lock: Boolean = false): Account? = jdbc.query("SELECT id, account_kind FROM app.app_user WHERE auth_subject=?" + if (lock) " FOR NO KEY UPDATE" else "", { row, _ -> Account(row.getObject("id", UUID::class.java), row.getString("account_kind")) }, subject).singleOrNull()
 
+    /** 인증 주체를 재해석하지 않고 소유자 행의 쓰기 순서를 확보한다. */
+    fun lockActor(actor: UUID): Boolean = jdbc.query("SELECT id FROM app.app_user WHERE id=? FOR NO KEY UPDATE", { _, _ -> true }, actor).isNotEmpty()
+
     /** 프로필의 내부 메타데이터를 응답에 섞지 않고 확정된 전체 snapshot을 읽는다. */
     fun profile(userId: UUID, lock: Boolean = false): ProfileSnapshot? = jdbc.query("SELECT user_id,name,bio,pronouns,photo_asset_id,version,created_at,updated_at FROM app.profile WHERE user_id=?" + if (lock) " FOR NO KEY UPDATE" else "", { row, _ -> profile(row) }, userId).singleOrNull()
 

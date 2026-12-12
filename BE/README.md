@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물일곱 번째 묶음 — 2026-12-12.** [AST-003·007 확인과 준비 상태 조회](../TODO/BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-20261212)에 로컬 사진 검증·임대·최종 저장 복구와 검증 근거를 기록한다. 마감에 따른 임대와 재시도 상한은 [추가 재검토](../TODO/BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-rereview-20261212)를 따른다.
+
 **서비스7 스물여섯 번째 묶음 — 2026-12-12.** [AST-002 사진 자산 준비 결과](../TODO/BACKEND_ASSET_PREPARATION_RESULT.md#asset-preparation-20261212)에 준비 접수·서명 업로드 권한·선택 사용 기록 예약과 실제 연결 전제 조건을 기록한다.
 
 **서비스7 스물다섯 번째 묶음 — 2026-12-12.** [AST-001 Unsplash 사진 후보 결과](../TODO/BACKEND_ASSET_CANDIDATES_RESULT.md#asset-candidates-20261212)에 후보 조회·페이지·선택 토큰과 공급자 격리 검증을 기록한다.
@@ -158,6 +160,8 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.pagination.signing-key` / `APP_PAGINATION_SIGNINGKEY` | 필수, 표준 Base64로 주입한32~64 random bytes. 모든 서버 인스턴스 공유, 기본 키 없음; 교체 시 기존 cursor 재조회 |
 | `app.unsplash.access-key` / `APP_UNSPLASH_ACCESSKEY` | 사진 후보 조회용 서버 비밀. 미설정 시 AST-001은 `503 PROVIDER_NOT_CONFIGURED`를 반환한다. |
 | `app.unsplash.connect-timeout-millis`, `app.unsplash.request-timeout-millis` | 외부 연결과 전체 응답의 기본 예산은 3,000ms와 10,000ms다. `app.unsplash.origin`은 운영에서 `https://api.unsplash.com`으로 고정하고 test 프로필에서만 임시 loopback 대역을 허용한다. |
+| `app.storage-signing.origin/api-key/bucket/final-bucket` | Storage 프로젝트·서버 자격·staging/final 버킷이다. 기본 버킷은 `private-staging`과 `private-final`이다. `test`에서만 loopback 대역을 허용한다. |
+| `app.asset-verification.scheduled` | 자동 로컬 사진 검증을 제어한다. 기본 true이며 Storage가 구성됐을 때 로컬 작업을 가져온다. |
 | `app.onboarding.show-welcome` / `APP_ONBOARDING_SHOWWELCOME` | boolean, true 기본. 가상 시작 단계에 사용하며 최초 저장 후 고정 |
 | `app.onboarding.show-membership` / `APP_ONBOARDING_SHOWMEMBERSHIP` | boolean, true 기본. false 분기도 지원; 구매/혜택 정책이 아님 |
 | `SERVER_ADDRESS/PORT` | loopback/8080 기본. 배포 bind 변경은 별도 환경 설정 |

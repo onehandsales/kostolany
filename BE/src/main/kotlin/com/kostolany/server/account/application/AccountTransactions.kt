@@ -16,6 +16,9 @@ import java.util.UUID
 /** 외부 Auth 조회를 포함하지 않는 계정 초기화와 조회 거래를 소유한다. */
 @Service
 class AccountTransactions(private val repository: AccountRepository, private val readingList: DefaultReadingList) {
+    /** 외부 인증 없이 현재 거래에서 이미 저장된 행위자 행을 잠근다. */
+    fun lockActor(actor: UUID): Boolean = repository.lockActor(actor)
+
     /** 무행과 준비 완료를 구분하며 GET으로 어떤 행도 생성하지 않는다. */
     @Transactional(readOnly = true)
     fun me(subject: UUID, email: String?): MeResponse = response(repository.find(subject), email)

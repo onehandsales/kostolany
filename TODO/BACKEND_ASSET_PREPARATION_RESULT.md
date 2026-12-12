@@ -59,3 +59,5 @@
 - 실제 Spring 경로 80개를 확인했다. 사진 후보·준비 통합 21개 중 재검토용 신규 시험 2개가 통과했다. 실제 HTTP 표본 171개를 OpenAPI와 대조하고 위반 반례 378개를 거절했다. 대표 로컬 준비의 JDBC 조회·쓰기와 Storage 대역 호출도 재현했다. `BE-DOC-001` 및 공통 아키텍처·권한·트랜잭션 규칙을 재확인했다.
 - 직전 233개 실행 입력 중 준비 서비스·DB 실행 헬퍼·통합 시험만 달라졌다. 이번 실행 전후와 현재의 233개 입력이 모두 일치한다. 소스 매니페스트 SHA-256은 `ea114afbd2e65d4f510d32b78dfe30e52384afe69eae8a9e33ebcfcd205265a7`, 재생성한 JAR SHA-256은 `1ed6cb39a9a259e62dbdb6dce9d1b134769069d887e17b0b98d117af88e4f51e`다. 제품 클래스 535개가 컴파일 결과와 바이트 단위로 일치했다. DDL·OpenAPI·Flyway V1~V4는 직전 해시와 일치하고 FE/Web/보관 medium은 보존했다. [재검토 입력·패키지·자원 감사](../BE/build/reports/asset-preparation-stage7/rereview-final-audit.json)
 - 재현 전용 DB 1개와 전체 실행 전용 DB 18개를 모두 종료했다. 최종 사진 시험의 DB 55020·Spring 51630/51633·JWKS 51617·공급자 대역 51618을 포함해 관측한 임시 포트 100개에 리스너가 없었다. 로컬 Docker 컨테이너·볼륨은 각 0개이며 `BE/build/supabase-stage7`을 보존했다. 공급자·FE·기기 실제 연결과 AST-003·007은 D절의 후속 범위를 따른다.
+
+- AST-003·007의 제품 구현과 검증은 [로컬 사진 확인과 준비 상태 조회 결과](BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-20261212)에 기록한다.

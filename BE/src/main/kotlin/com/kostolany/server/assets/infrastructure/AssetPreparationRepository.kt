@@ -22,7 +22,7 @@ data class PreparationProtection(val id: UUID, val active: Boolean, val version:
 data class RecoveryPhoto(val purpose: String, val origin: String, val state: String, val verified: Boolean, val file: AssetPreparationInput.File?, val description: String, val credit: String)
 
 /** 준비 응답과 외부로 노출하지 않을 요청 지문과 staging 위치를 보존한다. */
-data class StoredPreparation(val preparation: AssetPreparation, val fingerprint: ByteArray, val bucket: String?, val path: String?)
+data class StoredPreparation(val preparation: AssetPreparation, val fingerprint: ByteArray, val bucket: String?, val path: String?, val confirmationFingerprint: ByteArray? = null)
 
 /** 준비 접수와 보호 이전에 쓰는 자산 원본을 같은 거래에서 유지한다. */
 @Repository
@@ -31,22 +31,60 @@ class AssetPreparationRepository(private val jdbc: JdbcTemplate, private val map
     fun now(): Instant = checkNotNull(jdbc.queryForObject("SELECT date_trunc('milliseconds',clock_timestamp())", Timestamp::class.java)).toInstant()
 
     /** 본인의 operation 유일 키로 명령 지문과 현재 사진 가용성을 읽는다. */
-    fun find(actor: UUID, operation: UUID, lock: Boolean = false): StoredPreparation? {
+    fun find(actor: UUID, operation: UUID, lock: Boolean = false): StoredPreparation? = select(actor, operation, "p.operation_id", lock)
+
+    /** 준비 식별자로 본인의 현재 준비 및 자산 상태를 함께 읽는다. */
+    fun byId(actor: UUID, id: UUID, lock: Boolean = false): StoredPreparation? = select(actor, id, "p.id", lock)
+
+    /** 서버가 선택한 열과 같은 소유 범위로 두 준비 조회를 수행한다. */
+    private fun select(actor: UUID, id: UUID, key: String, lock: Boolean): StoredPreparation? {
         val lockClause = if (lock) " FOR NO KEY UPDATE OF p" else ""
         return jdbc.query(
             """
             SELECT p.id,p.operation_id,p.confirmation_operation_id,p.asset_id,p.purpose,p.state,p.version,
                    p.error_code,p.next_attempt_at,p.protection_state,p.deadline_at,p.protection_expires_at,
-                   p.request_fingerprint,p.staging_bucket,p.staging_key,a.state AS asset_state,
+                   p.request_fingerprint,p.confirmation_fingerprint,p.staging_bucket,p.staging_key,a.state AS asset_state,
                    a.version AS asset_version,a.origin,a.width,a.height,a.mime_type,a.byte_size,
                    encode(a.sha256,'hex') AS sha256,a.description,a.credit,a.provider_metadata
             FROM app.asset_preparation p JOIN app.asset a ON a.id=p.asset_id
-            WHERE p.actor_id=? AND p.operation_id=?
+            WHERE p.actor_id=? AND $key=?
             """.trimIndent() + lockClause,
             { row, _ -> stored(row) },
             actor,
-            operation,
+            id,
         ).singleOrNull()
+    }
+
+    /** 본인에게 이미 귀속된 확인 명령의 준비 식별자를 조회한다. */
+    fun confirmationTarget(actor: UUID, operation: UUID): UUID? = jdbc.query(
+        "SELECT id FROM app.asset_preparation WHERE actor_id=? AND confirmation_operation_id=?",
+        { row, _ -> row.getObject(1, UUID::class.java) },
+        actor,
+        operation,
+    ).singleOrNull()
+
+    /** 최초 확인의 명령 증거와 검증 가능 시점을 같은 변경으로 저장한다. */
+    fun confirm(current: AssetPreparation, operation: UUID, fingerprint: ByteArray, sha256: ByteArray, now: Instant): AssetPreparation {
+        if (current.version == 9007199254740991L) versionExhausted()
+        val at = Timestamp.from(now)
+        check(
+            jdbc.update(
+                """
+            UPDATE app.asset_preparation
+            SET confirmation_operation_id=?,confirmation_fingerprint=?,declared_sha256=?,
+                state='verifying',next_attempt_at=?,updated_at=?,version=version+1
+            WHERE id=? AND state='awaiting_upload' AND version=?
+                """.trimIndent(),
+                operation,
+                fingerprint,
+                sha256,
+                at,
+                at,
+                current.preparationId,
+                current.version,
+            ) == 1,
+        )
+        return current.copy(confirmationOperationId = operation, state = "verifying", retryAt = now, version = current.version + 1)
     }
 
     /** 다른 계정의 사진은 잠그지 않고 본인의 복구 원본만 지정한 순서로 잠근다. */
@@ -166,10 +204,10 @@ class AssetPreparationRepository(private val jdbc: JdbcTemplate, private val map
             asset, purpose, state, row.getLong("version"),
             availability,
             if (available) metadata(row, asset, purpose) else null,
-            row.getString("error_code"), row.getTimestamp("next_attempt_at")?.toInstant(), row.getString("protection_state"),
+            if (state == "ready" && !available) "ASSET_UNAVAILABLE" else row.getString("error_code"), row.getTimestamp("next_attempt_at")?.toInstant(), row.getString("protection_state"),
             row.getTimestamp("deadline_at").toInstant(), row.getTimestamp("protection_expires_at").toInstant(),
         )
-        return StoredPreparation(snapshot, row.getBytes("request_fingerprint"), row.getString("staging_bucket"), row.getString("staging_key"))
+        return StoredPreparation(snapshot, row.getBytes("request_fingerprint"), row.getString("staging_bucket"), row.getString("staging_key"), row.getBytes("confirmation_fingerprint"))
     }
 
     /** 외부 출처의 식별 자료 중 공개 응답에 허용된 출처만 투영한다. */
