@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물다섯 번째 묶음 — 2026-12-12.** [AST-001 Unsplash 사진 후보 결과](../TODO/BACKEND_ASSET_CANDIDATES_RESULT.md#asset-candidates-20261212)에 후보 조회·페이지·선택 토큰과 공급자 격리 검증을 기록한다.
+
 **서비스7 스물네 번째 묶음 — 2026-12-12.** [CNT-010 편집기 멘션 후보](../TODO/BACKEND_MENTION_RESULT.md#mentions-20261212)에 공개 작가 조회·검색·페이지 및 저장·발행·본문 연결을 기록한다.
 
 **서비스7 스물세 번째 묶음 — 2026-12-11.** 저장된 초안의 발행 확정, 같은 명령 재확인, 초안 종결과 공개 범위는 [CNT-006·007 결과](../TODO/BACKEND_PUBLISH_RESULT.md#publish-20261211)를 따른다.
@@ -152,6 +154,8 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.database.socket-timeout-seconds` / `APP_DATABASE_SOCKETTIMEOUTSECONDS` | JDBC socket 초,40 기본,statement 시간+5초 이상~120 |
 | `app.database.ssl-root-certificate-path` / `APP_DATABASE_SSLROOTCERTIFICATEPATH` | 선택, 읽을 수 있는 CA 파일 경로. 미지정 시 driver 기본 신뢰 설정; 실제 원격 TLS 시험 필요 |
 | `app.pagination.signing-key` / `APP_PAGINATION_SIGNINGKEY` | 필수, 표준 Base64로 주입한32~64 random bytes. 모든 서버 인스턴스 공유, 기본 키 없음; 교체 시 기존 cursor 재조회 |
+| `app.unsplash.access-key` / `APP_UNSPLASH_ACCESSKEY` | 사진 후보 조회용 서버 비밀. 미설정 시 AST-001은 `503 PROVIDER_NOT_CONFIGURED`를 반환한다. |
+| `app.unsplash.connect-timeout-millis`, `app.unsplash.request-timeout-millis` | 외부 연결과 전체 응답의 기본 예산은 3,000ms와 10,000ms다. `app.unsplash.origin`은 운영에서 `https://api.unsplash.com`으로 고정하고 test 프로필에서만 임시 loopback 대역을 허용한다. |
 | `app.onboarding.show-welcome` / `APP_ONBOARDING_SHOWWELCOME` | boolean, true 기본. 가상 시작 단계에 사용하며 최초 저장 후 고정 |
 | `app.onboarding.show-membership` / `APP_ONBOARDING_SHOWMEMBERSHIP` | boolean, true 기본. false 분기도 지원; 구매/혜택 정책이 아님 |
 | `SERVER_ADDRESS/PORT` | loopback/8080 기본. 배포 bind 변경은 별도 환경 설정 |

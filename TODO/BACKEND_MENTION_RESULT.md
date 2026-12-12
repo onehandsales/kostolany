@@ -81,3 +81,5 @@
 - 전체 실행 대비 검사 입력 219개 중 초안 통합 시험 파일 하나가 달라졌다. 제품 코드·DDL·OpenAPI는 전체 검증본과 일치한다. `bootJar`는 `UP-TO-DATE`이고 기존 JAR SHA-256·제품 클래스 492개·V1~V4를 바이트 단위로 대조했다. 이번 입력 매니페스트 SHA-256은 `5b132a1ec717d7bfe250a7b0e16d1a41f97feb37899e766c8bc1f0fd41df9687`이다.
 - 같은 Corretto·Gradle Wrapper·로컬 Docker 소켓과 고정 PostgreSQL을 사용했다. 계정 시험은 DB 55000·Spring 61630·Auth/JWKS 61615, 콘텐츠 시험은 DB 55001·Spring 61907·JWKS 61900을 loopback으로 사용했다. 전용 DB 2개를 종료했고 컨테이너·볼륨·관측 포트 리스너는 각각 0이었다. `BE/build/supabase-stage7`을 보존했다. [이번 실행 감사](../BE/build/reports/mention-stage7/rereview-01/audit.json)
 - 실제 카탈로그 규모의 비용과 공통 분산 호출량 제한·429는 운영 검증 항목으로 남긴다. [계정 운영 경계](BACKEND_ACCOUNT_RESULT.md#account-final-review)
+
+다음 묶음의 사진 후보 조회와 공급자 격리 검증은 [AST-001 결과](BACKEND_ASSET_CANDIDATES_RESULT.md#asset-candidates-20261212)를 따른다.

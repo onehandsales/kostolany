@@ -1,4 +1,4 @@
-// 실제 초안·발행·멘션 HTTP 표본을 기존 OpenAPI에 대조한다.
+// 실제 초안·발행·멘션·사진 후보 HTTP 표본을 기존 OpenAPI에 대조한다.
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
@@ -90,6 +90,13 @@ for (const sample of samples) {
     const [candidate] = sample.response.items;
     const {handle, ...missingHandle} = candidate;
     for (const variant of [missingHandle, {...candidate, handle: ''}, {...candidate, writerId: null}, {...candidate, photoAssetId: 1}, {...candidate, email: 'synthetic@example.test'}]) {
+      rejects(response, {...sample.response, items: [variant]});
+    }
+  }
+  if (template === '/v1/assets/image-candidates' && sample.response.items.length) {
+    const [candidate] = sample.response.items;
+    const {selectionToken, ...missingToken} = candidate;
+    for (const variant of [missingToken, {...candidate, width: 0}, {...candidate, previewUrl: 'http://example.test/photo'}, {...candidate, selectionExpiresAt: null}, {...candidate, downloadLocation: 'https://example.test'}]) {
       rejects(response, {...sample.response, items: [variant]});
     }
   }

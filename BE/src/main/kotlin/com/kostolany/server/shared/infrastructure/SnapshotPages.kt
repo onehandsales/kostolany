@@ -14,8 +14,6 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.Base64
 import java.util.UUID
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 /** 모든 서버가 공유하는 페이지 서명 키를 환경에서 주입하며 기본 비밀값을 만들지 않는다. */
 @ConfigurationProperties("app.pagination", ignoreUnknownFields = false)
 class PaginationProperties(val signingKey: String? = null) {
@@ -34,8 +32,7 @@ class PaginationProperties(val signingKey: String? = null) {
 /** 후보 digest와 문맥·마지막 키를 HMAC으로 결속하며 페이지 사이 거래를 보유하지 않는다. */
 @Component
 class SnapshotPages(settings: PaginationProperties, private val mapper: ObjectMapper) {
-    private val key = settings.key()
-    private val encoder = Base64.getUrlEncoder().withoutPadding()
+    private val tokens = HmacTokens(settings.key(), "cursor-v1")
 
     /** 고정 후보 순서와 관련 원본 근거를 계산하고 변동된 페이지는 재조회를 요구한다. */
     fun <T> page(input: PageInput, context: String, candidates: List<PageCandidate<T>>, scope: Any): PageResult<T> {
@@ -98,21 +95,12 @@ class SnapshotPages(settings: PaginationProperties, private val mapper: ObjectMa
     private fun hash(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** payload는 해시와 마지막 식별자만 담고 용도 구분을 MAC에 포함한다. */
-    private fun encode(values: List<String>): String {
-        val payload = encoder.encodeToString(mapper.writeValueAsBytes(values))
-        return payload + "." + encoder.encodeToString(mac(payload))
-    }
+    private fun encode(values: List<String>): String = tokens.seal(mapper.writeValueAsBytes(values))
 
     /** 서명을 먼저 확인한 후에만 제한된 payload를 해석한다. */
     private fun decode(token: String, onInvalid: () -> Nothing = ::invalid): List<String> {
         try {
-            if (token.length > 2048) onInvalid()
-            val parts = token.split('.')
-            if (parts.size != 2) onInvalid()
-            val signature = Base64.getUrlDecoder().decode(parts[1])
-            if (!MessageDigest.isEqual(mac(parts[0]), signature) || encoder.encodeToString(signature) != parts[1]) onInvalid()
-            val bytes = Base64.getUrlDecoder().decode(parts[0])
-            if (encoder.encodeToString(bytes) != parts[0]) onInvalid()
+            val bytes = tokens.open(token, 2048) ?: onInvalid()
             val node = mapper.readTree(bytes)
             if (!node.isArray || node.size() != 3 || node.any { !it.isTextual }) onInvalid()
             return node.map { it.asText() }
@@ -121,12 +109,6 @@ class SnapshotPages(settings: PaginationProperties, private val mapper: ObjectMa
         } catch (_: com.fasterxml.jackson.core.JacksonException) {
             onInvalid()
         }
-    }
-
-    /** 요청마다 독립 MAC 객체를 사용하여 동시 조회 간 내부 상태가 섞이지 않게 한다. */
-    private fun mac(payload: String): ByteArray = Mac.getInstance("HmacSHA256").run {
-        init(SecretKeySpec(key, "HmacSHA256"))
-        doFinal(("cursor-v1:" + payload).toByteArray())
     }
 
     /** cursor 원문을 출력하지 않고 형식·서명·문맥 불일치를 같은 오류로 거절한다. */

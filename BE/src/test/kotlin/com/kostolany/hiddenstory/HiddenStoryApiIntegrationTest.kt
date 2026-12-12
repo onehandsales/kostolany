@@ -406,9 +406,10 @@ class HiddenStoryApiIntegrationTest {
             "GET" to "/v1/publishing/topics",
             "GET" to "/v1/me/publishing/publications",
             "GET" to "/v1/mention-candidates",
+            "GET" to "/v1/assets/image-candidates",
         )
         assertEquals(expected + contentMappings, mappings.toSet())
-        assertEquals(28, mappings.size)
+        assertEquals(29, mappings.size)
         val f = hiddenFixture()
         val path = hiddenPath(f.story)
         val good = hiddenInput(f.scope, 0, true)

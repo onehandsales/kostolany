@@ -9,6 +9,7 @@ import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
 import com.kostolany.server.shared.application.VerifiedIdentity
 import com.kostolany.server.shared.infrastructure.AuthProperties
+import com.kostolany.server.shared.infrastructure.LimitedHttpBody
 import jakarta.annotation.PreDestroy
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.beans.factory.ObjectProvider
@@ -17,17 +18,12 @@ import org.springframework.core.env.Environment
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
-import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.nio.ByteBuffer
 import java.time.Duration
 import java.util.UUID
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionStage
-import java.util.concurrent.Flow
 import java.util.concurrent.TimeUnit
 
 /** 현재 사용자 조회용 공개 프로젝트 키만 받고 실제 비밀값은 문자열 표현에 넣지 않는다. */
@@ -64,7 +60,7 @@ class CurrentAuthUserAdapter(
         check((SecurityContextHolder.getContext().authentication?.principal as? VerifiedIdentity)?.authSubject == subject) { "Verified request identity required" }
         val authorization = requests.getObject().getHeader("Authorization")
         val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMillis(auth.readTimeoutMillis)).header("Authorization", authorization).header("apikey", properties.publishableKey).header("Accept", "application/json").GET().build()
-        val future = client.sendAsync(request, HttpResponse.BodyHandler { LimitedAuthBody() })
+        val future = client.sendAsync(request, HttpResponse.BodyHandler { LimitedHttpBody(1048576) })
         try {
             val response = future.get(auth.readTimeoutMillis, TimeUnit.MILLISECONDS)
             if (response.statusCode() == 401 || response.statusCode() == 403) throw ApiFailure(HttpStatus.UNAUTHORIZED, "AUTH_INVALID", "인증 정보를 확인해 주세요.", RetryHint.REAUTHENTICATE)
@@ -95,46 +91,5 @@ class CurrentAuthUserAdapter(
     @PreDestroy
     fun close() {
         client.shutdownNow()
-    }
-}
-
-/** 공급자 확장 JSON을 허용하되 메모리와 전체 HTTP 대기 한도를 제한한다. */
-private class LimitedAuthBody : HttpResponse.BodySubscriber<ByteArray> {
-    private val result = CompletableFuture<ByteArray>()
-    private val bytes = ByteArrayOutputStream()
-    private lateinit var subscription: Flow.Subscription
-
-    /** 응답 수집 완료와 실패를 HTTP future에 전달한다. */
-    override fun getBody(): CompletionStage<ByteArray> = result
-
-    /** 다음 묶음을 하나씩 받아 무제한 buffering을 막는다. */
-    override fun onSubscribe(value: Flow.Subscription) {
-        subscription = value
-        subscription.request(1)
-    }
-
-    /** 사용자 응답이 1MiB를 넘으면 즉시 수집을 중단한다. */
-    override fun onNext(items: List<ByteBuffer>) {
-        if (bytes.size().toLong() + items.sumOf { it.remaining().toLong() } > 1048576) {
-            subscription.cancel()
-            result.completeExceptionally(IllegalStateException("Auth response size exceeded"))
-            return
-        }
-        items.forEach { buffer ->
-            val chunk = ByteArray(buffer.remaining())
-            buffer.get(chunk)
-            bytes.write(chunk)
-        }
-        subscription.request(1)
-    }
-
-    /** 네트워크 원인을 공개 메시지에 포함하지 않고 상위 adapter로 전달한다. */
-    override fun onError(failure: Throwable) {
-        result.completeExceptionally(failure)
-    }
-
-    /** 완성된 bytes만 파서에 전달한다. */
-    override fun onComplete() {
-        result.complete(bytes.toByteArray())
     }
 }
