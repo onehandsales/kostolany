@@ -30,7 +30,8 @@ for (const sample of samples) {
   const preparationBase = '/v1/me/asset-preparations';
   const [preparationId, preparationAction] = sample.path.startsWith(preparationBase + '/') ? sample.path.slice(preparationBase.length + 1).split('/') : [];
   const assetMatch = /^\/v1\/assets\/([^/]+)\/access$/.exec(sample.path);
-  const template = assetMatch ? '/v1/assets/{assetId}/access' : preparationId !== undefined
+  const holdMatch = /^\/v1\/me\/asset-holds\/([^/]+)$/.exec(sample.path);
+  const template = holdMatch ? '/v1/me/asset-holds/{holdId}' : assetMatch ? '/v1/assets/{assetId}/access' : preparationId !== undefined
     ? preparationBase + '/{preparationId}' + (preparationAction ? '/confirmation' : '')
     : actualId === undefined ? sample.path : base + '/{draftId}' + (action ? '/publications' : '') + (checkedOperation ? '/{operationId}' : '');
   const operation = document.paths[template][sample.method];
@@ -66,7 +67,11 @@ for (const sample of samples) {
     validate(schema, sample.request);
     const {operationId, ...missingId} = sample.request;
     rejects(schema, missingId);
-    if (template === '/v1/me/asset-preparations') {
+    if (holdMatch) {
+      rejects(schema, {...sample.request, expectedVersion: -1});
+      rejects(schema, {...sample.request, assetIds: [operationId, operationId]});
+      rejects(schema, {...sample.request, assetIds: [null]});
+    } else if (template === '/v1/me/asset-preparations') {
       rejects(schema, {...sample.request, bucket: 'wrong-bucket'});
       rejects(schema, {...sample.request, ...(sample.request.file ? {selectionToken: 'fixture'} : {file: {}})});
       rejects(schema, {...sample.request, recoveryOfAssetId: null});
@@ -140,6 +145,37 @@ for (const sample of samples) {
     }
   }
   if (assetMatch) validateAssetAccess(sample, response, operation, assetMatch[1], query);
+  if (holdMatch) validateHold(sample, response, operation, holdMatch[1]);
+}
+
+// 보유 세대와 명령 적용 세대를 대조하고 종결 집합의 반례를 거절한다.
+function validateHold(sample, schema, operation, id) {
+  const {operationId, appliedVersion, replayed, current} = sample.response;
+  validate(operation.parameters.find(p => p.in === 'path').schema, id);
+  for (const {name, schema: headerSchema} of operation.parameters.filter(p => p.in === 'header')) {
+    const value = sample.headers[name];
+    if (!Array.isArray(value) || value.length !== 1) throw new Error('Invalid successful hold header');
+    validate(headerSchema, value[0]);
+  }
+  const expectedOperation = sample.request?.operationId ?? sample.headers['Idempotency-Key'][0];
+  if (current.holdId !== id.toLowerCase() || operationId !== expectedOperation.toLowerCase() ||
+    (replayed ? appliedVersion > current.version : appliedVersion !== current.version) || !validHoldState(current)) throw new Error('Hold result mismatch');
+  if (sample.method === 'delete' && current.state === 'active') throw new Error('Release returned active hold');
+  if (sample.method === 'put' && !replayed) {
+    const requested = sample.request.assetIds.map(value => value.toLowerCase()).sort();
+    if (current.state !== 'active' || current.editingSessionId !== sample.request.editingSessionId.toLowerCase() ||
+      current.purpose !== sample.request.purpose || JSON.stringify(requested) !== JSON.stringify(current.assetIds) ||
+      Date.parse(current.expiresAt) - Date.parse(current.updatedAt) !== 30 * 86400000) throw new Error('Put hold result mismatch');
+  }
+  rejects(schema, {...sample.response, appliedVersion: 0});
+  rejects(schema, {...sample.response, current: {...current, state: 'closed'}});
+  rejects(schema, {...sample.response, current: {...current, expiresAt: null}});
+  rejectsVerdict(validHoldState({...current, state: 'expired', assetIds: [current.holdId]}));
+}
+
+// 종결 세대의 항목은 비어 있으며 활성 집합은 정규 순서로 반환된다.
+function validHoldState(hold) {
+  return hold.state === 'active' ? hold.assetIds.every((id, index) => index === 0 || hold.assetIds[index - 1] < id) : hold.assetIds.length === 0;
 }
 
 // 사진 응답의 문맥과 읽기 권한 분기를 실제 표본 및 위반 반례로 확인한다.

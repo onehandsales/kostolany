@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물아홉 번째 묶음 — 2026-12-13.** [AST-005·006 편집 사진 임시 보유](../TODO/BACKEND_ASSET_HOLD_RESULT.md#asset-hold-20261213)에 CAS 갱신, 명시 해제, 요청 시 만료와 참조 보호 검증을 기록한다. 해제 대상의 404 판정과 커밋 재시도는 [추가 재검토](../TODO/BACKEND_ASSET_HOLD_RESULT.md#asset-hold-review-20261213)를 따른다.
+
 **서비스7 스물여덟 번째 묶음 — 2026-12-13.** [AST-004 사진 읽기 권한](../TODO/BACKEND_ASSET_ACCESS_RESULT.md#asset-access-20261213)에 문맥별 접근, 60초 읽기 서명과 철회 경합을 기록한다. 출처 검증 보완과 최종 검사는 [추가 재검토](../TODO/BACKEND_ASSET_ACCESS_RESULT.md#asset-access-rereview-20261213)를 따른다.
 
 **서비스7 스물일곱 번째 묶음 — 2026-12-12.** [AST-003·007 확인과 준비 상태 조회](../TODO/BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-20261212)에 로컬 사진 검증·임대·최종 저장 복구와 검증 근거를 기록한다. 마감에 따른 임대와 재시도 상한은 [추가 재검토](../TODO/BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-rereview-20261212)를 따른다.

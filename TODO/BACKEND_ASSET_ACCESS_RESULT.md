@@ -71,6 +71,8 @@ FE adapter의 조회와 캐시 키는 계정/guest, `assetId`, `context`, `conte
 
 ## E. 추가 재검토와 커밋 인계
 
+후속 구현과 실행 근거는 [AST-005·006 편집 사진 임시 보유](BACKEND_ASSET_HOLD_RESULT.md#asset-hold-20261213)에 기록한다.
+
 2026-12-13 UTC에 `743850da578dfef558d2ac9be912d32065682598`에서 다시 확인했다. 스테이징은 비어 있었고 앞선 전체 실행의 입력 240개가 현재 파일과 일치했다. 함께 발견한 미추적 `.vscode/settings.json`은 작업 범위 밖의 변경으로 보존했다.
 
 - API-SEC-001·API-COMPAT-001 및 DB-AST-01을 대조했다. 기존 JSON 제약은 허용 키와 크기를 검사하며 각 값의 타입이나 링크는 앱에서 확인한다. 사진 주소가 정상이더라도 저장된 `photographerUrl`이 HTTP이면 AST-004가 200을 반환하는 결함을 전용 DB에서 재현했다. `rereview-reproduce-01`의 실제 HTTP 시험은 UTC 00:20:48~00:21:48에 실행해 종료 코드 1이었다. AST-004에서 500 대신 200을 관측했고 실제 응답을 받은 OpenAPI 검사도 해당 URL을 거절했다.

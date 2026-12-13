@@ -2274,6 +2274,735 @@ class ImageCandidatesIntegrationTest {
         }
     }
 
+    /** 새 명령만 집합과 기한을 변경하며 재전송은 현재 집합을 반환한다. */
+    @Test
+    fun holdPutCreatesRenewsAndReplaysCurrentSet() {
+        val (subject, actor) = member()
+        val (firstPreparation, first) = readyForRead(subject)
+        val (secondPreparation, second) = readyForRead(subject)
+        val sorted = listOf(first, second).sortedBy(UUID::toString)
+        val prepVersions = listOf(firstPreparation, secondPreparation).map { preparationVersion(it) }
+        val external = holdExternalCounts()
+        val id = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        val input = holdBody(session, 0, sorted.reversed())
+        val created = success(holdCall(subject, id, "PUT", input.toString()), 200)
+        assertEquals(1L, created["appliedVersion"].asLong())
+        assertFalse(created["replayed"].asBoolean())
+        assertEquals(sorted.map(UUID::toString), created["current"]["assetIds"].map { it.asText() })
+        assertEquals("active", created["current"]["state"].asText())
+        assertEquals(2, holdItems(id))
+        assertEquals(prepVersions.map { it + 1 }, listOf(firstPreparation, secondPreparation).map { preparationVersion(it) })
+        assertEquals(listOf("transferred", "transferred"), sql.queryForList("SELECT protection_state FROM app.asset_preparation WHERE asset_id IN (?,?)", String::class.java, first, second))
+
+        val reordered = input.deepCopy()
+        reordered.putArray("assetIds").also { array -> sorted.forEach { array.add(it.toString()) } }
+        val replay = success(holdCall(subject, id, "PUT", reordered.toString()), 200)
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(created["current"], replay["current"])
+        assertEquals(1, holdReceipts(actor, id))
+        expect(holdCall(subject, id, "PUT", input.deepCopy().put("expectedVersion", 1).toString()), 409, "OPERATION_CONFLICT", "none")
+        expect(holdCall(subject, id, "PUT", holdBody(session, 0, sorted).toString()), 409, "VERSION_CONFLICT", "reload")
+
+        val renewed = success(holdCall(subject, id, "PUT", holdBody(session, 1, sorted).toString()), 200)
+        assertEquals(2, renewed["current"]["version"].asInt())
+        val empty = success(holdCall(subject, id, "PUT", holdBody(session, 2).toString()), 200)
+        assertEquals(3, empty["current"]["version"].asInt())
+        assertEquals(0, holdItems(id))
+        val old = success(holdCall(subject, id, "PUT", input.toString()), 200)
+        assertEquals(1, old["appliedVersion"].asInt())
+        assertTrue(old["replayed"].asBoolean())
+        assertEquals(empty["current"], old["current"])
+        assertEquals(3, holdReceipts(actor, id))
+        assertEquals(prepVersions.map { it + 1 }, listOf(firstPreparation, secondPreparation).map { preparationVersion(it) })
+        assertEquals(external, holdExternalCounts())
+    }
+
+    /** 명령 입력과 자산 소유 범위를 확인하며 기존 보유에는 실패 효과가 남지 않는다. */
+    @Test
+    fun holdPutRejectsWrongOwnersScopeAndInputs() {
+        val (subject, actor) = member()
+        val (other, otherActor) = member()
+        val (preparation, asset) = readyForRead(subject)
+        val (_, profileAsset) = readyForRead(subject, "profile")
+        val foreign = insertVerifiedPhoto(otherActor, "ready")
+        val pending = UUID.randomUUID()
+        sql.update("INSERT INTO app.asset(id,uploader_id,purpose,origin) VALUES (?,?,'editor','library')", pending, actor)
+        val unavailable = insertVerifiedPhoto(actor, "deleted")
+        val deleting = insertVerifiedPhoto(actor, "ready")
+        sql.update("UPDATE app.asset SET state='deleting',delete_token=?,delete_lease_until=clock_timestamp()+interval '30 seconds' WHERE id=?", UUID.randomUUID(), deleting)
+        val hold = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        val input = holdBody(session, 0, listOf(asset))
+        val external = holdExternalCounts()
+        expect(holdCall(null, hold, "PUT", input.toString()), 401, "AUTH_REQUIRED")
+        expect(holdCall(subject, hold, "PUT", input.toString(), bearer = "invalid"), 401, "AUTH_INVALID")
+        expect(holdCall(UUID.randomUUID(), hold, "PUT", input.toString()), 409, "ACCOUNT_NOT_INITIALIZED")
+        expect(holdCall(subject, "bad", "PUT", input.toString()), 400, "VALIDATION_FAILED")
+        expect(holdCall(subject, hold, "PUT", input.toString(), suffix = "?state=active"), 400, "VALIDATION_FAILED")
+        expect(holdCall(subject, hold, "PUT", input.toString(), media = "text/plain"), 415, "UNSUPPORTED_MEDIA_TYPE")
+        expect(holdCall(subject, hold, "PUT", " ".repeat(65537)), 413, "PAYLOAD_TOO_LARGE")
+        val badBodies = listOf(
+            input.deepCopy().also { it.remove("expectedVersion") }, input.deepCopy().putNull("expectedVersion"), input.deepCopy().put("expectedVersion", 9007199254740992L),
+            input.deepCopy().put("expectedVersion", "0"), input.deepCopy().put("expectedVersion", -1), input.deepCopy().put("ownerId", actor.toString()),
+            input.deepCopy().put("purpose", "story"), input.deepCopy().putNull("assetIds"), input.deepCopy().also { it.putArray("assetIds").addNull() },
+            holdBody(session, 0, listOf(asset, asset)), holdBody(session, 0, List(1001) { UUID.randomUUID() }),
+        )
+        for (body in badBodies) expect(holdCall(subject, hold, "PUT", body.toString()), 400, "VALIDATION_FAILED")
+        expect(holdCall(subject, hold, "PUT", input.toString().dropLast(1) + ",\"purpose\":\"editor\"}"), 400, "VALIDATION_FAILED")
+        assertEquals(0, holdReceipts(actor, hold))
+        val initial = success(holdCall(subject, hold, "PUT", input.toString()), 200)["current"]
+        val before = readState(asset, preparation)
+        expect(holdCall(other, hold, "PUT", holdBody(session, 1).toString()), 404, "RESOURCE_NOT_FOUND")
+        expect(holdCall(subject, hold, "PUT", holdBody(UUID.randomUUID(), 1).toString()), 400, "VALIDATION_FAILED")
+        expect(holdCall(subject, hold, "PUT", holdBody(session, 1, purpose = "profile").toString()), 400, "VALIDATION_FAILED")
+        for (bad in listOf(foreign, profileAsset, pending, deleting, unavailable, UUID.randomUUID())) {
+            expect(holdCall(subject, hold, "PUT", holdBody(session, 1, listOf(asset, bad)).toString()), 409, "ASSET_NOT_ATTACHABLE", "reload")
+        }
+        assertEquals(initial, success(holdCall(subject, hold, "PUT", input.toString()), 200)["current"])
+        assertEquals(1, holdReceipts(actor, hold))
+        assertEquals(1, holdItems(hold))
+        assertEquals(before, readState(asset, preparation))
+        assertEquals(external, holdExternalCounts())
+    }
+
+    /** 해제 중에도 다른 보유와 초안·발행·프로필의 확정 참조를 보존한다. */
+    @Test
+    fun holdReleasePreservesTerminalHistoryAndCommittedReferences() {
+        val (subject, actor) = member()
+        val (other, _) = member()
+        val (_, asset) = readyForRead(subject)
+        val (_, avatar) = readyForRead(subject, "profile")
+        val external = holdExternalCounts()
+        val (id, second, profile, draft) = List(4) { UUID.randomUUID() }
+        val session = UUID.randomUUID()
+        val put = holdBody(session, 0, listOf(asset))
+        val initial = success(holdCall(subject, id, "PUT", put.toString()), 200)["current"]
+        success(holdCall(subject, second, "PUT", holdBody(UUID.randomUUID(), 0, listOf(asset)).toString()), 200)
+        success(holdCall(subject, profile, "PUT", holdBody(session, 0, listOf(avatar), "profile").toString()), 200)
+        val draftSave = readDraftCommand(asset, 0)
+        success(readApp("/v1/me/drafts/$draft", subject, "PUT", draftSave.toString()), 200)
+        saveReadProfile(subject, 1, avatar)
+
+        val operation = UUID.randomUUID()
+        val headers = releaseHeaders(operation, 1)
+        for (invalid in listOf(
+            emptyList(),
+            headers.take(1),
+            headers.drop(1),
+            headers + headers.first(),
+            headers + headers.last(),
+            listOf(headers.last(), "Idempotency-Key" to "invalid"),
+        ) + listOf("1", "*", "W/\"1\"", "\"0\"", "\"01\"", "\"9007199254740992\"", "\"1\", \"2\"").map { listOf(headers.first(), "If-Match" to it) }) {
+            expect(holdCall(subject, id, "DELETE", headers = invalid), 400, "VALIDATION_FAILED")
+        }
+        expect(holdCall(subject, id, "DELETE", "{}", headers), 400, "VALIDATION_FAILED")
+        expect(holdCall(subject, id, "DELETE", headers = headers, suffix = "?assetId=$asset"), 400, "VALIDATION_FAILED")
+        expect(holdDelete(other, id, 1), 404, "RESOURCE_NOT_FOUND")
+        expect(holdDelete(subject, UUID.randomUUID(), 1), 404, "RESOURCE_NOT_FOUND")
+        expect(holdDelete(subject, id, 2), 409, "VERSION_CONFLICT", "reload")
+        assertEquals(1, holdReceipts(actor, id))
+        val release = success(holdDelete(subject, id, 1, operation), 200)
+        val terminal = release["current"]
+        assertEquals("released", terminal["state"].asText())
+        assertEquals(2, release["appliedVersion"].asInt())
+        assertEquals(initial["expiresAt"], terminal["expiresAt"])
+        assertEquals(0, holdItems(id))
+        assertEquals(1, holdItems(second))
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=? AND asset_id=?", Int::class.java, draft, asset))
+        assertEquals(terminal, success(holdDelete(subject, id, 1, operation), 200).also { assertTrue(it["replayed"].asBoolean()) }["current"])
+        expect(holdDelete(subject, UUID.randomUUID(), 1, operation), 404, "RESOURCE_NOT_FOUND")
+        expect(holdDelete(subject, second, 1, operation), 409, "OPERATION_CONFLICT", "none")
+        expect(holdDelete(subject, id, 2, operation), 409, "OPERATION_CONFLICT", "none")
+        assertEquals(terminal, success(holdDelete(subject, id, 2), 200).also { assertFalse(it["replayed"].asBoolean()) }["current"])
+        assertEquals(terminal, success(holdCall(subject, id, "PUT", put.toString()), 200)["current"])
+        expect(holdCall(subject, id, "PUT", holdBody(session, 2).toString()), 409, "HOLD_RELEASED", "none")
+        assertEquals(1, holdItems(second))
+
+        val publish = draftSave.deepCopy().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", 1)
+        val result = success(readApp("/v1/me/drafts/$draft/publications", subject, "POST", publish.toString()), 201)
+        val revision = UUID.fromString(result["revisionId"].asText())
+        success(holdDelete(subject, second, 1), 200)
+        success(holdDelete(subject, profile, 1), 200)
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE revision_id=? AND asset_id=?", Int::class.java, revision, asset))
+        assertEquals(avatar, sql.queryForObject("SELECT photo_asset_id FROM app.profile WHERE user_id=?", UUID::class.java, actor))
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.asset WHERE id IN (?,?) AND state='ready'", Int::class.java, asset, avatar))
+        assertEquals(external, holdExternalCounts())
+    }
+
+    /** 만료 후의 충돌은 종결을 커밋하며 포화 버전에서는 보호가 남는다. */
+    @Test
+    fun holdExpiryPersistsEvenWhenTheRequestedCommandConflicts() {
+        val (subject, actor) = member()
+        val (_, asset) = readyForRead(subject)
+        val external = holdExternalCounts()
+        val (renew, release, exhausted) = List(3) { UUID.randomUUID() }
+        val session = UUID.randomUUID()
+        val original = holdBody(session, 0, listOf(asset))
+        for (id in listOf(renew, release, exhausted)) {
+            success(holdCall(subject, id, "PUT", original.deepCopy().put("operationId", UUID.randomUUID().toString()).toString()), 200)
+            moveHoldExpiry(id)
+        }
+        expect(holdCall(subject, renew, "PUT", holdBody(session, 1, listOf(asset)).toString()), 409, "HOLD_EXPIRED", "reload")
+        expect(holdDelete(subject, release, 1), 409, "VERSION_CONFLICT", "reload")
+        assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.asset_hold WHERE id IN (?,?) AND state='expired' AND version=2 AND expired_at>=expires_at", Int::class.java, renew, release))
+        for (id in listOf(renew, release)) {
+            assertEquals(1, holdReceipts(actor, id))
+            assertEquals(0, holdItems(id))
+        }
+        val terminal = success(holdDelete(subject, release, 2), 200)
+        assertEquals("expired", terminal["current"]["state"].asText())
+        assertEquals(2, terminal["appliedVersion"].asInt())
+        val operation = sql.queryForObject("SELECT operation_id FROM app.command_receipt WHERE target_id=? AND command_kind='assets.hold.put'", UUID::class.java, renew)
+        val replay = success(holdCall(subject, renew, "PUT", original.deepCopy().put("operationId", operation.toString()).toString()), 200)
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(1, replay["appliedVersion"].asInt())
+        assertEquals("expired", replay["current"]["state"].asText())
+        assertEquals(2, replay["current"]["version"].asInt())
+
+        val maximum = 9007199254740991L
+        sql.update("UPDATE app.asset_hold SET version=? WHERE id=?", maximum, exhausted)
+        expect(holdCall(subject, exhausted, "PUT", holdBody(session, maximum, listOf(asset)).toString()), 409, "VERSION_EXHAUSTED", "none")
+        expect(holdDelete(subject, exhausted, maximum), 409, "VERSION_EXHAUSTED", "none")
+        assertEquals(1, holdItems(exhausted))
+        assertEquals(1, holdReceipts(actor, exhausted))
+        assertEquals("active", sql.queryForObject("SELECT state FROM app.asset_hold WHERE id=?", String::class.java, exhausted))
+        assertEquals(external, holdExternalCounts())
+    }
+
+    /** 같은 명령 UUID를 사용해도 계정과 보유 명령의 종류별로 결과가 분리된다. */
+    @Test
+    fun holdReceiptsAreIsolatedByActorAndCommandKind() {
+        val (firstSubject, firstActor) = member()
+        val (secondSubject, secondActor) = member()
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val input = holdBody(UUID.randomUUID(), 0, operation = operation).toString()
+
+        for ((subject, id) in listOf(firstSubject to first, secondSubject to second)) {
+            val put = success(holdCall(subject, id, "PUT", input), 200)
+            assertFalse(put["replayed"].asBoolean())
+            val release = success(holdDelete(subject, id, 1, operation), 200)
+            assertFalse(release["replayed"].asBoolean())
+            assertEquals(2, release["appliedVersion"].asInt())
+            val replay = success(holdCall(subject, id, "PUT", input), 200)
+            assertTrue(replay["replayed"].asBoolean())
+            assertEquals(1, replay["appliedVersion"].asInt())
+            assertEquals(release["current"], replay["current"])
+        }
+        expect(holdDelete(firstSubject, second, 1, operation), 404, "RESOURCE_NOT_FOUND")
+        expect(holdDelete(secondSubject, first, 1, operation), 404, "RESOURCE_NOT_FOUND")
+        assertEquals(2, holdReceipts(firstActor, first))
+        assertEquals(2, holdReceipts(secondActor, second))
+    }
+
+    /** 해제 커밋의 직렬화 오류는 한 번만 재시도하며 한도 소진 시 보유를 유지한다. */
+    @Test
+    fun holdReleaseRetriesCommitSerializationWithinBudget() {
+        val (subject, actor) = member()
+        val (_, asset) = readyForRead(subject)
+        val id = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val exhausted = UUID.randomUUID()
+        val initial = success(holdCall(subject, id, "PUT", holdBody(UUID.randomUUID(), 0, listOf(asset)).toString()), 200)["current"]
+        try {
+            admin(
+                """
+                CREATE SEQUENCE foundation_fixture.hold_release_attempt;
+                GRANT USAGE, SELECT ON foundation_fixture.hold_release_attempt TO foundation_runtime;
+                CREATE FUNCTION foundation_fixture.retry_hold_release() RETURNS trigger LANGUAGE plpgsql AS $$
+                DECLARE attempt bigint;
+                BEGIN
+                    attempt := nextval('foundation_fixture.hold_release_attempt');
+                    IF NEW.operation_id='$exhausted' OR attempt=3 THEN
+                        RAISE EXCEPTION USING ERRCODE='40001', MESSAGE='synthetic release commit retry';
+                    END IF;
+                    RETURN NEW;
+                END; $$;
+                CREATE CONSTRAINT TRIGGER retry_hold_release AFTER INSERT ON app.command_receipt
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.target_id='$id' AND NEW.command_kind='assets.hold.release')
+                EXECUTE FUNCTION foundation_fixture.retry_hold_release()
+                """.trimIndent(),
+            )
+            expect(holdDelete(subject, id, 1, exhausted), 503, "WRITE_RETRY_REQUIRED", "sameOperation")
+            assertEquals(2L, sql.queryForObject("SELECT last_value FROM foundation_fixture.hold_release_attempt", Long::class.java))
+            assertEquals(1, holdItems(id))
+            assertEquals(1, holdReceipts(actor, id))
+            assertEquals(1, sql.queryForObject("SELECT version FROM app.asset_hold WHERE id=?", Int::class.java, id))
+            val released = success(holdDelete(subject, id, 1, operation), 200)
+            assertEquals("released", released["current"]["state"].asText())
+            assertEquals(initial["expiresAt"], released["current"]["expiresAt"])
+            assertEquals(2, released["appliedVersion"].asInt())
+            assertTrue(success(holdDelete(subject, id, 1, operation), 200)["replayed"].asBoolean())
+            assertEquals(4L, sql.queryForObject("SELECT last_value FROM foundation_fixture.hold_release_attempt", Long::class.java))
+            assertEquals(0, holdItems(id))
+            assertEquals(2, holdReceipts(actor, id))
+        } finally {
+            admin("DROP TRIGGER IF EXISTS retry_hold_release ON app.command_receipt; DROP FUNCTION IF EXISTS foundation_fixture.retry_hold_release(); DROP SEQUENCE IF EXISTS foundation_fixture.hold_release_attempt")
+        }
+    }
+
+    /** 같은 소유자의 최초 요청과 갱신·해제가 실제 DB 대기 후 순서대로 확정된다. */
+    @Test
+    fun holdConcurrentCommandsResolveCasAndIdempotency() {
+        val (subject, actor) = member()
+        val (id, other) = List(2) { UUID.randomUUID() }
+        val session = UUID.randomUUID()
+        val initial = holdBody(session, 0)
+        val actorLock = "SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE"
+        val same = whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdCall(subject, id, "PUT", initial.toString()) },
+                { holdCall(subject, id, "PUT", initial.toString()) },
+            ),
+        )
+        val successes = same.map { success(it, 200) }
+        assertEquals(1, successes.count { it["replayed"].asBoolean() })
+        assertEquals(successes[0]["current"], successes[1]["current"])
+        val distinct = whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdCall(subject, other, "PUT", initial.deepCopy().put("operationId", UUID.randomUUID().toString()).toString()) },
+                { holdCall(subject, other, "PUT", holdBody(session, 0).toString()) },
+            ),
+        )
+        success(distinct.single { it.statusCode() == 200 }, 200)
+        expect(distinct.single { it.statusCode() == 409 }, 409, "VERSION_CONFLICT", "reload")
+        val next = holdBody(session, 1)
+        val nextAsset = insertVerifiedPhoto(actor, "ready")
+        val changed = next.deepCopy().also { it.putArray("assetIds").add(nextAsset.toString()) }
+        val different = whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdCall(subject, id, "PUT", next.toString()) },
+                { holdCall(subject, id, "PUT", changed.toString()) },
+            ),
+        )
+        success(different.single { it.statusCode() == 200 }, 200)
+        expect(different.single { it.statusCode() == 409 }, 409, "OPERATION_CONFLICT", "none")
+        val mixed = whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdCall(subject, id, "PUT", holdBody(session, 2).toString()) },
+                { holdDelete(subject, id, 2) },
+            ),
+        )
+        val current = success(mixed.single { it.statusCode() == 200 }, 200)["current"]
+        val rejected = mixed.single { it.statusCode() == 409 }
+        val code = if (current["state"].asText() == "released") "HOLD_RELEASED" else "VERSION_CONFLICT"
+        expect(rejected, 409, code)
+        assertEquals(3, current["version"].asInt())
+        assertEquals(3, holdReceipts(actor, id))
+        assertEquals(1, holdReceipts(actor, other))
+        assertEquals(3, sql.queryForObject("SELECT version FROM app.asset_hold WHERE id=?", Int::class.java, id))
+    }
+
+    /** 저장·발행과 보유 명령이 같은 소유자 잠금에서 경합해도 두 종류의 참조를 보존한다. */
+    @Test
+    fun holdAndParentWritesKeepIndependentProtectionUnderRealWait() {
+        val (subject, actor) = member()
+        val (preparation, asset) = readyForRead(subject)
+        val (profilePreparation, avatar) = readyForRead(subject, "profile")
+        val external = holdExternalCounts()
+        val previous = preparationVersion(preparation)
+        val previousProfile = preparationVersion(profilePreparation)
+        val (id, second, profile, draft) = List(4) { UUID.randomUUID() }
+        val actorLock = "SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE"
+        val draftSave = readDraftCommand(asset, 0)
+        whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdCall(subject, id, "PUT", holdBody(UUID.randomUUID(), 0, listOf(asset)).toString()) },
+                { readApp("/v1/me/drafts/$draft", subject, "PUT", draftSave.toString()) },
+            ),
+        ).forEach { success(it, 200) }
+        assertEquals(previous + 1, preparationVersion(preparation))
+        assertEquals(1, holdItems(id))
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE draft_id=? AND asset_id=?", Int::class.java, draft, asset))
+
+        val saveProfile = mapper.createObjectNode().put("operationId", UUID.randomUUID().toString()).put("expectedVersion", 1).put("name", "합성 이름").put("bio", "").put("photoAssetId", avatar.toString())
+        saveProfile.putArray("pronouns")
+        whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdCall(subject, profile, "PUT", holdBody(UUID.randomUUID(), 0, listOf(avatar), "profile").toString()) },
+                { readApp("/v1/me/profile", subject, "PUT", saveProfile.toString()) },
+            ),
+        ).forEach { success(it, 200) }
+        assertEquals(previousProfile + 1, preparationVersion(profilePreparation))
+        assertEquals(1, holdItems(profile))
+        assertEquals(avatar, sql.queryForObject("SELECT photo_asset_id FROM app.profile WHERE user_id=?", UUID::class.java, actor))
+
+        success(holdCall(subject, second, "PUT", holdBody(UUID.randomUUID(), 0, listOf(asset)).toString()), 200)
+        val publish = draftSave.deepCopy().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", 1)
+        val responses = whileHoldRequestWaits(
+            actorLock,
+            actor,
+            listOf(
+                { holdDelete(subject, id, 1) },
+                { readApp("/v1/me/drafts/$draft/publications", subject, "POST", publish.toString()) },
+            ),
+        )
+        success(responses.first(), 200)
+        val revision = UUID.fromString(success(responses.last(), 201)["revisionId"].asText())
+        assertEquals(0, holdItems(id))
+        assertEquals(1, holdItems(second))
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.document_reference WHERE revision_id=? AND asset_id=?", Int::class.java, revision, asset))
+        assertEquals(previous + 1, preparationVersion(preparation))
+        assertEquals(external, holdExternalCounts())
+    }
+
+    /** 다른 거래의 사진 정리 확보와 보유 기한 경과를 실제 행 잠금 뒤 다시 검사한다. */
+    @Test
+    fun holdWaitsForCurrentAssetAvailabilityAndDeadline() {
+        val (subject, actor) = member()
+        val (_, asset) = readyForRead(subject)
+        val id = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        val assetLock = "SELECT pg_backend_pid() FROM app.asset WHERE id=? FOR UPDATE"
+        success(holdCall(subject, id, "PUT", holdBody(session, 0, listOf(asset)).toString()), 200)
+        assertEquals(
+            1,
+            sql.update(
+                """
+            WITH timing AS (SELECT date_trunc('milliseconds',clock_timestamp())+interval '900 milliseconds' AS deadline)
+            UPDATE app.asset_hold SET expires_at=deadline,created_at=deadline-interval '30 days' FROM timing WHERE id=?
+                """.trimIndent(),
+                id,
+            ),
+        )
+        val expired = whileHoldRequestWaits(assetLock, asset, listOf({ holdCall(subject, id, "PUT", holdBody(session, 1, listOf(asset)).toString()) })) { connection ->
+            val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1400)
+            connection.prepareStatement("SELECT clock_timestamp()>=expires_at FROM app.asset_hold WHERE id=?").use { query ->
+                query.setObject(1, id)
+                var due = query.executeQuery().use { rows ->
+                    check(rows.next())
+                    rows.getBoolean(1)
+                }
+                assertFalse(due)
+                while (!due && System.nanoTime() < end) {
+                    due = query.executeQuery().use { rows ->
+                        check(rows.next())
+                        rows.getBoolean(1)
+                    }
+                }
+                assertTrue(due)
+            }
+        }.single()
+        expect(expired, 409, "HOLD_EXPIRED", "reload")
+        assertEquals(0, holdItems(id))
+        assertEquals(1, holdReceipts(actor, id))
+        val deleting = insertVerifiedPhoto(actor, "ready")
+        val unused = UUID.randomUUID()
+        val rejected = whileHoldRequestWaits(assetLock, deleting, listOf({ holdCall(subject, unused, "PUT", holdBody(session, 0, listOf(deleting)).toString()) })) { connection ->
+            connection.prepareStatement("UPDATE app.asset SET state='deleting',delete_token=?,delete_lease_until=clock_timestamp()+interval '30 seconds' WHERE id=?").use {
+                it.setObject(1, UUID.randomUUID())
+                it.setObject(2, deleting)
+                assertEquals(1, it.executeUpdate())
+            }
+        }.single()
+        expect(rejected, 409, "ASSET_NOT_ATTACHABLE", "reload")
+        assertEquals(0, holdReceipts(actor, unused))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.asset_hold WHERE id=?", Int::class.java, unused))
+        assertEquals("deleting", sql.queryForObject("SELECT state FROM app.asset WHERE id=?", String::class.java, deleting))
+    }
+
+    /** 준비·항목·커밋 실패에서 이전 결과를 지키고 응답 단절은 같은 명령으로 복구한다. */
+    @Test
+    fun holdRollsBackEveryWriteAndRecoversAfterSocketDisconnect() {
+        val (subject, actor) = member()
+        val (_, previous) = readyForRead(subject)
+        val (preparation, selected) = readyForRead(subject)
+        val external = holdExternalCounts()
+        val id = UUID.randomUUID()
+        val session = UUID.randomUUID()
+        success(holdCall(subject, id, "PUT", holdBody(session, 0, listOf(previous)).toString()), 200)
+        val input = holdBody(session, 1, listOf(selected)).toString()
+        val oldProtection = preparationVersion(preparation)
+        val failures = listOf(
+            Triple("asset_hold_item", "BEFORE INSERT", "NEW.hold_id = '$id'::uuid"),
+            Triple("asset_preparation", "BEFORE UPDATE", "NEW.id = '$preparation'::uuid AND NEW.protection_state='transferred'"),
+            Triple("command_receipt", "AFTER INSERT", "NEW.target_id = '$id'::uuid AND NEW.command_kind='assets.hold.put'"),
+        )
+        for ((table, timing, predicate) in failures) {
+            val trigger = if (table == "command_receipt") "CONSTRAINT TRIGGER" else "TRIGGER"
+            val deferred = if (table == "command_receipt") "DEFERRABLE INITIALLY DEFERRED" else ""
+            admin(
+                """
+                CREATE FUNCTION foundation_fixture.reject_hold_change() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                  IF $predicate THEN RAISE EXCEPTION 'synthetic failure' USING ERRCODE='23514'; END IF;
+                  RETURN NEW;
+                END $$;
+                CREATE $trigger reject_hold_change $timing ON app.$table $deferred FOR EACH ROW
+                  EXECUTE FUNCTION foundation_fixture.reject_hold_change();
+                """.trimIndent(),
+            )
+            try {
+                val response = holdCall(subject, id, "PUT", input)
+                expect(response, 500, "INTERNAL_ERROR", "checkOperation")
+                assertFalse(response.body().contains("synthetic failure"))
+                assertEquals(1, sql.queryForObject("SELECT version FROM app.asset_hold WHERE id=?", Int::class.java, id))
+                assertEquals(listOf(previous), sql.queryForList("SELECT asset_id FROM app.asset_hold_item WHERE hold_id=?", UUID::class.java, id))
+                assertEquals("active", sql.queryForObject("SELECT protection_state FROM app.asset_preparation WHERE id=?", String::class.java, preparation))
+                assertEquals(oldProtection, preparationVersion(preparation))
+                assertEquals(1, holdReceipts(actor, id))
+            } finally {
+                admin("DROP TRIGGER reject_hold_change ON app.$table; DROP FUNCTION foundation_fixture.reject_hold_change()")
+            }
+        }
+        database.admin().use { connection ->
+            connection.autoCommit = false
+            try {
+                val pid = holdBlocker(connection, "SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE", actor)
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", app.webServer.port), 3000)
+                    socket.setSoLinger(true, 0)
+                    val body = input.encodeToByteArray()
+                    val head = "PUT /v1/me/asset-holds/$id HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer ${token(subject)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(body)
+                        flush()
+                    }
+                    awaitDatabaseWait(pid, 1)
+                }
+                connection.commit()
+            } finally {
+                connection.rollback()
+            }
+        }
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (holdReceipts(actor, id) != 2 && System.nanoTime() < until) Thread.onSpinWait()
+        assertEquals(2, holdReceipts(actor, id))
+        val recovered = success(holdCall(subject, id, "PUT", input), 200)
+        assertTrue(recovered["replayed"].asBoolean())
+        assertEquals(2, recovered["appliedVersion"].asInt())
+        assertEquals(listOf(selected), sql.queryForList("SELECT asset_id FROM app.asset_hold_item WHERE hold_id=?", UUID::class.java, id))
+        assertEquals("transferred", sql.queryForObject("SELECT protection_state FROM app.asset_preparation WHERE id=?", String::class.java, preparation))
+        assertEquals(oldProtection + 1, preparationVersion(preparation))
+        assertEquals(external, holdExternalCounts())
+    }
+
+    /** 소량과 최대 집합의 명령 호출 비용 및 보호 조회 계획을 같은 표본에서 비교한다. */
+    @Test
+    fun holdMeasuresBoundedJdbcCallsAndRepresentativePlans() {
+        val (subject, actor) = member()
+        val (smallSubject, smallActor) = member()
+        val assets = seedHoldPhotos(actor, 1000)
+        val smallAssets = seedHoldPhotos(smallActor, 1)
+        seedHoldPhotos(member().second, 2600)
+        admin("ANALYZE app.asset; ANALYZE app.asset_preparation; ANALYZE app.asset_hold; ANALYZE app.asset_hold_item; ANALYZE app.command_receipt")
+        val external = holdExternalCounts()
+        val small = measureHoldWrites(smallSubject, smallAssets)
+        val large = measureHoldWrites(subject, assets)
+        for ((name, smallRun) in small) {
+            val largeRun = large.getValue(name)
+            for (key in listOf("jdbcReads", "jdbcReadSuccesses", "jdbcWrites", "jdbcBatches")) assertEquals(smallRun[key], largeRun[key], "$name $key")
+        }
+        assertEquals(external, holdExternalCounts())
+        assertEquals(1000, sql.queryForObject("SELECT count(*) FROM app.asset_preparation WHERE actor_id=? AND protection_state='transferred'", Int::class.java, actor))
+        val output = Path.of("build/reports/asset-hold-stage7")
+        Files.createDirectories(output)
+        Files.writeString(output.resolve("query-plans.json"), mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapOf("small" to small, "large" to large)))
+    }
+
+    /** 사용자별로 합성 검증 자산과 아직 이전되지 않은 보호를 일괄 생성한다. */
+    private fun seedHoldPhotos(actor: UUID, count: Int): List<UUID> {
+        assertEquals(
+            count,
+            sql.update(
+                """
+            WITH photos AS (
+                SELECT gen_random_uuid() AS id FROM generate_series(1,?)
+            ), assets AS (
+                INSERT INTO app.asset(id,uploader_id,purpose,origin,state,storage_bucket,storage_key,mime_type,byte_size,width,height,sha256,ready_at)
+                SELECT id,?,'editor','library','ready','private-final','fixture/'||id,'image/png',1234,2,1,decode(repeat('ab',32),'hex'),CURRENT_TIMESTAMP
+                FROM photos RETURNING id,uploader_id
+            )
+            INSERT INTO app.asset_preparation(id,actor_id,asset_id,operation_id,request_fingerprint,purpose,state,staging_bucket,staging_key,
+                declared_mime,declared_size,declared_width,declared_height,transform_version,deadline_at,protection_expires_at,completed_at)
+            SELECT gen_random_uuid(),uploader_id,id,gen_random_uuid(),decode(repeat('ab',32),'hex'),'editor','ready','private-staging','fixture/'||id,
+                'image/png',1234,2,1,1,CURRENT_TIMESTAMP+interval '24 hours',CURRENT_TIMESTAMP+interval '7 days',CURRENT_TIMESTAMP
+            FROM assets
+                """.trimIndent(),
+                count,
+                actor,
+            ),
+        )
+        return sql.queryForList("SELECT id FROM app.asset WHERE uploader_id=? ORDER BY id", UUID::class.java, actor)
+    }
+
+    /** 실제 JDBC 호출의 SQL과 전달된 인자로 같은 실행 역할에서 계획을 얻는다. */
+    private fun measureHoldWrites(subject: UUID, assets: List<UUID>): Map<String, Map<String, Any>> {
+        val id = UUID.randomUUID()
+        val input = holdBody(UUID.randomUUID(), 0, assets)
+        val actions = mapOf<String, () -> HttpResponse<String>>(
+            "put" to { holdCall(subject, id, "PUT", input.toString()) },
+            "replay" to { holdCall(subject, id, "PUT", input.toString()) },
+            "release" to { holdDelete(subject, id, 1) },
+        )
+        return actions.mapValues { (_, request) ->
+            val reads = ReadingJdbcObservation.queries.get()
+            val writes = ReadingJdbcObservation.updates.get()
+            val batches = ReadingJdbcObservation.batches.get()
+            val observed = ConcurrentLinkedQueue<Pair<String, Array<out Any?>>>()
+            check(
+                ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, arguments ->
+                    val parameters = arguments.lastOrNull() as? Array<*> ?: emptyArray<Any?>()
+                    observed.add(statement to parameters)
+                },
+            )
+            val response = try {
+                request()
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            success(response, 200)
+            assertEquals(observed.size, ReadingJdbcObservation.queries.get() - reads)
+            val plans = observed.filter { (statement, _) ->
+                listOf("FROM app.asset WHERE", "FROM app.asset_preparation", "FROM app.asset_hold WHERE", "FROM app.asset_hold_item").any { it in statement }
+            }.distinctBy { it.first }.associate { (statement, parameters) ->
+                val plan = sql.queryForList("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement", *parameters).single().values.single().toString()
+                assertTrue(plan.contains("Shared Hit Blocks") && plan.contains("Actual Rows"))
+                statement to mapper.readTree(plan)
+            }
+            mapOf(
+                "jdbcReads" to observed.size,
+                "jdbcReadSuccesses" to observed.size,
+                "jdbcWrites" to (ReadingJdbcObservation.updates.get() - writes),
+                "jdbcBatches" to (ReadingJdbcObservation.batches.get() - batches),
+                "responseBytes" to response.body().encodeToByteArray().size,
+                "plans" to plans,
+            )
+        }
+    }
+
+    /** 독립 연결에서 실제 대기와 미완료 요청을 확인한 뒤 확정 순서를 연다. */
+    private fun whileHoldRequestWaits(
+        lock: String,
+        id: UUID,
+        actions: List<() -> HttpResponse<String>>,
+        beforeCommit: (java.sql.Connection) -> Unit = {},
+    ): List<HttpResponse<String>> {
+        val workers = Executors.newFixedThreadPool(actions.size)
+        val ready = CountDownLatch(actions.size)
+        try {
+            return database.admin().use { connection ->
+                connection.autoCommit = false
+                try {
+                    val pid = holdBlocker(connection, lock, id)
+                    val tasks = actions.map { action ->
+                        workers.submit<HttpResponse<String>> {
+                            ready.countDown()
+                            action()
+                        }
+                    }
+                    assertTrue(ready.await(5, TimeUnit.SECONDS))
+                    awaitDatabaseWait(pid, actions.size)
+                    assertTrue(tasks.none { it.isDone })
+                    beforeCommit(connection)
+                    connection.commit()
+                    tasks.map { it.get(10, TimeUnit.SECONDS) }
+                } finally {
+                    connection.rollback()
+                }
+            }
+        } finally {
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 시험 전용 연결이 잠근 행에서 PostgreSQL 차단 세션 번호를 확인한다. */
+    private fun holdBlocker(connection: java.sql.Connection, lock: String, id: UUID): Int = connection.prepareStatement(lock).use { statement ->
+        statement.setObject(1, id)
+        statement.executeQuery().use { rows ->
+            check(rows.next())
+            rows.getInt(1)
+        }
+    }
+
+    /** 전용 자료에서 마지막 승인 시각과 기한을 현재 DB 시각으로 이동한다. */
+    private fun moveHoldExpiry(id: UUID) {
+        assertEquals(
+            1,
+            sql.update(
+                """
+            WITH timing AS (SELECT date_trunc('milliseconds',clock_timestamp()) AS deadline)
+            UPDATE app.asset_hold SET expires_at=deadline,created_at=deadline-interval '30 days'
+            FROM timing WHERE id=?
+                """.trimIndent(),
+                id,
+            ),
+        )
+    }
+
+    /** 명시 해제의 키와 강한 버전 헤더를 만든다. */
+    private fun releaseHeaders(operation: UUID, version: Long): List<Pair<String, String>> = listOf("Idempotency-Key" to operation.toString(), "If-Match" to "\"$version\"")
+
+    /** 실제 해제 경로로 본인 보유와 버전을 제출한다. */
+    private fun holdDelete(subject: UUID, id: UUID, version: Long, operation: UUID = UUID.randomUUID()): HttpResponse<String> = holdCall(subject, id, "DELETE", headers = releaseHeaders(operation, version))
+
+    /** 제품 명령과 안전한 표본 수집을 같은 실제 HTTP 요청으로 처리한다. */
+    private fun holdCall(
+        subject: UUID?,
+        id: Any,
+        method: String,
+        input: String? = null,
+        headers: List<Pair<String, String>> = emptyList(),
+        suffix: String = "",
+        bearer: String? = subject?.let(::token),
+        media: String = "application/json",
+    ): HttpResponse<String> {
+        val path = "/v1/me/asset-holds/$id"
+        val uri = URI("http://127.0.0.1:${app.webServer.port}$path$suffix")
+        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
+        if (bearer != null) request.header("Authorization", "Bearer $bearer")
+        if (input != null) request.header("Content-Type", media)
+        headers.forEach { (name, value) -> request.header(name, value) }
+        request.method(method, input?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        observations.add(
+            mapOf(
+                "path" to path,
+                "method" to method.lowercase(),
+                "query" to uri.rawQuery,
+                "status" to response.statusCode(),
+                "request" to input?.takeIf { response.statusCode() == 200 }?.let(mapper::readTree),
+                "headers" to headers.groupBy({ it.first }, { it.second }),
+                "response" to mapper.readTree(response.body()),
+            ),
+        )
+        return response
+    }
+
+    /** 테스트에서 정상 보유 요청의 필수값과 집합을 구성한다. */
+    private fun holdBody(session: UUID, version: Long, assets: List<UUID> = emptyList(), purpose: String = "editor", operation: UUID = UUID.randomUUID()): ObjectNode = mapper.createObjectNode().put("operationId", operation.toString()).put("expectedVersion", version).put("editingSessionId", session.toString()).put("purpose", purpose)
+        .also { body -> body.putArray("assetIds").also { array -> assets.forEach { array.add(it.toString()) } } }
+
+    /** 대역에서 본 후보·발급·파일 호출 수를 독립적으로 비교한다. */
+    private fun holdExternalCounts(): List<Int> = listOf(requests.size, storageRequests.size, objectCalls.size, readCalls.size)
+
+    /** 준비 보호 버전의 커밋 결과를 앱 transaction 밖에서 확인한다. */
+    private fun preparationVersion(id: UUID): Long = sql.queryForObject("SELECT version FROM app.asset_preparation WHERE id=?", Long::class.java, id)!!
+
+    /** 보유 부모와 같은 거래에 성공 표식만 추가됐는지 확인한다. */
+    private fun holdReceipts(actor: UUID, id: UUID): Int = sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND target_id=? AND command_kind LIKE 'assets.hold.%'", Int::class.java, actor, id)!!
+
+    /** 보유 항목의 실제 커밋 수를 읽어 다른 세대의 응답과 비교한다. */
+    private fun holdItems(id: UUID): Int = sql.queryForObject("SELECT count(*) FROM app.asset_hold_item WHERE hold_id=?", Int::class.java, id)!!
+
     /** 확인과 제품 worker를 거친 사진만 로컬 권한 발급에 사용한다. */
     private fun readyForRead(subject: UUID, purpose: String = "editor"): Pair<UUID, UUID> {
         val bytes = syntheticPhoto("png")
