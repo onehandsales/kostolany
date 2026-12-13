@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 공유 `SHR-001~003` — 2026-12-13. [커밋 전 입력·응답·자격 재검토](BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에 제목·구절의 공백, 큰 링크 해석 응답, Member 증명과 Friend 항목의 결속 검증을 기록한다. 기존 공유 UI와 실제 HTTPS origin·키·딥링크·기기 전달의 연결 조건은 [공유 인계](BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)를 따른다.
+
 서비스7 작성 초안 `CNT-003~005` — 2026-12-11. [초안과 FE adapter 인계](BACKEND_DRAFT_RESULT.md#drafts-20261211). 기존 초안 화면에 UUID·저장 버전·명령 ID·유실 재확인을 연결하고 Close/Next와 계정·세션 수명을 실제 기기에서 검증한다.
 
 서비스7 홈·Explore·검색 `DIS-001~003` — 2026-12-11. [탐색 제품 구현과 FE adapter 인계](BACKEND_DISCOVERY_RESULT.md#discovery-20261211). 기존 탭/검색 종류, 토픽 fallback·추천 진입, 계정·검색 전환에 따른 cursor와 늦은 응답 처리, total/showTotal은 실제 연결에서 검증한다.

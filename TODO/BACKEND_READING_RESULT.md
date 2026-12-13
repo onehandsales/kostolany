@@ -35,7 +35,7 @@
 
 - 기존 표본과 호환되는 wire를 `fl1.<keyId>.<grant UUID 소문자 v4>.<base64url MAC 무패딩>`으로 고정한다. MAC은 기존 LIBRARY_COMMUNITY.md §8의 `friend-link-v1\n<grantUUID>\n<storyUUID>` ASCII bytes에 HMAC-SHA256을 적용한다. 전체 token의 SHA256을 기존 grant.token_digest와 constant-time 비교하고 key_id/story_id를 대조한다. URI를 가져오지 않는다.
 - 상위 영역 문서에 이미 정확한 MAC bytes가 정의돼 있다. 하위 파일만 읽고 임시 wire를 구성한 초기 코드를 별도 재검토에서 발견해 기존 계약으로 수정했다(S7-RD03). 신규 제품/직렬화 정책을 확정한 것으로 기록하지 않는다. 후속 SHR-002 발급자도 같은 기존 계약을 소비해야 한다. 키 교체 시 이전 grant를 검증하는 키는 보존해야 하며 운영 폐기/침해대응은 LC-E03 후속이다.
-- `app.friend-links.keys.<keyId>`에 Base64 32~64byte 키를 환경/승인된 비밀 경로로 주입한다. 기본 키 없음, 잘못된 키/ID는 안전한 시작 실패. 빈 map은 일반 읽기만 허용하고 token 제공 요청은503으로 실패한다. cursor/JWT 키와 공유하지 않는다.
+- `app.friend-links.keys.<keyId>`에 Base64 32~64byte 키를 환경/승인된 비밀 경로로 주입한다. 기본 키 없음, 잘못된 키/ID는 안전한 시작 실패. 빈 map은 일반 읽기만 허용하고 token 제공 요청은503으로 실패한다. cursor/JWT 키와 공유하지 않는다. 이후 실제 발급과 수신자 해석은 [SHR-001~003 공유 인계](BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)에 연결한다.
 - `app.reading.bundle-keys`는 배포 manifest에서 검증된 ASCII 식별자 집합이며 기본은 빈 집합이다. 합성 키는 시험 설정에만 있다. FE require 경로를 운영 키/URL로 자동 승격하지 않으며 실제 반영 전에 키→앱 배포 파일 매핑/자료 이용 근거를 확인해야 한다.
 
 

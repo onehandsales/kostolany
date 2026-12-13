@@ -20,6 +20,16 @@ internal data class MembershipPeriod(val tier: String, val start: Instant?, val 
 /** 공급자 거래 정보를 노출하지 않고 검증된 DB 원본의 공개 표시만 계산한다. */
 @Service
 class PublicMemberships(private val repository: PublicMembershipRepository) {
+    /** 행위자 잠금 아래 검증된 시점의 Friend 권한과 그 저장 버전만 발급자에게 제공한다. */
+    fun friendVersion(actor: UUID, asOf: Instant): Long? = try {
+        val owners = setOf(actor)
+        val current = repository.current(owners, asOf)[actor].orEmpty()
+        if (current.isEmpty() && repository.unconfirmed(owners)) unavailable()
+        if (current.none { it.tier == "friend" }) null else repository.entitlementVersion(actor) ?: unavailable()
+    } catch (failure: DataAccessException) {
+        unavailable(failure)
+    }
+
     /** 현재 효력이 있는 자격만 선택하고 독립 이력으로 확인한 시작 월을 계산한다. */
     fun read(writer: UUID, asOf: Instant): PublicMembership = read(setOf(writer), asOf).getValue(writer)
 

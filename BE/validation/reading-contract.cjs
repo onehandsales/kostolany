@@ -33,15 +33,18 @@ for (const sample of samples) {
 }
 // 실제 성공 표본에 작은 형식 위반을 넣어 union·nullable·선택 좌표·카드 검사를 확인한다.
 let rejected = 0;
-function reject(sample, mutate) {
+// 유효 요청과 응답의 필수·타입 조건을 각 방향의 스키마로 확인한다.
+function reject(sample, mutate, request = false) {
   if (!sample) throw new Error('Missing counterexample source');
-  const value = JSON.parse(JSON.stringify(sample.response));
+  const value = JSON.parse(JSON.stringify(request ? sample.request : sample.response));
   mutate(value);
-  const schema = document.paths[sample.path].get.responses['200'].content['application/json'].schema;
+  const operation = document.paths[sample.path][sample.method];
+  const schema = (request ? operation.requestBody : operation.responses['200']).content['application/json'].schema;
   let failed = false;
   try { validate(schema, value, 'counterexample'); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('Counterexample accepted');
 }
+// 판별형과 빈 값 등 지정한 분기를 실제 성공 표본에서 찾는다.
 function successful(id, predicate = () => true) {
   return samples.find(s => s.status === 200 && document.paths[s.path][s.method]['x-api-id'] === id && predicate(s.response));
 }
@@ -61,4 +64,13 @@ reject(successful('API-CNT-001'), value => { value.publication = {}; });
 reject(successful('API-CNT-002'), value => { value.paragraphs = [null]; });
 reject(successful('API-DIS-013', value => value.items.length > 0), value => { value.items[0].bookmarked = null; });
 reject(successful('API-DIS-013', value => value.items.length > 0), value => { value.items[0].referenceDisplay = {claps:1,roots:0,evidenceRef:null}; });
+reject(successful('API-SHR-001'), value => { value.card.bodyImagesIncluded = true; });
+reject(successful('API-SHR-001'), value => { delete value.passage; });
+reject(successful('API-SHR-001'), value => { value.target.kind = 'profile'; }, true);
+reject(successful('API-SHR-002', value => value.current.status === 'available'), value => { value.current.value.url = null; });
+reject(successful('API-SHR-002', value => value.current.status === 'unavailable'), value => { value.current.url = 'https://example.test/'; });
+reject(successful('API-SHR-003'), value => { value.destination = 'draft'; });
+reject(successful('API-SHR-003'), value => { delete value.friendLinkToken; });
+reject(successful('API-SHR-003', value => value.passage !== null), value => { value.passage.text = null; });
+reject(successful('API-SHR-003'), value => { value.url = null; }, true);
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

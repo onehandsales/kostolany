@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 서른한 번째 묶음 — 2026-12-13.** [SHR-001~003 공유 주소·Friend Link·현재 링크 접근](../BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)에 제품 88/115개와 초기 격리 검증을 기록한다. [커밋 전 재검토](../BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에서 입력·응답 상한·자격 증명을 보완했고 전체 737개를 실행해 통과했다.
+
 **서비스7 서른 번째 묶음 — 2026-12-13.** [Unsplash 외부 사진 준비와 선택 사용 기록](../BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-20261213)에 기존 사진 경로 연결, 전송·복구와 격리 검증 근거를 기록한다. 임대·회수 거래 실패 시 계속 처리하는 동작은 [추가 재검토](../BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-review-20261213)를 따른다.
 
 **서비스7 스물아홉 번째 묶음 — 2026-12-13.** [AST-005·006 편집 사진 임시 보유](../BACKEND_ASSET_HOLD_RESULT.md#asset-hold-20261213)에 생명주기·경합·복구와 격리 검증 근거를 기록한다.
@@ -173,7 +175,7 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 ### 현재 서비스 10단계 — 2026-12-04
 
-**최신 판정 — 2026-12-13.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 [Unsplash 외부 사진 준비와 선택 사용 기록](../BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-20261213)과 제품 85/115개 경로의 격리 검증을 완료했다. 실제 카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
+**최신 판정 — 2026-12-13.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 [공유 주소·Friend Link·현재 링크 접근](../BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)까지 제품 88/115개 경로를 격리 검증했다. 실제 공개 origin과 키 운영·카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
 
 **이전 판정 — 2026-12-10 S7-D03:** 1~2 검토 완료,3~4 STATS2조건부,5 조건부9행/6사안,6 조건부 구현 인계를 유지한다. 7은 [응답 작성·편집·삭제까지의 BE 구현·검증](../BACKEND_DISCUSSION_RESULT.md#response-commands-20261210) 제품54/115이며 현재 실행 근거와 잔여는 해당 기록을 따른다. 실제 FE/프로젝트/기기 연결은 남고 8~10은 미착수다.
 

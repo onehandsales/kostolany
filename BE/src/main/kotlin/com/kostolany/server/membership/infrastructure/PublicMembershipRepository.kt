@@ -11,7 +11,14 @@ import java.util.UUID
 /** 검증된 운영 환경의 자격 원본에서 공개 표시 계산에 필요한 기간만 읽는다. */
 @Repository
 class PublicMembershipRepository(private val jdbc: JdbcTemplate) {
-    /** 현재 구간에만 효력을 부여하고 상품과 거래가 같은 구독에 속하는지 확인한다. */
+    /** 현재 검증 사실을 발급 기록에 결속할 자격 버전을 읽는다. */
+    internal fun entitlementVersion(actor: UUID): Long? = jdbc.query(
+        "SELECT entitlement_version FROM app.membership_account WHERE user_id=?",
+        { r, _ -> r.getLong(1) },
+        actor,
+    ).singleOrNull()
+
+    /** 현재 구간에만 효력을 부여하고 상품과 거래가 같은 구독 및 등급에 속하는지 확인한다. */
     internal fun current(writers: Set<UUID>, asOf: Instant): Map<UUID, List<MembershipPeriod>> = jdbc.query(
         """
         SELECT s.user_id,o.tier,coalesce(i.access_from, CASE WHEN p.offer_id=i.offer_id AND p.period_end>=i.access_until
@@ -20,7 +27,7 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate) {
                      i.revoked_at,p.revoked_at) AS ends_at,
                o.provider=s.provider AND o.environment=s.environment AND o.app_identifier=s.app_identifier
                    AND p.subscription_id=s.id AND p.user_id=s.user_id AND p.provider=s.provider AND p.environment=s.environment
-                   AND proof_offer.app_identifier=s.app_identifier AS bound
+                   AND proof_offer.app_identifier=s.app_identifier AND proof_offer.tier=o.tier AS bound
         FROM app.subscription s
         JOIN app.subscription_item i ON i.subscription_id=s.id AND i.item_role='current'
         JOIN app.product_offer o ON o.id=i.offer_id

@@ -44,6 +44,479 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    /** 작성자 예외와 실제 Friend 근거를 적용하고 replay에서는 현재 읽기 권한을 다시 확인한다. */
+    @Test
+    fun sharingFriendGrantUsesVerifiedEligibilityAndReplay() {
+        val author = member()
+        val friend = member()
+        val standard = member()
+        val sandbox = member()
+        val pending = member()
+        val story = story(author.second, memberOnly = true).first
+        val general = story(author.second).first
+        val otherStory = story(author.second, memberOnly = true).first
+        val friendSubscription = shareEntitlement(friend.second, "friend")
+        shareEntitlement(standard.second, "member")
+        shareEntitlement(sandbox.second, "friend", "sandbox")
+        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id,last_error_code) VALUES(?,?,?,'fixture')", pending.second, UUID.randomUUID(), UUID.randomUUID().toString().replace("-", "") + "a".repeat(11))
+
+        error(grantCall(story, UUID.randomUUID()), 401, "AUTH_REQUIRED")
+        error(grantCall(general, UUID.randomUUID(), author.first), 409, "USE_GENERAL_LINK")
+        error(grantCall(story, UUID.randomUUID(), standard.first), 403, "FRIEND_LINK_NOT_ALLOWED")
+        error(grantCall(story, UUID.randomUUID(), sandbox.first), 403, "FRIEND_LINK_NOT_ALLOWED")
+        error(grantCall(story, UUID.randomUUID(), pending.first), 503, "MEMBERSHIP_UNAVAILABLE")
+        val operation = UUID.randomUUID()
+        val own = body(grantCall(story, operation, author.first))
+        val granted = body(grantCall(story, operation, friend.first))
+        assertNotEquals(own["grantId"], granted["grantId"])
+        val grantId = UUID.fromString(granted["grantId"].asText())
+        assertEquals(7L, sql.queryForObject("SELECT entitlement_version FROM app.friend_link_grant WHERE id=?", Long::class.javaObjectType, grantId))
+        assertEquals("author", sql.queryForObject("SELECT qualification FROM app.friend_link_grant WHERE id=?", String::class.java, UUID.fromString(own["grantId"].asText())))
+        val url = granted["current"]["value"]["url"].asText()
+        val token = URI(url).rawQuery.substringAfter("friend=")
+        assertEquals(story.toString(), body(get(story, query = "?friendLinkToken=$token"))["id"].asText())
+        error(grantCall(otherStory, operation, friend.first), 409, "OPERATION_CONFLICT")
+
+        sql.update("UPDATE app.subscription SET normalized_state='expired' WHERE id=?", friendSubscription)
+        val replay = body(grantCall(story, operation, friend.first))
+        assertTrue(replay["replayed"].asBoolean())
+        assertTrue(url == replay["current"]["value"]["url"].asText())
+        error(grantCall(story, UUID.randomUUID(), friend.first), 403, "FRIEND_LINK_NOT_ALLOWED")
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active,version) VALUES(?,?,true,1)", friend.second, author.second)
+        val unavailable = body(grantCall(story, operation, friend.first))
+        assertEquals("unavailable", unavailable["current"]["status"].asText())
+        assertEquals(granted["grantId"], unavailable["current"]["id"])
+        assertFalse(unavailable["current"].has("value"))
+        assertEquals(2, count("app.friend_link_grant", "story_id", story))
+    }
+
+    /** 같은 구독 안에서도 Member 거래를 Friend 자격으로 사용하면 발급을 거절한다. */
+    @Test
+    fun sharingFriendGrantRejectsMismatchedTierProof() {
+        val author = member()
+        val reader = member()
+        val id = story(author.second, memberOnly = true).first
+        val subscription = shareEntitlement(reader.second, "member")
+        val friendOffer = UUID.randomUUID()
+        sql.update(
+            "INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,tier,period,subscription_group_id,configuration_ref) VALUES(?,'apple','production','synthetic.app',?,'friend','monthly','group','synthetic')",
+            friendOffer,
+            friendOffer.toString(),
+        )
+        sql.update("UPDATE app.subscription_item SET offer_id=? WHERE subscription_id=? AND item_role='current'", friendOffer, subscription)
+        error(grantCall(id, UUID.randomUUID(), reader.first), 503, "MEMBERSHIP_UNAVAILABLE")
+        assertEquals(0, count("app.friend_link_grant", "story_id", id))
+    }
+
+    /** 실제 사용자 잠금에서 대기한 두 명령이 하나의 grant만 만들고 실패한 커밋은 롤백한다. */
+    @Test
+    fun sharingConcurrentGrantAndCommitFailure() {
+        val author = member()
+        val story = story(author.second, memberOnly = true).first
+        val operation = UUID.randomUUID()
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            db.admin().use { c ->
+                c.autoCommit = false
+                try {
+                    val blocker = c.prepareStatement("SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use { s ->
+                        s.setObject(1, author.second)
+                        s.executeQuery().use {
+                            check(it.next())
+                            it.getInt(1)
+                        }
+                    }
+                    val first = pool.submit<HttpResponse<String>> { grantCall(story, operation, author.first) }
+                    val second = pool.submit<HttpResponse<String>> { grantCall(story, operation, author.first) }
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    var waiting = false
+                    while (!waiting && System.nanoTime() < deadline) {
+                        waiting = sql.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))", Boolean::class.java, blocker) == true
+                        if (!waiting) java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10))
+                    }
+                    assertTrue(waiting)
+                    assertFalse(first.isDone || second.isDone)
+                    assertEquals(0, count("app.friend_link_grant", "story_id", story))
+                    c.commit()
+                    val results = listOf(body(first.get(10, TimeUnit.SECONDS)), body(second.get(10, TimeUnit.SECONDS)))
+                    assertEquals(listOf(false, true), results.map { it["replayed"].asBoolean() }.sorted())
+                    assertEquals(1, results.map { it["grantId"] }.distinct().size)
+                    assertTrue(results[0]["current"]["value"]["url"] == results[1]["current"]["value"]["url"])
+                } finally {
+                    c.rollback()
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        assertEquals(1, count("app.friend_link_grant", "story_id", story))
+
+        val fails = UUID.randomUUID()
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.fail_grant_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+            CREATE CONSTRAINT TRIGGER fail_grant_commit AFTER INSERT ON app.friend_link_grant DEFERRABLE INITIALLY DEFERRED
+                FOR EACH ROW WHEN (NEW.operation_id='$fails') EXECUTE FUNCTION foundation_fixture.fail_grant_commit();
+            """.trimIndent(),
+        )
+        try {
+            error(grantCall(story, fails, author.first), 500, "INTERNAL_ERROR")
+            assertEquals(0, count("app.friend_link_grant", "operation_id", fails))
+        } finally {
+            admin("DROP TRIGGER fail_grant_commit ON app.friend_link_grant; DROP FUNCTION foundation_fixture.fail_grant_commit()")
+        }
+        assertFalse(body(grantCall(story, fails, author.first))["replayed"].asBoolean())
+        assertEquals(1, count("app.friend_link_grant", "operation_id", fails))
+    }
+
+    /** PostgreSQL 잠금 대기 중 클라이언트 소켓을 끊고 원래 발급 결과를 복구한다. */
+    @Test
+    fun sharingGrantRecoversAfterSocketDisconnect() {
+        val author = member()
+        val id = story(author.second, memberOnly = true).first
+        val operation = UUID.randomUUID()
+        val payload = """{"operationId":"$operation"}""".toByteArray()
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            try {
+                val pid = holder.prepareStatement("SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use { statement ->
+                    statement.setObject(1, author.second)
+                    statement.executeQuery().use {
+                        check(it.next())
+                        it.getInt(1)
+                    }
+                }
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val head = "POST /v1/stories/$id/friend-links HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(author.first)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(payload)
+                        flush()
+                    }
+                    waitForSharingState("grant transaction waits on actor lock") {
+                        sql.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))", Boolean::class.java, pid) == true
+                    }
+                }
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+        }
+        waitForSharingState("original grant committed after disconnect") { count("app.friend_link_grant", "operation_id", operation) == 1 }
+        val replay = body(grantCall(id, operation, author.first))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(id.toString(), body(resolveShare(replay["current"]["value"]["url"].asText()))["target"]["id"].asText())
+        assertEquals(1, count("app.friend_link_grant", "operation_id", operation))
+    }
+
+    /** 제한 시간 안에 실제 DB에서 대기나 커밋 조건이 보이는지 확인한다. */
+    private fun waitForSharingState(message: String, observed: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)
+        while (System.nanoTime() < deadline) {
+            if (observed()) return
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10))
+        }
+        assertTrue(false, message)
+    }
+
+    /** 발급 origin과 키 회전 뒤에도 이전 확정 링크는 원래 형태로 복원한다. */
+    @Test
+    fun sharingGrantKeepsOriginalKeyAndOrigin() {
+        val author = member()
+        val id = story(author.second, memberOnly = true).first
+        val operation = UUID.randomUUID()
+        val url = body(grantCall(id, operation, author.first))["current"]["value"]["url"].asText()
+        context.close()
+        try {
+            launch(origin = "https://new.example.test", issuingKey = "rotated", allowedOrigin = "https://share.example.test")
+            val replay = body(grantCall(id, operation, author.first))
+            assertTrue(replay["current"]["value"]["url"].asText() == url)
+            val fresh = body(grantCall(id, UUID.randomUUID(), author.first))["current"]["value"]["url"].asText()
+            assertTrue(fresh.startsWith("https://new.example.test/article/$id?friend=fl1.rotated."))
+            assertEquals(id.toString(), body(get(id, query = "?friendLinkToken=" + URI(url).rawQuery.substringAfter("friend=")))["id"].asText())
+            assertEquals(id.toString(), body(resolveShare(url))["target"]["id"].asText())
+            assertEquals(id.toString(), body(resolveShare(fresh))["target"]["id"].asText())
+            context.close()
+            launch(origin = null)
+            error(shareCall("/v1/share-addresses/query", shareInput("story", id)), 503, "SHARE_ORIGIN_NOT_CONFIGURED")
+            error(grantCall(id, UUID.randomUUID(), author.first), 503, "SHARE_ORIGIN_NOT_CONFIGURED")
+            error(resolveShare(url), 503, "SHARE_ORIGIN_NOT_CONFIGURED")
+        } finally {
+            context.close()
+            launch()
+        }
+    }
+
+    /** 공개 대상 다섯 종류와 인용의 주소·카드를 읽고 소유 목록의 비공개 경계를 확인한다. */
+    @Test
+    fun sharingAddressesAndExactPassages() {
+        val author = member()
+        val reader = member()
+        val (id, revision) = story(author.second, payload = """{"blocks":[{"kind":"text","text":"가😀나","bold":false,"highlight":null}]}""", visibility = "unlisted")
+        val publication = UUID.randomUUID()
+        val topic = UUID.randomUUID()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'공개 출판물')", publication)
+        sql.update("INSERT INTO app.topic(id,name,publishing_search_key,catalog_position) VALUES(?,'공유 토픽','공유토픽',0)", topic)
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','공유 목록','공유 목록','','public')", list, author.second)
+        for ((kind, target) in mapOf("story" to id, "writer" to author.second, "publication" to publication, "topic" to topic, "list" to list)) {
+            val input = shareInput(kind, target)
+            val result = body(shareCall("/v1/share-addresses/query", input))
+            val route = if (kind == "story") "article" else kind
+            assertEquals("https://share.example.test/$route/$target", result["url"].asText())
+            assertEquals(kind, result["target"]["kind"].asText())
+            assertTrue(result["passage"].isNull)
+            assertFalse(result["card"]["bodyImagesIncluded"].asBoolean())
+            val opened = body(resolveShare(result["url"].asText()))
+            assertEquals(result["target"], opened["target"])
+            assertEquals(if (kind in setOf("writer", "publication")) "identity" else kind, opened["destination"].asText())
+            assertTrue(opened["friendLinkToken"].isNull && opened["passage"].isNull)
+            val current = when (opened["destination"].asText()) {
+                "story" -> body(get(target))["id"]
+                "identity" -> body(call(reader.first, "/v1/identities/$kind/$target"))["identity"]["id"]
+                "topic" -> body(call(reader.first, "/v1/topics/$target"))["topic"]["id"]
+                else -> body(call(reader.first, "/v1/lists/$target?view=public"))["id"]
+            }
+            assertEquals(target.toString(), current.asText())
+        }
+        val quoted = shareInput("story", id, """{"storyId":"$id","contentVersion":"cv1:$revision:body","start":1,"end":3,"text":"😀"}""")
+        val result = body(shareCall("/v1/share-addresses/query", quoted, reader.first))
+        assertEquals("https://share.example.test/article/$id#cv=cv1%3A$revision%3Abody&start=1&end=3", result["url"].asText())
+        assertEquals("😀", result["passage"]["text"].asText())
+        assertEquals("😀", result["card"]["subtitle"].asText())
+        val url = result["url"].asText()
+        assertEquals(result["passage"], body(resolveShare(url, reader.first))["passage"])
+        error(resolveShare(url.replace("start=1", "start=2")), 409, "PASSAGE_CHANGED")
+        error(resolveShare(url.replace(revision.toString(), UUID.randomUUID().toString())), 409, "PASSAGE_CHANGED")
+        error(shareCall("/v1/share-addresses/query", quoted.replace("😀", "가")), 409, "PASSAGE_CHANGED")
+        error(shareCall("/v1/share-addresses/query", quoted.replace("\"start\":1", "\"start\":2")), 409, "PASSAGE_CHANGED")
+        error(shareCall("/v1/share-addresses/query", quoted.replace(revision.toString(), UUID.randomUUID().toString())), 409, "PASSAGE_CHANGED")
+        error(shareCall("/v1/share-addresses/query", shareInput("story", id).replace(",\"passage\":null", "")), 400, "VALIDATION_FAILED")
+        error(call(reader.first, "/v1/share-addresses/query", shareInput("story", id), "invalid"), 401, "AUTH_INVALID")
+        sql.update("UPDATE app.story_list SET visibility='private' WHERE id=?", list)
+        error(shareCall("/v1/share-addresses/query", shareInput("list", list), author.first), 403, "SHARING_NOT_ALLOWED")
+        error(resolveShare("https://share.example.test/list/$list", author.first), 404, "SHARE_TARGET_UNAVAILABLE")
+        error(resolveShare("https://share.example.test/list/$list"), 404, "SHARE_TARGET_UNAVAILABLE")
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active,version) VALUES(?,?,true,1)", reader.second, author.second)
+        error(shareCall("/v1/share-addresses/query", shareInput("story", id), reader.first), 404, "SHARE_TARGET_UNAVAILABLE")
+        error(resolveShare(url, reader.first), 404, "SHARE_TARGET_UNAVAILABLE")
+        assertEquals(0, count("app.friend_link_grant", "story_id", id))
+    }
+
+    /** 주소 조회는 공백뿐인 인용, NUL, 짝이 없는 서러게이트를 입력 오류로 반환한다. */
+    @Test
+    fun sharingAddressRejectsBlankQuoteAndInvalidUnicode() {
+        val author = member()
+        val (id, revision) = story(author.second, payload = """{"blocks":[{"kind":"text","text":"가 \u00a0\ufeff 나","bold":false,"highlight":null}]}""")
+        for (invalid in listOf(" \\u00a0\\ufeff ", "\\u0000", "\\ud800", "\\udc00")) {
+            val passage = """{"storyId":"$id","contentVersion":"cv1:$revision:body","start":1,"end":5,"text":"$invalid"}"""
+            fieldError(shareCall("/v1/share-addresses/query", shareInput("story", id, passage)), "/passage/text", "INVALID")
+        }
+        val badVersion = """{"storyId":"$id","contentVersion":"cv1:\u0000:body","start":0,"end":1,"text":"가"}"""
+        fieldError(shareCall("/v1/share-addresses/query", shareInput("story", id, badVersion)), "/passage/contentVersion", "INVALID")
+        val reversed = """{"storyId":"$id","contentVersion":"cv1:$revision:body","start":2,"end":1,"text":"가"}"""
+        fieldError(shareCall("/v1/share-addresses/query", shareInput("story", id, reversed)), "/passage/end", "INVALID")
+        val valid = """{"storyId":"$id","contentVersion":"cv1:$revision:body","start":0,"end":5,"text":"가 \u00a0\ufeff "}"""
+        assertEquals("가 \u00a0\ufeff ", body(shareCall("/v1/share-addresses/query", shareInput("story", id, valid)))["passage"]["text"].asText())
+    }
+
+    /** 공백만 있는 원본 제목은 공유 카드나 일반 주소를 만들 수 없다. */
+    @Test
+    fun sharingAddressRejectsBlankTitle() {
+        val author = member()
+        val (blankTitle, _) = story(author.second, title = " \u00a0\ufeff ")
+        error(shareCall("/v1/share-addresses/query", shareInput("story", blankTitle)), 403, "SHARING_NOT_ALLOWED")
+    }
+
+    /** 선택 원문이 공백뿐이면 링크에서 구절을 복원하지 않으며 유효 구절의 공백은 보존한다. */
+    @Test
+    fun sharingResolveRejectsBlankPassage() {
+        val author = member()
+        val (id, revision) = story(author.second, payload = """{"blocks":[{"kind":"text","text":"가 \u00a0\ufeff 나","bold":false,"highlight":null}]}""")
+        val quoteLink = "https://share.example.test/article/$id#cv=cv1%3A$revision%3Abody&start=1&end=5"
+        error(resolveShare(quoteLink), 409, "PASSAGE_CHANGED")
+        assertEquals("가 \u00a0\ufeff ", body(resolveShare(quoteLink.replace("start=1", "start=0")))["passage"]["text"].asText())
+    }
+
+    /** 짧은 URL에서 조합한 큰 구절은 응답 UTF-8 상한을 넘으면 부분 공개 없이 실패한다. */
+    @Test
+    fun sharingResolveBoundsJsonResponse() {
+        val author = member()
+        val text = "가".repeat(45_000)
+        val block = """{"kind":"text","text":"$text","bold":false,"highlight":null}"""
+        val (id, revision) = story(author.second, payload = """{"blocks":[${List(8) { block }.joinToString(",")}]}""")
+        val url = "https://share.example.test/article/$id#cv=cv1%3A$revision%3Abody&start=0&end="
+        assertEquals("가", body(resolveShare(url + "1"))["passage"]["text"].asText())
+        error(resolveShare(url + (text.length * 8 + 14)), 413, "PAYLOAD_TOO_LARGE")
+    }
+
+    /** 허용 origin과 경로·query·fragment의 모호한 입력은 외부 HTTP 없이 거절한다. */
+    @Test
+    fun sharingResolveRejectsInvalidUrlAndInput() {
+        val reader = member()
+        val id = story(reader.second).first
+        val address = "https://share.example.test/article/$id"
+        val received = redirectedRequests.get()
+        for (invalid in listOf(
+            "$issuer/redirect-target", address.replace(".example.", ".outside."), address.replace(".test/", ".test:444/"),
+            address.replace("/article/", "/article//"), "$address/", "$address?preview=friend", "$address?friend=a&friend=b",
+            "$address?friend=%ZZ", "$address?", "$address#cv=body&start=1&start=2", "$address#cv=x&start=0&end=1&text=private",
+            "$address#cv=body&start=0&end=9007199254740992", "https://share.example.test/topic/$id#cv=x&start=0&end=1",
+            address + "😀".repeat(8193 - address.length),
+        )) {
+            val response = resolveShare(invalid)
+            error(response, 400, "INVALID_SHARE_URL")
+            assertEquals("/url", mapper.readTree(response.body())["fieldErrors"].first()["path"].asText())
+            assertFalse(response.body().contains(invalid))
+        }
+        assertEquals(received, redirectedRequests.get())
+        assertEquals(id.toString(), body(resolveShare(address.replace(".test/", ".test:443/")))["target"]["id"].asText())
+        assertEquals(id.toString(), body(resolveShare("HTTPS://SHARE.EXAMPLE.TEST/article/${id.toString().uppercase()}"))["target"]["id"].asText())
+        error(resolveShare(address.replace(id.toString(), "00000000-0000-1000-8000-000000000000")), 400, "INVALID_SHARE_URL")
+        error(resolveShare("https://share.example.test/topic/$id"), 404, "SHARE_TARGET_UNAVAILABLE")
+        error(call(reader.first, "/v1/share-links/resolve", resolveInput(address), "invalid"), 401, "AUTH_INVALID")
+        for (input in listOf("{}", """{"url":null}""", """{"url":123}""", """{"url":"$address","url":"$address"}""", """{"url":"$address","target":{}}""")) {
+            error(shareCall("/v1/share-links/resolve", input), 400, "VALIDATION_FAILED")
+        }
+        error(shareCall("/v1/share-links/resolve?preview=friend", resolveInput(address)), 400, "VALIDATION_FAILED")
+    }
+
+    /** 발급·수신·본문·설명·사진의 범위와 차단 뒤 재진입을 같은 실제 grant로 확인한다. */
+    @Test
+    fun sharingResolvedFriendScopeSurvivesOnlyCurrentAccess() {
+        val author = member()
+        val recipient = member()
+        val asset = UUID.randomUUID()
+        val metadata = """{"imageUrl":"https://images.unsplash.com/fixture-photo","photographerName":"사진가","photographerUrl":"https://unsplash.com/@fixture","providerName":"Unsplash","providerUrl":"https://unsplash.com/"}"""
+        sql.update("INSERT INTO app.asset(id,uploader_id,purpose,origin,state,provider_asset_id,width,height,provider_metadata,ready_at) VALUES(?,?,'editor','unsplash','ready',?,10,20,?::jsonb,CURRENT_TIMESTAMP)", asset, author.second, asset.toString(), metadata)
+        val (id, revision) = story(author.second, "leveled", """{"facts":[],"interpretation":[]}""", """{"hero":{"kind":"asset","assetId":"$asset","description":"설명"}}""", memberOnly = true)
+        sql.update("INSERT INTO app.document_reference(id,revision_id,occurrence_key,kind,asset_id,start_offset) VALUES(?,?,'hero','image',?,0)", UUID.randomUUID(), revision, asset)
+        sql.update("INSERT INTO app.level_content(revision_id,level,paragraphs,example,content_hash) VALUES(?,'adult',ARRAY['가😀나'],'',decode(repeat('00',32),'hex'))", revision)
+        val grant = body(grantCall(id, UUID.randomUUID(), author.first))
+        val url = grant["current"]["value"]["url"].asText()
+        val grantId = UUID.fromString(grant["grantId"].asText())
+        val opened = body(resolveShare(url, recipient.first))
+        val friend = opened["friendLinkToken"].asText()
+        assertTrue(url.endsWith("?friend=$friend"))
+        assertTrue(opened["passage"].isNull)
+        val photoPath = "/v1/assets/$asset/access?context=story&contextId=$id&contentVersion=cv1:$revision:body&friendLinkToken=$friend"
+        assertEquals(id.toString(), body(get(id, recipient.first, "?friendLinkToken=$friend"))["id"].asText())
+        val explanationPath = "/v1/stories/$id/explanations/adult?revisionId=$revision&friendLinkToken=$friend"
+        assertEquals("가😀나", body(call(recipient.first, explanationPath))["paragraphs"].first().asText())
+        assertEquals("external", body(call(recipient.first, photoPath))["access"]["kind"].asText())
+        assertEquals(id.toString(), body(resolveShare(url))["target"]["id"].asText())
+        val other = story(author.second).first
+        error(resolveShare(url.replace(id.toString(), other.toString())), 404, "SHARE_TARGET_UNAVAILABLE")
+        error(call(recipient.first, photoPath.replace("contextId=$id", "contextId=$other")), 404, "SHARE_TARGET_UNAVAILABLE")
+        val wrongSignature = friend.dropLast(1) + if (friend.last() == 'A') "E" else "A"
+        val tampered = resolveShare(url.substringBefore("?") + "?friend=$wrongSignature")
+        error(tampered, 404, "SHARE_TARGET_UNAVAILABLE")
+        assertFalse(tampered.body().contains(wrongSignature))
+        val quoted = "$url#cv=cv1%3A$revision%3Aadult&start=1&end=3"
+        val beforeBlock = overlapRead("level_content", { resolveShare(quoted, recipient.first) }) {
+            sql.update("INSERT INTO app.block(actor_id,writer_id,active) VALUES(?,?,true)", recipient.second, author.second)
+        }
+        assertEquals("😀", body(beforeBlock)["passage"]["text"].asText())
+        assertEquals(1, count("app.block", "actor_id", recipient.second))
+        error(resolveShare(url, recipient.first), 404, "SHARE_TARGET_UNAVAILABLE")
+        error(get(id, recipient.first, "?friendLinkToken=$friend"), 403, "STORY_ACCESS_DENIED")
+        error(call(recipient.first, explanationPath), 403, "STORY_ACCESS_DENIED")
+        error(call(recipient.first, photoPath), 403, "STORY_ACCESS_DENIED")
+        sql.update("UPDATE app.friend_link_grant SET token_digest=decode(repeat('00',32),'hex') WHERE id=?", grantId)
+        error(resolveShare(url), 404, "SHARE_TARGET_UNAVAILABLE")
+        sql.update("DELETE FROM app.friend_link_grant WHERE id=?", grantId)
+        error(resolveShare(url), 404, "SHARE_TARGET_UNAVAILABLE")
+    }
+
+    /** 해석 중 목록 공개 철회나 본문 교체가 확정돼도 그 요청은 한 스냅샷만 사용한다. */
+    @Test
+    fun sharingResolveSeesOneSnapshotAndRechecksTheNextRequest() {
+        val author = member()
+        val reader = member()
+        val list = UUID.randomUUID()
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','공개 목록','공개 목록','','public')", list, author.second)
+        val listUrl = "https://share.example.test/list/$list"
+        val previousList = overlapRead("block", { resolveShare(listUrl, reader.first) }) {
+            sql.update("UPDATE app.story_list SET visibility='private' WHERE id=?", list)
+        }
+        assertEquals("list", body(previousList)["destination"].asText())
+        error(resolveShare(listUrl, reader.first), 404, "SHARE_TARGET_UNAVAILABLE")
+        sql.update("UPDATE app.story_list SET name=NULL,name_key=NULL,description=NULL,deleted_at=CURRENT_TIMESTAMP WHERE id=?", list)
+        error(resolveShare(listUrl), 404, "SHARE_TARGET_UNAVAILABLE")
+
+        val (id, version) = story(author.second, "leveled", """{"facts":["사실"],"interpretation":[]}""", "{}")
+        sql.update("INSERT INTO app.level_content(revision_id,level,paragraphs,example,content_hash) VALUES(?,'adult',ARRAY['이전 설명'],'',decode(repeat('00',32),'hex'))", version)
+        val url = "https://share.example.test/article/$id#cv=cv1%3A$version%3Aadult&start=0&end=2"
+        val newVersion = UUID.randomUUID()
+        val previousStory = overlapRead("level_content", { resolveShare(url, reader.first) }) {
+            sql.update("INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,content_hash,reading_minutes) VALUES(?,?,2,'leveled','새 제목','{\"facts\":[\"새 본문\"],\"interpretation\":[]}',decode(repeat('00',32),'hex'),1)", newVersion, id)
+            sql.update("UPDATE app.story SET current_revision_id=? WHERE id=?", newVersion, id)
+        }
+        assertEquals("이전", body(previousStory)["passage"]["text"].asText())
+        assertEquals(newVersion, sql.queryForObject("SELECT current_revision_id FROM app.story WHERE id=?", UUID::class.java, id))
+        error(resolveShare(url, reader.first), 409, "PASSAGE_CHANGED")
+        assertEquals(id.toString(), body(resolveShare(url.substringBefore('#')))["target"]["id"].asText())
+    }
+
+    /** 실제 HTTP 조회·발급·재확인의 JDBC 횟수와 기존 grant 인덱스 계획을 함께 관측한다. */
+    @Test
+    fun sharingQueryCostAndGrantIndex() {
+        val author = member()
+        val (id, _) = story(author.second, memberOnly = true)
+        val operation = UUID.randomUUID()
+        sql.update(
+            """
+            INSERT INTO app.friend_link_grant(id,issuer_id,story_id,operation_id,request_fingerprint,key_id,token_digest,issued_origin,qualification)
+            SELECT id,?,?,gen_random_uuid(),decode(repeat('00',32),'hex'),'fixture',
+            decode(replace(id::text,'-','')||repeat('00',16),'hex'),'https://share.example.test','author'
+            FROM (SELECT gen_random_uuid() AS id FROM generate_series(1,1200)) fixtures
+            """.trimIndent(),
+            author.second,
+            id,
+        )
+        admin("ANALYZE app.friend_link_grant")
+        val tables = listOf("command_receipt", "reading_history", "story", "published_revision", "profile")
+        val before = tables.associateWith { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) }
+        val observed = linkedMapOf<String, List<Int>>()
+
+        /** 실제 HTTP 한 건의 JDBC 시도·성공·쓰기 호출 차이만 집계한다. */
+        fun measure(label: String, request: () -> HttpResponse<String>): HttpResponse<String> {
+            val queries = ReadingJdbcObservation.queries.get()
+            val updates = ReadingJdbcObservation.updates.get()
+            val success = java.util.concurrent.atomic.AtomicInteger()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { _, _ -> success.incrementAndGet() }
+            return try {
+                request().also {
+                    observed[label] = listOf(ReadingJdbcObservation.queries.get() - queries, success.get(), ReadingJdbcObservation.updates.get() - updates, it.body().toByteArray(Charsets.UTF_8).size)
+                }
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+        }
+        val address = body(measure("address") { shareCall("/v1/share-addresses/query", shareInput("story", id)) })
+        val grant = body(measure("issue") { grantCall(id, operation, author.first) })
+        assertTrue(body(measure("replay") { grantCall(id, operation, author.first) })["replayed"].asBoolean())
+        val url = grant["current"]["value"]["url"].asText()
+        body(measure("resolve") { resolveShare(url) })
+        error(measure("denied") { resolveShare("${address["url"].asText()}?preview=friend") }, 400, "INVALID_SHARE_URL")
+        assertEquals(1201, count("app.friend_link_grant", "story_id", id))
+        assertEquals(before, tables.associateWith { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) })
+        assertEquals(listOf(0, 1, 0, 0, 0), observed.values.map { it[2] })
+        assertTrue(observed.values.all { it[0] == it[1] })
+        val plans = listOf(
+            sql.queryForList("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT id,story_id,request_fingerprint,key_id,token_digest,issued_origin,issued_at FROM app.friend_link_grant WHERE issuer_id=? AND operation_id=?", author.second, operation),
+            sql.queryForList("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT story_id,key_id,token_digest FROM app.friend_link_grant WHERE id=?", UUID.fromString(grant["grantId"].asText())),
+        ).map { rows -> mapper.readTree(rows.single().values.single().toString())[0]["Plan"] }
+        assertEquals(listOf("db_shr_01_5", "db_shr_01_4"), plans.map { it["Index Name"].asText() })
+        assertTrue(plans.all { it["Actual Rows"].asInt() == 1 })
+        println("Sharing JDBC [queries, successes, updates, response bytes]: $observed. Existing grant plans: ${plans.map { listOf(it["Node Type"], it["Index Name"], it["Actual Rows"], it["Shared Hit Blocks"]) }}")
+    }
+
     /** 방문 키 미설정은 일반 조회를 허용하되 문맥 발급과 방문 기록을 닫는다. */
     @Test
     fun historyWithoutVisitKeysFailsClosedOnlyWhenNeeded() {
@@ -659,13 +1132,14 @@ class ReadingApiIntegrationTest {
     /** 일반 읽기는 공유 키 없이도 가능하지만 제공한 token을 무시하지 않는다. */
     @Test
     fun fMissingFriendKeyDoesNotDisableOrdinaryRead() {
-        val author = member().second
-        val source = story(author).first
+        val author = member()
+        val source = story(author.second, memberOnly = true).first
         context.close()
         try {
             launch(withFriendKeys = false)
             body(get(source))
             error(get(source, query = "?friendLinkToken=provided"), 503, "SHARE_KEY_UNAVAILABLE")
+            error(grantCall(source, UUID.randomUUID(), author.first), 503, "SHARE_KEY_UNAVAILABLE")
         } finally {
             context.close()
             launch()
@@ -762,8 +1236,11 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(85, mappings.size)
-        assertEquals(85, mappings.toSet().size)
+        assertEquals(88, mappings.size)
+        assertEquals(88, mappings.toSet().size)
+        assertTrue(mappings.contains("POST" to "/v1/share-addresses/query"))
+        assertTrue(mappings.contains("POST" to "/v1/stories/{storyId}/friend-links"))
+        assertTrue(mappings.contains("POST" to "/v1/share-links/resolve"))
         assertTrue(mappings.contains("PUT" to "/v1/me/asset-holds/{holdId}"))
         assertTrue(mappings.contains("DELETE" to "/v1/me/asset-holds/{holdId}"))
         assertTrue(mappings.contains("GET" to "/v1/assets/image-candidates"))
@@ -815,7 +1292,7 @@ class ReadingApiIntegrationTest {
     private fun get(id: UUID, subject: UUID? = null, query: String = ""): HttpResponse<String> = call(subject ?: UUID.randomUUID(), "/v1/stories/$id$query", signed = subject?.let { token(it) } ?: "")
 
     /** 본문 자료는 시험 전용 관리 연결에서만 만들고 제품 발행 API를 추가하지 않는다. */
-    private fun story(author: UUID, kind: String = "reference", payload: String = """{"blocks":[{"kind":"text","text":"본문","bold":false,"highlight":null}]}""", presentation: String = """{"bodyCoverage":"captured"}""", personal: Boolean = true, visibility: String = "public", memberOnly: Boolean = false): Pair<UUID, UUID> {
+    private fun story(author: UUID, kind: String = "reference", payload: String = """{"blocks":[{"kind":"text","text":"본문","bold":false,"highlight":null}]}""", presentation: String = """{"bodyCoverage":"captured"}""", personal: Boolean = true, visibility: String = "public", memberOnly: Boolean = false, title: String = "제목"): Pair<UUID, UUID> {
         val id = UUID.randomUUID()
         val revision = UUID.randomUUID()
         db.admin().use { c ->
@@ -830,13 +1307,14 @@ class ReadingApiIntegrationTest {
                 p.setTimestamp(7, if (kind == "written") java.sql.Timestamp.from(Instant.parse("2026-12-01T00:00:00Z")) else null)
                 p.executeUpdate()
             }
-            c.prepareStatement("INSERT INTO app.published_revision(id,story_id,kind,title,payload,presentation,content_hash,reading_minutes,personal_passage_enabled) VALUES(?,?,?,'제목',?::jsonb,?::jsonb,decode(repeat('00',32),'hex'),1,?)").use { p ->
+            c.prepareStatement("INSERT INTO app.published_revision(id,story_id,kind,title,payload,presentation,content_hash,reading_minutes,personal_passage_enabled) VALUES(?,?,?,?,?::jsonb,?::jsonb,decode(repeat('00',32),'hex'),1,?)").use { p ->
                 p.setObject(1, revision)
                 p.setObject(2, id)
                 p.setString(3, kind)
-                p.setString(4, payload)
-                p.setString(5, presentation)
-                p.setBoolean(6, personal)
+                p.setString(4, title)
+                p.setString(5, payload)
+                p.setString(6, presentation)
+                p.setBoolean(7, personal)
                 p.executeUpdate()
             }
             c.commit()
@@ -845,7 +1323,7 @@ class ReadingApiIntegrationTest {
     }
 
     /** 동일 격리 DB에 서버 표시 설정만 바꾸어 제품 HTTP 분기를 시험한다. */
-    private fun launch(withFriendKeys: Boolean = true) {
+    private fun launch(withFriendKeys: Boolean = true, origin: String? = "https://share.example.test", issuingKey: String = "test", allowedOrigin: String? = null) {
         val properties = db.runtimeProperties()
         context = SpringApplicationBuilder(ReadingTestApplication::class.java).profiles("test").properties(
             mapOf(
@@ -855,7 +1333,9 @@ class ReadingApiIntegrationTest {
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
                 "app.reading.bundle-keys" to "synthetic/cover,synthetic/avatar",
                 "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
-            ).let { if (withFriendKeys) it + mapOf("app.friend-links.keys.test" to java.util.Base64.getEncoder().encodeToString(friendKey), "app.friend-links.keys.rotated" to java.util.Base64.getEncoder().encodeToString(rotatedKey)) else it },
+            ).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
+                .let { if (allowedOrigin == null) it else it + ("app.sharing.allowed-origins" to allowedOrigin) }
+                .let { if (withFriendKeys) it + mapOf("app.friend-links.issuing-key-id" to issuingKey, "app.friend-links.keys.test" to java.util.Base64.getEncoder().encodeToString(friendKey), "app.friend-links.keys.rotated" to java.util.Base64.getEncoder().encodeToString(rotatedKey)) else it },
         ).run("--server.port=0", "--server.address=127.0.0.1") as ServletWebServerApplicationContext
         port = context.webServer.port
         val protocol = (context.webServer as org.springframework.boot.web.embedded.tomcat.TomcatWebServer).tomcat.connector.protocolHandler as org.apache.coyote.AbstractProtocol<*>
@@ -909,14 +1389,26 @@ class ReadingApiIntegrationTest {
     private fun call(subject: UUID, path: String, input: String? = null, signed: String = token(subject)): HttpResponse<String> {
         val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).timeout(java.time.Duration.ofSeconds(15))
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
-        if (input == null) request.GET() else request.header("Content-Type", "application/json").method(if (path.endsWith("/transitions")) "POST" else "PUT", HttpRequest.BodyPublishers.ofString(input))
+        val method = if (input == null) {
+            "GET"
+        } else if (path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+            "POST"
+        } else {
+            "PUT"
+        }
+        if (input == null) request.GET() else request.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
         observations.add(
             mapOf(
                 "path" to when {
+                    path.endsWith("/friend-links") -> "/v1/stories/{storyId}/friend-links"
                     path.substringBefore('?').endsWith("/related-stories") -> "/v1/stories/{storyId}/related-stories"
                     path.contains("/explanations/") -> "/v1/stories/{storyId}/explanations/{level}"
                     path.startsWith("/v1/stories/") -> "/v1/stories/{storyId}"
+                    path.startsWith("/v1/assets/") -> "/v1/assets/{assetId}/access"
+                    path.startsWith("/v1/identities/") -> "/v1/identities/{kind}/{identityId}"
+                    path.startsWith("/v1/topics/") -> "/v1/topics/{topicId}"
+                    path.startsWith("/v1/lists/") -> "/v1/lists/{listId}"
                     path.startsWith("/v1/me/library-scopes/") -> "/v1/me/library-scopes/{scopeId}"
                     path.startsWith("/v1/me/hidden-stories/") -> "/v1/me/hidden-stories/{storyId}"
                     path.startsWith("/v1/me/follows/") -> "/v1/me/follows/{kind}/{targetId}"
@@ -925,19 +1417,42 @@ class ReadingApiIntegrationTest {
                     path.startsWith("/v1/me/blocks/") -> "/v1/me/blocks/{writerId}"
                     else -> path.substringBefore('?')
                 },
-                "method" to if (input == null) {
-                    "get"
-                } else if (path.endsWith("/transitions")) {
-                    "post"
-                } else {
-                    "put"
-                },
+                "method" to method.lowercase(),
                 "status" to response.statusCode(),
                 "request" to input?.let { runCatching { mapper.readTree(it) }.getOrNull() },
                 "response" to mapper.readTree(response.body()),
             ),
         )
         return response
+    }
+
+    /** 일반 주소 요청에는 서버가 확인할 대상과 구절만 넣는다. */
+    private fun shareInput(kind: String, id: UUID, passage: String = "null"): String = """{"target":{"kind":"$kind","id":"$id"},"passage":$passage}"""
+
+    /** 공유 POST를 실제 서버로 보내고 고정 경로로만 관측한다. */
+    private fun shareCall(path: String, input: String, subject: UUID? = null): HttpResponse<String> = call(subject ?: UUID.randomUUID(), path, input, subject?.let { token(it) } ?: "")
+
+    /** 발급 명령은 조회와 달리 같은 operation을 원래 Story에 결속한다. */
+    private fun grantCall(id: UUID, operation: UUID, subject: UUID? = null): HttpResponse<String> = shareCall("/v1/stories/$id/friend-links", """{"operationId":"$operation"}""", subject)
+
+    /** 공급받은 전체 링크는 쿼리스트링 대신 JSON의 문자열 값에 넣는다. */
+    private fun resolveInput(url: String): String = mapper.createObjectNode().put("url", url).toString()
+
+    /** 공개 해석 요청은 같은 프로필의 현재 세션을 선택적으로 사용한다. */
+    private fun resolveShare(url: String, subject: UUID? = null): HttpResponse<String> = shareCall("/v1/share-links/resolve", resolveInput(url), subject)
+
+    /** 공급자에 접속하지 않고 고정된 검증 근거·현재 구간·버전을 같은 계정에 조합한다. */
+    private fun shareEntitlement(actor: UUID, tier: String, environment: String = "production"): UUID {
+        val offer = UUID.randomUUID()
+        val subscription = UUID.randomUUID()
+        val proof = UUID.randomUUID()
+        val binding = UUID.randomUUID()
+        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id,entitlement_version) VALUES(?,?,?,7)", actor, binding, binding.toString().replace("-", "") + "b".repeat(11))
+        sql.update("INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,tier,period,subscription_group_id,configuration_ref) VALUES(?,'apple',?,'synthetic.app',?,?,'monthly','group','synthetic')", offer, environment, offer.toString(), tier)
+        sql.update("INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at) VALUES(?,?,'apple',?,'synthetic.app',decode(replace(?,'-','')||repeat('00',16),'hex'),decode('00','hex'),'synthetic','active',decode(replace(?,'-','')||repeat('00',16),'hex'),CURRENT_TIMESTAMP)", subscription, actor, environment, subscription.toString(), subscription.toString())
+        sql.update("INSERT INTO app.verified_transaction(id,user_id,subscription_id,provider,environment,provider_transaction_id,offer_id,period_start,period_end,evidence_digest,first_verified_at,last_verified_at) VALUES(?,?,?,'apple',?,?,?,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP+interval '1 day',decode(repeat('00',32),'hex'),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", proof, actor, subscription, environment, proof.toString(), offer)
+        sql.update("INSERT INTO app.subscription_item(subscription_id,offer_id,item_role,access_from,access_until,proof_transaction_id) SELECT ?,?,'current',period_start,period_end,id FROM app.verified_transaction WHERE id=?", subscription, offer, proof)
+        return subscription
     }
 
     /** 정상 응답 헤더를 확인한 뒤 업무 JSON을 읽는다. */
@@ -949,7 +1464,7 @@ class ReadingApiIntegrationTest {
 
     /** 오류 본문과 요청 식별자·캐시 헤더·안전한 메시지를 실제 HTTP에서 검사한다. */
     private fun error(response: HttpResponse<String>, status: Int, code: String) {
-        assertEquals(status, response.statusCode(), response.body())
+        assertEquals(status, response.statusCode(), "Expected safe API error $code")
         val value = mapper.readTree(response.body())
         assertEquals(code, value["code"].asText())
         assertEquals(response.headers().firstValue("X-Request-Id").orElse(""), value["requestId"].asText())

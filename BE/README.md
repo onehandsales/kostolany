@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른한 번째 묶음 — 2026-12-13.** [공유 주소·Friend Link·수신자 접근](../TODO/BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)에 SHR-001~003, 현재 본문 권한과 멱등 복구의 격리 검증을 기록한다. [커밋 전 재검토](../TODO/BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에 입력·응답 상한·자격 증명의 수정과 전체 737개 검사를 기록했다.
+
 **서비스7 서른 번째 묶음 — 2026-12-13.** [Unsplash 외부 사진 준비와 선택 사용 기록](../TODO/BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-20261213)에 기존 AST 경로의 준비 완료, 전송 불명 복구와 보존 검증을 기록한다. 개별 거래 실패 뒤 다음 후보 처리와 최종 검증은 [추가 재검토](../TODO/BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-review-20261213)를 따른다.
 
 **서비스7 스물아홉 번째 묶음 — 2026-12-13.** [AST-005·006 편집 사진 임시 보유](../TODO/BACKEND_ASSET_HOLD_RESULT.md#asset-hold-20261213)에 CAS 갱신, 명시 해제, 요청 시 만료와 참조 보호 검증을 기록한다. 해제 대상의 404 판정과 커밋 재시도는 [추가 재검토](../TODO/BACKEND_ASSET_HOLD_RESULT.md#asset-hold-review-20261213)를 따른다.
@@ -77,6 +79,8 @@
 **여섯 번째 묶음 — 2026-12-09:** [본문·설명·관련 글 결과](../TODO/BACKEND_READING_RESULT.md#reading-rereview-20261209). 새3개를 포함한 제품 HTTP23개, 전체check214개 성공·실패/오류/JUnit skip0, 이번 bootJar 재생성·현재 main class 일치. `GET /v1/stories/{storyId}`, `/explanations/{level}`, `/related-stories`를 실제 Spring/일반PG와 검증했다. 기존20개·175개는 당시 이력이다. 실제 자료 반영·Storage/Friend 발급·FE/기기와 조건부9행/6사안은 남는다.
 
 읽기 추가 설정은 `app.reading.bundle-keys`(기본 빈 집합: 검증된 배포 manifest 키만 허용), `app.friend-links.keys.<keyId>`(기본 빈 맵: 별도 비밀 경로에서 Base64 32~64bytes 주입)다. 잘못된 키는 시작 실패하며 값은 오류에 포함하지 않는다. 키 없이 일반 읽기는 허용하고 Friend token을 제시한 요청은503 `SHARE_KEY_UNAVAILABLE`로 거절한다. 페이지/JWT 키와 공유하지 않고 기존 grant 검증용 retired key는 유지한다. 실제 키/token을 명령 인자·예제·Git에 넣지 않는다. 자세한 MAC wire·원본 준비·수명·검증 한계는 결과 기록을 따른다.
+
+공유 주소에는 `app.sharing.origin`으로 배포 HTTPS origin을 지정한다. 해석 시 함께 허용할 이전 origin은 `app.sharing.allowed-origins`에 지정하며 신규 주소는 현재 발급 origin으로 만든다. `app.friend-links.issuing-key-id`는 신규 발급에서만 사용하며 같은 값으로 설정된 검증 키가 있어야 한다. 이전 grant 재확인에는 당시 origin과 키가 필요하다. [공유 설정·기기 인계](../TODO/BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)를 따른다.
 
 **다섯 번째 묶음 추가 재검토 — 2026-12-09:** [S7-H08 검토·실행](../TODO/BACKEND_HIDDEN_STORY_RESULT.md#hidden-story-rereview-20261209). 시험2개 보강 후 전체check175개 성공. 제품 코드는 불변이며 bootJar는 UP-TO-DATE·기존 해시/현재 클래스 일치다. 아래173개는 이전 실행이고 제품 API20개·조건부9행/6사안·실제 연결 잔여는 유지한다.
 

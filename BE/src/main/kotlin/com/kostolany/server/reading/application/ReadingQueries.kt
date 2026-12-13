@@ -9,15 +9,21 @@ import com.kostolany.server.content.application.PublishedContents
 import com.kostolany.server.content.application.selectionDocument
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
-import com.kostolany.server.sharing.application.FriendLinks
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+
+/** 본문 조회가 받는 공유 토큰을 해당 글에 결속하는 읽기 경계다. */
+interface FriendLinkVerification {
+    /** 토큰이 제공된 경우에만 서명과 저장된 발급 근거를 확인한다. */
+    fun verify(token: String?, story: UUID)
+}
+
 /** 읽기 유스케이스가 각 모듈 공개 query를 같은 snapshot에서 조율한다. */
 @Service
-class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinks, private val presentation: ReadingPresentation) {
+class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinkVerification, private val presentation: ReadingPresentation) {
     /** 본문·표시·지원 수준을 한 읽기 거래에서 확정하며 어떠한 방문도 기록하지 않는다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun story(subject: UUID?, id: UUID, friend: String?): StoryRead {
@@ -57,6 +63,11 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
         return true
     }
 
+    /** 공유 주소는 본문 전문 없이 동일한 현재 발행·차단 조건으로 판정한다. */
+    fun shareableCard(id: UUID, actor: UUID?): PublishedCardSource? = contents.cards(setOf(id))[id]?.takeIf {
+        permitsReading(it.authorId, it.visibility, relationships.blocked(actor))
+    }
+
     /** 공유 문맥과 현재 버전의 카드 원본을 본문 전문 없이 조회한다. */
     private fun currentCard(id: UUID, friend: String?): PublishedCardSource {
         friends.verify(friend, id)
@@ -73,7 +84,12 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
 
     /** 본문과 설명에 동일한 현재 접근을 적용하고 추천 제외와 분리한다. */
     private fun checkAccess(author: UUID, visibility: String, blocked: Set<UUID>) {
-        if (author in blocked) throw ApiFailure(HttpStatus.FORBIDDEN, "STORY_ACCESS_DENIED", "이 글에 접근할 수 없어요.")
+        if (!permitsReading(author, visibility, blocked)) throw ApiFailure(HttpStatus.FORBIDDEN, "STORY_ACCESS_DENIED", "이 글에 접근할 수 없어요.")
+    }
+
+    /** 공개·Unlisted 직접 읽기에는 현재 차단만 적용한다. */
+    private fun permitsReading(author: UUID, visibility: String, blocked: Set<UUID>): Boolean {
         check(visibility in setOf("public", "unlisted"))
+        return author !in blocked
     }
 }
