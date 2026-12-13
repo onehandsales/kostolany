@@ -196,6 +196,25 @@ class PublicIdentityApiIntegrationTest {
         assertTrue(unknownStart["friendSince"].isNull)
     }
 
+    /** 조회 시각 뒤에 처음 확인된 과거 거래는 공개 시작 월을 앞당기지 않는다. */
+    @Test
+    fun reviewMembershipHistoryIgnoresUnobservedProof() {
+        val writer = member()
+        val path = "/v1/identities/writer/${writer.second}"
+        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id) VALUES(?,?,?)", writer.second, UUID.randomUUID(), "a" + "d".repeat(42))
+        verifiedPeriod(writer.second, "friend", "2026-11-20", "2099-01-01", true)
+        val history = verifiedPeriod(writer.second, "friend", "2026-08-01", "2026-11-20", false)
+        sql.update("UPDATE app.verified_transaction SET first_verified_at=now()+interval '1 day',last_verified_at=now()+interval '1 day' WHERE subscription_id=?", history)
+        val before = ok(call(path))["membership"]
+        assertTrue(before["friend"].asBoolean())
+        assertEquals("2026-11", before["memberSince"].asText())
+        assertEquals("2026-11", before["friendSince"].asText())
+        sql.update("UPDATE app.verified_transaction SET first_verified_at=now()-interval '1 minute',last_verified_at=now() WHERE subscription_id=?", history)
+        val observed = ok(call(path))["membership"]
+        assertEquals("2026-08", observed["memberSince"].asText())
+        assertEquals("2026-08", observed["friendSince"].asText())
+    }
+
     /** 같은 공급자와 환경이어도 다른 앱의 증명 거래로 회원 자격을 표시하지 않는다. */
     @Test
     fun reviewMembershipRejectsCrossAppProof() {

@@ -14,9 +14,6 @@ import java.util.UUID
 /** 공개 프로필에 허용된 현재 자격과 검증된 시작 월만 전달한다. */
 data class PublicMembership(val member: Boolean, val friend: Boolean, val memberSince: String?, val friendSince: String?)
 
-/** 자격 원본에 저장된 구간과 검증 이력이 완전한 시작을 표현한다. */
-internal data class MembershipPeriod(val tier: String, val start: Instant?, val end: Instant, val historyFrom: Instant?)
-
 /** 공급자 거래 정보를 노출하지 않고 검증된 DB 원본의 공개 표시만 계산한다. */
 @Service
 class PublicMemberships(private val repository: PublicMembershipRepository) {

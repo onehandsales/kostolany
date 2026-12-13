@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른두 번째 묶음 — 2026-12-13.** [멤버십 상품·혜택과 본인 구독 조회](../TODO/BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-20261213)에 MEM-001·002, 기존 공개 자격과의 연결 및 MEM-003 선행 조건을 기록한다. 예약과 공개 가입 이력의 수정 근거는 [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-precommit-20261213)를 따른다.
+
 **서비스7 서른한 번째 묶음 — 2026-12-13.** [공유 주소·Friend Link·수신자 접근](../TODO/BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)에 SHR-001~003, 현재 본문 권한과 멱등 복구의 격리 검증을 기록한다. [커밋 전 재검토](../TODO/BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에 입력·응답 상한·자격 증명의 수정과 전체 737개 검사를 기록했다.
 
 **서비스7 서른 번째 묶음 — 2026-12-13.** [Unsplash 외부 사진 준비와 선택 사용 기록](../TODO/BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-20261213)에 기존 AST 경로의 준비 완료, 전송 불명 복구와 보존 검증을 기록한다. 개별 거래 실패 뒤 다음 후보 처리와 최종 검증은 [추가 재검토](../TODO/BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-review-20261213)를 따른다.
@@ -174,6 +176,8 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.asset-verification.scheduled` | 자동 로컬 사진 검증을 제어한다. 기본 true이며 Storage가 구성됐을 때 로컬 작업을 가져온다. |
 | `app.onboarding.show-welcome` / `APP_ONBOARDING_SHOWWELCOME` | boolean, true 기본. 가상 시작 단계에 사용하며 최초 저장 후 고정 |
 | `app.onboarding.show-membership` / `APP_ONBOARDING_SHOWMEMBERSHIP` | boolean, true 기본. false 분기도 지원; 구매/혜택 정책이 아님 |
+| `app.membership.store.environment` / `APP_MEMBERSHIP_STORE_ENVIRONMENT` | `production` 기본, 격리 배포는 `sandbox`로 지정. 요청에서 재정의할 수 없다. |
+| `app.membership.store.apple-app-identifier` / `APP_MEMBERSHIP_STORE_APPLEAPPIDENTIFIER`, `app.membership.store.google-app-identifier` / `APP_MEMBERSHIP_STORE_GOOGLEAPPIDENTIFIER` | 해당 배포가 허용하는 정확한 앱 식별자. 공급자의 앱 설정을 비워 두면 해당 카탈로그는 비어 있다. 자격 범위와 실제 매핑 확인은 [멤버십 인계](../TODO/BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-20261213)를 따른다. |
 | `SERVER_ADDRESS/PORT` | loopback/8080 기본. 배포 bind 변경은 별도 환경 설정 |
 
 위 수치는 연결 자원과 실패 대기의 **기술 기본값**이다. 상품·발송 일정·제품 자료 보존 정책이 아니다. 실제 연결 예산은 `(rolling 배포 중 살아 있는 API 수 × pool 상한) + worker + migration + Supabase 관리 연결 + 예비`로 별도 확인한다. JDBC direct를 기본안으로 두며 IPv4 제약 때 session pooler는 별도 검증 후 선택한다. transaction pooler는 세션 SET/prepared statement/transaction 호환성을 확인하기 전 사용하지 않는다.

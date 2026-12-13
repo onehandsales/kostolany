@@ -1,4 +1,4 @@
-package com.kostolany.server.assets.application
+package com.kostolany.server.shared.application
 
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
@@ -6,8 +6,8 @@ import org.springframework.http.HttpStatus
 import java.time.Clock
 import java.util.UUID
 
-/** 한 인스턴스에서 사진 작업별 계정 호출량을 분 단위로 제한한다. */
-internal class AssetMinuteQuota(private val clock: Clock, private val maximum: Int, private val message: String) {
+/** 한 인스턴스의 계정별 호출 예산을 분 단위로 제한한다. */
+internal class AccountMinuteQuota(private val clock: Clock, private val maximum: Int, private val message: String) {
     private var minute = Long.MIN_VALUE
     private val counts = mutableMapOf<UUID, Int>()
 

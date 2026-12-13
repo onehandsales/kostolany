@@ -3,6 +3,7 @@ package com.kostolany.server.assets.application
 import com.kostolany.server.assets.infrastructure.UnsplashCapabilities
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
+import com.kostolany.server.shared.application.AccountMinuteQuota
 import com.kostolany.server.shared.application.PageInput
 import com.kostolany.server.shared.application.database
 import org.springframework.http.HttpStatus
@@ -108,7 +109,7 @@ class ImageCandidates(private val accounts: AssetActorAccess, private val photos
 /** 현재 애플리케이션 인스턴스에서 계정별 사진 공급자 호출을 분당 30회로 제한한다. */
 @Component
 class ImageCandidateRateLimit(private val clock: Clock) {
-    private val quota = AssetMinuteQuota(clock, 30, "잠시 후 사진을 다시 검색해 주세요.")
+    private val quota = AccountMinuteQuota(clock, 30, "잠시 후 사진을 다시 검색해 주세요.")
 
     /** 사진 후보의 계정별 호출 예산을 차감한다. */
     fun acquire(actor: UUID) = quota.acquire(actor)

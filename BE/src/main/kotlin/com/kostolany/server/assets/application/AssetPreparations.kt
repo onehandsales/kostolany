@@ -7,6 +7,7 @@ import com.kostolany.server.assets.infrastructure.UnsplashCapabilities
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.FieldError
 import com.kostolany.server.shared.api.RetryHint
+import com.kostolany.server.shared.application.AccountMinuteQuota
 import com.kostolany.server.shared.application.database
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -118,7 +119,7 @@ class AssetPreparations(
     clock: Clock,
 ) {
     private val transactions = TransactionTemplate(manager)
-    private val quota = AssetMinuteQuota(clock, 10, "잠시 후 사진을 다시 준비해 주세요.")
+    private val quota = AccountMinuteQuota(clock, 10, "잠시 후 사진을 다시 준비해 주세요.")
 
     /** 성공 재확인에서는 이전 접수 증거를 사용하고 필요한 현재 권한만 새로 발급한다. */
     fun prepare(subject: UUID, input: AssetPreparationInput): AssetPreparationResult {

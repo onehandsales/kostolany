@@ -32,7 +32,11 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -44,6 +48,523 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    /** 현재 상품은 플랫폼과 배포 앱으로 필터링하고 계정 제한과 매핑 지문을 독립적으로 계산한다. */
+    @Test
+    fun membershipOffersFilterAndClassifyVerifiedPlans() {
+        val free = member()
+        val standard = member()
+        val friend = member()
+        shareEntitlement(standard.second, "member")
+        shareEntitlement(friend.second, "friend")
+        val pages = "/v1/membership/offers"
+        val active = listOf(
+            offerFixture("apple", "synthetic.app", "friend", "annually"),
+            offerFixture("apple", "synthetic.app", "member", "monthly"),
+            offerFixture("apple", "synthetic.app", "member", "annually"),
+            offerFixture("apple", "synthetic.app", "friend", "monthly"),
+            offerFixture("google", "synthetic.google", "member", "monthly"),
+        )
+        val outside = listOf(
+            offerFixture("apple", "other.app", "member", "monthly", environment = "sandbox"),
+            offerFixture("google", "other.app", "friend", "annually"),
+            offerFixture("apple", "synthetic.app", "friend", "annually", enabled = false),
+        )
+        try {
+            val initial = body(call(free.first, "$pages?platform=ios&locale=en-SG&storefront=SGP"))
+            val entries = initial["offers"].toList()
+            assertEquals(listOf(active[1], active[2], active[3], active[0]).map(UUID::toString), entries.map { it["id"].asText() })
+            assertTrue(entries.all { it["selection"].asText() == "available" && !it.has("price") })
+            val apple = entries.first()["store"]
+            assertTrue(apple["basePlanId"].isNull && apple["offerId"].isNull && apple["subscriptionGroupId"].isTextual)
+            assertTrue(entries.first()["benefits"].any { it["code"].asText() == "earnings" && it["mode"].asText() == "information" })
+            assertTrue(entries.last()["benefits"].any { it["code"].asText() == "friendLink" && it["mode"].asText() == "executable" })
+            val memberOffers = body(call(standard.first, "$pages?platform=ios"))
+            assertEquals(initial["offerVersion"], memberOffers["offerVersion"])
+            assertEquals(listOf("samePlan", "changeUnavailable", "changeUnavailable", "changeUnavailable"), memberOffers["offers"].map { it["selection"].asText() })
+            val friendOffers = body(call(friend.first, "$pages?platform=ios"))["offers"]
+            assertEquals(listOf("downgradeBlocked", "downgradeBlocked", "samePlan", "changeUnavailable"), friendOffers.map { it["selection"].asText() })
+            val android = body(call(standard.first, "$pages?platform=android"))["offers"].single()
+            assertEquals(active.last().toString(), android["id"].asText())
+            assertEquals("managedElsewhere", android["selection"].asText())
+            assertTrue(android["store"]["basePlanId"].isTextual && android["store"]["subscriptionGroupId"].isNull)
+            assertEquals(0, count("app.membership_account", "user_id", free.second))
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", active.first())
+            assertNotEquals(initial["offerVersion"], body(call(free.first, "$pages?platform=ios"))["offerVersion"])
+        } finally {
+            (active + outside).forEach { sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", it) }
+        }
+        assertTrue(body(call(free.first, "$pages?platform=android"))["offers"].isEmpty)
+    }
+
+    /** 상품 조회는 공개 요청이나 사용자가 고른 판매 환경을 허용하지 않는다. */
+    @Test
+    fun membershipOffersRejectInvalidRequest() {
+        val owner = member()
+        val path = "/v1/membership/offers"
+        error(call(owner.first, "$path?platform=ios", signed = ""), 401, "AUTH_REQUIRED")
+        error(call(owner.first, "$path?platform=ios", signed = "broken"), 401, "AUTH_INVALID")
+        error(call(authUser(), "$path?platform=ios"), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (query in listOf("", "?platform=IOS", "?platform=ios&platform=android", "?platform=ios&locale=", "?platform=ios&storefront=%EA%B0%80", "?platform=ios&locale=${"a".repeat(65)}", "?platform=ios&environment=sandbox")) {
+            error(call(owner.first, "$path$query"), 400, "VALIDATION_FAILED")
+        }
+    }
+
+    /** 무구독·미확정·읽기 장애를 구분하며 다른 계정이나 환경의 자격을 가져오지 않는다. */
+    @Test
+    fun membershipCurrentIsPrivateAndUsesVerifiedFacts() {
+        val free = member()
+        val other = member()
+        shareEntitlement(other.second, "friend")
+        val path = "/v1/me/membership"
+        val response = call(free.first, path)
+        val value = body(response)
+        UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow())
+        assertEquals(free.second.toString(), value["userId"].asText())
+        assertEquals("free", value["tier"].asText())
+        assertEquals(0, value["entitlementVersion"].asInt())
+        assertTrue(value["currentPlan"].isNull && value["validUntil"].isNull && value["verifiedAt"].isNull)
+        assertTrue(value["activeProviders"].isEmpty && value["capabilities"].none { it.asBoolean() })
+        assertEquals(0, count("app.membership_account", "user_id", free.second))
+        assertEquals(7, body(call(other.first, path))["entitlementVersion"].asInt())
+        error(call(free.first, "$path?userId=${other.second}"), 400, "VALIDATION_FAILED")
+        error(call(free.first, path, signed = ""), 401, "AUTH_REQUIRED")
+        error(call(free.first, path, signed = "broken"), 401, "AUTH_INVALID")
+        error(call(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+        val getWithBody = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path"))
+            .header("Authorization", "Bearer ${token(free.first)}")
+            .header("Content-Type", "application/json")
+            .method("GET", HttpRequest.BodyPublishers.ofString("{}")).build()
+        error(client.send(getWithBody, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+
+        val unrelated = shareEntitlement(free.second, "friend", environment = "sandbox")
+        assertEquals("free", body(call(free.first, path))["tier"].asText())
+        sql.update("UPDATE app.subscription SET normalized_state='unknown' WHERE id=?", unrelated)
+        assertEquals("free", body(call(free.first, path))["tier"].asText())
+        val uncertain = shareEntitlement(free.second, "member")
+        sql.update("UPDATE app.subscription SET normalized_state='pending' WHERE id=?", uncertain)
+        val pending = body(call(free.first, path))
+        assertEquals("processing", pending["refreshStatus"].asText())
+        assertTrue(pending["currentPlan"].isNull && pending["capabilities"].none { it.asBoolean() })
+        sql.update("UPDATE app.subscription SET normalized_state='unknown' WHERE id=?", uncertain)
+        error(call(free.first, path), 503, "MEMBERSHIP_UNAVAILABLE")
+    }
+
+    /** 예약은 현재 플랜을 바꾸지 않고 같은 버전에서도 시각 경계에서 자격을 다시 평가한다. */
+    @Test
+    fun membershipCurrentUsesOneTimeAndPreservesConfirmedPurchase() {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val proof = sql.queryForObject("SELECT id FROM app.verified_transaction WHERE subscription_id=?", UUID::class.java, subscription)!!
+        val offered = sql.queryForObject("SELECT offer_id FROM app.verified_transaction WHERE id=?", UUID::class.java, proof)!!
+        val operation = UUID.randomUUID()
+        sql.update(
+            """INSERT INTO app.purchase_operation(id,user_id,offer_id,request_fingerprint,expected_entitlement_version,displayed_currency,displayed_amount,display_locale,storefront)
+               VALUES(?,?,?,decode(repeat('00',32),'hex'),0,'SGD',1,'en-SG','SGP')""",
+            operation,
+            owner.second,
+            offered,
+        )
+        sql.update("UPDATE app.verified_transaction SET origin_operation_id=? WHERE id=?", operation, proof)
+        val confirmed = sql.queryForObject("SELECT first_verified_at FROM app.verified_transaction WHERE id=?", java.sql.Timestamp::class.java, proof)!!.toInstant()
+        val scheduledOffer = offerFixture("apple", "synthetic.app", "friend", "annually", enabled = false)
+        val laterOffer = offerFixture("apple", "synthetic.app", "member", "annually", enabled = false)
+        val unscheduledOffer = offerFixture("apple", "synthetic.app", "friend", "monthly", enabled = false)
+        val asOf = Instant.now().truncatedTo(ChronoUnit.MILLIS).plusSeconds(2)
+        val effective = asOf.plusSeconds(1)
+        val ends = asOf.plusSeconds(2)
+        sql.update("UPDATE app.subscription_item SET auto_renew=false,access_until=? WHERE subscription_id=? AND item_role='current'", java.sql.Timestamp.from(ends), subscription)
+        sql.update("INSERT INTO app.subscription_item(subscription_id,offer_id,item_role,effective_at) VALUES(?,?,'scheduled',?)", subscription, scheduledOffer, java.sql.Timestamp.from(effective))
+        sql.update(
+            "INSERT INTO app.subscription_item(subscription_id,offer_id,item_role,effective_at) VALUES(?,?,'scheduled',?),(?,?,'scheduled',NULL)",
+            subscription,
+            laterOffer,
+            java.sql.Timestamp.from(ends.plusSeconds(1)),
+            subscription,
+            unscheduledOffer,
+        )
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val path = "/v1/me/membership"
+        try {
+            clock.fixed.set(asOf)
+            val before = body(call(owner.first, path))
+            assertEquals(asOf, Instant.parse(before["asOf"].asText()))
+            assertEquals("member", before["tier"].asText())
+            assertEquals(effective, Instant.parse(before["validUntil"].asText()))
+            assertEquals("friend", before["scheduledChange"]["tier"].asText())
+            assertEquals("annually", before["scheduledChange"]["period"].asText())
+            assertEquals(effective, Instant.parse(before["scheduledChange"]["effectiveAt"].asText()))
+            assertEquals(proof.toString(), before["currentPlan"]["confirmationId"].asText())
+            assertEquals(operation.toString(), before["currentPlan"]["requestId"].asText())
+            assertEquals(confirmed, Instant.parse(before["currentPlan"]["confirmedAt"].asText()))
+            clock.fixed.set(effective)
+            val atChange = body(call(owner.first, path))
+            assertEquals("member", atChange["tier"].asText())
+            assertEquals(ends, Instant.parse(atChange["validUntil"].asText()))
+            clock.fixed.set(ends)
+            val atEnd = body(call(owner.first, path))
+            assertEquals("free", atEnd["tier"].asText())
+            assertEquals(before["entitlementVersion"], atEnd["entitlementVersion"])
+            sql.update("UPDATE app.verified_transaction SET period_start=? WHERE id=?", java.sql.Timestamp.from(ends.plusSeconds(1)), proof)
+            sql.update("UPDATE app.subscription_item SET access_until=? WHERE subscription_id=? AND item_role='current'", java.sql.Timestamp.from(ends.plusSeconds(4)), subscription)
+            val beforeStart = body(call(owner.first, path))
+            assertEquals("free", beforeStart["tier"].asText())
+            assertTrue(beforeStart["validUntil"].isNull)
+            clock.fixed.set(ends.plusSeconds(1))
+            assertEquals("member", body(call(owner.first, path))["tier"].asText())
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 유예 기간과 복수 스토어의 검증 사실을 합치고 한쪽의 철회 후에도 다른 자격을 보존한다. */
+    @Test
+    fun membershipCurrentKeepsRemainingProviderAndLastKnownRights() {
+        val owner = member()
+        val apple = shareEntitlement(owner.second, "friend")
+        val google = shareEntitlement(owner.second, "member", provider = "google")
+        val path = "/v1/me/membership"
+        val proof = sql.queryForObject("SELECT id FROM app.verified_transaction WHERE subscription_id=?", UUID::class.java, apple)!!
+        sql.update("UPDATE app.subscription SET normalized_state='grace' WHERE id=?", apple)
+        sql.update("UPDATE app.subscription_item SET access_until=now()-interval '1 hour',grace_until=now()+interval '1 hour' WHERE subscription_id=?", apple)
+        sql.update("UPDATE app.verified_transaction SET period_end=now()-interval '1 hour' WHERE id=?", proof)
+        sql.update("UPDATE app.membership_account SET last_error_code='fixture' WHERE user_id=?", owner.second)
+        val grace = body(call(owner.first, path))
+        assertEquals("friend", grace["tier"].asText())
+        assertEquals(listOf("apple", "google"), grace["activeProviders"].map { it.asText() })
+        assertTrue(grace["hasMultipleActiveSubscriptions"].asBoolean())
+        assertTrue(grace["capabilities"].all { it.asBoolean() })
+        assertEquals("error", grace["refreshStatus"].asText())
+        sql.update("UPDATE app.verified_transaction SET revoked_at=now() WHERE id=?", proof)
+        val member = body(call(owner.first, path))
+        assertEquals("member", member["tier"].asText())
+        assertEquals(listOf("google"), member["activeProviders"].map { it.asText() })
+        assertFalse(member["hasMultipleActiveSubscriptions"].asBoolean())
+        assertFalse(member["capabilities"]["friendLinkForOthers"].asBoolean())
+        assertTrue(member["capabilities"]["offline"].asBoolean())
+        sql.update("UPDATE app.subscription SET normalized_state='inactive',provider_state='hold' WHERE id=?", google)
+        error(call(owner.first, path), 503, "MEMBERSHIP_UNAVAILABLE")
+        sql.update("UPDATE app.membership_account SET last_error_code=NULL WHERE user_id=?", owner.second)
+        assertEquals("free", body(call(owner.first, path))["tier"].asText())
+    }
+
+    /** 다른 앱에 결속된 예약이 본인의 검증 플랜과 유효한 예약을 가리지 않아야 한다. */
+    @Test
+    fun membershipCurrentIsolatesIncompatibleScheduledOffer() {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val incompatible = offerFixture("apple", "different.app", "friend", "monthly", enabled = false)
+        val compatible = offerFixture("apple", "synthetic.app", "member", "annually", enabled = false)
+        val asOf = Instant.now().truncatedTo(ChronoUnit.MILLIS).plusSeconds(2)
+        val effective = asOf.plusSeconds(120)
+        sql.update(
+            "INSERT INTO app.subscription_item(subscription_id,offer_id,item_role,effective_at) VALUES(?,?,'scheduled',?),(?,?,'scheduled',?)",
+            subscription,
+            incompatible,
+            java.sql.Timestamp.from(asOf.plusSeconds(60)),
+            subscription,
+            compatible,
+            java.sql.Timestamp.from(effective),
+        )
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        try {
+            clock.fixed.set(asOf)
+            val path = "/v1/me/membership"
+            val result = body(call(owner.first, path))
+            assertEquals("member", result["tier"].asText())
+            assertEquals("monthly", result["currentPlan"]["period"].asText())
+            assertEquals("annually", result["scheduledChange"]["period"].asText())
+            assertEquals(effective, Instant.parse(result["validUntil"].asText()))
+            sql.update("DELETE FROM app.subscription_item WHERE subscription_id=? AND offer_id=? AND item_role='scheduled'", subscription, compatible)
+            val withoutCompatible = body(call(owner.first, path))
+            assertEquals(result["entitlementVersion"], withoutCompatible["entitlementVersion"])
+            assertEquals(result["currentPlan"], withoutCompatible["currentPlan"])
+            assertTrue(withoutCompatible["scheduledChange"].isNull)
+            assertTrue(Instant.parse(withoutCompatible["validUntil"].asText()) > effective)
+            assertEquals(1, count("app.subscription_item", "offer_id", incompatible))
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 두 읽기 응답이 상품과 자격의 변경 전후 원본을 섞지 않는지 확인한다. */
+    @Test
+    fun membershipReadUsesConsistentProductAndEntitlementSnapshots() {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val listing = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val offers = "/v1/membership/offers?platform=ios"
+        val current = "/v1/me/membership"
+        try {
+            val first = withMembershipReadPaused("AND sale_enabled", { call(owner.first, offers) }) {
+                db.runtime.connection.use { connection ->
+                    connection.autoCommit = false
+                    connection.prepareStatement("UPDATE app.product_offer SET sale_enabled=false WHERE id=?").use {
+                        it.setObject(1, listing)
+                        assertEquals(1, it.executeUpdate())
+                    }
+                    connection.prepareStatement("UPDATE app.subscription SET normalized_state='revoked' WHERE id=?").use {
+                        it.setObject(1, subscription)
+                        assertEquals(1, it.executeUpdate())
+                    }
+                    connection.commit()
+                }
+            }
+            assertEquals("samePlan", body(first)["offers"].single()["selection"].asText())
+            assertTrue(body(call(owner.first, offers))["offers"].isEmpty)
+            assertEquals("free", body(call(owner.first, current))["tier"].asText())
+            sql.update("UPDATE app.subscription SET normalized_state='active' WHERE id=?", subscription)
+            val second = withMembershipReadPaused("AS processing", { call(owner.first, current) }) {
+                sql.update("UPDATE app.subscription SET normalized_state='revoked' WHERE id=?", subscription)
+            }
+            assertEquals("member", body(second)["tier"].asText())
+            assertEquals("free", body(call(owner.first, current))["tier"].asText())
+            assertEquals("revoked", sql.queryForObject("SELECT normalized_state FROM app.subscription WHERE id=?", String::class.java, subscription))
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", listing)
+        }
+    }
+
+    /** 제품의 지정 조회가 완료된 뒤 독립 연결의 커밋을 기다리도록 시험 경계를 건다. */
+    private fun withMembershipReadPaused(fragment: String, request: () -> HttpResponse<String>, change: () -> Unit): HttpResponse<String> {
+        val queryFinished = java.util.concurrent.CountDownLatch(1)
+        val resumed = java.util.concurrent.CountDownLatch(1)
+        val matched = java.util.concurrent.atomic.AtomicBoolean()
+        check(
+            ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, _ ->
+                if (statement.contains(fragment) && matched.compareAndSet(false, true)) {
+                    queryFinished.countDown()
+                    check(resumed.await(5, TimeUnit.SECONDS))
+                }
+            },
+        )
+        val worker = Executors.newSingleThreadExecutor()
+        val response = worker.submit<HttpResponse<String>> { request() }
+        try {
+            check(queryFinished.await(5, TimeUnit.SECONDS))
+            change()
+            resumed.countDown()
+            return response.get(5, TimeUnit.SECONDS)
+        } finally {
+            resumed.countDown()
+            worker.shutdownNow()
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS))
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+    }
+
+    /** 빈 카탈로그와 저장소 장애를 구분하며 기존 확정 상태를 실패 요청이 변경하지 않는다. */
+    @Test
+    fun membershipReadDistinguishesCatalogAndDatabaseFailures() {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "friend")
+        val path = "/v1/me/membership"
+        val offers = "/v1/membership/offers?platform=ios"
+        admin("REVOKE SELECT ON app.product_offer FROM foundation_runtime")
+        try {
+            error(call(owner.first, path), 503, "MEMBERSHIP_UNAVAILABLE")
+            error(call(owner.first, offers), 503, "MEMBERSHIP_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.product_offer TO foundation_runtime")
+        }
+        assertEquals(subscription.toString(), body(call(owner.first, path))["currentPlan"]["subscriptionId"].asText())
+        assertTrue(body(call(owner.first, offers))["offers"].isEmpty)
+    }
+
+    /** DB 접속을 얻지 못할 때도 두 경로는 같은 안전한 멤버십 오류를 반환한다. */
+    @Test
+    fun membershipReadMapsTransactionStartFailure() {
+        val owner = member()
+        val pool = context.getBean(com.zaxxer.hikari.HikariDataSource::class.java)
+        val paths = listOf("/v1/me/membership", "/v1/membership/offers?platform=ios")
+        admin("ALTER ROLE foundation_runtime NOLOGIN")
+        try {
+            pool.hikariPoolMXBean.softEvictConnections()
+            val results = paths.map { call(owner.first, it) }
+            for (result in results) error(result, 503, "MEMBERSHIP_UNAVAILABLE")
+        } finally {
+            try {
+                admin("ALTER ROLE foundation_runtime LOGIN")
+            } finally {
+                context.close()
+                launch()
+            }
+        }
+        for (path in paths) body(call(owner.first, path))
+    }
+
+    /** 배포 앱이 생략된 조회는 빈 매핑을 반환하며 잘못된 설정은 안전하게 실패한다. */
+    @Test
+    fun membershipReadHandlesMissingAndInvalidStoreConfiguration() {
+        val owner = member()
+        val listing = offerFixture("apple", "synthetic.app", "member", "monthly")
+        try {
+            context.close()
+            launch(membershipAppleApp = null)
+            assertTrue(body(call(owner.first, "/v1/membership/offers?platform=ios"))["offers"].isEmpty)
+            context.close()
+            launch(membershipAppleApp = "invalid app")
+            error(call(owner.first, "/v1/membership/offers?platform=ios"), 503, "MEMBERSHIP_UNAVAILABLE")
+        } finally {
+            context.close()
+            launch()
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", listing)
+        }
+    }
+
+    /** 두 종류의 읽기 예산은 본인 계정에만 공유하며 다음 분에 회복한다. */
+    @Test
+    fun membershipReadSharesAnAccountMinuteQuota() {
+        val owner = member()
+        val other = member()
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val instant = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(25)
+        val current = "/v1/me/membership"
+        val offers = "/v1/membership/offers?platform=ios"
+        try {
+            clock.fixed.set(instant)
+            repeat(119) { body(call(owner.first, offers)) }
+            body(call(owner.first, current))
+            val limited = call(owner.first, offers)
+            assertEquals(429, limited.statusCode())
+            assertEquals("RATE_LIMITED", mapper.readTree(limited.body())["code"].asText())
+            assertEquals("35", limited.headers().firstValue("Retry-After").orElse(""))
+            body(call(other.first, current))
+            clock.fixed.set(instant.plusSeconds(35))
+            body(call(owner.first, current))
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 큰 판매 매핑은 일부 상품 성공 대신 응답 상한의 표준 오류를 반환한다. */
+    @Test
+    fun membershipOffersRejectOversizedCatalog() {
+        val owner = member()
+        val path = "/v1/membership/offers?platform=android"
+        try {
+            sql.update(
+                """
+                INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,base_plan_id,store_offer_id,tier,period,sale_enabled,configuration_ref)
+                SELECT id,'google','production','synthetic.google',id::text||repeat('p',210),repeat('b',240),id::text||repeat('o',210),
+                       'friend','annually',true,'membership-size-fixture'
+                FROM (SELECT gen_random_uuid() AS id FROM generate_series(1,2000)) fixture
+                """.trimIndent(),
+            )
+            error(call(owner.first, path), 413, "PAYLOAD_TOO_LARGE")
+        } finally {
+            sql.update("DELETE FROM app.product_offer WHERE configuration_ref='membership-size-fixture'")
+        }
+        assertTrue(body(call(owner.first, path))["offers"].isEmpty)
+    }
+
+    /** 실제 HTTP 호출 수와 제품과 같은 SQL의 실행 계획을 별도 runtime 연결에서 측정한다. */
+    @Test
+    fun membershipReadUsesIndexedBoundedQueriesWithoutWrites() {
+        val owner = member()
+        val unrelated = member()
+        shareEntitlement(owner.second, "member")
+        shareEntitlement(unrelated.second, "member")
+        val sale = offerFixture("apple", "synthetic.app", "member", "annually")
+        try {
+            db.runtime.connection.use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery(
+                        """
+                        SELECT current_database(),current_user,current_setting('server_version'),current_setting('server_encoding'),current_setting('TimeZone'),
+                               has_table_privilege(current_user,'app.product_offer','SELECT'),has_schema_privilege(current_user,'app','CREATE'),
+                               has_schema_privilege(current_user,'auth','USAGE')
+                        """.trimIndent(),
+                    ).use { rows ->
+                        check(rows.next())
+                        assertTrue(rows.getBoolean(6))
+                        assertFalse(rows.getBoolean(7))
+                        assertFalse(rows.getBoolean(8))
+                        println("Membership DB ${(1..8).joinToString("|") { rows.getString(it) }}")
+                    }
+                }
+            }
+            sql.update(
+                """
+                INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,tier,period,subscription_group_id,configuration_ref)
+                SELECT id,'apple','production','synthetic.app',id::text,'friend','monthly','group','plan-fixture'
+                FROM (SELECT gen_random_uuid() AS id FROM generate_series(1,1200)) fixture
+                """.trimIndent(),
+            )
+            sql.update(
+                """
+                INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at)
+                SELECT id,?,'apple','production','synthetic.app',decode(replace(id::text,'-','')||repeat('00',16),'hex'),
+                decode('00','hex'),'hold','inactive',decode(repeat('00',32),'hex'),now()
+                FROM (SELECT gen_random_uuid() AS id FROM generate_series(1,1200)) fixture
+                """.trimIndent(),
+                unrelated.second,
+            )
+            admin("ANALYZE app.product_offer; ANALYZE app.subscription; ANALYZE app.subscription_item")
+            val tracked = listOf("product_offer", "membership_account", "subscription", "subscription_item", "verified_transaction", "purchase_operation", "command_receipt", "friend_link_grant")
+            val before = tracked.associateWith { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) }
+            val current = "/v1/me/membership"
+            val readBefore = measureMembership(owner.first, current, "AS starts_at")
+            val offer = measureMembership(owner.first, "/v1/membership/offers?platform=ios", "AND sale_enabled")
+            assertEquals(before, tracked.associateWith { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) })
+            repeat(8) { shareEntitlement(owner.second, "member") }
+            val readMany = measureMembership(owner.first, current, "AS starts_at")
+            assertEquals(readBefore.first, readMany.first)
+            assertEquals(0, offer.second)
+            assertEquals(0, readBefore.second)
+            assertEquals(0, readMany.second)
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", sale)
+        }
+    }
+
+    /** SQL과 바인딩을 시험 메모리에서만 재사용하고 계획의 계측값을 기록한다. */
+    private fun measureMembership(subject: UUID, path: String, filter: String): Pair<Int, Int> {
+        val attempts = ReadingJdbcObservation.queries.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val successes = java.util.concurrent.atomic.AtomicInteger()
+        val captured = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        check(
+            ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, arguments ->
+                successes.incrementAndGet()
+                if (statement.contains(filter)) check(captured.compareAndSet(null, statement to (arguments.last() as Array<*>)))
+            },
+        )
+        val response = try {
+            call(subject, path).also(::body)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val queries = ReadingJdbcObservation.queries.get() - attempts
+        assertEquals(successes.get(), queries)
+        val (statement, bindings) = checkNotNull(captured.get())
+        val plan = db.runtime.connection.use { connection ->
+            connection.isReadOnly = true
+            connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement").use { query ->
+                bindings.forEachIndexed { index, value -> query.setObject(index + 1, value) }
+                query.executeQuery().use { rows ->
+                    check(rows.next())
+                    mapper.readTree(rows.getString(1)).single()["Plan"]
+                }
+            }
+        }
+        val writeCount = ReadingJdbcObservation.updates.get() - writes
+        println("Membership JDBC path=${path.substringBefore('?')} queries=$queries writes=$writeCount responseBytes=${response.body().toByteArray(Charsets.UTF_8).size} planIndexes=${plan.findValues("Index Name")} actualRows=${plan["Actual Rows"]} sharedHits=${plan["Shared Hit Blocks"]}")
+        println("Membership plan path=${path.substringBefore('?')} $plan")
+        return queries to writeCount
+    }
+
+    /** 운영 가격을 저장하지 않고 공급자별 판매 매핑의 가시성만 준비한다. */
+    private fun offerFixture(provider: String, app: String, tier: String, period: String, environment: String = "production", enabled: Boolean = true): UUID {
+        val id = UUID.randomUUID()
+        sql.update(
+            """INSERT INTO app.product_offer
+                (id,provider,environment,app_identifier,product_id,base_plan_id,subscription_group_id,tier,period,sale_enabled,configuration_ref)
+                VALUES(?,?,?,?,?,?,?,?,?,?, 'fixture')""",
+            id, provider, environment, app, "synthetic.$id", "base".takeIf { provider == "google" }, "group".takeIf { provider == "apple" }, tier, period, enabled,
+        )
+        return id
+    }
+
     /** 작성자 예외와 실제 Friend 근거를 적용하고 replay에서는 현재 읽기 권한을 다시 확인한다. */
     @Test
     fun sharingFriendGrantUsesVerifiedEligibilityAndReplay() {
@@ -104,6 +625,7 @@ class ReadingApiIntegrationTest {
             friendOffer.toString(),
         )
         sql.update("UPDATE app.subscription_item SET offer_id=? WHERE subscription_id=? AND item_role='current'", friendOffer, subscription)
+        error(call(reader.first, "/v1/me/membership"), 503, "MEMBERSHIP_UNAVAILABLE")
         error(grantCall(id, UUID.randomUUID(), reader.first), 503, "MEMBERSHIP_UNAVAILABLE")
         assertEquals(0, count("app.friend_link_grant", "story_id", id))
     }
@@ -1236,8 +1758,10 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(88, mappings.size)
-        assertEquals(88, mappings.toSet().size)
+        assertEquals(90, mappings.size)
+        assertEquals(90, mappings.toSet().size)
+        assertTrue(mappings.contains("GET" to "/v1/membership/offers"))
+        assertTrue(mappings.contains("GET" to "/v1/me/membership"))
         assertTrue(mappings.contains("POST" to "/v1/share-addresses/query"))
         assertTrue(mappings.contains("POST" to "/v1/stories/{storyId}/friend-links"))
         assertTrue(mappings.contains("POST" to "/v1/share-links/resolve"))
@@ -1323,18 +1847,20 @@ class ReadingApiIntegrationTest {
     }
 
     /** 동일 격리 DB에 서버 표시 설정만 바꾸어 제품 HTTP 분기를 시험한다. */
-    private fun launch(withFriendKeys: Boolean = true, origin: String? = "https://share.example.test", issuingKey: String = "test", allowedOrigin: String? = null) {
+    private fun launch(withFriendKeys: Boolean = true, origin: String? = "https://share.example.test", issuingKey: String = "test", allowedOrigin: String? = null, membershipAppleApp: String? = "synthetic.app") {
         val properties = db.runtimeProperties()
-        context = SpringApplicationBuilder(ReadingTestApplication::class.java).profiles("test").properties(
+        context = SpringApplicationBuilder(ReadingTestApplication::class.java, ReadingMembershipTimeConfiguration::class.java).profiles("test").properties(
             mapOf(
                 "server.port" to "0", "server.address" to "127.0.0.1", "spring.main.banner-mode" to "off",
                 "app.database.url" to properties.url, "app.database.username" to properties.username, "app.database.password" to properties.password,
                 "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
                 "app.reading.bundle-keys" to "synthetic/cover,synthetic/avatar",
+                "app.membership.store.google-app-identifier" to "synthetic.google",
                 "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
             ).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
                 .let { if (allowedOrigin == null) it else it + ("app.sharing.allowed-origins" to allowedOrigin) }
+                .let { if (membershipAppleApp == null) it else it + ("app.membership.store.apple-app-identifier" to membershipAppleApp) }
                 .let { if (withFriendKeys) it + mapOf("app.friend-links.issuing-key-id" to issuingKey, "app.friend-links.keys.test" to java.util.Base64.getEncoder().encodeToString(friendKey), "app.friend-links.keys.rotated" to java.util.Base64.getEncoder().encodeToString(rotatedKey)) else it },
         ).run("--server.port=0", "--server.address=127.0.0.1") as ServletWebServerApplicationContext
         port = context.webServer.port
@@ -1442,15 +1968,16 @@ class ReadingApiIntegrationTest {
     private fun resolveShare(url: String, subject: UUID? = null): HttpResponse<String> = shareCall("/v1/share-links/resolve", resolveInput(url), subject)
 
     /** 공급자에 접속하지 않고 고정된 검증 근거·현재 구간·버전을 같은 계정에 조합한다. */
-    private fun shareEntitlement(actor: UUID, tier: String, environment: String = "production"): UUID {
+    private fun shareEntitlement(actor: UUID, tier: String, environment: String = "production", provider: String = "apple"): UUID {
         val offer = UUID.randomUUID()
         val subscription = UUID.randomUUID()
         val proof = UUID.randomUUID()
         val binding = UUID.randomUUID()
-        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id,entitlement_version) VALUES(?,?,?,7)", actor, binding, binding.toString().replace("-", "") + "b".repeat(11))
-        sql.update("INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,tier,period,subscription_group_id,configuration_ref) VALUES(?,'apple',?,'synthetic.app',?,?,'monthly','group','synthetic')", offer, environment, offer.toString(), tier)
-        sql.update("INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at) VALUES(?,?,'apple',?,'synthetic.app',decode(replace(?,'-','')||repeat('00',16),'hex'),decode('00','hex'),'synthetic','active',decode(replace(?,'-','')||repeat('00',16),'hex'),CURRENT_TIMESTAMP)", subscription, actor, environment, subscription.toString(), subscription.toString())
-        sql.update("INSERT INTO app.verified_transaction(id,user_id,subscription_id,provider,environment,provider_transaction_id,offer_id,period_start,period_end,evidence_digest,first_verified_at,last_verified_at) VALUES(?,?,?,'apple',?,?,?,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP+interval '1 day',decode(repeat('00',32),'hex'),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", proof, actor, subscription, environment, proof.toString(), offer)
+        val app = if (provider == "apple") "synthetic.app" else "synthetic.google"
+        sql.update("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id,entitlement_version) VALUES(?,?,?,7) ON CONFLICT(user_id) DO NOTHING", actor, binding, binding.toString().replace("-", "") + "b".repeat(11))
+        sql.update("INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,tier,period,base_plan_id,subscription_group_id,configuration_ref) VALUES(?,?,?,?,?,?,'monthly',?,?,'synthetic')", offer, provider, environment, app, offer.toString(), tier, "base".takeIf { provider == "google" }, "group".takeIf { provider == "apple" })
+        sql.update("INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at) VALUES(?,?,?,?,?,decode(replace(?,'-','')||repeat('00',16),'hex'),decode('00','hex'),'synthetic','active',decode(replace(?,'-','')||repeat('00',16),'hex'),CURRENT_TIMESTAMP)", subscription, actor, provider, environment, app, subscription.toString(), subscription.toString())
+        sql.update("INSERT INTO app.verified_transaction(id,user_id,subscription_id,provider,environment,provider_transaction_id,offer_id,period_start,period_end,evidence_digest,first_verified_at,last_verified_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP+interval '1 day',decode(repeat('00',32),'hex'),CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", proof, actor, subscription, provider, environment, proof.toString(), offer)
         sql.update("INSERT INTO app.subscription_item(subscription_id,offer_id,item_role,access_from,access_until,proof_transaction_id) SELECT ?,?,'current',period_start,period_end,id FROM app.verified_transaction WHERE id=?", subscription, offer, proof)
         return subscription
     }
@@ -1502,6 +2029,30 @@ class ReadingApiIntegrationTest {
 @ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding")
 @ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
 class ReadingTestApplication
+
+/** 멤버십 읽기 시험에만 시각 제어를 등록해 공용 시험 설정을 유지한다. */
+@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+class ReadingMembershipTimeConfiguration {
+    /** 실제 HTTP 흐름에서 밀리초 경계를 고정할 수 있는 시험 시계다. */
+    @org.springframework.context.annotation.Bean
+    @org.springframework.context.annotation.Primary
+    fun readingMembershipClock(): ReadingMembershipClock = ReadingMembershipClock()
+}
+
+/** 일반 시험에는 시스템 시각을 주고 경계 검증에서만 동일한 시각을 고정한다. */
+class ReadingMembershipClock(
+    val fixed: java.util.concurrent.atomic.AtomicReference<Instant?> = java.util.concurrent.atomic.AtomicReference(),
+    private val timeZone: ZoneId = ZoneOffset.UTC,
+) : Clock() {
+    /** 변환에 사용할 시계의 시간대를 제공한다. */
+    override fun getZone(): ZoneId = timeZone
+
+    /** 같은 시각 제어점을 보존하고 다른 시간대로 투영한다. */
+    override fun withZone(zone: ZoneId): Clock = ReadingMembershipClock(fixed, zone)
+
+    /** 고정 경계가 없는 요청은 실제 서버 시각을 사용한다. */
+    override fun instant(): Instant = fixed.get() ?: Instant.now()
+}
 
 /** 실제 JDBC 실행을 유지하면서 시험 서버 업무 query 호출 수만 관측한다. */
 class ReadingJdbcObservation : org.springframework.beans.factory.config.BeanPostProcessor {
