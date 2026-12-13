@@ -8,11 +8,30 @@ import com.kostolany.server.shared.application.database
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
+import java.net.URI
+import java.net.URISyntaxException
 import java.time.Clock
 import java.time.Instant
 import java.time.format.DateTimeFormatterBuilder
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+
+internal val UNSPLASH_IMAGE_HOSTS = setOf("images.unsplash.com", "plus.unsplash.com")
+internal val UNSPLASH_ATTRIBUTION_HOSTS = setOf("unsplash.com")
+
+/** 검색 응답과 저장된 사진에 같은 Unsplash HTTPS 주소 경계를 사용한다. */
+internal fun unsplashHttpsAddress(value: String, hosts: Set<String>): URI? {
+    if (value.length > 4096) return null
+    val uri = try {
+        URI(value)
+    } catch (_: URISyntaxException) {
+        return null
+    }
+    return uri.takeIf {
+        it.toASCIIString() == value && it.scheme == "https" && it.host?.lowercase() in hosts &&
+            it.rawUserInfo == null && it.port in setOf(-1, 443) && it.rawFragment == null
+    }
+}
 
 /** 미리보기와 실제 사용에 필요한 사진가 및 Unsplash 출처를 전달한다. */
 data class AssetAttribution(val photographerName: String, val photographerUrl: String, val providerName: String, val providerUrl: String)

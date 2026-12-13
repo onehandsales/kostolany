@@ -16,6 +16,18 @@ import java.util.UUID
 /** 초안 저장소는 계정과 마지막 정렬 위치로 목록 범위를 한정한다. */
 @Repository
 class DraftRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** 문서를 복원하지 않고 본인 편집 가능 초안의 확정된 사진 참조를 확인한다. */
+    fun containsImage(actor: UUID, draft: UUID, asset: UUID): Boolean = jdbc.queryForObject(
+        """
+        SELECT EXISTS (SELECT 1 FROM app.draft d JOIN app.document_reference r ON r.draft_id=d.id
+          WHERE d.id=? AND d.author_id=? AND d.state='editable' AND r.kind='image' AND r.asset_id=?)
+        """.trimIndent(),
+        Boolean::class.javaObjectType,
+        draft,
+        actor,
+        asset,
+    ) == true
+
     /** 인덱스 순서로 최대 한 페이지를 읽고 사진 표시 문자를 제외한 미리보기를 투영한다. */
     fun summaries(actor: UUID, boundary: Pair<Instant, UUID>?, limit: Int): List<DraftSummary> {
         val editable = "FROM app.draft WHERE author_id = ? AND state = 'editable'"

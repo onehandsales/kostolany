@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 스물여덟 번째 묶음 — 2026-12-13.** [AST-004 사진 읽기 권한](../TODO/BACKEND_ASSET_ACCESS_RESULT.md#asset-access-20261213)에 문맥별 접근, 60초 읽기 서명과 철회 경합을 기록한다. 출처 검증 보완과 최종 검사는 [추가 재검토](../TODO/BACKEND_ASSET_ACCESS_RESULT.md#asset-access-rereview-20261213)를 따른다.
+
 **서비스7 스물일곱 번째 묶음 — 2026-12-12.** [AST-003·007 확인과 준비 상태 조회](../TODO/BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-20261212)에 로컬 사진 검증·임대·최종 저장 복구와 검증 근거를 기록한다. 마감에 따른 임대와 재시도 상한은 [추가 재검토](../TODO/BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-rereview-20261212)를 따른다.
 
 **서비스7 스물여섯 번째 묶음 — 2026-12-12.** [AST-002 사진 자산 준비 결과](../TODO/BACKEND_ASSET_PREPARATION_RESULT.md#asset-preparation-20261212)에 준비 접수·서명 업로드 권한·선택 사용 기록 예약과 실제 연결 전제 조건을 기록한다.

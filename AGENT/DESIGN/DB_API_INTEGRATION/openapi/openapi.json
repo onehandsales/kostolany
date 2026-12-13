@@ -3489,11 +3489,24 @@
             }
           },
           {
-            "name": "revisionId",
+            "name": "expectedAssetVersion",
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/UUID"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "contentVersion",
+            "in": "query",
+            "required": false,
+            "description": "story 문맥에서 필수이며 다른 문맥에서는 허용하지 않는다.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
             }
           },
           {
@@ -3505,7 +3518,8 @@
               "maxLength": 4096,
               "minLength": 1,
               "pattern": "^[\\x01-\\x7F]*$"
-            }
+            },
+            "description": "story 문맥에서만 허용하며 CNT-001의 검증을 적용한다."
           }
         ],
         "responses": {
@@ -40602,6 +40616,36 @@
           "kind",
           "url",
           "expiresAt"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "signed"
+                ]
+              },
+              "expiresAt": {
+                "$ref": "#/components/schemas/Time"
+              }
+            }
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "external"
+                ]
+              },
+              "expiresAt": {
+                "type": "string",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            }
+          }
         ]
       },
       "WriteHold": {

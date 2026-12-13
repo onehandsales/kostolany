@@ -34,10 +34,10 @@ class ReadingController(private val queries: ReadingQueries) {
         if (!revision.matches(Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"))) queryInvalid("/query/revisionId")
         return database(false) { queries.explanation(identity?.authSubject, storyId, UUID.fromString(revision), level, friendToken(query)) }
     }
-
-    /** token은 제한된 문자열로만 전달하고 주소를 조회하거나 로그에 남기지 않는다. */
-    private fun friendToken(query: PageParameters): String? = query.value("friendLinkToken")?.also { if (it.length > 4096 || it.any { c -> c.code !in 1..127 }) queryInvalid("/query/friendLinkToken") }
 }
+
+/** token은 제한된 문자열로만 전달하고 주소를 조회하거나 로그에 남기지 않는다. */
+internal fun friendToken(query: PageParameters): String? = query.value("friendLinkToken")?.also { if (it.length > 4096 || it.any { c -> c.code !in 1..127 }) queryInvalid("/query/friendLinkToken") }
 
 /** 실제 구현한 두 읽기 경로만 공개 인증 선택 정책에 연결한다. */
 @Configuration(proxyBeanMethods = false)

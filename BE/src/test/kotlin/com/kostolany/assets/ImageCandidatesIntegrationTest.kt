@@ -11,6 +11,7 @@ import com.kostolany.server.assets.infrastructure.UnsplashCapabilities
 import com.kostolany.server.shared.api.ApiFailure
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
+import com.nimbusds.jose.crypto.MACSigner
 import com.nimbusds.jose.crypto.RSASSASigner
 import com.nimbusds.jose.jwk.JWKSet
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
@@ -66,6 +67,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import javax.imageio.ImageIO
 
 /** 실제 Spring·PostgreSQL과 로컬 Unsplash·Auth 대역을 연결해 사진 후보 계약을 확인한다. */
@@ -94,6 +97,11 @@ class ImageCandidatesIntegrationTest {
     private val signedToken = UUID.randomUUID().toString()
     private val preparationPath = "/v1/me/asset-preparations"
     private val storagePrefix = "/storage/v1/object/upload/sign/private-staging/"
+    private val readPrefix = "/storage/v1/object/sign/"
+    private val readStorageKey = SecureRandom().generateSeed(32)
+    private val friendKey = SecureRandom().generateSeed(32)
+    private val readCalls = ConcurrentLinkedQueue<String>()
+    private val readReply = AtomicReference<(HttpExchange) -> Unit>({ respond(it, 200, readSignature(it)) })
     private lateinit var database: IsolatedDatabase
     private lateinit var sql: JdbcTemplate
     private lateinit var app: ServletWebServerApplicationContext
@@ -132,6 +140,19 @@ class ImageCandidatesIntegrationTest {
             }
         }
         supplier.createContext("/storage/v1/object/", ::serveObject)
+        supplier.createContext(readPrefix) { exchange ->
+            exchange.use {
+                readCalls.add(exchange.requestURI.rawPath)
+                if (exchange.requestMethod == "POST" && exchange.requestURI.rawQuery == null &&
+                    exchange.requestHeaders.getFirst("apikey") == storageKey && exchange.requestHeaders.getFirst("x-upsert") == null &&
+                    exchange.requestBody.use { it.readAllBytes().decodeToString() } == "{\"expiresIn\":60}"
+                ) {
+                    readReply.get().invoke(exchange)
+                } else {
+                    respond(exchange, 400, "{}")
+                }
+            }
+        }
         supplier.executor = storageThreads
         jwks.start()
         supplier.start()
@@ -159,6 +180,7 @@ class ImageCandidatesIntegrationTest {
                 "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
                 "app.auth-user.publishable-key" to "sb_publishable_synthetic",
                 "app.pagination.signing-key" to Base64.getEncoder().encodeToString(SecureRandom().generateSeed(32)),
+                "app.friend-links.keys.assetfixture" to Base64.getEncoder().encodeToString(friendKey),
             ),
         ).run("--server.port=0", "--server.address=127.0.0.1", "--app.unsplash.origin=http://127.0.0.1:${supplier.address.port}", "--app.unsplash.request-timeout-millis=1500", "--app.storage-signing.origin=http://127.0.0.1:${supplier.address.port}", "--app.asset-verification.scheduled=$scheduled") as ServletWebServerApplicationContext
         val protocol = (server.webServer as TomcatWebServer).tomcat.connector.protocolHandler as org.apache.coyote.AbstractProtocol<*>
@@ -187,6 +209,8 @@ class ImageCandidatesIntegrationTest {
     @AfterEach
     fun resetPreparationFixtures() {
         storageReply.set(::signed)
+        readReply.set { respond(it, 200, readSignature(it)) }
+        readCalls.clear()
         onObject.set { false }
         objects.clear()
         objectCalls.clear()
@@ -963,11 +987,12 @@ class ImageCandidatesIntegrationTest {
 
     /** 요청 진단 식별자·캐시 범위·비밀 비노출을 확인한 정상 준비를 읽는다. */
     private fun success(response: HttpResponse<String>, status: Int): JsonNode {
-        assertEquals(status, response.statusCode())
+        val body = mapper.readTree(response.body())
+        assertEquals(status, response.statusCode(), body.path("code").asText("unexpected response"))
         assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElseThrow())
         assertTrue(response.headers().firstValue("X-Request-Id").isPresent)
         assertFalse(response.body().contains(storageKey) || response.body().contains(accessKey))
-        return mapper.readTree(response.body())
+        return body
     }
 
     /** 서버 원본을 주입하지 않는 로컬 준비 요청을 구성한다. */
@@ -1833,6 +1858,523 @@ class ImageCandidatesIntegrationTest {
 
     /** 제품 검증 worker에 다음 작업을 한 번 수행하도록 요청한다. */
     private fun worker(): LocalPhotoVerificationWorker = app.getBean(LocalPhotoVerificationWorker::class.java)
+
+    /** 실제 업로드 확인과 프로필 저장 뒤 공개 사진 및 소유자 문맥을 검증한다. */
+    @Test
+    fun readsCurrentProfileAndPreparationOnly() {
+        val (subject, actor) = member()
+        val stranger = member()
+        val (preparation, asset) = readyForRead(subject, "profile")
+        saveReadProfile(subject, 1, asset)
+        val before = readState(asset, preparation)
+        val published = "context=profile&contextId=$actor"
+        val owned = "context=preparation&contextId=$preparation"
+        val guest = signedRead(readPhoto(asset, published))
+        val version = guest["asset"]["version"].asLong()
+        assertEquals(guest["asset"], signedRead(readPhoto(asset, "$owned&expectedAssetVersion=$version", subject))["asset"])
+        assertEquals(2, readCalls.size)
+        val path = sql.queryForObject("SELECT storage_key FROM app.asset WHERE id=?", String::class.java, asset)
+        assertTrue(readCalls.all { it == "${readPrefix}private-final/$path" })
+        assertEquals(before, readState(asset, preparation))
+        expect(readPhoto(asset, owned), 401, "AUTH_REQUIRED", "reauthenticate")
+        expect(readPhoto(asset, "$owned&expectedAssetVersion=99", stranger.first), 404, "RESOURCE_NOT_FOUND")
+        expect(readPhoto(UUID.randomUUID(), owned, subject), 404, "RESOURCE_NOT_FOUND")
+        expect(readPhoto(asset, "context=profile&contextId=${stranger.second}", subject), 404, "RESOURCE_NOT_FOUND")
+        expect(readPhoto(asset, "context=preparation&contextId=${UUID.randomUUID()}", subject), 404, "RESOURCE_NOT_FOUND")
+        expect(readPhoto(asset, "$owned&expectedAssetVersion=99", subject), 409, "ASSET_VERSION_CHANGED", "reload")
+        expect(readPhoto(asset, published, bearer = "invalid"), 401, "AUTH_INVALID")
+        expect(readPhoto(asset, published, UUID.randomUUID()), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (query in listOf("", "context=profile", "context=hold&contextId=$actor", "$published&context=profile", "$published&revisionId=$preparation", "$published&contentVersion=current", "$published&friendLinkToken=fixture", "$published&bucket=private-staging", "$published&expectedAssetVersion=0", "$published&expectedAssetVersion=9007199254740992", "$published&expectedAssetVersion=", "$published&expectedAssetVersion=1&expectedAssetVersion=2", "context=profile&contextId=1-1-1-1-1")) {
+            expect(readPhoto(asset, query), 400, "VALIDATION_FAILED")
+        }
+        expect(readPhoto("bad", published), 400, "VALIDATION_FAILED")
+        expect(readPhoto(asset, published, input = "{}"), 400, "VALIDATION_FAILED")
+        assertEquals(2, readCalls.size)
+        val clock = app.getBean(Clock::class.java) as AdjustableAssetFixtureClock
+        assertEquals(Instant.ofEpochSecond(assetTime.epochSecond + 60), Instant.parse(guest["access"]["expiresAt"].asText()))
+        clock.now = assetTime.plusSeconds(61)
+        val renewed = signedRead(readPhoto(asset, published))
+        assertEquals(Instant.ofEpochSecond(clock.now.epochSecond + 60), Instant.parse(renewed["access"]["expiresAt"].asText()))
+        assertTrue(guest["access"]["url"] != renewed["access"]["url"])
+        val (_, replacement) = readyForRead(subject, "profile")
+        saveReadProfile(subject, 2, replacement)
+        expect(readPhoto(asset, published), 404, "RESOURCE_NOT_FOUND")
+        signedRead(readPhoto(replacement, published))
+        saveReadProfile(subject, 3, null)
+        expect(readPhoto(replacement, published), 404, "RESOURCE_NOT_FOUND")
+        sql.update("UPDATE app.asset SET state='deleting',delete_token=?,delete_lease_until=clock_timestamp()+interval '30 seconds' WHERE id=?", UUID.randomUUID(), asset)
+        expect(readPhoto(asset, owned, subject), 404, "RESOURCE_NOT_FOUND")
+        sql.update("UPDATE app.asset SET state='deleted',deleted_at=clock_timestamp() WHERE id=?", asset)
+        expect(readPhoto(asset, owned, subject), 404, "RESOURCE_NOT_FOUND")
+    }
+
+    /** 본인 문서에서 시작한 사진을 발행 버전과 다시 결속하고 공유 및 Block을 적용한다. */
+    @Test
+    fun readsOnlyCurrentDraftAndStoryImage() {
+        val (subject, actor) = member()
+        val viewer = member()
+        val (preparation, asset) = readyForRead(subject)
+        val draft = UUID.randomUUID()
+        val command = readDraftCommand(asset, 0)
+        success(readApp("/v1/me/drafts/$draft", subject, "PUT", command.toString()), 200)
+        val draftQuery = "context=draft&contextId=$draft"
+        val before = readState(asset, preparation)
+        signedRead(readPhoto(asset, draftQuery, subject))
+        assertEquals(before, readState(asset, preparation))
+        expect(readPhoto(asset, draftQuery, viewer.first), 404, "RESOURCE_NOT_FOUND")
+        expect(readPhoto(asset, draftQuery), 401, "AUTH_REQUIRED", "reauthenticate")
+        expect(readPhoto(UUID.randomUUID(), draftQuery, subject), 404, "RESOURCE_NOT_FOUND")
+
+        success(readApp("/v1/me/drafts/$draft", subject, "PUT", readDraftCommand(null, 1).toString()), 200)
+        expect(readPhoto(asset, draftQuery, subject), 404, "RESOURCE_NOT_FOUND")
+        val saved = readDraftCommand(asset, 2)
+        success(readApp("/v1/me/drafts/$draft", subject, "PUT", saved.toString()), 200)
+        val publish = saved.deepCopy().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", 3)
+        val result = success(readApp("/v1/me/drafts/$draft/publications", subject, "POST", publish.toString()), 201)
+        val story = UUID.fromString(result["storyId"].asText())
+        val revision = UUID.fromString(result["revisionId"].asText())
+        val read = json(readApp("/v1/stories/$story", null))
+        val storyQuery = "context=story&contextId=$story"
+        val currentQuery = "$storyQuery&contentVersion=${read["contentVersion"].asText()}"
+        expect(readPhoto(asset, draftQuery, subject), 404, "RESOURCE_NOT_FOUND")
+        val afterPublish = readState(asset, preparation)
+        signedRead(readPhoto(asset, currentQuery))
+        signedRead(readPhoto(asset, currentQuery, viewer.first))
+        assertEquals(afterPublish, readState(asset, preparation))
+        expect(readPhoto(asset, storyQuery), 400, "VALIDATION_FAILED")
+        expect(readPhoto(asset, "$storyQuery&contentVersion=${"a".repeat(97)}"), 400, "VALIDATION_FAILED")
+        expect(readPhoto(asset, "$storyQuery&contentVersion=cv1:$revision:adult"), 409, "CONTENT_VERSION_CHANGED", "reload")
+        expect(readPhoto(asset, "$storyQuery&contentVersion=cv1:${UUID.randomUUID()}:body"), 409, "CONTENT_VERSION_CHANGED", "reload")
+        expect(readPhoto(UUID.randomUUID(), currentQuery), 404, "RESOURCE_NOT_FOUND")
+
+        val (grantId, grant) = readGrant(story, actor)
+        signedRead(readPhoto(asset, "$currentQuery&friendLinkToken=$grant"))
+        expect(readPhoto(asset, "context=story&contextId=${UUID.randomUUID()}&contentVersion=cv1:$revision:body&friendLinkToken=$grant"), 404, "SHARE_TARGET_UNAVAILABLE")
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active,version) VALUES(?,?,true,1)", viewer.second, actor)
+        expect(readPhoto(asset, "$currentQuery&friendLinkToken=$grant&expectedAssetVersion=99", viewer.first), 403, "STORY_ACCESS_DENIED")
+        sql.update("DELETE FROM app.friend_link_grant WHERE id=?", grantId)
+        expect(readPhoto(asset, "$currentQuery&friendLinkToken=$grant"), 404, "SHARE_TARGET_UNAVAILABLE")
+        signedRead(readPhoto(asset, currentQuery))
+        val replacement = UUID.randomUUID()
+        database.admin().use { connection ->
+            connection.autoCommit = false
+            connection.prepareStatement(
+                """
+                INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes,selection_schema_version)
+                SELECT ?,story_id,revision_number+1,kind,title,?::jsonb,presentation,decode(repeat('11',32),'hex'),reading_minutes,selection_schema_version
+                FROM app.published_revision WHERE id=?
+                """.trimIndent(),
+            ).use {
+                it.setObject(1, replacement)
+                it.setString(2, readDraftCommand(null, 0)["document"].toString())
+                it.setObject(3, revision)
+                assertEquals(1, it.executeUpdate())
+            }
+            connection.prepareStatement("UPDATE app.story SET current_revision_id=? WHERE id=?").use {
+                it.setObject(1, replacement)
+                it.setObject(2, story)
+                assertEquals(1, it.executeUpdate())
+            }
+            connection.commit()
+        }
+        expect(readPhoto(asset, currentQuery), 404, "RESOURCE_NOT_FOUND")
+        expect(readPhoto(asset, "$storyQuery&contentVersion=cv1:$replacement:body"), 404, "RESOURCE_NOT_FOUND")
+    }
+
+    /** 준비 전 오류, 검증된 외부 주소와 서명 공급자의 실패를 구별한다. */
+    @Test
+    fun readsExternalAssetAndRejectsMismatchedStorageCapabilities() {
+        val (subject, actor) = member()
+        val bytes = syntheticPhoto("png")
+        val pending = preparePhoto(subject, bytes)
+        val pendingAsset = success(assetCall(subject, pending.toString()), 200)["assetId"].asText()
+        expect(readPhoto(pendingAsset, "context=preparation&contextId=$pending&expectedAssetVersion=99", subject), 409, "ASSET_NOT_READY", "later")
+        reply.set { respond(it, 200, list(photo("external-fixture"))) }
+        val selected = json(call(subject))["items"][0]["selectionToken"].asText()
+        val external = success(startPreparation(subject, externalInput(selected).toString()), 201)["preparation"]
+        val externalId = UUID.fromString(external["assetId"].asText())
+        val externalPreparation = UUID.fromString(external["preparationId"].asText())
+        val externalQuery = "context=preparation&contextId=$externalPreparation"
+        val verifiedMetadata = mapper.readTree(
+            """{"imageUrl":"https://images.unsplash.com/external-fixture?ixid=fixture","photographerName":"합성 사진가","photographerUrl":"https://unsplash.com/@fixture?utm_source=kostolany&utm_medium=referral","providerName":"Unsplash","providerUrl":"https://unsplash.com/?utm_source=kostolany&utm_medium=referral"}""",
+        ) as ObjectNode
+        expect(readPhoto(externalId, externalQuery, subject), 409, "ASSET_NOT_READY")
+        database.runtime.connection.use { connection ->
+            connection.autoCommit = false
+            connection.prepareStatement("UPDATE app.asset SET state='ready',ready_at=clock_timestamp(),width=1200,height=800,version=2,credit='합성 출처',provider_metadata=?::jsonb WHERE id=?").use {
+                it.setString(1, verifiedMetadata.toString())
+                it.setObject(2, externalId)
+                assertEquals(1, it.executeUpdate())
+            }
+            connection.prepareStatement("UPDATE app.asset_preparation SET state='ready',version=2,completed_at=clock_timestamp() WHERE id=?").use {
+                it.setObject(1, externalPreparation)
+                assertEquals(1, it.executeUpdate())
+            }
+            connection.commit()
+        }
+        val before = readState(externalId, externalPreparation)
+        val externalRead = json(readPhoto(externalId, externalQuery, subject))
+        assertEquals("external", externalRead["access"]["kind"].asText())
+        assertEquals("https://images.unsplash.com/external-fixture?ixid=fixture", externalRead["access"]["url"].asText())
+        assertTrue(externalRead["access"]["expiresAt"].isNull)
+        assertTrue(externalRead["asset"]["sha256"].isNull)
+        assertEquals("합성 사진가", externalRead["asset"]["attribution"]["photographerName"].asText())
+        for (field in listOf("photographerUrl", "providerUrl")) assertEquals(verifiedMetadata[field], externalRead["asset"]["attribution"][field])
+        assertEquals(before, readState(externalId, externalPreparation))
+        assertTrue(readCalls.isEmpty())
+        expect(readPhoto(externalId, "context=profile&contextId=$actor"), 404, "RESOURCE_NOT_FOUND")
+
+        val candidatesBefore = requests.size
+        val variants = listOf(
+            verifiedMetadata.deepCopy().put("photographerUrl", "http://example.invalid/fixture-private"),
+            verifiedMetadata.deepCopy().put("providerUrl", "https://example.invalid/fixture-private"),
+            verifiedMetadata.deepCopy().put("photographerName", 17),
+            verifiedMetadata.deepCopy().put("providerName", " "),
+            verifiedMetadata.deepCopy().put("imageUrl", "https://example.invalid/fixture-private"),
+        )
+        try {
+            for (variant in variants) {
+                assertEquals(1, sql.update("UPDATE app.asset SET provider_metadata=?::jsonb WHERE id=?", variant.toString(), externalId))
+                val response = readPhoto(externalId, externalQuery, subject)
+                expect(response, 500, "INTERNAL_ERROR", "none")
+                assertFalse(mapper.readTree(response.body()).has("asset"))
+            }
+            assertEquals(1, sql.update("UPDATE app.asset SET provider_metadata=?::jsonb WHERE id=?", variants.first().toString(), externalId))
+            expect(assetCall(subject, externalPreparation.toString()), 500, "INTERNAL_ERROR", "none")
+        } finally {
+            sql.update("UPDATE app.asset SET provider_metadata=?::jsonb WHERE id=?", verifiedMetadata.toString(), externalId)
+        }
+        assertEquals(before, readState(externalId, externalPreparation))
+        assertEquals(candidatesBefore, requests.size)
+        assertTrue(readCalls.isEmpty())
+
+        val (ready, asset) = readyForRead(subject)
+        val query = "context=preparation&contextId=$ready"
+        expect(readPhoto(asset, query, subject, port = disabled.webServer.port), 503, "PROVIDER_UNAVAILABLE", "later")
+        readReply.set {
+            it.responseHeaders.set("Retry-After", "7")
+            respond(it, 429, "fixture-private")
+        }
+        expect(readPhoto(asset, query, subject), 503, "PROVIDER_UNAVAILABLE", "later", "7")
+        readReply.set { respond(it, 503, "fixture-private") }
+        expect(readPhoto(asset, query, subject), 503, "PROVIDER_UNAVAILABLE", "later")
+        for (variant in listOf<(HttpExchange) -> String>(
+            { "{}" }, { "{" }, { readSignature(it, prefix = "https://example.invalid") },
+            { readSignature(it, path = "/object/sign/private-final/other") }, { readSignature(it, querySuffix = "&download=evil") },
+            { readSignature(it, lifetime = 61) }, { readSignature(it, lifetime = 0) },
+            { readSignature(it, scope = "upload") }, { readSignature(it, claimObject = "private-final/other") },
+            { readSignature(it, emptyHeader = true) },
+        )) {
+            readReply.set { respond(it, 200, variant(it)) }
+            val failure = readPhoto(asset, query, subject)
+            expect(failure, 503, "PROVIDER_UNAVAILABLE", "later")
+            assertFalse(failure.body().contains("private-final"))
+        }
+    }
+
+    /** 외부 발급 중 거래가 닫혀 있고 삭제된 사진 참조의 늦은 응답을 버리는지 확인한다. */
+    @Test
+    fun discardsLateProfileSignatureAfterRevocation() {
+        val (subject, actor) = member()
+        val (_, asset) = readyForRead(subject, "profile")
+        saveReadProfile(subject, 1, asset)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val workers = Executors.newSingleThreadExecutor()
+        val query = "context=profile&contextId=$actor"
+        readReply.set { exchange ->
+            entered.countDown()
+            check(release.await(8, TimeUnit.SECONDS))
+            respond(exchange, 200, readSignature(exchange))
+        }
+        try {
+            val future = workers.submit<HttpResponse<String>> { readPhoto(asset, query) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertFalse(future.isDone)
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename=current_user AND pid<>pg_backend_pid() AND xact_start IS NOT NULL", Int::class.java))
+            saveReadProfile(subject, 2, null)
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.profile WHERE user_id=? AND photo_asset_id IS NOT NULL", Int::class.java, actor))
+            assertFalse(future.isDone)
+            release.countDown()
+            expect(future.get(8, TimeUnit.SECONDS), 404, "RESOURCE_NOT_FOUND")
+            expect(readPhoto(asset, query), 404, "RESOURCE_NOT_FOUND")
+            assertEquals(1, readCalls.size)
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 요청에서 버전을 생략해도 서명 중 자산 버전이 바뀌면 새 스냅샷을 요구한다. */
+    @Test
+    fun discardsLateSignatureAfterAssetVersionChange() {
+        val (subject, _) = member()
+        val (preparation, asset) = readyForRead(subject)
+        val query = "context=preparation&contextId=$preparation"
+        val oldVersion = sql.queryForObject("SELECT version FROM app.asset WHERE id=?", Long::class.java, asset)!!
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor()
+        readReply.set { exchange ->
+            entered.countDown()
+            check(release.await(8, TimeUnit.SECONDS))
+            respond(exchange, 200, readSignature(exchange))
+        }
+        try {
+            val pending = worker.submit<HttpResponse<String>> { readPhoto(asset, query, subject) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertEquals(1, sql.update("UPDATE app.asset SET version=version+1 WHERE id=? AND version=?", asset, oldVersion))
+            val afterChange = readState(asset, preparation)
+            assertFalse(pending.isDone)
+            release.countDown()
+            expect(pending.get(8, TimeUnit.SECONDS), 409, "ASSET_VERSION_CHANGED", "reload")
+            expect(readPhoto(asset, "$query&expectedAssetVersion=$oldVersion", subject), 409, "ASSET_VERSION_CHANGED", "reload")
+            assertEquals(1, readCalls.size)
+            assertEquals(oldVersion + 1, signedRead(readPhoto(asset, query, subject))["asset"]["version"].asLong())
+            assertEquals(2, readCalls.size)
+            assertEquals(afterChange, readState(asset, preparation))
+        } finally {
+            release.countDown()
+            worker.shutdownNow()
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 발급 응답이 오지 않을 때 제품 전체 호출 예산 뒤 안전한 일시 오류를 반환한다. */
+    @Test
+    fun timesOutStorageReadSigningWithoutIssuingAnAccessResponse() {
+        val (subject, _) = member()
+        val (preparation, asset) = readyForRead(subject)
+        val before = readState(asset, preparation)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val stopped = CountDownLatch(1)
+        val workers = Executors.newSingleThreadExecutor()
+        readReply.set {
+            entered.countDown()
+            try {
+                check(release.await(14, TimeUnit.SECONDS))
+            } finally {
+                stopped.countDown()
+            }
+        }
+        try {
+            val future = workers.submit<HttpResponse<String>> { readPhoto(asset, "context=preparation&contextId=$preparation", subject) }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            expect(future.get(13, TimeUnit.SECONDS), 503, "PROVIDER_UNAVAILABLE", "later")
+            assertEquals(before, readState(asset, preparation))
+            assertEquals(1, readCalls.size)
+        } finally {
+            release.countDown()
+            assertTrue(stopped.await(5, TimeUnit.SECONDS))
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 대표 합성 자료에서 자산 읽기가 본문이나 항목별 쿼리 없이 정해진 키를 타는지 확인한다. */
+    @Test
+    fun measuresAssetAccessStatementsAndPlans() {
+        val (subject, actor) = member()
+        val (preparation, asset) = readyForRead(subject)
+        val draft = UUID.randomUUID()
+        val saved = readDraftCommand(asset, 0)
+        success(readApp("/v1/me/drafts/$draft", subject, "PUT", saved.toString()), 200)
+        val command = saved.deepCopy().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", 1)
+        val statements = linkedMapOf<String, String>()
+        val observations = mutableMapOf<String, Any>()
+        val observed = ConcurrentLinkedQueue<String>()
+        check(ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { query, _ -> observed.add(query) })
+        try {
+            observations["preparation"] = measureRead("preparation", preparation, asset, subject, observed, statements)
+            observations["draft"] = measureRead("draft", draft, asset, subject, observed, statements)
+            val published = success(readApp("/v1/me/drafts/$draft/publications", subject, "POST", command.toString()), 201)
+            val revision = UUID.fromString(published["revisionId"].asText())
+            val story = UUID.fromString(published["storyId"].asText())
+            observations["storyGuest"] = measureRead("story", story, asset, null, observed, statements, "&contentVersion=cv1:$revision:body")
+            observations["storyMember"] = measureRead("story", story, asset, subject, observed, statements, "&contentVersion=cv1:$revision:body")
+            val (_, profileAsset) = readyForRead(subject, "profile")
+            saveReadProfile(subject, 1, profileAsset)
+            observations["profile"] = measureRead("profile", actor, profileAsset, null, observed, statements)
+            val editable = UUID.randomUUID()
+            val newDraft = readDraftCommand(asset, 0)
+            success(readApp("/v1/me/drafts/$editable", subject, "PUT", newDraft.toString()), 200)
+            observations["plans"] = assetReadPlans(statements, actor, preparation, editable, story, revision, asset, newDraft["document"])
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val report = Path.of(System.getProperty("project.root"), "build/reports/asset-access-stage7/query-plans.json")
+        Files.createDirectories(report.parent)
+        Files.writeString(report, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(observations))
+    }
+
+    /** 한 실제 요청의 성공 JDBC 조회와 외부 호출 및 HTTP 크기를 측정한다. */
+    private fun measureRead(context: String, parent: UUID, asset: UUID, subject: UUID?, observed: ConcurrentLinkedQueue<String>, statements: MutableMap<String, String>, suffix: String = ""): Map<String, Int> {
+        observed.clear()
+        val attempts = ReadingJdbcObservation.queries.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val calls = readCalls.size
+        val response = readPhoto(asset, "context=$context&contextId=$parent$suffix", subject)
+        signedRead(response)
+        val successful = observed.toList()
+        successful.distinct().forEach { query ->
+            when {
+                query.startsWith("SELECT state,version AS asset_version") -> statements["asset"] = query
+                query.contains("app.asset_preparation WHERE id=") -> statements["preparation"] = query
+                query.contains("app.draft d JOIN app.document_reference") -> statements["draft"] = query
+                query.contains("app.document_reference WHERE revision_id=") -> statements["revision"] = query
+                query.startsWith("SELECT user_id,name,bio,photo_asset_id") -> statements["profile"] = query
+                query.startsWith("SELECT s.id,s.author_id,s.publication_id,s.current_revision_id") -> statements["story"] = query
+            }
+        }
+        assertEquals(successful.size, ReadingJdbcObservation.queries.get() - attempts)
+        assertEquals(0, ReadingJdbcObservation.updates.get() - writes)
+        assertEquals(1, readCalls.size - calls)
+        val expected = when (context) {
+            "profile" -> 4
+            "story" -> if (subject == null) 6 else 10
+            else -> 6
+        }
+        assertEquals(expected, successful.size, "$context 조회 실행 횟수")
+        assertTrue(successful.none { "FROM app.follow " in it || "FROM app.mute " in it })
+        return mapOf("jdbcAttempts" to successful.size, "jdbcSuccesses" to successful.size, "storageCalls" to 1, "bodyBytes" to response.body().toByteArray().size)
+    }
+
+    /** 실행한 제품 SQL 그대로 대표 자료의 버퍼와 조회 경로를 확인한다. */
+    private fun assetReadPlans(statements: Map<String, String>, actor: UUID, preparation: UUID, draft: UUID, story: UUID, revision: UUID, asset: UUID, document: JsonNode): Map<String, JsonNode> {
+        sql.update(
+            """
+            WITH assets AS (
+                INSERT INTO app.asset(id,uploader_id,purpose,origin)
+                SELECT gen_random_uuid(),?,'editor','library' FROM generate_series(1,1600) RETURNING id,uploader_id
+            )
+            INSERT INTO app.asset_preparation(id,actor_id,asset_id,operation_id,request_fingerprint,purpose,state,staging_bucket,staging_key,
+              declared_mime,declared_size,declared_width,declared_height,transform_version,deadline_at,protection_expires_at)
+            SELECT gen_random_uuid(),uploader_id,id,gen_random_uuid(),decode(repeat('ab',32),'hex'),'editor','awaiting_upload','private-staging','fixture/'||id,
+              'image/png',1234,2,1,1,CURRENT_TIMESTAMP+interval '24 hours',CURRENT_TIMESTAMP+interval '24 hours' FROM assets
+            """.trimIndent(),
+            actor,
+        )
+        sql.update("""INSERT INTO app.draft(id,author_id,document,document_version) SELECT gen_random_uuid(),?,?::jsonb,1 FROM generate_series(1,1600)""", actor, document.toString())
+        sql.update("""INSERT INTO app.document_reference(id,draft_id,kind,occurrence_key,start_offset,asset_id) SELECT gen_random_uuid(),id,'image','fixture',3,? FROM app.draft WHERE author_id=? AND state='editable' AND id<>?""", asset, actor, draft)
+        admin("ANALYZE app.asset; ANALYZE app.asset_preparation; ANALYZE app.draft; ANALYZE app.document_reference; ANALYZE app.profile")
+        val arguments = mapOf(
+            "asset" to arrayOf(asset),
+            "preparation" to arrayOf(preparation, actor, asset),
+            "draft" to arrayOf(draft, actor, asset),
+            "revision" to arrayOf(revision, asset),
+            "profile" to arrayOf("{$actor}"),
+            "story" to arrayOf("{$story}"),
+        )
+        return arguments.mapValues { (name, parameters) ->
+            val plan = sql.queryForList("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + statements.getValue(name), *parameters).first().values.first().toString()
+            assertTrue(plan.contains("Shared Hit Blocks") && plan.contains("Actual Rows"))
+            mapper.readTree(plan)
+        }
+    }
+
+    /** 확인과 제품 worker를 거친 사진만 로컬 권한 발급에 사용한다. */
+    private fun readyForRead(subject: UUID, purpose: String = "editor"): Pair<UUID, UUID> {
+        val bytes = syntheticPhoto("png")
+        val preparation = preparePhoto(subject, bytes, purpose = purpose)
+        stage(preparation, bytes)
+        success(assetCall(subject, "$preparation/confirmation", confirmation(bytes).toString()), 202)
+        assertTrue(worker().runOnce())
+        val state = success(assetCall(subject, preparation.toString()), 200)
+        assertEquals("ready", state["state"].asText())
+        return preparation to UUID.fromString(state["assetId"].asText())
+    }
+
+    /** 프로필 변경을 제품 명령으로 실행해 현재 사진 참조를 바꾼다. */
+    private fun saveReadProfile(subject: UUID, version: Long, asset: UUID?) {
+        val input = mapper.createObjectNode().put("operationId", UUID.randomUUID().toString()).put("expectedVersion", version).put("name", "합성 이름").put("bio", "").put("photoAssetId", asset?.toString())
+        input.putArray("pronouns")
+        success(readApp("/v1/me/profile", subject, "PUT", input.toString()), 200)
+    }
+
+    /** 현재 검증된 치수와 타입을 담은 편집 문서를 생성한다. */
+    private fun readDraftCommand(asset: UUID?, stored: Int): ObjectNode {
+        val document = mapper.createObjectNode().put("schemaVersion", 3).put("version", stored + 1).put("title", "합성 제목").put("body", if (asset == null) "합성" else "합성\n\uFFFC\n")
+        val blocks = document.putArray("blocks").add("paragraph")
+        val images = document.putArray("images")
+        if (asset != null) {
+            blocks.add("paragraph").add("paragraph")
+            images.addObject().put("id", "photo").put("assetId", asset.toString()).put("offset", 3).put("source", "library").put("description", "").put("credit", "").put("width", 2).put("height", 1)
+        }
+        document.putArray("marks")
+        document.putArray("mentions")
+        val command = mapper.createObjectNode().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", stored)
+        command.set<ObjectNode>("document", document)
+        command.putObject("publishing").putNull("publicationId").put("unlisted", true).putArray("topicIds")
+        return command
+    }
+
+    /** 기존 공유 검증기가 읽을 수 있는 본문 전용 합성 grant를 생성한다. */
+    private fun readGrant(story: UUID, actor: UUID): Pair<UUID, String> {
+        val grant = UUID.randomUUID()
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(friendKey, "HmacSHA256")) }
+        val signature = Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal("friend-link-v1\n$grant\n$story".toByteArray(Charsets.US_ASCII)))
+        val token = "fl1.assetfixture.$grant.$signature"
+        sql.update(
+            "INSERT INTO app.friend_link_grant(id,issuer_id,story_id,operation_id,request_fingerprint,key_id,token_digest,issued_origin,qualification) VALUES(?,?,?,?,decode(repeat('00',32),'hex'),'assetfixture',?,'https://example.invalid','author')",
+            grant,
+            actor,
+            story,
+            UUID.randomUUID(),
+            MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.US_ASCII)),
+        )
+        return grant to token
+    }
+
+    /** 합성 Storage가 실제 공급자와 같은 읽기 JWT 형태를 돌려준다. */
+    private fun readSignature(exchange: HttpExchange, prefix: String = "", path: String = exchange.requestURI.rawPath.removePrefix("/storage/v1"), querySuffix: String = "", lifetime: Long = 60, scope: String = "download", claimObject: String = exchange.requestURI.rawPath.removePrefix(readPrefix), emptyHeader: Boolean = false): String {
+        val current = app.getBean(Clock::class.java).instant()
+        val claims = JWTClaimsSet.Builder().issueTime(Date.from(current)).expirationTime(Date.from(current.plusSeconds(lifetime)))
+            .claim("url", claimObject).claim("scope", scope).build()
+        val signed = SignedJWT(JWSHeader(JWSAlgorithm.HS256), claims).also { it.sign(MACSigner(readStorageKey)) }.serialize()
+        val token = if (emptyHeader) signed.replaceBefore('.', "e30") else signed
+        return mapper.createObjectNode().put("signedURL", "$prefix$path?token=$token$querySuffix").toString()
+    }
+
+    /** 실제 사진 접근 응답을 수집하되 검사기에 서명과 공유 원문을 전달하지 않는다. */
+    private fun readPhoto(asset: Any, query: String, subject: UUID? = null, bearer: String? = subject?.let(::token), input: String? = null, port: Int = app.webServer.port): HttpResponse<String> {
+        val path = "/v1/assets/$asset/access"
+        val response = readApp("$path?$query", subject, input = input, bearer = bearer, port = port)
+        val safe = mapper.readTree(response.body())
+        val capability = safe.path("access")
+        if (capability.path("kind").asText() == "signed") (capability as ObjectNode).put("url", "https://example.invalid/storage/read-capability")
+        val safeQuery = query.replace(Regex("friendLinkToken=[^&]+"), "friendLinkToken=fixture")
+        observations.add(mapOf("path" to path, "method" to "get", "query" to safeQuery, "status" to response.statusCode(), "response" to safe))
+        return response
+    }
+
+    /** 사진의 부모 명령과 조회를 같은 실제 Spring 전송 경계에서 실행한다. */
+    private fun readApp(path: String, subject: UUID?, method: String = "GET", input: String? = null, bearer: String? = subject?.let(::token), port: Int = app.webServer.port): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).timeout(Duration.ofSeconds(17))
+        if (bearer != null) request.header("Authorization", "Bearer $bearer")
+        if (input != null) request.header("Content-Type", "application/json")
+        request.method(method, input?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
+    /** 사진 읽기 성공 응답의 주소 원점과 쿼리 범위를 확인한다. */
+    private fun signedRead(response: HttpResponse<String>): JsonNode {
+        val result = json(response)
+        assertEquals("signed", result["access"]["kind"].asText())
+        val url = URI(result["access"]["url"].asText())
+        assertTrue(url.scheme == "https" && url.host == "127.0.0.1" && url.port == supplier.address.port && url.path.startsWith("${readPrefix}private-final/final/"))
+        assertTrue(url.query.startsWith("token=") && '&' !in url.query)
+        assertFalse(result["asset"].has("storagePath") || result["asset"].has("storageBucket"))
+        return result
+    }
+
+    /** 준비 보호와 연결 상태 및 업무 행 수를 독립 연결로 확인한다. */
+    private fun readState(asset: UUID, preparation: UUID): List<Any?> = databaseCounts() + listOf(
+        sql.queryForObject("SELECT count(*) FROM app.reading_history", Int::class.java),
+        sql.queryForMap("SELECT id,state,version,updated_at FROM app.asset WHERE id=?", asset),
+        sql.queryForMap("SELECT id,state,version,protection_state,protection_expires_at,updated_at FROM app.asset_preparation WHERE id=?", preparation),
+    )
 
     /** 재시도 도래를 시험 시각으로 조성하여 실제 대기 대신 동일 후보 쿼리를 실행한다. */
     private fun makeDue(id: UUID) {

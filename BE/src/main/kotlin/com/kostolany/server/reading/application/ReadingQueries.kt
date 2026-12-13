@@ -3,6 +3,7 @@ import com.kostolany.server.account.application.AccountAccess
 import com.kostolany.server.account.application.PublicProfiles
 import com.kostolany.server.catalog.application.ReadingCatalog
 import com.kostolany.server.community.application.Relationships
+import com.kostolany.server.content.application.PublishedCardSource
 import com.kostolany.server.content.application.PublishedContent
 import com.kostolany.server.content.application.PublishedContents
 import com.kostolany.server.content.application.selectionDocument
@@ -38,9 +39,8 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun explanation(subject: UUID?, id: UUID, revision: UUID, level: String, friend: String?): ExplanationRead {
         val actor = subject?.let { accounts.require(it).id }
-        friends.verify(friend, id)
-        val story = contents.cards(setOf(id))[id] ?: throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
-        checkAccess(story.authorId, story.visibility, actor)
+        val story = currentCard(id, friend)
+        checkAccess(story.authorId, story.visibility, relationships.read(actor).blocked)
         if (story.revisionId != revision) throw ApiFailure(HttpStatus.CONFLICT, "CONTENT_VERSION_CHANGED", "본문이 변경되어 다시 조회해 주세요.", RetryHint.RELOAD)
         val explanation = contents.explanation(revision, level) ?: throw ApiFailure(HttpStatus.NOT_FOUND, "EXPLANATION_NOT_FOUND", "해당 설명 자료가 없어요.")
         check(story.kind == "leveled") { "explanation kind integrity" }
@@ -48,17 +48,32 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
         return ExplanationRead(id, revision, level, version, explanation.paragraphs, explanation.example, selectionDocument(version, (explanation.paragraphs + listOf(explanation.example).filter { it.isNotEmpty() }).map { it to true }))
     }
 
+    /** 공유 및 직접 읽기 권한을 유지하면서 본문 버전과 승인된 사진 참조를 확인한다. */
+    internal fun containsImage(id: UUID, actor: UUID?, asset: UUID, version: String, friend: String?): Boolean {
+        val story = currentCard(id, friend)
+        checkAccess(story.authorId, story.visibility, relationships.blocked(actor))
+        if (!contents.containsImage(story.revisionId, asset)) return false
+        if (version != story.contentVersion()) throw ApiFailure(HttpStatus.CONFLICT, "CONTENT_VERSION_CHANGED", "본문이 변경되어 다시 조회해 주세요.", RetryHint.RELOAD)
+        return true
+    }
+
+    /** 공유 문맥과 현재 버전의 카드 원본을 본문 전문 없이 조회한다. */
+    private fun currentCard(id: UUID, friend: String?): PublishedCardSource {
+        friends.verify(friend, id)
+        return contents.cards(setOf(id))[id] ?: throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
+    }
+
     /** 공유 token은 현재 직접 접근을 우회하지 않으며 개인 추천 필터는 읽기 금지가 아니다. */
     private fun accessible(id: UUID, actor: UUID?, friend: String?): PublishedContent {
         friends.verify(friend, id)
         val story = contents.read(setOf(id))[id] ?: throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
-        checkAccess(story.authorId, story.visibility, actor)
+        checkAccess(story.authorId, story.visibility, relationships.read(actor).blocked)
         return story
     }
 
     /** 본문과 설명에 동일한 현재 접근을 적용하고 추천 제외와 분리한다. */
-    private fun checkAccess(author: UUID, visibility: String, actor: UUID?) {
-        if (author in relationships.read(actor).blocked) throw ApiFailure(HttpStatus.FORBIDDEN, "STORY_ACCESS_DENIED", "이 글에 접근할 수 없어요.")
+    private fun checkAccess(author: UUID, visibility: String, blocked: Set<UUID>) {
+        if (author in blocked) throw ApiFailure(HttpStatus.FORBIDDEN, "STORY_ACCESS_DENIED", "이 글에 접근할 수 없어요.")
         check(visibility in setOf("public", "unlisted"))
     }
 }

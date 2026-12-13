@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 스물여덟 번째 묶음 — 2026-12-13.** [AST-004 사진 읽기 권한](../BACKEND_ASSET_ACCESS_RESULT.md#asset-access-20261213)에 문맥별 접근과 서명 및 철회 검증을 기록한다. 출처 검증 보완과 커밋 인계는 [추가 재검토](../BACKEND_ASSET_ACCESS_RESULT.md#asset-access-rereview-20261213)를 따른다.
+
 **서비스7 스물일곱 번째 묶음 — 2026-12-12.** [AST-003·007 확인과 준비 상태 조회](../BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-20261212)에 로컬 사진 검증·임대·최종 저장 복구와 검증 근거를 기록한다. 준비 마감 경계와 최종 검사는 [추가 재검토](../BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-rereview-20261212)를 따른다.
 
 **서비스7 스물여섯 번째 묶음 — 2026-12-12.** [AST-002 사진 자산 준비](../BACKEND_ASSET_PREPARATION_RESULT.md#asset-preparation-20261212)에 로컬 준비·복구·서명 발급, Unsplash 선택 접수와 검증 근거를 기록한다. 서명 후 DB 조회 실패와 앱 연결 유실은 [추가 재검토](../BACKEND_ASSET_PREPARATION_RESULT.md#asset-preparation-rereview-20261212)를 따른다.
@@ -167,7 +169,7 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 ### 현재 서비스 10단계 — 2026-12-04
 
-**최신 판정 — 2026-12-12.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 제품 82/115개이며 이번 범위는 [AST-003·007 확인과 준비 상태 조회](../BACKEND_ASSET_CONFIRMATION_RESULT.md#asset-confirmation-20261212)다. 실제 카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
+**최신 판정 — 2026-12-13.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 [AST-004 사진 읽기 권한](../BACKEND_ASSET_ACCESS_RESULT.md#asset-access-20261213)을 포함해 제품 83/115개의 격리 검증을 완료했다. 실제 카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
 
 **이전 판정 — 2026-12-10 S7-D03:** 1~2 검토 완료,3~4 STATS2조건부,5 조건부9행/6사안,6 조건부 구현 인계를 유지한다. 7은 [응답 작성·편집·삭제까지의 BE 구현·검증](../BACKEND_DISCUSSION_RESULT.md#response-commands-20261210) 제품54/115이며 현재 실행 근거와 잔여는 해당 기록을 따른다. 실제 FE/프로젝트/기기 연결은 남고 8~10은 미착수다.
 

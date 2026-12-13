@@ -57,4 +57,7 @@ class PublishedContents(private val repository: PublishedContentRepository) {
 
     /** 문서 사진 참조를 버전별로 읽고 다른 버전의 보호를 재사용하지 않는다. */
     fun images(revisions: Set<UUID>): Map<UUID, List<PublishedImageReference>> = repository.images(revisions)
+
+    /** 현재 본문으로 확인된 버전의 특정 사진 참조만 확인한다. */
+    fun containsImage(revision: UUID, asset: UUID): Boolean = repository.containsImage(revision, asset)
 }

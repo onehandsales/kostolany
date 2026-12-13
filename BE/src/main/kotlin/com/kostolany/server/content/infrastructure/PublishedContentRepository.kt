@@ -14,6 +14,14 @@ import java.util.UUID
 /** 콘텐츠 소유 테이블만 조회하며 revision 소속과 종류 불일치를 성공으로 숨기지 않는다. */
 @Repository
 class PublishedContentRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectMapper) {
+    /** 승인된 불변 버전에서 해당 사진 참조가 하나라도 있는지만 확인한다. */
+    fun containsImage(revision: UUID, asset: UUID): Boolean = jdbc.queryForObject(
+        "SELECT EXISTS (SELECT 1 FROM app.document_reference WHERE revision_id=? AND kind='image' AND asset_id=?)",
+        Boolean::class.javaObjectType,
+        revision,
+        asset,
+    ) == true
+
     /** 카드 표지에 필요한 첫 사진만 추출하고 본문 문자열을 JDBC로 전송하지 않는다. */
     fun cards(ids: Set<UUID>): List<PublishedCardSource> = if (ids.isEmpty()) emptyList() else selectCards("s.id=ANY(?::uuid[])", ids.joinToString(",", "{", "}"))
 

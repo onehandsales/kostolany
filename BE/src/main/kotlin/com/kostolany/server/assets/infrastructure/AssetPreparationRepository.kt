@@ -1,11 +1,18 @@
 package com.kostolany.server.assets.infrastructure
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.assets.application.AssetAttribution
 import com.kostolany.server.assets.application.AssetPreparation
 import com.kostolany.server.assets.application.AssetPreparationInput
+import com.kostolany.server.assets.application.AssetReadRecord
+import com.kostolany.server.assets.application.AssetReadTarget
+import com.kostolany.server.assets.application.PhotoObject
 import com.kostolany.server.assets.application.PreparedAssetMetadata
+import com.kostolany.server.assets.application.UNSPLASH_ATTRIBUTION_HOSTS
 import com.kostolany.server.assets.application.UnsplashPhoto
+import com.kostolany.server.assets.application.invalidStoredAssetMetadata
+import com.kostolany.server.assets.application.unsplashHttpsAddress
 import com.kostolany.server.shared.api.ApiFailure
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
@@ -210,18 +217,63 @@ class AssetPreparationRepository(private val jdbc: JdbcTemplate, private val map
         return StoredPreparation(snapshot, row.getBytes("request_fingerprint"), row.getString("staging_bucket"), row.getString("staging_key"), row.getBytes("confirmation_fingerprint"))
     }
 
+    /** 준비 원본에서 접근 주체와 자산 FK를 함께 확인한다. */
+    internal fun preparationContains(actor: UUID, preparation: UUID, asset: UUID): Boolean = jdbc.queryForObject(
+        "SELECT EXISTS (SELECT 1 FROM app.asset_preparation WHERE id=? AND actor_id=? AND asset_id=?)",
+        Boolean::class.javaObjectType,
+        preparation,
+        actor,
+        asset,
+    ) == true
+
+    /** 준비 응답과 같은 metadata를 반환하고 준비 중이거나 폐기된 자산의 위치는 읽기 권한에 쓰지 않는다. */
+    internal fun readTarget(id: UUID): AssetReadRecord? = jdbc.query(
+        """
+        SELECT state,version AS asset_version,purpose,origin,width,height,mime_type,byte_size,encode(sha256,'hex') AS sha256,
+               description,credit,provider_metadata,storage_bucket,storage_key
+        FROM app.asset WHERE id=?
+        """.trimIndent(),
+        { row, _ ->
+            val state = row.getString("state")
+            if (state != "ready") return@query AssetReadRecord(state, null)
+            val source = row.getString("provider_metadata")?.let { mapper.readTree(it) }
+            val details = metadata(row, id, row.getString("purpose"), source)
+            val target = if (details.origin == "unsplash") {
+                AssetReadTarget(details, null, source?.path("imageUrl")?.textValue() ?: invalidStoredAssetMetadata())
+            } else {
+                AssetReadTarget(details, PhotoObject(row.getString("storage_bucket"), row.getString("storage_key")), null)
+            }
+            AssetReadRecord(state, target)
+        },
+        id,
+    ).singleOrNull()
+
     /** 외부 출처의 식별 자료 중 공개 응답에 허용된 출처만 투영한다. */
-    private fun metadata(row: ResultSet, asset: UUID, purpose: String): PreparedAssetMetadata {
-        val source = row.getString("provider_metadata")?.let { mapper.readTree(it) }
-        val attribution = source?.let {
-            AssetAttribution(it["photographerName"].asText(), it["photographerUrl"].asText(), it["providerName"].asText(), it["providerUrl"].asText())
-        }
+    private fun metadata(row: ResultSet, asset: UUID, purpose: String, source: JsonNode? = row.getString("provider_metadata")?.let { mapper.readTree(it) }): PreparedAssetMetadata {
+        val attribution = source?.let(::attribution)
         return PreparedAssetMetadata(
             asset, row.getLong("asset_version"), "ready", purpose, row.getString("origin"), row.getLong("width"), row.getLong("height"),
             row.getString("mime_type"), row.getObject("byte_size", Long::class.javaObjectType), row.getString("sha256"),
             row.getString("description"), row.getString("credit"), attribution,
         )
     }
+
+    /** 저장된 출처의 값 타입과 공식 링크를 검사하고 검증된 원문을 반환한다. */
+    private fun attribution(source: JsonNode): AssetAttribution {
+        val photographer = source.attributionText("photographerName")
+        val photographerUrl = source.attributionText("photographerUrl")
+        val provider = source.attributionText("providerName")
+        val providerUrl = source.attributionText("providerUrl")
+        if (unsplashHttpsAddress(photographerUrl, UNSPLASH_ATTRIBUTION_HOSTS)?.rawPath.orEmpty().length <= 1 ||
+            unsplashHttpsAddress(providerUrl, UNSPLASH_ATTRIBUTION_HOSTS) == null
+        ) {
+            invalidStoredAssetMetadata()
+        }
+        return AssetAttribution(photographer, photographerUrl, provider, providerUrl)
+    }
+
+    /** 숫자나 비어 있는 값을 출처 문자열로 보정하지 않는다. */
+    private fun JsonNode.attributionText(field: String): String = path(field).textValue()?.takeIf { it.isNotBlank() } ?: invalidStoredAssetMetadata()
 
     /** 안전 정수 상한에 도달한 준비의 보호 상태를 그대로 보존한다. */
     private fun versionExhausted(): Nothing = throw ApiFailure(HttpStatus.CONFLICT, "VERSION_EXHAUSTED", "사진 상태를 변경할 수 없어요.")

@@ -10,6 +10,7 @@ import com.kostolany.server.shared.infrastructure.SnapshotPages
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.util.UUID
@@ -59,6 +60,10 @@ class DraftQueries(private val accounts: AccountAccess, private val drafts: Draf
     /** 사진의 파일 접근 문맥은 별도 자산 조회에 두고 본인 저장 문서를 그대로 복원한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun read(subject: UUID, id: UUID): DraftState = drafts.verifiedCurrent(accounts.require(subject).id, id)
+
+    /** 호출자의 읽기 거래에서 편집 가능한 본인 초안의 사진 참조를 검사한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun containsImage(actor: UUID, draft: UUID, asset: UUID): Boolean = drafts.containsImage(actor, draft, asset)
 }
 
 /** 존재하지 않는 초안과 다른 사람의 초안에 같은 오류를 반환한다. */

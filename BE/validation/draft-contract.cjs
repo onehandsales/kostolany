@@ -1,4 +1,4 @@
-// 실제 초안·발행·멘션·사진 준비 HTTP 표본을 기존 OpenAPI에 대조한다.
+// 실제 초안·발행·멘션·사진 HTTP 표본을 기존 OpenAPI에 대조한다.
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
@@ -29,7 +29,8 @@ for (const sample of samples) {
   const [actualId, action, checkedOperation] = sample.path.startsWith(base + '/') ? sample.path.slice(base.length + 1).split('/') : [];
   const preparationBase = '/v1/me/asset-preparations';
   const [preparationId, preparationAction] = sample.path.startsWith(preparationBase + '/') ? sample.path.slice(preparationBase.length + 1).split('/') : [];
-  const template = preparationId !== undefined
+  const assetMatch = /^\/v1\/assets\/([^/]+)\/access$/.exec(sample.path);
+  const template = assetMatch ? '/v1/assets/{assetId}/access' : preparationId !== undefined
     ? preparationBase + '/{preparationId}' + (preparationAction ? '/confirmation' : '')
     : actualId === undefined ? sample.path : base + '/{draftId}' + (action ? '/publications' : '') + (checkedOperation ? '/{operationId}' : '');
   const operation = document.paths[template][sample.method];
@@ -53,13 +54,10 @@ for (const sample of samples) {
     const values = query.getAll(name);
     if (parameter.schema.type === 'array' && parameter.explode) {
       validate(parameter.schema, values);
-    } else if (preparationAction) {
-      rejects(schema, {...sample.request, sha256: null});
-      rejects(schema, {...sample.request, sha256: 'AB'.repeat(32)});
-      rejects(schema, {...sample.request, ownerId: operationId});
     } else {
       if (values.length !== 1) throw new Error('Unexpected repeated successful query');
-      validate(parameter.schema, name === 'limit' ? Number(values[0]) : values[0]);
+      if (parameter.schema.type === 'integer' && !/^-?[0-9]+$/.test(values[0])) throw new Error('Unexpected successful integer syntax');
+      validate(parameter.schema, parameter.schema.type === 'integer' ? Number(values[0]) : values[0]);
       if (parameter.schema['x-length-unit'] === 'UTF-16' && values[0].length > parameter.schema.maxLength) throw new Error('Unexpected successful UTF-16 overflow');
     }
   }
@@ -72,6 +70,10 @@ for (const sample of samples) {
       rejects(schema, {...sample.request, bucket: 'wrong-bucket'});
       rejects(schema, {...sample.request, ...(sample.request.file ? {selectionToken: 'fixture'} : {file: {}})});
       rejects(schema, {...sample.request, recoveryOfAssetId: null});
+    } else if (preparationAction) {
+      rejects(schema, {...sample.request, sha256: null});
+      rejects(schema, {...sample.request, sha256: 'AB'.repeat(32)});
+      rejects(schema, {...sample.request, ownerId: operationId});
     } else {
       rejects(schema, {...sample.request, document: {...sample.request.document, body: null}});
       rejects(schema, {...sample.request, publishing: {...sample.request.publishing, unlisted: 'false'}});
@@ -137,6 +139,30 @@ for (const sample of samples) {
       rejects(response, {...sample.response, items: [variant]});
     }
   }
+  if (assetMatch) validateAssetAccess(sample, response, operation, assetMatch[1], query);
+}
+
+// 사진 응답의 문맥과 읽기 권한 분기를 실제 표본 및 위반 반례로 확인한다.
+function validateAssetAccess(sample, schema, operation, assetId, query) {
+  validate(operation.parameters.find(p => p.in === 'path' && p.name === 'assetId').schema, assetId);
+  const {asset, access} = sample.response;
+  if (asset.assetId !== assetId.toLowerCase() || !assetQueryAllowed(query)) throw new Error('Asset access context mismatch');
+  if ((asset.origin === 'unsplash') !== (access.kind === 'external')) throw new Error('Asset origin and capability mismatch');
+  if (query.has('expectedAssetVersion') && asset.version !== Number(query.get('expectedAssetVersion'))) throw new Error('Asset version mismatch');
+  const {expiresAt, ...missingExpiry} = access;
+  rejects(schema, {asset, access: missingExpiry});
+  rejects(schema, {asset, access: {...access, expiresAt: expiresAt === null ? '2026-12-12T00:00:00Z' : null}});
+  rejects(schema, {asset, access: {...access, url: 'http://example.invalid'}});
+  rejects(schema, {asset: {...asset, storageKey: 'internal'}, access});
+  rejects(schema, {asset: {...asset, width: 0}, access});
+  rejectsVerdict(assetQueryAllowed(new URLSearchParams('context=story')));
+  rejectsVerdict(assetQueryAllowed(new URLSearchParams('context=draft&contentVersion=current')));
+  rejectsVerdict(assetQueryAllowed(new URLSearchParams('context=profile&friendLinkToken=fixture')));
+}
+
+// 문맥에 따라 동적으로 달라지는 query 필드를 검사한다.
+function assetQueryAllowed(query) {
+  return query.get('context') === 'story' ? query.has('contentVersion') : !query.has('contentVersion') && !query.has('friendLinkToken');
 }
 
 // 발행 판별 상태와 전송 코드의 의미를 대조하고 조합 반례를 거절한다.

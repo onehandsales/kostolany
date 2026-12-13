@@ -6,11 +6,14 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.json.JsonMapper
 import com.kostolany.server.assets.application.AssetAttribution
+import com.kostolany.server.assets.application.UNSPLASH_ATTRIBUTION_HOSTS
+import com.kostolany.server.assets.application.UNSPLASH_IMAGE_HOSTS
 import com.kostolany.server.assets.application.UnsplashPhoto
 import com.kostolany.server.assets.application.UnsplashPhotoPage
 import com.kostolany.server.assets.application.UnsplashPhotos
 import com.kostolany.server.assets.application.imageProviderRateLimited
 import com.kostolany.server.assets.application.invalidImageProviderResponse
+import com.kostolany.server.assets.application.unsplashHttpsAddress
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
 import com.kostolany.server.shared.infrastructure.HttpBodyLimitExceeded
@@ -24,7 +27,6 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
-import java.net.URISyntaxException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -141,25 +143,17 @@ class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environm
         val profile = node.path("user").path("links").path("html").requiredText(4096)
         val location = node.path("links").path("download_location").requiredText(4096)
         val name = node.path("user").path("name").requiredText(512)
-        val imageUri = https(preview, setOf("images.unsplash.com", "plus.unsplash.com"))
+        val imageUri = https(preview, UNSPLASH_IMAGE_HOSTS)
         if (imageUri.rawPath.length <= 1) invalidImageProviderResponse()
         val download = https(location, setOf("api.unsplash.com"))
         if (download.rawPath != "/photos/$id/download") invalidImageProviderResponse()
-        val attribution = AssetAttribution(name, referral(https(profile, setOf("unsplash.com"))), "Unsplash", "https://unsplash.com/?$referralQuery")
+        val attribution = AssetAttribution(name, referral(https(profile, UNSPLASH_ATTRIBUTION_HOSTS)), "Unsplash", "https://unsplash.com/?$referralQuery")
         val description = node.path("description").optionalText(4096) ?: node.path("alt_description").optionalText(4096).orEmpty()
         return UnsplashPhoto(id, preview, node.path("width").positive(), node.path("height").positive(), description, name, attribution, location)
     }
 
     /** 공식 HTTPS 호스트의 자원 주소만 허용하며 인증 정보와 비표준 포트는 거절한다. */
-    private fun https(value: String, hosts: Set<String>): URI {
-        val uri = try {
-            URI(value)
-        } catch (_: URISyntaxException) {
-            invalidImageProviderResponse()
-        }
-        if (uri.toASCIIString() != value || uri.scheme != "https" || uri.host?.lowercase() !in hosts || uri.rawUserInfo != null || uri.port !in setOf(-1, 443) || uri.rawFragment != null) invalidImageProviderResponse()
-        return uri
-    }
+    private fun https(value: String, hosts: Set<String>): URI = unsplashHttpsAddress(value, hosts) ?: invalidImageProviderResponse()
 
     /** 사진가 링크의 기존 쿼리를 유지하며 앱 출처 표식을 한 번씩 적용한다. */
     private fun referral(uri: URI): String {

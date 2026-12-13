@@ -3,13 +3,17 @@ package com.kostolany.server.assets.infrastructure
 import com.fasterxml.jackson.core.JacksonException
 import com.fasterxml.jackson.core.StreamReadFeature
 import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.json.JsonMapper
+import com.kostolany.server.assets.application.AssetReadCapability
+import com.kostolany.server.assets.application.AssetReadSigner
 import com.kostolany.server.assets.application.FinalPhoto
 import com.kostolany.server.assets.application.LOCAL_PHOTO_BYTES
 import com.kostolany.server.assets.application.LocalPhotoFailure
 import com.kostolany.server.assets.application.LocalPhotoStorage
 import com.kostolany.server.assets.application.PhotoObject
 import com.kostolany.server.assets.application.StorageUploadSigner
+import com.kostolany.server.assets.application.assetReadProviderFailure
 import com.kostolany.server.assets.application.preparationProviderFailure
 import com.kostolany.server.shared.infrastructure.HttpBodyLimitExceeded
 import com.kostolany.server.shared.infrastructure.LimitedHttpBody
@@ -28,6 +32,8 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
+import java.util.Base64
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -41,6 +47,7 @@ class StorageSigningProperties(val origin: String = "", val apiKey: String = "",
 @Component
 internal class StorageUploadAdapter(private val settings: StorageSigningProperties, environment: Environment, private val clock: Clock) :
     StorageUploadSigner,
+    AssetReadSigner,
     LocalPhotoStorage {
     private val origin = settings.origin.takeIf(String::isNotEmpty)?.let { runCatching { URI(it) }.getOrNull() }
     private val bucketName = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
@@ -49,6 +56,7 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
     private val legacyKey = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
     private val secretKey = Regex("sb_secret_[A-Za-z0-9_-]+")
     private val opaqueToken = Regex("[A-Za-z0-9_.-]{1,8192}")
+    private val readTtl = 60L
     private val mapper = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build()
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build()
 
@@ -62,6 +70,61 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
         require(bucketName.matches(bucket)) { "app.storage-signing.bucket invalid" }
         require(bucketName.matches(finalBucket)) { "app.storage-signing.final-bucket invalid" }
         require(settings.apiKey.isEmpty() || (settings.apiKey.length <= 4096 && (secretKey.matches(settings.apiKey) || legacyKey.matches(settings.apiKey)))) { "app.storage-signing.api-key invalid" }
+    }
+
+    /** 읽기 권한을 보관된 final 객체 한 개와 최대 60초에 결속한다. */
+    override fun signRead(target: PhotoObject): AssetReadCapability {
+        val endpoint = origin ?: assetReadProviderFailure()
+        if (!configured || target.bucket != finalBucket || !finalPath.matches(target.path)) assetReadProviderFailure()
+        val objectName = "${target.bucket}/${target.path}"
+        val relative = "/object/sign/$objectName"
+        val started = clock.instant()
+        val request = objectRequest(relative).header("Content-Type", "application/json").header("Accept", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":$readTtl}")).build()
+        val response = receive(request, Duration.ofSeconds(10), { assetReadProviderFailure() }, { assetReadProviderFailure() })
+        if (response.statusCode() != 200 || !json(response.headers().firstValue("Content-Type").orElse(""))) {
+            runCatching { response.body().close() }
+            assetReadProviderFailure(providerRetryAfter(response.headers(), clock.instant()))
+        }
+        val address = try {
+            response.body().use { mapper.readTree(it) }?.path("signedURL")?.textValue() ?: assetReadProviderFailure()
+        } catch (_: JacksonException) {
+            assetReadProviderFailure()
+        }
+        val token = signedToken(address, relative) { assetReadProviderFailure() }
+        val url = "https://${endpoint.rawAuthority}/storage/v1$relative?token=$token"
+        if (url.length > 4096) assetReadProviderFailure()
+        val expiry = readExpiry(token, objectName, started)
+        return AssetReadCapability("signed", url, expiry)
+    }
+
+    /** 공급자가 발행한 읽기 JWT의 범위와 수명을 검사하며 실제 서명 검증은 Storage가 담당한다. */
+    private fun readExpiry(token: String, objectName: String, started: Instant): Instant {
+        if (!legacyKey.matches(token)) assetReadProviderFailure()
+        val parts = token.split('.')
+        val algorithm = readTokenObject(parts[0]).path("alg").textValue()
+        if (algorithm.isNullOrBlank() || algorithm.equals("none", ignoreCase = true)) assetReadProviderFailure()
+        val payload = readTokenObject(parts[1])
+        val issued = payload.path("iat")
+        val expiry = payload.path("exp")
+        val now = clock.instant()
+        if (!issued.isIntegralNumber || !issued.canConvertToLong() || !expiry.isIntegralNumber || !expiry.canConvertToLong()) assetReadProviderFailure()
+        val end = expiry.longValue()
+        if (end !in (now.epochSecond + 1)..(now.epochSecond + readTtl) || issued.longValue() !in (end - readTtl)..now.epochSecond ||
+            payload.path("url").textValue() != objectName || (payload.has("scope") && payload.path("scope").textValue() != "download") || payload.has("upsert") || payload.has("role") || payload.has("owner")
+        ) {
+            assetReadProviderFailure()
+        }
+        return minOf(Instant.ofEpochSecond(end), started.plusSeconds(readTtl))
+    }
+
+    /** 공급자 토큰의 헤더와 본문을 중복 없는 JSON 객체로 읽는다. */
+    private fun readTokenObject(value: String): JsonNode = try {
+        mapper.readTree(Base64.getUrlDecoder().decode(value))?.takeIf { it.isObject } ?: assetReadProviderFailure()
+    } catch (_: IllegalArgumentException) {
+        assetReadProviderFailure()
+    } catch (_: JacksonException) {
+        assetReadProviderFailure()
     }
 
     /** 검증할 비공개 객체를 전체 호출 예산과 바이트 한도 안에서 읽는다. */
@@ -175,22 +238,33 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
             invalid()
         }
         val address = document.path("url").textValue() ?: invalid()
-        val signed = try {
-            URI(address)
-        } catch (_: URISyntaxException) {
-            invalid()
-        }
-        if (signed.isAbsolute || signed.rawAuthority != null || signed.rawPath != relative || signed.rawFragment != null) invalid()
-        val query = signed.rawQuery ?: invalid()
-        if (!query.startsWith("token=")) invalid()
-        val token = query.removePrefix("token=")
-        if (!opaqueToken.matches(token)) invalid()
+        val token = signedToken(address, relative, ::invalid)
         if (document.has("token") && document.path("token").textValue() != token) invalid()
         return token
     }
 
+    /** 응답의 상대 주소를 예상한 단일 경로 및 토큰 구문과 대조한다. */
+    private fun signedToken(address: String, relative: String, fail: () -> Nothing): String {
+        val signed = try {
+            URI(address)
+        } catch (_: URISyntaxException) {
+            fail()
+        }
+        if (signed.isAbsolute || signed.rawAuthority != null || signed.rawPath != relative || signed.rawFragment != null) fail()
+        val query = signed.rawQuery ?: fail()
+        if (!query.startsWith("token=")) fail()
+        val token = query.removePrefix("token=")
+        if (!opaqueToken.matches(token)) fail()
+        return token
+    }
+
     /** 성공 JSON만 제한된 크기로 모으며 오류 응답은 헤더부터 반환한다. */
-    private fun receive(request: HttpRequest, budget: Duration): HttpResponse<InputStream> {
+    private fun receive(
+        request: HttpRequest,
+        budget: Duration,
+        unavailable: () -> Nothing = { preparationProviderFailure(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE") },
+        invalidBody: () -> Nothing = ::invalid,
+    ): HttpResponse<InputStream> {
         val future = client.sendAsync(request) { info ->
             if (info.statusCode() == 200 && json(info.headers().firstValue("Content-Type").orElse(""))) {
                 HttpResponse.BodySubscribers.mapping(LimitedHttpBody(32768), ::ByteArrayInputStream)
@@ -202,12 +276,12 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
             future.get(budget.toNanos(), TimeUnit.NANOSECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            preparationProviderFailure(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE")
+            unavailable()
         } catch (_: TimeoutException) {
-            preparationProviderFailure(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE")
+            unavailable()
         } catch (failure: ExecutionException) {
-            if (generateSequence(failure.cause) { it.cause }.any { it is HttpBodyLimitExceeded }) invalid()
-            preparationProviderFailure(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE")
+            if (generateSequence(failure.cause) { it.cause }.any { it is HttpBodyLimitExceeded }) invalidBody()
+            unavailable()
         } finally {
             future.cancel(true)
         }

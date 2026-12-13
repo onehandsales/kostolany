@@ -1,6 +1,8 @@
 package com.kostolany.foundation
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -13,7 +15,7 @@ import kotlin.io.path.readText
 
 /** 기존 통합 계약의 변경을 제한하고 기존 정적 검사 결과는 별도 build 경로에 보존한다. */
 class FoundationContractTest {
-    /** 검토한 입력 수정과 준비 서명 오류를 제외한 인계 OpenAPI 전체 계약을 보존한다. */
+    /** 검토한 입력과 사진 응답 수정만 허용하고 인계 OpenAPI의 나머지 계약을 보존한다. */
     @Test
     fun onlyReviewedCorrectionsChangeTheSpecification() {
         val root = Path.of(System.getProperty("project.root")).parent
@@ -45,6 +47,15 @@ class FoundationContractTest {
         val invalidSigningResponse = preparationResponses["500"].deepCopy<ObjectNode>()
         invalidSigningResponse.put("description", "준비가 접수됐지만 Storage 서명 응답을 검증하지 못했다. 같은 명령으로 준비를 재확인한다.")
         preparationResponses.set<ObjectNode>("502", invalidSigningResponse)
+        val access = before["paths"]["/v1/assets/{assetId}/access"]["get"]["parameters"] as ArrayNode
+        access.remove(3)
+        access.insert(3, mapper.readTree("""{"name":"expectedAssetVersion","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":9007199254740991}}"""))
+        access.insert(4, mapper.readTree("""{"name":"contentVersion","in":"query","required":false,"description":"story 문맥에서 필수이며 다른 문맥에서는 허용하지 않는다.","schema":{"type":"string","minLength":1,"maxLength":96}}"""))
+        (access[5] as ObjectNode).put("description", "story 문맥에서만 허용하며 CNT-001의 검증을 적용한다.")
+        (before["components"]["schemas"]["AssetAccess"] as ObjectNode).set<JsonNode>(
+            "oneOf",
+            mapper.readTree("""[{"properties":{"kind":{"enum":["signed"]},"expiresAt":{"${'$'}ref":"#/components/schemas/Time"}}},{"properties":{"kind":{"enum":["external"]},"expiresAt":{"type":"string","nullable":true,"enum":[null]}}}]"""),
+        )
         assertEquals(before, after)
         val accepts = Regex(pattern)
         assertTrue(accepts.matches("FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF"))
