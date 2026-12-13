@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 서른세 번째 묶음 — 2026-12-13.** [MEM-003 멤버십 구매 준비](../BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-20261213)에 구매 의도와 계정 결속, 현재 자격 재검사, 동일 명령 복구의 구현과 검증 근거를 기록한다. [커밋 전 재검토](../BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-precommit-20261213)에 확인 거래와 예약 구독의 원본 결속 검증을 기록한다.
+
 **서비스7 서른두 번째 묶음 — 2026-12-13.** [MEM-001·002 멤버십 상품·현재 자격 조회](../BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-20261213)에 제품 구현, 검증 거래의 효력 경계, 공개 표시·Friend Link 회귀와 MEM-003 선행 조건을 기록한다. [커밋 전 재검토](../BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-precommit-20261213)에 예약 결속과 공개 가입 이력 시각의 검증을 기록한다.
 
 **서비스7 서른한 번째 묶음 — 2026-12-13.** [SHR-001~003 공유 주소·Friend Link·현재 링크 접근](../BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)에 제품 88/115개와 초기 격리 검증을 기록한다. [커밋 전 재검토](../BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에서 입력·응답 상한·자격 증명을 보완했고 전체 737개를 실행해 통과했다.
@@ -177,7 +179,7 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 ### 현재 서비스 10단계 — 2026-12-04
 
-**최신 판정 — 2026-12-13.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 [멤버십 상품·현재 자격 커밋 전 재검토](../BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-precommit-20261213)까지 제품 90/115개 경로를 격리 검증했다. 전체 751개가 통과했다. 실제 스토어·공개 origin과 키 운영·카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
+**최신 판정 — 2026-12-13.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 [MEM-003 구매 준비 재검토](../BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-precommit-20261213)까지 제품 91/115개 경로를 격리 검증했다. 전체 765개가 통과했다. 실제 스토어·공개 origin과 키 운영·카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
 
 **이전 판정 — 2026-12-10 S7-D03:** 1~2 검토 완료,3~4 STATS2조건부,5 조건부9행/6사안,6 조건부 구현 인계를 유지한다. 7은 [응답 작성·편집·삭제까지의 BE 구현·검증](../BACKEND_DISCUSSION_RESULT.md#response-commands-20261210) 제품54/115이며 현재 실행 근거와 잔여는 해당 기록을 따른다. 실제 FE/프로젝트/기기 연결은 남고 8~10은 미착수다.
 

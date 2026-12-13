@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른세 번째 묶음 — 2026-12-13.** [MEM-003 구매 준비·구매자 결속·같은 명령 복구](../TODO/BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-20261213)에 구현, 실패 복구, 격리 검증과 실제 스토어 연결의 선행 조건을 기록한다.
+
 **서비스7 서른두 번째 묶음 — 2026-12-13.** [멤버십 상품·혜택과 본인 구독 조회](../TODO/BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-20261213)에 MEM-001·002, 기존 공개 자격과의 연결 및 MEM-003 선행 조건을 기록한다. 예약과 공개 가입 이력의 수정 근거는 [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-precommit-20261213)를 따른다.
 
 **서비스7 서른한 번째 묶음 — 2026-12-13.** [공유 주소·Friend Link·수신자 접근](../TODO/BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)에 SHR-001~003, 현재 본문 권한과 멱등 복구의 격리 검증을 기록한다. [커밋 전 재검토](../TODO/BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에 입력·응답 상한·자격 증명의 수정과 전체 737개 검사를 기록했다.

@@ -10,6 +10,7 @@ import com.kostolany.server.membership.application.StoreMapping
 import com.kostolany.server.membership.application.unavailable
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
@@ -27,18 +28,35 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val set
         ORDER BY CASE tier WHEN 'member' THEN 0 ELSE 1 END,
                  CASE period WHEN 'monthly' THEN 0 ELSE 1 END,mapping_version,id
         """.trimIndent(),
-        { r, _ ->
-            SaleMapping(
-                r.getObject("id", UUID::class.java),
-                r.getLong("mapping_version"),
-                r.getString("tier"),
-                r.getString("period"),
-                StoreMapping(r.getString("provider"), r.getString("product_id"), r.getString("base_plan_id"), r.getString("store_offer_id"), r.getString("subscription_group_id")),
-            )
-        },
+        { r, _ -> saleMapping(r) },
         provider,
         settings.checked().environment,
         appIdentifier,
+    )
+
+    /** 구매 승인 시 판매 가능한 배포 매핑을 잠그고 판매 구성 변경과 순서를 맞춘다. */
+    internal fun lockSale(id: UUID): SaleMapping? = jdbc.query(
+        """
+        SELECT id,mapping_version,tier,period,provider,product_id,base_plan_id,store_offer_id,subscription_group_id
+        FROM app.product_offer
+        WHERE id=? AND environment=? AND sale_enabled
+          AND ((provider='apple' AND app_identifier=?) OR (provider='google' AND app_identifier=?))
+        FOR SHARE
+        """.trimIndent(),
+        { r, _ -> saleMapping(r) },
+        id,
+        settings.checked().environment,
+        settings.appleAppIdentifier,
+        settings.googleAppIdentifier,
+    ).singleOrNull()
+
+    /** 두 진입점에서 판매 상품 필드를 동일한 형식으로 읽는다. */
+    private fun saleMapping(r: ResultSet): SaleMapping = SaleMapping(
+        r.getObject("id", UUID::class.java),
+        r.getLong("mapping_version"),
+        r.getString("tier"),
+        r.getString("period"),
+        StoreMapping(r.getString("provider"), r.getString("product_id"), r.getString("base_plan_id"), r.getString("store_offer_id"), r.getString("subscription_group_id")),
     )
 
     /** 구매 계정의 결속 문자열을 읽지 않고 버전 및 동기화 결과만 조회한다. */

@@ -96,6 +96,8 @@ MEM-001 단계의 아키텍처 및 집중 통합 `offers-01`은 11:27:33~11:29:0
 
 ## FE 연결과 MEM-003 선행 조건
 
+구매 준비 제품 경로와 격리 시험은 [MEM-003 구매 준비 결과](BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-20261213)에 기록한다.
+
 - MEM-001의 provider·상품 ID·Apple group 또는 Google base plan/offer를 실제 스토어의 상품과 대조한다. 현지화 통화·금액·기간은 정확하게 일치하는 OS 상품에서 표시한다. 지역, 앱/환경, 활성 SKU 및 허용된 플랜 변경은 실제 스토어에서 검증해야 한다.
 - 로그인·세션 전환·재진입·`validUntil` 경계에서 MEM-002를 다시 읽는다. 화면·계정·세션 세대가 달라지면 늦은 응답을 폐기한다. 과거 성공 화면과 현재 유효 플랜을 별개로 보존하며 실제 구매 완료와 환영 안내는 이후에 연결한다.
 - MEM-003은 계정의 현재 자격과 매핑을 잠금 아래 재확인한다. 입력에는 선택 `offerId`·`mappingVersion`, `expectedEntitlementVersion`, OS의 가격 표시·locale·storefront 및 최초 전송 전에 보존한 `operationId`가 필요하다. `offerVersion`은 매핑 집합을 새로고침하는 데 사용한다. 같은 자격 버전이어도 처리 시각의 효력을 다시 판단하고, 확인된 변경 조합만 준비한다.

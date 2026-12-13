@@ -26,7 +26,7 @@ for (const sample of samples) {
   const response = operation.responses[String(sample.status)];
   if (!response) throw new Error(operation.operationId + ': undocumented HTTP status ' + sample.status);
   validate(response.content['application/json'].schema, sample.response, operation.operationId + ' response');
-  if (sample.status === 200) {
+  if ([200, 201].includes(sample.status)) {
     observed.add(operation['x-api-id']);
     if (sample.request !== null) validate(operation.requestBody.content['application/json'].schema, sample.request, operation.operationId + ' request');
   }
@@ -39,14 +39,14 @@ function reject(sample, mutate, request = false) {
   const value = JSON.parse(JSON.stringify(request ? sample.request : sample.response));
   mutate(value);
   const operation = document.paths[sample.path][sample.method];
-  const schema = (request ? operation.requestBody : operation.responses['200']).content['application/json'].schema;
+  const schema = (request ? operation.requestBody : operation.responses[String(sample.status)]).content['application/json'].schema;
   let failed = false;
   try { validate(schema, value, 'counterexample'); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('Counterexample accepted');
 }
 // 판별형과 빈 값 등 지정한 분기를 실제 성공 표본에서 찾는다.
-function successful(id, predicate = () => true) {
-  return samples.find(s => s.status === 200 && document.paths[s.path][s.method]['x-api-id'] === id && predicate(s.response));
+function successful(id, predicate = () => true, status = 200) {
+  return samples.find(s => s.status === status && document.paths[s.path][s.method]['x-api-id'] === id && predicate(s.response));
 }
 for (const id of ['API-CNT-001', 'API-CNT-002', 'API-DIS-013']) {
   const sample = successful(id);
@@ -82,4 +82,13 @@ reject(membership, value => { delete value.currentPlan.confirmationId; });
 reject(membership, value => { value.activeProviders.push('unknown'); });
 reject(membership, value => { value.capabilities.audio = 'true'; });
 reject(successful('API-MEM-002', value => value.tier === 'free'), value => { delete value.validUntil; });
+const preparedApple = successful('API-MEM-003', value => value.binding.provider === 'apple', 201);
+const preparedGoogle = successful('API-MEM-003', value => value.binding.provider === 'google', 201);
+if (!successful('API-MEM-003')) throw new Error('Missing purchase preparation replay');
+reject(preparedApple, value => { value.binding.appAccountToken = null; });
+reject(preparedGoogle, value => { value.binding.appAccountToken = '00000000-0000-4000-8000-000000000000'; });
+reject(preparedApple, value => { value.purchase.state = 'confirmed'; });
+reject(preparedApple, value => { delete value.purchase.current; });
+reject(preparedApple, value => { value.displayedPrice.amount = 6.98; }, true);
+reject(preparedGoogle, value => { value.provider = 'google'; }, true);
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

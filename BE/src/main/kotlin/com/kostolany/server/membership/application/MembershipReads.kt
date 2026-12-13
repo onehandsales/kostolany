@@ -47,7 +47,7 @@ data class Membership(
 )
 
 /** 한 계정의 갱신 상태와 동일한 시각에 판정한 자격 근거다. */
-private data class MembershipFacts(val account: MembershipAccountState?, val terms: List<MembershipTerm>, val active: List<MembershipTerm>)
+internal data class MembershipFacts(val account: MembershipAccountState?, val terms: List<MembershipTerm>, val active: List<MembershipTerm>)
 
 /** 상품과 현재 혜택을 멤버십 원본의 하나의 읽기 스냅샷에서 조합한다. */
 @Service
@@ -84,7 +84,11 @@ class MembershipReads(
     fun current(subject: UUID): Membership {
         val actor = actor(subject)
         val instant = asOf()
-        val facts = facts(actor, instant)
+        return bounded(snapshot(actor, instant, facts(actor, instant)))
+    }
+
+    /** 구매 준비와 GET에 같은 자격 투영과 시간 경계 규칙을 적용한다. */
+    internal fun snapshot(actor: UUID, instant: Instant, facts: MembershipFacts): Membership {
         val scheduled = if (facts.account == null) emptyList() else repository.scheduled(actor, instant)
         val active = facts.active
         val plan = active.minWithOrNull(representative)
@@ -99,14 +103,12 @@ class MembershipReads(
             ).flatten().filter { it > instant }.minOrNull()
         }
         val friend = current?.tier == "friend"
-        return bounded(
-            Membership(
-                actor, facts.account?.version ?: 0L, instant,
-                plan?.verifiedAt ?: facts.account?.verifiedAt?.takeIf { it <= instant }, validUntil,
-                current?.tier ?: "free", current, Capabilities(current != null, current != null, friend, friend),
-                active.map { it.provider }.distinct().sorted(), active.map { it.subscriptionId }.distinct().size > 1,
-                scheduled.firstOrNull(), refreshStatus(facts.account),
-            ),
+        return Membership(
+            actor, facts.account?.version ?: 0L, instant,
+            plan?.verifiedAt ?: facts.account?.verifiedAt?.takeIf { it <= instant }, validUntil,
+            current?.tier ?: "free", current, Capabilities(current != null, current != null, friend, friend),
+            active.map { it.provider }.distinct().sorted(), active.map { it.subscriptionId }.distinct().size > 1,
+            scheduled.firstOrNull(), refreshStatus(facts.account),
         )
     }
 
@@ -128,7 +130,7 @@ class MembershipReads(
     private fun asOf(): Instant = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
     /** 기존 검증 기간을 재사용하고 미확정 조회를 확인된 무료 상태와 구분한다. */
-    private fun facts(actor: UUID, asOf: Instant): MembershipFacts {
+    internal fun facts(actor: UUID, asOf: Instant): MembershipFacts {
         val account = repository.accountState(actor)
         val terms = repository.terms(setOf(actor), asOf)[actor].orEmpty()
         val active = terms.filter { it.activeAt(asOf) }
@@ -137,7 +139,7 @@ class MembershipReads(
     }
 
     /** 확인된 개인 제한과 현재 판매 설정으로 선택 상태를 판정한다. */
-    private fun selection(facts: MembershipFacts, mapping: SaleMapping): String = when {
+    internal fun selection(facts: MembershipFacts, mapping: SaleMapping): String = when {
         facts.active.any { it.provider == mapping.store.provider && it.period.tier == mapping.tier && it.billingPeriod == mapping.period } -> "samePlan"
         mapping.tier == "member" && facts.active.any { it.period.tier == "friend" } -> "downgradeBlocked"
         facts.active.any { it.provider != mapping.store.provider } -> "managedElsewhere"
@@ -161,7 +163,7 @@ class MembershipReads(
     }
 
     /** 검증 정보가 잘못된 매핑을 판매 가능하거나 빈 상품으로 바꾸지 않는다. */
-    private fun validate(mapping: SaleMapping) {
+    internal fun validate(mapping: SaleMapping) {
         val store = mapping.store
         if (listOfNotNull(store.productId, store.basePlanId, store.offerId, store.subscriptionGroupId).any { !it.isStoreIdentifier() }) unavailable()
     }

@@ -48,6 +48,549 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    /** 최초 준비와 재전송에서 같은 계정 결속을 스토어별로 분리한다. */
+    @Test
+    fun purchasePreparationBindsBothStoresAndRecoversOriginalIntent() {
+        val owner = member()
+        val outsider = member()
+        val apple = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val google = offerFixture("google", "synthetic.google", "member", "monthly")
+        val id = UUID.randomUUID()
+        try {
+            assertEquals(0, body(call(owner.first, "/v1/me/membership"))["entitlementVersion"].asInt())
+            val before = listOf("provider_event", "verified_transaction", "outbox_event").associateWith { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) }
+            val input = purchaseInput(apple, id)
+            val first = purchaseBody(purchaseCall(owner.first, input), 201)
+            val firstPurchase = first["purchase"]
+            assertEquals(id.toString(), firstPurchase["operationId"].asText())
+            assertEquals(owner.second.toString(), firstPurchase["userId"].asText())
+            assertEquals("prepared", firstPurchase["state"].asText())
+            assertTrue(listOf("result", "scheduledChange", "rejectionCode", "nextPollAfterSeconds").all { firstPurchase[it].isNull })
+            assertEquals(1, firstPurchase["version"].asInt())
+            assertEquals(1, firstPurchase["current"]["entitlementVersion"].asInt())
+            assertEquals("free", firstPurchase["current"]["tier"].asText())
+            assertTrue(firstPurchase["current"]["capabilities"].none { it.asBoolean() })
+            val binding = first["binding"]
+            assertEquals("apple", binding["provider"].asText())
+            val appAccountToken = UUID.fromString(binding["appAccountToken"].asText())
+            assertEquals(4, appAccountToken.version())
+            assertNotEquals(owner.second, appAccountToken)
+            assertTrue(binding["obfuscatedAccountId"].isNull && binding["replacementMode"].isNull && binding["existingPurchaseToken"].isNull)
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", apple)
+            val replay = purchaseBody(purchaseCall(owner.first, purchaseInput(apple, id, amount = "6.980")), 200)
+            assertEquals(binding, replay["binding"])
+            assertEquals(firstPurchase["current"]["entitlementVersion"], replay["purchase"]["current"]["entitlementVersion"])
+            error(purchaseCall(owner.first, purchaseInput(apple, id, amount = "6.99")), 409, "OPERATION_CONFLICT")
+            error(purchaseCall(outsider.first, purchaseInput(google, id)), 409, "OPERATION_CONFLICT")
+            assertEquals(0, count("app.membership_account", "user_id", outsider.second))
+            assertEquals(1, count("app.purchase_operation", "id", id))
+            val source = sql.queryForMap("SELECT displayed_amount,displayed_currency,display_locale,storefront,proof_digest,next_attempt_at FROM app.purchase_operation WHERE id=?", id)
+            assertEquals("6.980000000", source["displayed_amount"].toString())
+            assertEquals("SGD", source["displayed_currency"])
+            assertEquals("en-SG", source["display_locale"])
+            assertEquals("SGP", source["storefront"])
+            assertEquals(null, source["proof_digest"])
+            assertEquals(null, source["next_attempt_at"])
+            val other = purchaseBody(purchaseCall(owner.first, purchaseInput(google, version = 1)), 201)
+            val googleBinding = other["binding"]
+            assertEquals("google", googleBinding["provider"].asText())
+            assertTrue(googleBinding["appAccountToken"].isNull && googleBinding["replacementMode"].isNull && googleBinding["existingPurchaseToken"].isNull)
+            assertTrue(googleBinding["obfuscatedAccountId"].asText().matches(Regex("[A-Za-z0-9_-]{43}")))
+            assertEquals(1, other["purchase"]["current"]["entitlementVersion"].asInt())
+            assertEquals(1, count("app.membership_account", "user_id", owner.second))
+            assertEquals(before, before.keys.associateWith { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) })
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id IN (?,?)", apple, google)
+        }
+    }
+
+    /** 인증되지 않거나 계약에 맞지 않는 요청은 구매 행을 만들 수 없다. */
+    @Test
+    fun purchasePreparationRejectsUnauthorizedOrMalformedIntent() {
+        val owner = member()
+        val id = UUID.randomUUID()
+        val input = purchaseInput(UUID.randomUUID(), id)
+        error(purchaseCall(owner.first, input, signed = ""), 401, "AUTH_REQUIRED")
+        error(purchaseCall(owner.first, input, signed = "invalid"), 401, "AUTH_INVALID")
+        error(purchaseCall(authUser(), input), 409, "ACCOUNT_NOT_INITIALIZED")
+        for (bad in listOf(
+            input.dropLast(1) + ",\"provider\":\"apple\"}",
+            input.dropLast(1) + ",\"userId\":\"${owner.second}\"}",
+            input.dropLast(1) + ",\"locale\":\"en-SG\"}",
+            input.replace("\"expectedEntitlementVersion\":0", "\"expectedEntitlementVersion\":null"),
+            input.replace("\"expectedEntitlementVersion\":0", "\"expectedEntitlementVersion\":9007199254740992"),
+            input.replace("\"expectedEntitlementVersion\":0", "\"expectedEntitlementVersion\":-1"),
+            input.replace("\"mappingVersion\":1", "\"mappingVersion\":1.0"),
+            input.replace("\"mappingVersion\":1", "\"mappingVersion\":0"),
+            input.replace(",\"mappingVersion\":1", ""),
+            input.replace(id.toString(), "00000000-0000-1000-8000-000000000000"),
+            input.replace("\"6.98\"", "6.98"),
+            input.replace("\"6.98\"", "\"00.98\""),
+            input.replace("6.98", "1.0000000001"),
+            input.replace("6.98", "1234567890123456"),
+            input.replace("SGD", "sgd"),
+            input.replace("en-SG", "한"),
+            input.replace("SGP", ""),
+        )) {
+            error(purchaseCall(owner.first, bad), 400, "VALIDATION_FAILED")
+        }
+        error(call(owner.first, "$purchasePath?environment=sandbox", input), 400, "VALIDATION_FAILED")
+        error(purchaseCall(owner.first, input.replace("en-SG", "x".repeat(64 * 1024))), 413, "PAYLOAD_TOO_LARGE")
+        val media = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$purchasePath"))
+            .header("Content-Type", "text/plain").header("Authorization", "Bearer ${token(owner.first)}")
+            .POST(HttpRequest.BodyPublishers.ofString(input)).build()
+        error(client.send(media, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        assertEquals(0, count("app.membership_account", "user_id", owner.second))
+        assertEquals(0, count("app.purchase_operation", "id", id))
+    }
+
+    /** 현재 상품과 같은 자격 버전 안의 만료 및 스토어 변경 제한을 다시 검사한다. */
+    @Test
+    fun purchasePreparationRechecksCatalogAndTimedEligibility() {
+        val free = member()
+        val appleOwner = member()
+        val friend = member()
+        val googleOwner = member()
+        val subscription = shareEntitlement(appleOwner.second, "member")
+        shareEntitlement(friend.second, "friend")
+        shareEntitlement(googleOwner.second, "member", provider = "google")
+        val apple = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val upgrade = offerFixture("apple", "synthetic.app", "friend", "annually")
+        val sandbox = offerFixture("apple", "synthetic.app", "member", "monthly", environment = "sandbox")
+        val foreign = offerFixture("google", "another.app", "friend", "annually")
+        val unavailable = offerFixture("google", "synthetic.google", "friend", "annually", enabled = false)
+        try {
+            for (id in listOf(sandbox, foreign, unavailable, UUID.randomUUID())) error(purchaseCall(free.first, purchaseInput(id)), 409, "OFFER_CHANGED")
+            error(purchaseCall(free.first, purchaseInput(apple, mappingVersion = 2)), 409, "OFFER_CHANGED")
+            error(purchaseCall(free.first, purchaseInput(apple, version = 1)), 409, "VERSION_CONFLICT")
+            error(purchaseCall(appleOwner.first, purchaseInput(apple, version = 7)), 409, "PLAN_ALREADY_ACTIVE")
+            error(purchaseCall(friend.first, purchaseInput(apple, version = 7)), 409, "PLAN_CHANGE_NOT_ALLOWED")
+            error(purchaseCall(googleOwner.first, purchaseInput(apple, version = 7)), 409, "SUBSCRIPTION_MANAGED_ELSEWHERE")
+            error(purchaseCall(appleOwner.first, purchaseInput(upgrade, version = 7)), 409, "PLAN_CHANGE_UNCONFIGURED")
+            assertEquals(0, count("app.membership_account", "user_id", free.second))
+            assertEquals(0, count("app.purchase_operation", "user_id", appleOwner.second))
+            sql.update("UPDATE app.subscription_item SET access_until=clock_timestamp()-interval '1 second' WHERE subscription_id=?", subscription)
+            val expired = purchaseBody(purchaseCall(appleOwner.first, purchaseInput(apple, version = 7)), 201)["purchase"]["current"]
+            assertEquals("free", expired["tier"].asText())
+            assertEquals(7, expired["entitlementVersion"].asInt())
+        } finally {
+            for (id in listOf(apple, upgrade, sandbox, foreign)) sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", id)
+        }
+    }
+
+    /** 제출 후 미해결 상태는 새 구매를 차단하고 원래 의도의 복구를 허용한다. */
+    @Test
+    fun purchasePreparationBlocksOnlyUnresolvedSubmittedEvidence() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        try {
+            purchaseBody(purchaseCall(owner.first, input), 201)
+            for (state in listOf("verifying", "pending", "unknown")) {
+                sql.update("UPDATE app.purchase_operation SET state=?,proof_digest=decode(repeat('ff',32),'hex') WHERE id=?", state, id)
+                val rejected = purchaseCall(owner.first, purchaseInput(offer, version = 1))
+                error(rejected, 409, "PURCHASE_IN_PROGRESS")
+                assertEquals("checkOperation", mapper.readTree(rejected.body())["retry"].asText())
+                assertEquals(state, purchaseBody(purchaseCall(owner.first, input), 200)["purchase"]["state"].asText())
+            }
+            assertEquals(1, count("app.purchase_operation", "user_id", owner.second))
+            sql.update("UPDATE app.purchase_operation SET state='prepared',proof_digest=NULL,created_at=now()-interval '90 days' WHERE id=?", id)
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, version = 1)), 201)
+            assertEquals(2, count("app.purchase_operation", "user_id", owner.second))
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 복원에 제출한 미확정 증거는 기존 의도 복구를 막지 않고 새 구매만 보류한다. */
+    @Test
+    fun purchasePreparationBlocksUnresolvedRestoreProof() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val original = purchaseInput(offer)
+        val batch = UUID.randomUUID()
+        val item = UUID.randomUUID()
+        try {
+            purchaseBody(purchaseCall(owner.first, original), 201)
+            sql.update("INSERT INTO app.membership_reconciliation(id,user_id,platform,request_fingerprint) VALUES(?,?,'ios',decode(repeat('00',32),'hex'))", batch, owner.second)
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, version = 1)), 201)
+            sql.update(
+                "INSERT INTO app.membership_reconciliation_item(id,reconciliation_id,user_id,identity_digest,proof_ciphertext) VALUES(?,?,?,decode(repeat('00',32),'hex'),decode('00','hex'))",
+                item,
+                batch,
+                owner.second,
+            )
+            for (state in listOf("pending", "unknown")) {
+                sql.update("UPDATE app.membership_reconciliation_item SET state=? WHERE id=?", state, item)
+                val blocked = purchaseCall(owner.first, purchaseInput(offer, version = 1))
+                error(blocked, 409, "PURCHASE_IN_PROGRESS")
+                assertEquals("checkOperation", mapper.readTree(blocked.body())["retry"].asText())
+                purchaseBody(purchaseCall(owner.first, original), 200)
+            }
+            assertEquals(2, count("app.purchase_operation", "user_id", owner.second))
+            sql.update("UPDATE app.membership_reconciliation_item SET state='rejected',completed_at=now(),proof_ciphertext=NULL WHERE id=?", item)
+            sql.update("UPDATE app.membership_reconciliation SET state='failed',completed_at=now() WHERE id=?", batch)
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, version = 1)), 201)
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 실제 계정 잠금 대기 뒤 중복 HTTP 요청이 준비와 결속 하나로 수렴한다. */
+    @Test
+    fun purchasePreparationSerializesConcurrentReplay() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        val pool = Executors.newFixedThreadPool(3)
+        val start = java.util.concurrent.CountDownLatch(1)
+        try {
+            db.admin().use { holder ->
+                holder.autoCommit = false
+                val pid = lockPurchaseFixture(holder, "app.app_user", owner.second)
+                val (a, b, changed) = listOf(input, input, purchaseInput(offer, id, amount = "7.01")).map { payload ->
+                    pool.submit<HttpResponse<String>> {
+                        check(start.await(3, TimeUnit.SECONDS))
+                        purchaseCall(owner.first, payload)
+                    }
+                }
+                start.countDown()
+                awaitPurchaseBlock(pid)
+                assertEquals(0, count("app.membership_account", "user_id", owner.second))
+                assertEquals(0, count("app.purchase_operation", "id", id))
+                holder.commit()
+                val replies = listOf(a, b, changed).map { it.get(8, TimeUnit.SECONDS) }
+                assertEquals(1, replies.count { it.statusCode() == 201 })
+                assertTrue(replies.any { it.statusCode() == 409 })
+                val created = purchaseBody(replies.first { it.statusCode() == 201 }, 201)
+                val winner = if (replies[2].statusCode() == 201) purchaseInput(offer, id, amount = "7.01") else input
+                val replay = purchaseBody(purchaseCall(owner.first, winner), 200)
+                assertEquals(created["binding"], replay["binding"])
+                assertEquals(created["purchase"]["operationId"], replay["purchase"]["operationId"])
+                for (response in replies.filter { it.statusCode() == 409 }) error(response, 409, "OPERATION_CONFLICT")
+            }
+            assertEquals(1, count("app.membership_account", "user_id", owner.second))
+            assertEquals(1, count("app.purchase_operation", "id", id))
+        } finally {
+            start.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 상품 및 계정 잠금 대기 이후 승인 조건과 DB 시각을 재평가한다. */
+    @Test
+    fun purchasePreparationUsesCurrentSaleAndExpiryAfterLockWait() {
+        val free = member()
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val obsolete = offerFixture("apple", "synthetic.app", "friend", "annually")
+        val active = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { holder ->
+                holder.autoCommit = false
+                val pid = lockPurchaseFixture(holder, "app.product_offer", obsolete)
+                val pending = pool.submit<HttpResponse<String>> { purchaseCall(free.first, purchaseInput(obsolete)) }
+                awaitPurchaseBlock(pid)
+                holder.prepareStatement("UPDATE app.product_offer SET sale_enabled=false WHERE id=?").use { s ->
+                    s.setObject(1, obsolete)
+                    s.executeUpdate()
+                }
+                holder.commit()
+                error(pending.get(8, TimeUnit.SECONDS), 409, "OFFER_CHANGED")
+            }
+            assertEquals(0, count("app.membership_account", "user_id", free.second))
+            db.admin().use { holder ->
+                holder.autoCommit = false
+                val pid = lockPurchaseFixture(holder, "app.app_user", owner.second)
+                val pending = pool.submit<HttpResponse<String>> { purchaseCall(owner.first, purchaseInput(active, version = 7)) }
+                awaitPurchaseBlock(pid)
+                holder.prepareStatement("UPDATE app.subscription_item SET access_until=clock_timestamp()-interval '1 second' WHERE subscription_id=?").use { s ->
+                    s.setObject(1, subscription)
+                    s.executeUpdate()
+                }
+                holder.commit()
+                val state = purchaseBody(pending.get(8, TimeUnit.SECONDS), 201)["purchase"]["current"]
+                assertEquals("free", state["tier"].asText())
+                assertEquals(7, state["entitlementVersion"].asInt())
+            }
+        } finally {
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id IN (?,?)", obsolete, active)
+        }
+    }
+
+    /** 커밋 실패 시 두 원본이 롤백되고 응답 유실 시 원래 명령으로 복구된다. */
+    @Test
+    fun purchasePreparationRecoversFromCommitFailureAndSocketLoss() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        try {
+            admin(
+                """
+                CREATE FUNCTION foundation_fixture.fail_purchase_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+                CREATE CONSTRAINT TRIGGER fail_purchase_commit AFTER INSERT ON app.purchase_operation DEFERRABLE INITIALLY DEFERRED
+                    FOR EACH ROW WHEN (NEW.id='$id') EXECUTE FUNCTION foundation_fixture.fail_purchase_commit();
+                """.trimIndent(),
+            )
+            try {
+                val failed = purchaseCall(owner.first, input)
+                error(failed, 500, "INTERNAL_ERROR")
+                assertEquals("checkOperation", mapper.readTree(failed.body())["retry"].asText())
+                assertEquals(0, count("app.purchase_operation", "id", id))
+                assertEquals(0, count("app.membership_account", "user_id", owner.second))
+            } finally {
+                admin("DROP TRIGGER fail_purchase_commit ON app.purchase_operation; DROP FUNCTION foundation_fixture.fail_purchase_commit()")
+            }
+            db.admin().use { holder ->
+                holder.autoCommit = false
+                val pid = lockPurchaseFixture(holder, "app.app_user", owner.second)
+                val bytes = input.toByteArray(Charsets.UTF_8)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val headers = "POST $purchasePath HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(owner.first)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(headers.toByteArray(Charsets.US_ASCII))
+                        write(bytes)
+                        flush()
+                    }
+                    awaitPurchaseBlock(pid)
+                }
+                holder.commit()
+            }
+            waitForSharingState("purchase preparation committed after disconnect") { count("app.purchase_operation", "id", id) == 1 }
+            val replay = purchaseBody(purchaseCall(owner.first, input), 200)
+            assertEquals(id.toString(), replay["purchase"]["operationId"].asText())
+            assertEquals(1, count("app.membership_account", "user_id", owner.second))
+            assertEquals(1, count("app.purchase_operation", "id", id))
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 준비와 재전송이 동일한 계정별 분당 한도를 사용한다. */
+    @Test
+    fun purchasePreparationCountsReplayInAccountQuota() {
+        val owner = member()
+        val outsider = member()
+        val offer = offerFixture("google", "synthetic.google", "friend", "annually")
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val instant = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(30)
+        val input = purchaseInput(offer)
+        try {
+            clock.fixed.set(instant)
+            purchaseBody(purchaseCall(owner.first, input), 201)
+            repeat(9) { purchaseBody(purchaseCall(owner.first, input), 200) }
+            val limited = purchaseCall(owner.first, input)
+            assertEquals(429, limited.statusCode())
+            assertEquals("RATE_LIMITED", mapper.readTree(limited.body())["code"].asText())
+            assertEquals("30", limited.headers().firstValue("Retry-After").orElseThrow())
+            purchaseBody(purchaseCall(outsider.first, purchaseInput(offer)), 201)
+            clock.fixed.set(instant.plusSeconds(30))
+            purchaseBody(purchaseCall(owner.first, input), 200)
+            assertEquals(1, count("app.purchase_operation", "user_id", owner.second))
+        } finally {
+            clock.fixed.set(null)
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 보존한 확인 거래는 현재 효력이 끝난 뒤에도 같은 구매 의도의 결과로 복구된다. */
+    @Test
+    fun purchasePreparationRecoversConfirmedIntentWithoutRevivingEntitlement() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        try {
+            val first = purchaseBody(purchaseCall(owner.first, input), 201)
+            val subscription = shareEntitlement(owner.second, "member")
+            val proof = sql.queryForObject("SELECT id FROM app.verified_transaction WHERE subscription_id=?", UUID::class.java, subscription)!!
+            sql.update("UPDATE app.verified_transaction SET offer_id=?,origin_operation_id=?,period_end=now()-interval '1 minute' WHERE id=?", offer, id, proof)
+            sql.update("UPDATE app.purchase_operation SET state='confirmed',version=2,subscription_id=?,result_transaction_id=?,confirmed_at=(SELECT first_verified_at FROM app.verified_transaction WHERE id=?) WHERE id=?", subscription, proof, proof, id)
+            val replay = purchaseBody(purchaseCall(owner.first, input), 200)
+            assertEquals(first["binding"], replay["binding"])
+            val purchase = replay["purchase"]
+            assertEquals("confirmed", purchase["state"].asText())
+            assertEquals(2, purchase["version"].asInt())
+            assertEquals(proof.toString(), purchase["result"]["confirmationId"].asText())
+            assertEquals(id.toString(), purchase["result"]["requestId"].asText())
+            assertEquals("free", purchase["current"]["tier"].asText())
+            assertTrue(purchase["current"]["currentPlan"].isNull)
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 복구 응답은 다른 상품의 거래나 다른 확정 시각을 원래 명령의 성공으로 반환하지 않는다. */
+    @Test
+    fun purchasePreparationRejectsInconsistentConfirmedEvidence() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val equivalentOffer = UUID.randomUUID()
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        try {
+            purchaseBody(purchaseCall(owner.first, input), 201)
+            val subscription = shareEntitlement(owner.second, "member")
+            val proof = sql.queryForObject("SELECT id FROM app.verified_transaction WHERE subscription_id=?", UUID::class.java, subscription)!!
+            sql.update("UPDATE app.verified_transaction SET period_end=now()-interval '1 minute' WHERE id=?", proof)
+            sql.update("UPDATE app.purchase_operation SET state='confirmed',version=2,subscription_id=?,result_transaction_id=?,confirmed_at=(SELECT first_verified_at FROM app.verified_transaction WHERE id=?) WHERE id=?", subscription, proof, proof, id)
+            val wrongProduct = purchaseCall(owner.first, input)
+            error(purchaseCall(owner.first, purchaseInput(offer, id, amount = "6.99")), 409, "OPERATION_CONFLICT")
+
+            sql.update(
+                """
+                INSERT INTO app.product_offer(id,provider,environment,app_identifier,product_id,tier,period,subscription_group_id,mapping_version,configuration_ref)
+                SELECT ?,provider,environment,app_identifier,product_id,tier,period,subscription_group_id,2,configuration_ref FROM app.product_offer WHERE id=?
+                """.trimIndent(),
+                equivalentOffer,
+                offer,
+            )
+            sql.update("UPDATE app.verified_transaction SET offer_id=? WHERE id=?", equivalentOffer, proof)
+            assertEquals(proof.toString(), purchaseBody(purchaseCall(owner.first, input), 200)["purchase"]["result"]["confirmationId"].asText())
+
+            sql.update("UPDATE app.purchase_operation SET confirmed_at=confirmed_at+interval '1 minute' WHERE id=?", id)
+            val wrongTime = purchaseCall(owner.first, input)
+            assertEquals(listOf(503, 503), listOf(wrongProduct.statusCode(), wrongTime.statusCode()))
+            for (response in listOf(wrongProduct, wrongTime)) {
+                error(response, 503, "MEMBERSHIP_UNAVAILABLE")
+                assertFalse(response.body().contains(proof.toString()))
+            }
+            assertEquals(1, count("app.purchase_operation", "id", id))
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 같은 계정이어도 다른 앱의 구독을 원래 구매 의도의 예약으로 반환하지 않는다. */
+    @Test
+    fun purchasePreparationRejectsScheduledSubscriptionFromAnotherApp() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "annually")
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        try {
+            purchaseBody(purchaseCall(owner.first, input), 201)
+            val subscription = shareEntitlement(owner.second, "member")
+            sql.update("INSERT INTO app.subscription_item(subscription_id,offer_id,item_role,effective_at) VALUES (?,?,'scheduled',now()+interval '1 day')", subscription, offer)
+            sql.update("UPDATE app.purchase_operation SET state='scheduled',version=2,subscription_id=? WHERE id=?", subscription, id)
+            val purchase = purchaseBody(purchaseCall(owner.first, input), 200)["purchase"]
+            assertEquals("scheduled", purchase["state"].asText())
+            assertEquals(subscription.toString(), purchase["scheduledChange"]["subscriptionId"].asText())
+            assertEquals("annually", purchase["scheduledChange"]["period"].asText())
+            assertFalse(purchase["scheduledChange"]["effectiveAt"].isNull)
+
+            sql.update("UPDATE app.subscription SET app_identifier='another.app' WHERE id=?", subscription)
+            val inconsistent = purchaseCall(owner.first, input)
+            error(inconsistent, 503, "MEMBERSHIP_UNAVAILABLE")
+            assertFalse(inconsistent.body().contains(subscription.toString()))
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 직렬화 실패 때 같은 명령을 새 거래에서 한 번 재시도하고 한 행만 확정한다. */
+    @Test
+    fun purchasePreparationRetriesTransientSerializationFailure() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val id = UUID.randomUUID()
+        val input = purchaseInput(offer, id)
+        admin(
+            """
+            CREATE SEQUENCE foundation_fixture.purchase_retry_attempt;
+            GRANT USAGE, SELECT ON SEQUENCE foundation_fixture.purchase_retry_attempt TO foundation_runtime;
+            CREATE FUNCTION foundation_fixture.retry_purchase_once() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+              IF nextval('foundation_fixture.purchase_retry_attempt')=1 THEN RAISE EXCEPTION 'synthetic' USING ERRCODE='40001'; END IF;
+              RETURN NEW;
+            END $$;
+            CREATE CONSTRAINT TRIGGER retry_purchase_once AFTER INSERT ON app.purchase_operation DEFERRABLE INITIALLY DEFERRED
+                FOR EACH ROW WHEN (NEW.id='$id') EXECUTE FUNCTION foundation_fixture.retry_purchase_once();
+            """.trimIndent(),
+        )
+        try {
+            val first = purchaseBody(purchaseCall(owner.first, input), 201)
+            assertEquals(2L, sql.queryForObject("SELECT last_value FROM foundation_fixture.purchase_retry_attempt", Long::class.java))
+            assertEquals(1, count("app.membership_account", "user_id", owner.second))
+            assertEquals(1, count("app.purchase_operation", "id", id))
+            assertEquals(first["binding"], purchaseBody(purchaseCall(owner.first, input), 200)["binding"])
+        } finally {
+            admin("DROP TRIGGER retry_purchase_once ON app.purchase_operation; DROP FUNCTION foundation_fixture.retry_purchase_once(); DROP SEQUENCE foundation_fixture.purchase_retry_attempt")
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 세 가지 실제 응답의 비용과 원본 접근 계획을 같은 runtime 역할에서 기록한다. */
+    @Test
+    fun purchasePreparationMeasuresCreateRejectAndReplay() {
+        val owner = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val input = purchaseInput(offer)
+        try {
+            val created = measureMembership(owner.first, purchasePath, "FOR SHARE", input, 201)
+            sql.update(
+                """
+                INSERT INTO app.purchase_operation(id,user_id,offer_id,request_fingerprint,expected_entitlement_version,displayed_amount,displayed_currency,display_locale,storefront)
+                SELECT gen_random_uuid(),?,?,decode(repeat('00',32),'hex'),1,1,'SGD','en-SG','SGP' FROM generate_series(1,1000)
+                """.trimIndent(),
+                owner.second,
+                offer,
+            )
+            admin("ANALYZE app.purchase_operation; ANALYZE app.product_offer")
+            val replay = measureMembership(owner.first, purchasePath, "FOR NO KEY UPDATE OF p", input, 200)
+            val rejected = measureMembership(owner.first, purchasePath, "FOR SHARE", purchaseInput(offer), 409)
+            assertTrue(created.first > replay.first)
+            assertTrue(replay.first > rejected.first)
+            assertEquals(2, created.second)
+            assertEquals(0, replay.second)
+            assertEquals(0, rejected.second)
+        } finally {
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+        }
+    }
+
+    /** 전용 DB의 계정 또는 판매 행을 다른 연결에서 잠그고 서버 PID를 반환한다. */
+    private fun lockPurchaseFixture(connection: java.sql.Connection, table: String, id: UUID): Int = connection.prepareStatement("SELECT pg_backend_pid() FROM $table WHERE id=? FOR NO KEY UPDATE").use { statement ->
+        statement.setObject(1, id)
+        statement.executeQuery().use { rows ->
+            check(rows.next())
+            rows.getInt(1)
+        }
+    }
+
+    /** 구매 요청이 시험 연결의 실제 PostgreSQL 잠금에 막혔는지 확인한다. */
+    private fun awaitPurchaseBlock(pid: Int) = waitForSharingState("purchase preparation waits on PostgreSQL row lock") {
+        sql.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))", Boolean::class.java, pid) == true
+    }
+
+    private val purchasePath = "/v1/me/purchase-operations"
+
+    /** OS에서 확인한 조건을 나타내는 합성 구매 JSON을 구성한다. */
+    private fun purchaseInput(offer: UUID, id: UUID = UUID.randomUUID(), version: Long = 0, amount: String = "6.98", mappingVersion: Long = 1): String = """{"operationId":"$id","offerId":"$offer","mappingVersion":$mappingVersion,"expectedEntitlementVersion":$version,"displayedPrice":{"amount":"$amount","currency":"SGD"},"locale":"en-SG","storefront":"SGP"}"""
+
+    /** 고정 경로에 실제 구매 준비 HTTP 요청을 보낸다. */
+    private fun purchaseCall(subject: UUID, input: String, signed: String = token(subject)): HttpResponse<String> = call(subject, purchasePath, input, signed)
+
+    /** 구매 준비 응답의 HTTP 상태와 캐시 금지 및 요청 ID를 검증한다. */
+    private fun purchaseBody(response: HttpResponse<String>, status: Int): JsonNode {
+        assertEquals(status, response.statusCode(), "Purchase preparation returned an unexpected status")
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow())
+        return mapper.readTree(response.body())
+    }
+
     /** 현재 상품은 플랫폼과 배포 앱으로 필터링하고 계정 제한과 매핑 지문을 독립적으로 계산한다. */
     @Test
     fun membershipOffersFilterAndClassifyVerifiedPlans() {
@@ -518,39 +1061,52 @@ class ReadingApiIntegrationTest {
     }
 
     /** SQL과 바인딩을 시험 메모리에서만 재사용하고 계획의 계측값을 기록한다. */
-    private fun measureMembership(subject: UUID, path: String, filter: String): Pair<Int, Int> {
+    private fun measureMembership(subject: UUID, path: String, filter: String, input: String? = null, status: Int = 200): Pair<Int, Int> {
         val attempts = ReadingJdbcObservation.queries.get()
         val writes = ReadingJdbcObservation.updates.get()
         val successes = java.util.concurrent.atomic.AtomicInteger()
+        val returningWrites = java.util.concurrent.atomic.AtomicInteger()
         val captured = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        val proofCheck = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
         check(
             ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, arguments ->
                 successes.incrementAndGet()
+                if (statement.startsWith("INSERT INTO")) returningWrites.incrementAndGet()
                 if (statement.contains(filter)) check(captured.compareAndSet(null, statement to (arguments.last() as Array<*>)))
+                if (status == 201 && statement.contains("FROM app.membership_reconciliation r")) {
+                    check(proofCheck.compareAndSet(null, statement to (arguments.last() as Array<*>)))
+                }
             },
         )
         val response = try {
-            call(subject, path).also(::body)
+            call(subject, path, input).also {
+                if (status == 409) error(it, 409, "VERSION_CONFLICT") else purchaseBody(it, status)
+            }
         } finally {
             ReadingJdbcObservation.afterSuccessfulQuery.set(null)
         }
         val queries = ReadingJdbcObservation.queries.get() - attempts
         assertEquals(successes.get(), queries)
-        val (statement, bindings) = checkNotNull(captured.get())
-        val plan = db.runtime.connection.use { connection ->
-            connection.isReadOnly = true
-            connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement").use { query ->
-                bindings.forEachIndexed { index, value -> query.setObject(index + 1, value) }
-                query.executeQuery().use { rows ->
-                    check(rows.next())
-                    mapper.readTree(rows.getString(1)).single()["Plan"]
-                }
+        val plan = membershipPlan(checkNotNull(captured.get()), readOnly = input == null)
+        val writeCount = ReadingJdbcObservation.updates.get() - writes + returningWrites.get()
+        val label = if (input == null) "Membership" else "Purchase"
+        println("$label JDBC path=${path.substringBefore('?')} status=$status queries=$queries writes=$writeCount returningWrites=${returningWrites.get()} responseBytes=${response.body().toByteArray(Charsets.UTF_8).size} planIndexes=${plan.findValues("Index Name")} actualRows=${plan["Actual Rows"]} sharedHits=${plan["Shared Hit Blocks"]}")
+        println("$label plan path=${path.substringBefore('?')} status=$status $plan")
+        if (status == 201) println("Purchase proof plan path=$path ${membershipPlan(checkNotNull(proofCheck.get()), readOnly = true)}")
+        return queries to writeCount
+    }
+
+    /** 실제 SQL과 파라미터를 동일 런타임 연결에서 사용해 계획을 얻는다. */
+    private fun membershipPlan(captured: Pair<String, Array<*>>, readOnly: Boolean): JsonNode = db.runtime.connection.use { connection ->
+        val (statement, bindings) = captured
+        connection.isReadOnly = readOnly
+        connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $statement").use { query ->
+            bindings.forEachIndexed { index, value -> query.setObject(index + 1, value) }
+            query.executeQuery().use { rows ->
+                check(rows.next())
+                mapper.readTree(rows.getString(1)).single()["Plan"]
             }
         }
-        val writeCount = ReadingJdbcObservation.updates.get() - writes
-        println("Membership JDBC path=${path.substringBefore('?')} queries=$queries writes=$writeCount responseBytes=${response.body().toByteArray(Charsets.UTF_8).size} planIndexes=${plan.findValues("Index Name")} actualRows=${plan["Actual Rows"]} sharedHits=${plan["Shared Hit Blocks"]}")
-        println("Membership plan path=${path.substringBefore('?')} $plan")
-        return queries to writeCount
     }
 
     /** 운영 가격을 저장하지 않고 공급자별 판매 매핑의 가시성만 준비한다. */
@@ -1758,8 +2314,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(90, mappings.size)
-        assertEquals(90, mappings.toSet().size)
+        assertEquals(91, mappings.size)
+        assertEquals(91, mappings.toSet().size)
+        assertTrue(mappings.contains("POST" to purchasePath))
         assertTrue(mappings.contains("GET" to "/v1/membership/offers"))
         assertTrue(mappings.contains("GET" to "/v1/me/membership"))
         assertTrue(mappings.contains("POST" to "/v1/share-addresses/query"))
@@ -1917,7 +2474,7 @@ class ReadingApiIntegrationTest {
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
         val method = if (input == null) {
             "GET"
-        } else if (path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+        } else if (path.substringBefore('?') == purchasePath || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
             "POST"
         } else {
             "PUT"

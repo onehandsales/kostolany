@@ -38,6 +38,8 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 <a id="service-followups"></a>
 
+서비스7 구매 준비 `MEM-003` — 2026-12-13. [구매 준비 인계](BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-adapter)에 OS의 승인 표시 조건, 계정별 UUID 보존, 같은 의도 복구와 MEM-004·005·006 연결 조건을 기록한다. [커밋 전 재검토](BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-precommit-20261213)에서 재전송의 확인 거래와 예약 구독 결속을 보완했다.
+
 서비스7 멤버십 `MEM-001·002` — 2026-12-13. 기존 상품 선택·현재 플랜 화면을 [멤버십 읽기 인계](BACKEND_MEMBERSHIP_READ_RESULT.md#membership-read-adapter)와 연결한다. 배포 매핑과 OS 현지화 가격을 대조하고 로그인·재진입·만료 경계에서 재조회하며, 이전 세션의 응답을 폐기한다.
 
 서비스7 공유 `SHR-001~003` — 2026-12-13. [커밋 전 입력·응답·자격 재검토](BACKEND_SHARING_RESULT.md#sharing-precommit-review-20261213)에 제목·구절의 공백, 큰 링크 해석 응답, Member 증명과 Friend 항목의 결속 검증을 기록한다. 기존 공유 UI와 실제 HTTPS origin·키·딥링크·기기 전달의 연결 조건은 [공유 인계](BACKEND_SHARING_RESULT.md#sharing-implementation-20261213)를 따른다.
