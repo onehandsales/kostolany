@@ -9,6 +9,7 @@ import com.kostolany.server.assets.application.AssetAttribution
 import com.kostolany.server.assets.application.UNSPLASH_ATTRIBUTION_HOSTS
 import com.kostolany.server.assets.application.UNSPLASH_IMAGE_HOSTS
 import com.kostolany.server.assets.application.UnsplashPhoto
+import com.kostolany.server.assets.application.UnsplashPhotoDetails
 import com.kostolany.server.assets.application.UnsplashPhotoPage
 import com.kostolany.server.assets.application.UnsplashPhotos
 import com.kostolany.server.assets.application.imageProviderRateLimited
@@ -46,30 +47,61 @@ class UnsplashProperties(
     val origin: String = "https://api.unsplash.com",
     val connectTimeoutMillis: Long = 3000,
     val requestTimeoutMillis: Long = 10000,
-)
-
-/** 고정 Unsplash 목록과 검색에만 접속하고 응답을 선택 가능한 공개 필드로 투영한다. */
-@Component
-class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environment: Environment, private val clock: Clock) : UnsplashPhotos {
-    private val mapper = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build()
-    private val origin = runCatching { URI(properties.origin) }.getOrNull()
-    private val client: HttpClient
-
-    /** 운영 원격 주소를 고정하고 시험 프로필에서만 임시 loopback HTTP를 허용한다. */
-    init {
-        require(origin != null && (properties.origin == "https://api.unsplash.com" || (environment.matchesProfiles("test") && fixtureOrigin(origin)))) { "app.unsplash.origin invalid" }
-        require(properties.accessKey.isEmpty() || properties.accessKey.matches(Regex("[A-Za-z0-9_-]{1,512}"))) { "app.unsplash.access-key invalid" }
-        require(properties.connectTimeoutMillis in 1..10000 && properties.requestTimeoutMillis in 1..30000) { "app.unsplash timeout invalid" }
-        client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(properties.connectTimeoutMillis)).followRedirects(HttpClient.Redirect.NEVER).build()
+) {
+    /** 운영은 공식 원점만, 시험은 로컬 대역까지 허용한다. */
+    internal fun validatedOrigin(environment: Environment): URI {
+        val uri = runCatching { URI(origin) }.getOrNull()
+        require(uri != null && (origin == "https://api.unsplash.com" || (environment.matchesProfiles("test") && fixtureOrigin(uri)))) { "app.unsplash.origin invalid" }
+        require(accessKey.isEmpty() || accessKey.matches(Regex("[A-Za-z0-9_-]{1,512}"))) { "app.unsplash.access-key invalid" }
+        require(connectTimeoutMillis in 1..10000 && requestTimeoutMillis in 1..30000) { "app.unsplash timeout invalid" }
+        return uri
     }
+
+    /** 로컬 시험 대역에는 가변 loopback 포트만 허용한다. */
+    private fun fixtureOrigin(uri: URI): Boolean = uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in 1..65535 &&
+        uri.rawPath.isEmpty() && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
+}
+
+/** 고정 Unsplash 경로에서 후보와 선택 사진을 읽고 검증한 공개 필드만 반환한다. */
+@Component
+class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environment: Environment, private val clock: Clock) :
+    UnsplashPhotos,
+    UnsplashPhotoDetails {
+    private val mapper = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build()
+    private val origin = properties.validatedOrigin(environment)
+    private val client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(properties.connectTimeoutMillis)).followRedirects(HttpClient.Redirect.NEVER).build()
+    override val configured: Boolean = properties.accessKey.isNotEmpty()
 
     /** 목록 배열 또는 검색 봉투를 검증하며 공급자 순서와 페이지 신호를 보존한다. */
     override fun page(query: String, number: Int, limit: Int): UnsplashPhotoPage {
         if (properties.accessKey.isEmpty()) throw ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_NOT_CONFIGURED", "사진 검색을 아직 사용할 수 없어요.", RetryHint.LATER)
         val path = if (query.isEmpty()) "/photos?page=$number&per_page=$limit" else "/search/photos?page=$number&per_page=$limit&query=${URLEncoder.encode(query, Charsets.UTF_8)}"
-        val request = HttpRequest.newBuilder(checkNotNull(origin).resolve(path)).timeout(Duration.ofMillis(properties.requestTimeoutMillis))
+        val (body, headers) = readJson(path)
+        val matches = if (query.isEmpty()) body else body.path("results")
+        if (!matches.isArray || matches.size() > limit) invalidImageProviderResponse()
+        val next = if (query.isEmpty()) {
+            headers.allValues("Link").any(::containsNextLink)
+        } else {
+            val totalPages = body.path("total_pages")
+            if (!totalPages.isIntegralNumber || !totalPages.canConvertToInt() || totalPages.intValue() < 0) invalidImageProviderResponse()
+            number < totalPages.intValue()
+        }
+        return UnsplashPhotoPage(matches.map(::photo), next)
+    }
+
+    /** 선택한 식별자의 최신 공개 메타데이터만 조회하여 같은 사진인지 확인한다. */
+    override fun details(id: String): UnsplashPhoto {
+        if (!photoId.matches(id)) invalidImageProviderResponse()
+        val verified = photo(readJson("/photos/$id", minOf(10000, properties.requestTimeoutMillis)).first)
+        if (verified.providerAssetId != id || verified.width > Int.MAX_VALUE || verified.height > Int.MAX_VALUE) invalidImageProviderResponse()
+        return verified
+    }
+
+    /** 조회 종류에 공통인 인증과 응답 크기 및 오류 경계를 적용한다. */
+    private fun readJson(path: String, budgetMillis: Long = properties.requestTimeoutMillis): Pair<JsonNode, HttpHeaders> {
+        val request = HttpRequest.newBuilder(origin.resolve(path)).timeout(Duration.ofMillis(budgetMillis))
             .header("Authorization", "Client-ID ${properties.accessKey}").header("Accept-Version", "v1").header("Accept", "application/json").GET().build()
-        val response = receive(request)
+        val response = receive(request, budgetMillis)
         val status = response.statusCode()
         if (!isJsonResponse(status, response.headers())) {
             try {
@@ -86,20 +118,11 @@ class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environm
         } catch (_: JacksonException) {
             invalidImageProviderResponse()
         }
-        val matches = if (query.isEmpty()) body else body.path("results")
-        if (!matches.isArray || matches.size() > limit) invalidImageProviderResponse()
-        val next = if (query.isEmpty()) {
-            response.headers().allValues("Link").any(::containsNextLink)
-        } else {
-            val totalPages = body.path("total_pages")
-            if (!totalPages.isIntegralNumber || !totalPages.canConvertToInt() || totalPages.intValue() < 0) invalidImageProviderResponse()
-            number < totalPages.intValue()
-        }
-        return UnsplashPhotoPage(matches.map(::photo), next)
+        return body to response.headers()
     }
 
     /** 성공 JSON만 바이트와 시간으로 제한해 모으고 나머지 응답은 헤더부터 반환한다. */
-    private fun receive(request: HttpRequest): HttpResponse<InputStream> {
+    private fun receive(request: HttpRequest, budgetMillis: Long): HttpResponse<InputStream> {
         val future = client.sendAsync(request) { info ->
             if (isJsonResponse(info.statusCode(), info.headers())) {
                 HttpResponse.BodySubscribers.mapping(LimitedHttpBody(1048576), ::ByteArrayInputStream)
@@ -108,7 +131,7 @@ class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environm
             }
         }
         return try {
-            future.get(properties.requestTimeoutMillis, TimeUnit.MILLISECONDS)
+            future.get(budgetMillis, TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             unavailable(null)
@@ -185,10 +208,6 @@ class UnsplashPhotosAdapter(private val properties: UnsplashProperties, environm
 
     /** 검색의 일시 장애에는 재시도 안내만 반환하고 외부 메시지는 노출하지 않는다. */
     private fun unavailable(seconds: Long?): Nothing = throw ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE", "사진 검색을 일시적으로 사용할 수 없어요.", RetryHint.LATER, retryAfterSeconds = seconds)
-
-    /** 로컬 시험 대역에는 가변 loopback 포트만 허용한다. */
-    private fun fixtureOrigin(uri: URI): Boolean = uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in 1..65535 &&
-        uri.rawPath.isEmpty() && uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
 
     /** 애플리케이션을 종료할 때 공급자 연결과 클라이언트 실행 자원도 정리한다. */
     @PreDestroy

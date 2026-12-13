@@ -43,6 +43,8 @@
 
 ## D. 실제 연결과 후속
 
+외부 사진 준비 완료와 선택 사용 기록 worker의 후속 구현은 [Unsplash 외부 사진 준비 결과](BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-20261213)를 따른다.
+
 - FE는 새 선택에 새 operationId를 사용하고 불명 결과는 같은 payload와 operationId로 확인한다. 로컬은 준비→서명 업로드→AST-003 확인을 연결한다. 실제 검증 바이트·hash·MIME·치수·복구 bytes 일치와 업로드 중복의 확인은 AST-003에 남긴다. Unsplash는 선택 토큰→verifying→AST-007 준비 상태로 연결한다. 두 흐름에서 화면·계정이 바뀌면 늦은 응답을 폐기한다. 준비 접수 뒤 Cancel은 서버 취소로 해석하지 않고 후속 hold/해제와 준비 만료 계약을 따른다.
 - 다음 AST-003은 소유자와 준비 경로·선언/복구 원본을 재확인하고 confirmationOperationId·실제 저장 바이트의 확인 절차를 정해야 한다. AST-007은 가용성·실패 상태를 읽기만 하며 업로드 권한 재발급은 같은 AST-002가 담당한다. 선택 사용 기록 전송과 불명 결과 조정은 CA-P02의 후속 worker 범위다.
 - 조건부 9행·6사안 `CA-P03`, `MM-P01`, `MM-U01`, `NS-U01`, `NS-U02`, `NS-U03`을 유지한다. `CA-F17`과 `MM-F15`는 같은 `CA-P03`이다. 실제 Unsplash·Supabase/Auth/Storage·FE·기기 연결과 서비스8~10은 후속이다.

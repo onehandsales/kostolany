@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른 번째 묶음 — 2026-12-13.** [Unsplash 외부 사진 준비와 선택 사용 기록](../TODO/BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-20261213)에 기존 AST 경로의 준비 완료, 전송 불명 복구와 보존 검증을 기록한다. 개별 거래 실패 뒤 다음 후보 처리와 최종 검증은 [추가 재검토](../TODO/BACKEND_UNSPLASH_PREPARATION_RESULT.md#unsplash-preparation-review-20261213)를 따른다.
+
 **서비스7 스물아홉 번째 묶음 — 2026-12-13.** [AST-005·006 편집 사진 임시 보유](../TODO/BACKEND_ASSET_HOLD_RESULT.md#asset-hold-20261213)에 CAS 갱신, 명시 해제, 요청 시 만료와 참조 보호 검증을 기록한다. 해제 대상의 404 판정과 커밋 재시도는 [추가 재검토](../TODO/BACKEND_ASSET_HOLD_RESULT.md#asset-hold-review-20261213)를 따른다.
 
 **서비스7 스물여덟 번째 묶음 — 2026-12-13.** [AST-004 사진 읽기 권한](../TODO/BACKEND_ASSET_ACCESS_RESULT.md#asset-access-20261213)에 문맥별 접근, 60초 읽기 서명과 철회 경합을 기록한다. 출처 검증 보완과 최종 검사는 [추가 재검토](../TODO/BACKEND_ASSET_ACCESS_RESULT.md#asset-access-rereview-20261213)를 따른다.

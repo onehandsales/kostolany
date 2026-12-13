@@ -7,7 +7,12 @@ import com.kostolany.foundation.IsolatedDatabase
 import com.kostolany.reading.ReadingJdbcObservation
 import com.kostolany.reading.ReadingTestApplication
 import com.kostolany.server.assets.application.LocalPhotoVerificationWorker
+import com.kostolany.server.assets.application.UnsplashPreparationWorker
+import com.kostolany.server.assets.application.UnsplashUsage
+import com.kostolany.server.assets.application.UnsplashUsageResult
+import com.kostolany.server.assets.application.UnsplashUsageWorker
 import com.kostolany.server.assets.infrastructure.UnsplashCapabilities
+import com.kostolany.server.assets.infrastructure.UnsplashWorkKey
 import com.kostolany.server.shared.api.ApiFailure
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -41,7 +46,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -170,7 +177,7 @@ class ImageCandidatesIntegrationTest {
     }
 
     /** 실제 runtime 역할과 테스트 전용으로 짧은 공급자 예산을 사용한다. */
-    private fun launch(key: String, scheduled: Boolean = false): ServletWebServerApplicationContext {
+    private fun launch(key: String, scheduled: Boolean = false, unsplashScheduled: Boolean = false, supplierPort: Int = supplier.address.port): ServletWebServerApplicationContext {
         val db = database.runtimeProperties()
         val server = SpringApplicationBuilder(ReadingTestApplication::class.java, AssetFixtureClock::class.java).profiles("test").initializers({ context ->
             context.environment.propertySources.addFirst(MapPropertySource("asset-fixture-provider", mapOf("app.unsplash.access-key" to key, "app.storage-signing.api-key" to if (key.isEmpty()) "" else storageKey)))
@@ -182,7 +189,7 @@ class ImageCandidatesIntegrationTest {
                 "app.pagination.signing-key" to Base64.getEncoder().encodeToString(SecureRandom().generateSeed(32)),
                 "app.friend-links.keys.assetfixture" to Base64.getEncoder().encodeToString(friendKey),
             ),
-        ).run("--server.port=0", "--server.address=127.0.0.1", "--app.unsplash.origin=http://127.0.0.1:${supplier.address.port}", "--app.unsplash.request-timeout-millis=1500", "--app.storage-signing.origin=http://127.0.0.1:${supplier.address.port}", "--app.asset-verification.scheduled=$scheduled") as ServletWebServerApplicationContext
+        ).run("--server.port=0", "--server.address=127.0.0.1", "--app.unsplash.origin=http://127.0.0.1:$supplierPort", "--app.unsplash.request-timeout-millis=1500", "--app.storage-signing.origin=http://127.0.0.1:${supplier.address.port}", "--app.asset-verification.scheduled=$scheduled", "--app.asset-verification.unsplash-scheduled=$unsplashScheduled") as ServletWebServerApplicationContext
         val protocol = (server.webServer as TomcatWebServer).tomcat.connector.protocolHandler as org.apache.coyote.AbstractProtocol<*>
         assertEquals("127.0.0.1", protocol.address.hostAddress)
         assertEquals(server.webServer.port, protocol.localPort)
@@ -215,6 +222,8 @@ class ImageCandidatesIntegrationTest {
         objects.clear()
         objectCalls.clear()
         if (::sql.isInitialized) sql.update("UPDATE app.asset_preparation SET next_attempt_at=NULL WHERE confirmation_operation_id IS NOT NULL AND state='verifying'")
+        if (::sql.isInitialized) sql.update("UPDATE app.asset_preparation SET next_attempt_at=NULL WHERE provider_event_state<>'not_required' AND state='verifying'")
+        if (::sql.isInitialized) sql.update("UPDATE app.asset_preparation SET provider_event_next_attempt_at=clock_timestamp()+interval '31 days' WHERE provider_event_state='pending'")
         if (::app.isInitialized) (app.getBean(Clock::class.java) as AdjustableAssetFixtureClock).now = assetTime
     }
 
@@ -623,6 +632,686 @@ class ImageCandidatesIntegrationTest {
         expect(startPreparation(subject, input.deepCopy().put("operationId", UUID.randomUUID().toString()).toString()), 400, "SELECTION_EXPIRED", "reload")
         assertEquals(1, preparationCount(actor))
         assertEquals(outbound, storageRequests.size)
+    }
+
+    /** 외부 준비 완료 뒤 공개된 링크와 출처를 사용하고 기존 편집 경로에 연결한다. */
+    @Test
+    fun unsplashWorkerPreparesExternalAssetForEditingAndReading() {
+        val (subject, _) = member()
+        val (other, _) = member()
+        val (input, accepted) = chooseUnsplash(subject, "external-ready")
+        val id = accepted["preparationId"].asText()
+        val asset = UUID.fromString(accepted["assetId"].asText())
+        val external = holdExternalCounts()
+        reply.set { exchange -> respond(exchange, 200, photo("external-ready").toString()) }
+        assertEquals("verifying", success(assetCall(subject, id), 200)["state"].asText())
+        assertTrue(app.getBean(UnsplashPreparationWorker::class.java).runOnce())
+        val ready = success(assetCall(subject, id), 200)
+        assertEquals("ready", ready["state"].asText())
+        assertEquals("active", ready["protection"].asText())
+        assertEquals(true, sql.queryForObject("SELECT protection_expires_at=completed_at+interval '7 days' FROM app.asset_preparation WHERE id=?::uuid", Boolean::class.java, id))
+        assertEquals(ready, success(startPreparation(subject, input.toString()), 200)["preparation"])
+        expect(assetCall(other, id), 404, "RESOURCE_NOT_FOUND")
+        val metadata = ready["asset"]
+        for (field in listOf("mimeType", "byteSize", "sha256")) assertTrue(metadata[field].isNull)
+        assertEquals("Fixture Photographer", metadata["attribution"]["photographerName"].asText())
+        val access = success(readPhoto(asset, "context=preparation&contextId=$id", subject), 200)["access"]
+        assertEquals("external", access["kind"].asText())
+        assertTrue(access["expiresAt"].isNull)
+        assertEquals("https://images.unsplash.com/external-ready?ixid=fixture", access["url"].asText())
+        assertEquals("pending", sql.queryForObject("SELECT provider_event_state FROM app.asset_preparation WHERE id=?::uuid", String::class.java, id))
+        assertEquals("/photos/external-ready", requests.last())
+        assertEquals(external[0] + 1, requests.size)
+        assertEquals(external.drop(1), holdExternalCounts().drop(1))
+
+        val beforeUsage = ready
+        reply.set { exchange -> respond(exchange, 200, """{"url":"https://other.invalid/unused"}""") }
+        assertTrue(usageWorker().runOnce())
+        assertEquals("/photos/external-ready/download?ixid=fixture%2Bvalue", requests.last())
+        assertEquals("sent", usageFields(id)["provider_event_state"])
+        assertEquals(beforeUsage, success(assetCall(subject, id), 200))
+        assertFalse(usageWorker().runOnce())
+        success(holdCall(subject, UUID.randomUUID(), "PUT", holdBody(UUID.randomUUID(), 0, listOf(asset)).toString()), 200)
+        val draft = UUID.randomUUID()
+        val saved = readDraftCommand(asset, 0)
+        (saved["document"]["images"][0] as ObjectNode).put("source", "unsplash").put("credit", metadata["credit"].asText())
+            .put("width", metadata["width"].asInt()).put("height", metadata["height"].asInt())
+        success(readApp("/v1/me/drafts/$draft", subject, "PUT", saved.toString()), 200)
+        val published = saved.deepCopy().put("operationId", UUID.randomUUID().toString()).put("expectedStoredVersion", 1)
+        val story = success(readApp("/v1/me/drafts/$draft/publications", subject, "POST", published.toString()), 201)["storyId"].asText()
+        val read = success(readApp("/v1/stories/$story", subject), 200)
+        val accessAfter = success(readPhoto(asset, "context=story&contextId=$story&contentVersion=${read["contentVersion"].asText()}", subject), 200)["access"]
+        assertEquals(access, accessAfter)
+        assertEquals(external[0] + 2, requests.size)
+        assertEquals(external.drop(1), holdExternalCounts().drop(1))
+    }
+
+    /** 이미 받은 HTTP 200은 DB 실패 뒤 같은 토큰으로만 확정한다. */
+    @Test
+    fun unsplashUsageRetriesOnlyDatabaseAfterConfirmedReceipt() {
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-commit")
+        val id = accepted["preparationId"].asText()
+        reply.set { exchange -> respond(exchange, 200, "{}") }
+        val before = requests.size
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.fail_unsplash_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+            CREATE CONSTRAINT TRIGGER fail_unsplash_confirmation AFTER UPDATE ON app.asset_preparation
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.id='$id' AND NEW.provider_event_state='sent')
+                EXECUTE FUNCTION foundation_fixture.fail_unsplash_confirmation();
+            """.trimIndent(),
+        )
+        try {
+            assertTrue(usageWorker().runOnce())
+            val pending = usageFields(id)
+            assertEquals("sending", pending["provider_event_state"])
+            assertEquals(1, pending["provider_event_attempts"])
+            assertEquals(null, pending["provider_event_completed_at"])
+            assertEquals(before + 1, requests.size)
+            val (_, independent) = chooseUnsplash(subject, "event-independent")
+            reply.set { exchange -> respond(exchange, 200, "{}") }
+            val subsequent = requests.size
+            assertTrue(usageWorker().runOnce())
+            assertEquals("sending", usageFields(id)["provider_event_state"])
+            assertEquals("sent", usageFields(independent["preparationId"].asText())["provider_event_state"])
+            assertEquals(subsequent + 1, requests.size)
+        } finally {
+            admin("DROP TRIGGER fail_unsplash_confirmation ON app.asset_preparation; DROP FUNCTION foundation_fixture.fail_unsplash_confirmation()")
+        }
+        val token = usageFields(id)["provider_event_token"]
+        val beforeConfirmation = requests.size
+        assertTrue(usageWorker().runOnce())
+        assertEquals("sent", usageFields(id)["provider_event_state"])
+        assertEquals(token, usageFields(id)["provider_event_token"])
+        assertEquals(beforeConfirmation, requests.size)
+    }
+
+    /** 한 후보의 claim이 롤백되어도 이후 후보의 메타데이터 확인과 사용 기록 전송을 진행한다. */
+    @Test
+    fun unsplashClaimFailureLeavesOtherSelectionsRunnable() {
+        val (subject, _) = member()
+        val (_, first) = chooseUnsplash(subject, "claim-fails")
+        val (_, second) = chooseUnsplash(subject, "claim-succeeds")
+        val blockedId = first["preparationId"].asText()
+        val availableId = second["preparationId"].asText()
+        sql.update("UPDATE app.asset_preparation SET next_attempt_at=clock_timestamp()-interval '1 second',provider_event_next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=?::uuid", blockedId)
+        val beforeBlocked = success(assetCall(subject, blockedId), 200)
+        reply.set { exchange ->
+            val path = exchange.requestURI.rawPath
+            val body = if (path.endsWith("/download")) "{}" else photo(path.substringAfterLast('/')).toString()
+            respond(exchange, 200, body)
+        }
+        val preparation = app.getBean(UnsplashPreparationWorker::class.java)
+        val before = requests.size
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.fail_unsplash_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+            CREATE CONSTRAINT TRIGGER fail_unsplash_claim AFTER UPDATE ON app.asset_preparation
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.id='$blockedId' AND (NEW.lease_token IS NOT NULL OR NEW.provider_event_state='sending'))
+                EXECUTE FUNCTION foundation_fixture.fail_unsplash_claim();
+            """.trimIndent(),
+        )
+        try {
+            assertTrue(preparation.runOnce())
+            assertTrue(usageWorker().runOnce())
+            assertEquals("ready", success(assetCall(subject, availableId), 200)["state"].asText())
+            assertEquals("sent", usageFields(availableId)["provider_event_state"])
+            assertEquals(beforeBlocked, success(assetCall(subject, blockedId), 200))
+            assertEquals("pending", usageFields(blockedId)["provider_event_state"])
+            assertEquals(0, usageFields(blockedId)["provider_event_attempts"])
+            assertEquals(0, sql.queryForObject("SELECT attempts FROM app.asset_preparation WHERE id=?::uuid", Int::class.java, blockedId))
+            assertEquals(listOf("/photos/claim-succeeds", "/photos/claim-succeeds/download?ixid=fixture%2Bvalue"), requests.drop(before))
+        } finally {
+            admin("DROP TRIGGER fail_unsplash_claim ON app.asset_preparation; DROP FUNCTION foundation_fixture.fail_unsplash_claim()")
+        }
+        assertTrue(preparation.runOnce())
+        assertTrue(usageWorker().runOnce())
+        assertEquals("ready", success(assetCall(subject, blockedId), 200)["state"].asText())
+        assertEquals("sent", usageFields(blockedId)["provider_event_state"])
+        assertEquals(1, usageFields(blockedId)["provider_event_attempts"])
+    }
+
+    /** 한 기록의 회수 거래가 실패해도 나머지 오래된 발송은 재전송 없이 회수한다. */
+    @Test
+    fun unsplashUsageMaintenanceContinuesAfterOneFailedRecovery() {
+        val (subject, actor) = member()
+        val (_, first) = chooseUnsplash(subject, "recovery-fails")
+        val (_, second) = chooseUnsplash(subject, "recovery-succeeds")
+        val blockedId = first["preparationId"].asText()
+        val availableId = second["preparationId"].asText()
+        val usage = app.getBean(UnsplashUsage::class.java)
+        for ((index, id) in listOf(blockedId, availableId).withIndex()) {
+            checkNotNull(usage.claim(UnsplashWorkKey(actor, UUID.fromString(id))))
+            ageUnsplash(id, "2 minutes")
+            sql.update("UPDATE app.asset_preparation SET provider_event_started_at=created_at+(? * interval '1 second') WHERE id=?::uuid", index, id)
+        }
+        val before = requests.size
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.fail_unsplash_recovery() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+            CREATE CONSTRAINT TRIGGER fail_unsplash_recovery AFTER UPDATE ON app.asset_preparation
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.id='$blockedId' AND NEW.provider_event_state='unknown')
+                EXECUTE FUNCTION foundation_fixture.fail_unsplash_recovery();
+            """.trimIndent(),
+        )
+        try {
+            usageWorker().maintain()
+            assertEquals("sending", usageFields(blockedId)["provider_event_state"])
+            assertEquals("unknown", usageFields(availableId)["provider_event_state"])
+        } finally {
+            admin("DROP TRIGGER fail_unsplash_recovery ON app.asset_preparation; DROP FUNCTION foundation_fixture.fail_unsplash_recovery()")
+        }
+        usageWorker().maintain()
+        assertEquals("unknown", usageFields(blockedId)["provider_event_state"])
+        assertFalse(usageWorker().runOnce())
+        assertEquals(before, requests.size)
+    }
+
+    /** 응답 유실 뒤 전송을 반복하지 않고 429와 명확한 거절도 보존한다. */
+    @Test
+    fun unsplashUsageDistinguishesUnknownAndConfirmedRejection() {
+        val (subject, _) = member()
+        val (_, dropped) = chooseUnsplash(subject, "event-dropped")
+        val droppedId = dropped["preparationId"].asText()
+        val before = requests.size
+        reply.set { exchange -> exchange.close() }
+        assertTrue(usageWorker().runOnce())
+        assertEquals("unknown", usageFields(droppedId)["provider_event_state"])
+        assertFalse(usageWorker().runOnce())
+        assertEquals(before + 1, requests.size)
+
+        for ((status, state) in listOf(503 to "unknown", 302 to "unknown", 403 to "blocked", 429 to "blocked")) {
+            val (_, accepted) = chooseUnsplash(subject, "event-status-$status")
+            val id = accepted["preparationId"].asText()
+            reply.set { exchange ->
+                if (status == 429) exchange.responseHeaders.set("Retry-After", "120")
+                if (status == 302) exchange.responseHeaders.set("Location", "/other-request")
+                respond(exchange, status, """{"secret":"synthetic"}""")
+            }
+            val start = requests.size
+            assertTrue(usageWorker().runOnce())
+            val row = usageFields(id)
+            assertEquals(state, row["provider_event_state"])
+            val firstFailure = (row["provider_event_first_failed_at"] as java.sql.Timestamp).toInstant()
+            if (status == 429) {
+                assertEquals(firstFailure.plusSeconds(120), (row["provider_event_next_attempt_at"] as java.sql.Timestamp).toInstant())
+            } else {
+                assertEquals(null, row["provider_event_next_attempt_at"])
+            }
+            assertFalse(usageWorker().runOnce())
+            assertEquals(start + 1, requests.size)
+            assertEquals(accepted, success(assetCall(subject, id), 200))
+        }
+    }
+
+    /** 연결 전 거절의 재시도 예산과 최초 실패 시각을 전용 DB에서 확인한다. */
+    @Test
+    fun unsplashUsageRetriesOnlyProvenNoSendWithinBudget() {
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-connection-refused")
+        val id = accepted["preparationId"].asText()
+        val port = ServerSocket().use {
+            it.bind(InetSocketAddress("127.0.0.1", 0))
+            it.localPort
+        }
+        val context = launch(accessKey, supplierPort = port)
+        try {
+            val worker = context.getBean(UnsplashUsageWorker::class.java)
+            val before = requests.size
+            var firstFailure: Any? = null
+            for (attempt in 1..5) {
+                assertTrue(worker.runOnce())
+                val row = usageFields(id)
+                assertEquals(attempt, row["provider_event_attempts"])
+                if (attempt == 1) firstFailure = checkNotNull(row["provider_event_first_failed_at"])
+                assertEquals(firstFailure, row["provider_event_first_failed_at"])
+                if (attempt < 5) {
+                    assertEquals("pending", row["provider_event_state"])
+                    val started = (row["provider_event_started_at"] as java.sql.Timestamp).toInstant()
+                    val next = (row["provider_event_next_attempt_at"] as java.sql.Timestamp).toInstant()
+                    val delay = listOf(1L, 5L, 30L, 300L)[attempt - 1]
+                    assertTrue(!next.isBefore(started.plusSeconds(delay)))
+                    sql.update("UPDATE app.asset_preparation SET provider_event_next_attempt_at=clock_timestamp() WHERE id=?::uuid", id)
+                } else {
+                    assertEquals("blocked", row["provider_event_state"])
+                    assertEquals("EVENT_RETRY_EXHAUSTED", row["provider_event_error_code"])
+                }
+            }
+            assertFalse(worker.runOnce())
+            assertEquals(before, requests.size)
+        } finally {
+            context.close()
+        }
+    }
+
+    /** 외부 기록의 관찰 필드만 읽어서 토큰·보존 경계를 비교한다. */
+    private fun usageFields(id: String): Map<String, Any?> = sql.queryForMap(
+        """
+        SELECT provider_event_state,provider_event_attempts,provider_event_token,provider_event_started_at,provider_event_completed_at,
+          provider_event_first_failed_at,provider_event_next_attempt_at,provider_event_closed_at,provider_selection_purged_at,provider_event_error_code
+        FROM app.asset_preparation WHERE id=?::uuid
+        """.trimIndent(),
+        id,
+    )
+
+    /** 선택 기록의 실제 제품 worker를 실행한다. */
+    private fun usageWorker(): UnsplashUsageWorker = app.getBean(UnsplashUsageWorker::class.java)
+
+    /** 보존 주소가 바뀌거나 발송 기한이 지나면 공급자에 접속하지 않는다. */
+    @Test
+    fun unsplashUsageRejectsInvalidTargetsAndExpiresOldPending() {
+        val (subject, _) = member()
+        val (_, invalid) = chooseUnsplash(subject, "event-invalid")
+        val invalidId = invalid["preparationId"].asText()
+        sql.update(
+            "UPDATE app.asset_preparation SET provider_selection=jsonb_set(provider_selection,'{downloadLocation}',to_jsonb(?::text)) WHERE id=?::uuid",
+            "https://api.unsplash.com/photos/different/download",
+            invalidId,
+        )
+        val first = requests.size
+        assertTrue(usageWorker().runOnce())
+        assertEquals("blocked", usageFields(invalidId)["provider_event_state"])
+        assertEquals("EVENT_LOCATION_INVALID", usageFields(invalidId)["provider_event_error_code"])
+        assertEquals(first, requests.size)
+
+        val (_, pending) = chooseUnsplash(subject, "event-stale")
+        val id = pending["preparationId"].asText()
+        ageUnsplash(id, "31 days")
+        sql.update("UPDATE app.asset_preparation SET provider_event_next_attempt_at=clock_timestamp()+interval '1 hour' WHERE id=?::uuid", id)
+        val before = requests.size
+        usageWorker().maintain()
+        val expired = usageFields(id)
+        assertEquals("blocked", expired["provider_event_state"])
+        assertEquals("EVENT_DISPATCH_EXPIRED", expired["provider_event_error_code"])
+        assertEquals(0, expired["provider_event_attempts"])
+        assertEquals(null, expired["provider_event_closed_at"])
+        assertEquals(before, requests.size)
+    }
+
+    /** 예약 실행이 기존 HTTP 접수를 처리하고 오래된 발송 기록을 호출 없이 종결한다. */
+    @Test
+    fun unsplashScheduledWorkersUseExistingPreparationRoutes() {
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "external-scheduled")
+        val id = accepted["preparationId"].asText()
+        val (_, expired) = chooseUnsplash(subject, "scheduled-expired")
+        val expiredId = expired["preparationId"].asText()
+        ageUnsplash(expiredId, "31 days")
+        val before = requests.size
+        val calls = CountDownLatch(2)
+        reply.set { exchange ->
+            if (exchange.requestURI.rawPath.endsWith("/download")) {
+                respond(exchange, 200, "{}")
+            } else {
+                respond(exchange, 200, photo("external-scheduled").toString())
+            }
+            calls.countDown()
+        }
+        val scheduler = launch(accessKey, scheduled = true, unsplashScheduled = true)
+        try {
+            assertTrue(calls.await(5, TimeUnit.SECONDS))
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var finished = false
+            while (!finished && System.nanoTime() < deadline) {
+                val ready = sql.queryForObject("SELECT state='ready' AND provider_event_state='sent' FROM app.asset_preparation WHERE id=?::uuid", Boolean::class.java, id) == true
+                finished = ready && usageFields(expiredId)["provider_event_error_code"] == "EVENT_DISPATCH_EXPIRED"
+                if (!finished) java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20))
+            }
+            assertTrue(finished)
+            assertEquals("ready", success(assetCall(subject, id), 200)["state"].asText())
+            assertEquals("blocked", usageFields(expiredId)["provider_event_state"])
+            assertEquals(before + 2, requests.size)
+            println("Unsplash scheduler endpoints: Spring=127.0.0.1:${scheduler.webServer.port}")
+        } finally {
+            scheduler.close()
+        }
+    }
+
+    /** 유한한 대표 원본으로 실제 조회 횟수와 같은 SQL의 실행 계획을 남긴다. */
+    @Test
+    fun unsplashWorkersMeasureCandidateQueriesAndWireCalls() {
+        val (subject, actor) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-cost")
+        val id = accepted["preparationId"].asText()
+        seedFutureUnsplash(actor)
+        admin("ANALYZE app.asset; ANALYZE app.asset_preparation")
+        val observed = ConcurrentLinkedQueue<String>()
+        check(ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, _ -> observed.add(statement) })
+        val beforeQueries = ReadingJdbcObservation.queries.get()
+        val beforeWrites = ReadingJdbcObservation.updates.get()
+        val beforeSupplier = requests.size
+        reply.set { exchange ->
+            if (exchange.requestURI.rawPath.endsWith("/download")) {
+                respond(exchange, 200, "{}")
+            } else {
+                respond(exchange, 200, photo("event-cost").toString())
+            }
+        }
+        try {
+            assertTrue(app.getBean(UnsplashPreparationWorker::class.java).runOnce())
+            assertTrue(usageWorker().runOnce())
+            usageWorker().maintain()
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val reads = ReadingJdbcObservation.queries.get() - beforeQueries
+        val writes = ReadingJdbcObservation.updates.get() - beforeWrites
+        assertEquals(2, requests.size - beforeSupplier)
+        assertEquals(reads, observed.size)
+        val candidates = listOf("candidates ORDER BY due_at", "provider_event_state='pending' AND provider_event_next_attempt_at<=", ") maintenance")
+        val plans = candidates.associateWith { discriminator ->
+            val query = observed.single { discriminator in it }
+            val plan = sql.queryForObject("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) $query", String::class.java)
+            checkNotNull(plan)
+            assertTrue("Shared Hit Blocks" in plan)
+            mapper.readTree(plan)
+        }
+        val path = Path.of("build/reports/asset-unsplash-stage7/query-plans.json")
+        Files.createDirectories(path.parent)
+        Files.writeString(path, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(mapOf("futureRows" to 1500, "jdbcQueries" to reads, "jdbcWrites" to writes, "supplierRequests" to 2, "plans" to plans)))
+        assertEquals("sent", usageFields(id)["provider_event_state"])
+    }
+
+    /** 운영 자격과 무관한 시험 DB에 다음 실행이 아직 오지 않은 후보를 준비한다. */
+    private fun seedFutureUnsplash(actor: UUID) {
+        sql.update(
+            """
+            WITH assets AS (
+              INSERT INTO app.asset(id,uploader_id,purpose,origin,provider_asset_id)
+              SELECT gen_random_uuid(),?,'editor','unsplash','cost-photo-'||n FROM generate_series(1,1500) n
+              RETURNING id,provider_asset_id
+            )
+            INSERT INTO app.asset_preparation(id,actor_id,asset_id,operation_id,request_fingerprint,purpose,state,provider_selection,
+                provider_event_state,provider_event_next_attempt_at,next_attempt_at,deadline_at,protection_expires_at)
+            SELECT gen_random_uuid(),?,id,gen_random_uuid(),decode(repeat('ab',32),'hex'),'editor','verifying',
+                jsonb_build_object('providerAssetId',provider_asset_id,'downloadLocation','https://api.unsplash.com/photos/'||provider_asset_id||'/download'),
+                'pending',CURRENT_TIMESTAMP+interval '1 hour',CURRENT_TIMESTAMP+interval '1 hour',
+                CURRENT_TIMESTAMP+interval '24 hours',CURRENT_TIMESTAMP+interval '24 hours'
+            FROM assets
+            """.trimIndent(),
+            actor,
+            actor,
+        )
+    }
+
+    /** 실제 행 잠금에서 경쟁한 두 실행 가운데 한 건만 공급자에 전송한다. */
+    @Test
+    fun unsplashUsageClaimSerializesWithoutHoldingTransactionDuringHttp() {
+        val (subject, actor) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-race")
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        reply.set { exchange ->
+            started.countDown()
+            if (release.await(5, TimeUnit.SECONDS)) respond(exchange, 200, "{}")
+        }
+        val executor = Executors.newFixedThreadPool(2)
+        val before = requests.size
+        try {
+            database.admin().use { connection ->
+                connection.autoCommit = false
+                try {
+                    val blocker = holdBlocker(connection, "SELECT pg_backend_pid() FROM app.app_user WHERE id=? FOR NO KEY UPDATE", actor)
+                    val first = executor.submit<Boolean> { usageWorker().runOnce() }
+                    val second = executor.submit<Boolean> { usageWorker().runOnce() }
+                    awaitDatabaseWait(blocker, 2)
+                    assertFalse(first.isDone || second.isDone)
+                    connection.commit()
+                    assertTrue(started.await(5, TimeUnit.SECONDS))
+                    val id = accepted["preparationId"].asText()
+                    assertEquals("sending", usageFields(id)["provider_event_state"])
+                    connection.createStatement().use { it.execute("SET LOCAL lock_timeout='500ms'") }
+                    holdBlocker(connection, "SELECT pg_backend_pid() FROM app.asset_preparation WHERE id=? FOR NO KEY UPDATE", UUID.fromString(id))
+                    connection.rollback()
+                    release.countDown()
+                    assertEquals(listOf(false, true), listOf(first.get(5, TimeUnit.SECONDS), second.get(5, TimeUnit.SECONDS)).sorted())
+                    assertEquals("sent", usageFields(id)["provider_event_state"])
+                    assertEquals(before + 1, requests.size)
+                } finally {
+                    connection.rollback()
+                }
+            }
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 준비 실패와 사용 기록 성공은 서로를 덮지 않으며 준비의 임대가 늦은 결과를 차단한다. */
+    @Test
+    fun unsplashPreparationFailureKeepsUsageAndRejectsOldLease() {
+        val (subject, actor) = member()
+        val (_, accepted) = chooseUnsplash(subject, "metadata-failure")
+        val id = accepted["preparationId"].asText()
+        val worker = app.getBean(UnsplashPreparationWorker::class.java)
+        reply.set { exchange -> respond(exchange, 503, "{}") }
+        assertTrue(worker.runOnce())
+        val verifying = success(assetCall(subject, id), 200)
+        assertEquals("verifying", verifying["state"].asText())
+        assertEquals("PROVIDER_UNAVAILABLE", verifying["errorCode"].asText())
+        reply.set { exchange -> respond(exchange, 200, "{}") }
+        assertTrue(usageWorker().runOnce())
+        assertEquals(verifying, success(assetCall(subject, id), 200))
+        sql.update("UPDATE app.asset_preparation SET next_attempt_at=clock_timestamp() WHERE id=?::uuid", id)
+        reply.set { exchange -> respond(exchange, 200, photo("wrong-id").toString()) }
+        assertTrue(worker.runOnce())
+        val failed = success(assetCall(subject, id), 200)
+        assertEquals("failed", failed["state"].asText())
+        assertEquals("released", failed["protection"].asText())
+        assertEquals("PROVIDER_RESPONSE_INVALID", failed["errorCode"].asText())
+        assertEquals("sent", usageFields(id)["provider_event_state"])
+
+        val (_, other) = chooseUnsplash(subject, "metadata-fence")
+        val otherId = other["preparationId"].asText()
+        val key = UnsplashWorkKey(actor, UUID.fromString(otherId))
+        val preparation = app.getBean(com.kostolany.server.assets.application.UnsplashPreparation::class.java)
+        val previous = checkNotNull(preparation.claim(key, true))
+        reply.set { exchange -> respond(exchange, 200, photo("metadata-fence").toString()) }
+        val verified = app.getBean(com.kostolany.server.assets.application.UnsplashPhotoDetails::class.java).details("metadata-fence")
+        sql.update("UPDATE app.asset_preparation SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?::uuid", otherId)
+        val current = checkNotNull(preparation.claim(key, true))
+        preparation.ready(previous, verified)
+        assertEquals("verifying", success(assetCall(subject, otherId), 200)["state"].asText())
+        preparation.ready(current, verified)
+        assertEquals("ready", success(assetCall(subject, otherId), 200)["state"].asText())
+        reply.set { exchange -> exchange.close() }
+        assertTrue(usageWorker().runOnce())
+        assertEquals("unknown", usageFields(otherId)["provider_event_state"])
+        assertEquals("ready", success(assetCall(subject, otherId), 200)["state"].asText())
+    }
+
+    /** 공급자 메타데이터 확인과 자산 갱신은 커밋 실패 시 한 거래로 되돌린다. */
+    @Test
+    fun unsplashPreparationRollsBackFailedCommitAndRecoversClaim() {
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "metadata-commit")
+        val id = accepted["preparationId"].asText()
+        val worker = app.getBean(UnsplashPreparationWorker::class.java)
+        reply.set { exchange -> respond(exchange, 200, photo("metadata-commit").toString()) }
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.fail_external_ready() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+            CREATE CONSTRAINT TRIGGER fail_external_ready AFTER UPDATE ON app.asset_preparation
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id='$id' AND NEW.state='ready')
+                EXECUTE FUNCTION foundation_fixture.fail_external_ready();
+            """.trimIndent(),
+        )
+        try {
+            assertThrows(ApiFailure::class.java) { worker.runOnce() }
+            assertEquals("verifying", success(assetCall(subject, id), 200)["state"].asText())
+            assertEquals("preparing", sql.queryForObject("SELECT state FROM app.asset WHERE id=?::uuid", String::class.java, accepted["assetId"].asText()))
+            assertEquals("pending", usageFields(id)["provider_event_state"])
+        } finally {
+            admin("DROP TRIGGER fail_external_ready ON app.asset_preparation; DROP FUNCTION foundation_fixture.fail_external_ready()")
+        }
+        sql.update("UPDATE app.asset_preparation SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?::uuid", id)
+        assertTrue(worker.runOnce())
+        assertEquals("ready", success(assetCall(subject, id), 200)["state"].asText())
+    }
+
+    /** 이미 전송된 요청이 제한 시간까지 응답하지 않으면 불명을 보존한다. */
+    @Test
+    fun unsplashUsageKeepsTimeoutUnknownAndDoesNotReplay() {
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-timeout")
+        val started = CountDownLatch(1)
+        val stop = CountDownLatch(1)
+        reply.set {
+            started.countDown()
+            stop.await(5, TimeUnit.SECONDS)
+        }
+        val executor = Executors.newSingleThreadExecutor()
+        val before = requests.size
+        try {
+            val attempt = executor.submit<Boolean> { usageWorker().runOnce() }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            assertTrue(attempt.get(5, TimeUnit.SECONDS))
+            assertEquals("unknown", usageFields(accepted["preparationId"].asText())["provider_event_state"])
+            assertFalse(usageWorker().runOnce())
+            assertEquals(before + 1, requests.size)
+        } finally {
+            stop.countDown()
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 요청 시작만 확인하고 연결을 끊은 대역에서는 재발송하지 않는다. */
+    @Test
+    fun unsplashUsageKeepsUnknownWhenOnlyRequestPrefixIsObserved() {
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-request-prefix")
+        val id = accepted["preparationId"].asText()
+        ServerSocket().use { listener ->
+            listener.bind(InetSocketAddress("127.0.0.1", 0))
+            listener.soTimeout = 5000
+            launch(accessKey, supplierPort = listener.localPort).use { context ->
+                println("Unsplash partial endpoints: Spring=127.0.0.1:${context.webServer.port} supplier=127.0.0.1:${listener.localPort}")
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    val prefix = pool.submit<String> {
+                        listener.accept().use { connection ->
+                            connection.soTimeout = 1500
+                            connection.setSoLinger(true, 0)
+                            connection.getInputStream().readNBytes(4).toString(Charsets.US_ASCII)
+                        }
+                    }
+                    val worker = context.getBean(UnsplashUsageWorker::class.java)
+                    assertTrue(worker.runOnce())
+                    assertEquals("GET ", prefix.get(5, TimeUnit.SECONDS))
+                    assertEquals("unknown", usageFields(id)["provider_event_state"])
+                    assertFalse(worker.runOnce())
+                    assertEquals(1, usageFields(id)["provider_event_attempts"])
+                    listener.soTimeout = 300
+                    assertThrows(SocketTimeoutException::class.java) { listener.accept().close() }
+                } finally {
+                    listener.close()
+                    pool.shutdownNow()
+                    assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+                }
+            }
+        }
+    }
+
+    /** 회수 후 남은 원래 토큰의 응답만 채택하고 종결 뒤에는 응답을 폐기한다. */
+    @Test
+    fun unsplashUsageRecoversOnlyOriginalTokenAndPurgesTerminalEvidence() {
+        val (subject, actor) = member()
+        val (_, accepted) = chooseUnsplash(subject, "event-recovery")
+        val id = accepted["preparationId"].asText()
+        val key = UnsplashWorkKey(actor, UUID.fromString(id))
+        val usage = app.getBean(UnsplashUsage::class.java)
+        val begun = CountDownLatch(1)
+        val respondNow = CountDownLatch(1)
+        reply.set { exchange ->
+            begun.countDown()
+            if (respondNow.await(5, TimeUnit.SECONDS)) respond(exchange, 200, "{}")
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        val before = requests.size
+        try {
+            val future = pool.submit<Boolean> { usageWorker().runOnce() }
+            assertTrue(begun.await(5, TimeUnit.SECONDS))
+            val sending = usageFields(id)
+            ageUnsplash(id, "31 days")
+            sql.update("UPDATE app.asset_preparation SET provider_event_started_at=clock_timestamp()-interval '30 seconds' WHERE id=?::uuid", id)
+            assertFalse(future.isDone)
+            usageWorker().maintain()
+            assertEquals("unknown", usageFields(id)["provider_event_state"])
+            assertEquals(sending["provider_event_token"], usageFields(id)["provider_event_token"])
+            assertFalse(usageWorker().runOnce())
+            respondNow.countDown()
+            assertTrue(future.get(6, TimeUnit.SECONDS))
+            assertEquals("sent", usageFields(id)["provider_event_state"])
+            assertEquals(before + 1, requests.size)
+        } finally {
+            respondNow.countDown()
+            pool.shutdownNow()
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        sql.update("UPDATE app.asset_preparation SET provider_event_completed_at=created_at,provider_event_first_failed_at=created_at WHERE id=?::uuid", id)
+        usageWorker().maintain()
+        assertEquals(null, usageFields(id)["provider_selection_purged_at"])
+        assertFalse(app.getBean(UnsplashPreparationWorker::class.java).runOnce())
+        val terminal = success(assetCall(subject, id), 200)
+        assertEquals("PREPARATION_EXPIRED", terminal["errorCode"].asText())
+        usageWorker().maintain()
+        val purged = usageFields(id)
+        assertTrue(purged["provider_selection_purged_at"] is java.sql.Timestamp)
+        assertEquals(null, purged["provider_event_token"])
+        assertEquals(null, purged["provider_event_closed_at"])
+        assertEquals("sent", purged["provider_event_state"])
+        assertEquals(1, purged["provider_event_attempts"])
+
+        val (_, lost) = chooseUnsplash(subject, "event-closed")
+        val lostId = lost["preparationId"].asText()
+        val claim = checkNotNull(usage.claim(key.copy(id = UUID.fromString(lostId))))
+        ageUnsplash(lostId, "32 days")
+        sql.update("UPDATE app.asset_preparation SET provider_event_started_at=created_at,provider_event_first_failed_at=created_at WHERE id=?::uuid", lostId)
+        assertFalse(app.getBean(UnsplashPreparationWorker::class.java).runOnce())
+        usageWorker().maintain()
+        usageWorker().maintain()
+        assertEquals(null, usage.complete(claim, UnsplashUsageResult.Accepted))
+        val closed = usageFields(lostId)
+        assertEquals("unknown", closed["provider_event_state"])
+        assertTrue(closed["provider_event_closed_at"] is java.sql.Timestamp)
+        assertEquals(null, closed["provider_event_completed_at"])
+    }
+
+    /** 전용 시험 행의 최초 시각과 준비 마감을 제약에 맞춰 과거로 이동한다. */
+    private fun ageUnsplash(id: String, age: String) {
+        assertEquals(
+            1,
+            sql.update(
+                """
+            WITH timing AS (SELECT date_trunc('milliseconds',clock_timestamp())-?::interval AS created)
+            UPDATE app.asset_preparation SET created_at=created,deadline_at=created+interval '24 hours'
+            FROM timing WHERE id=?::uuid
+                """.trimIndent(),
+                age,
+                id,
+            ),
+        )
+    }
+
+    /** 실제 검색 토큰으로 새 외부 선택을 접수하고 현재 공개 준비 상태를 제공한다. */
+    private fun chooseUnsplash(subject: UUID, providerId: String): Pair<ObjectNode, JsonNode> {
+        reply.set { exchange -> respond(exchange, 200, list(photo(providerId))) }
+        val token = json(call(subject))["items"][0]["selectionToken"].asText()
+        val input = externalInput(token)
+        val accepted = success(startPreparation(subject, input.toString()), 201)
+        assertTrue(accepted["upload"].isNull)
+        assertEquals("verifying", accepted["preparation"]["state"].asText())
+        return input to accepted["preparation"]
     }
 
     /** 접수 뒤 서명 오류나 전송 유실이 생겨도 같은 준비로 회복한다. */

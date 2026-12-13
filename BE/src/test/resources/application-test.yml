@@ -1,0 +1,5 @@
+# HTTP 요청별 JDBC 측정에는 별도로 예약한 Unsplash 작업의 조회를 섞지 않는다.
+# 사진의 예약 실행 통합 시험은 해당 Spring 기동에서 이 값을 명시적으로 켠다.
+app:
+  asset-verification:
+    unsplash-scheduled: false
