@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.server.assets.application.LocalPhotoStorage
+import com.kostolany.server.assets.application.PrivateAudioStorage
+import com.kostolany.server.media.application.AudioWorker
 import com.kostolany.server.membership.application.MembershipProviderEventWorker
 import com.kostolany.server.membership.application.MembershipReconciliationWorker
 import com.kostolany.server.membership.application.PurchaseVerificationWorker
@@ -56,6 +59,7 @@ import java.util.concurrent.TimeUnit
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
     private val voicePath = "/v1/audio/voices"
+    private val audioPath = "/v1/me/audio-preparations"
     private val appleEvents = "/v1/provider-events/apple/subscriptions"
     private val googleEvents = "/v1/provider-events/google/subscriptions"
     private val pushAudience = "https://events.example.test/google"
@@ -2600,6 +2604,553 @@ class ReadingApiIntegrationTest {
         return mapper.readTree(response.body())
     }
 
+    /** 실제 분할·합성·조립·서명 뒤 두 계정이 독립 준비에서 같은 음원을 사용한다. */
+    @Test
+    fun audioPreparationAssemblesAndReusesVerifiedResource() = withAudioFixture {
+        val first = member()
+        val second = member()
+        shareEntitlement(first.second, "member")
+        shareEntitlement(second.second, "friend")
+        val text = "첫 문단 á 👩‍👧 입니다. ".repeat(5) + "\n\n마지막 문단을 포함해요."
+        val article = story(first.second, payload = referenceAudio(text))
+        val command = prepareAudioCommand(first.first, article)
+        val prepareQueries = ReadingJdbcObservation.queries.get()
+        val initialResponse = call(first.first, audioPath, command)
+        val initial = audioResponse(initialResponse, 202)
+        println("Audio preparation accept JDBC=${ReadingJdbcObservation.queries.get() - prepareQueries} bytes=${initialResponse.body().toByteArray(Charsets.UTF_8).size} starts=${audioFixture.starts.get()}")
+        val id = UUID.fromString(initial["preparationId"].asText())
+        val shared = prepareAudioCommand(second.first, article)
+        assertEquals("preparing", audioResponse(call(second.first, audioPath, shared), 202)["status"].asText())
+        val resource = sql.queryForObject("SELECT resource_id FROM app.audio_preparation WHERE id=?", UUID::class.java, id)!!
+        val protection = sql.queryForObject("SELECT protected_until FROM app.audio_resource WHERE id=?", java.sql.Timestamp::class.java, resource)
+        assertEquals(0, audioFixture.starts.get())
+        val replayQueries = ReadingJdbcObservation.queries.get()
+        val replay = call(first.first, audioPath, command)
+        assertEquals("preparing", audioResponse(replay, 200)["status"].asText())
+        println("Audio preparation replay JDBC=${ReadingJdbcObservation.queries.get() - replayQueries} bytes=${replay.body().toByteArray(Charsets.UTF_8).size} starts=${audioFixture.starts.get()}")
+        assertEquals(protection, sql.queryForObject("SELECT protected_until FROM app.audio_resource WHERE id=?", java.sql.Timestamp::class.java, resource))
+        error(call(second.first, "$audioPath/$id"), 404, "RESOURCE_NOT_FOUND")
+        val count = sql.queryForObject("SELECT count(*) FROM app.audio_segment WHERE resource_id=?", Int::class.java, resource)!!
+        assertTrue(count > 1)
+        val claimPlan = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if (statement.contains("FROM app.audio_resource WHERE next_attempt_at")) claimPlan.compareAndSet(null, statement to (args.last() as Array<*>))
+        }
+        try {
+            audioWorker()
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        println("Audio preparation due plan ${membershipPlan(checkNotNull(claimPlan.get()), readOnly = false)}")
+        repeat(count - 1) { audioWorker() }
+        assertEquals("preparing", body(call(first.first, "$audioPath/$id"))["status"].asText())
+        assertEquals(0, audioFixture.signs.get())
+        audioWorker()
+        assertEquals("제목\n\n$text", audioFixture.inputs.joinToString(""))
+        val signs = audioFixture.signs.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val queries = ReadingJdbcObservation.queries.get()
+        val planInput = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if (statement.contains("LEFT JOIN app.audio_resource")) planInput.compareAndSet(null, statement to (args.last() as Array<*>))
+        }
+        val readyResponse = try {
+            call(first.first, "$audioPath/$id")
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val ready = body(readyResponse)["resource"]
+        val queried = ReadingJdbcObservation.queries.get() - queries
+        assertEquals(writes, ReadingJdbcObservation.updates.get())
+        assertEquals(signs + 1, audioFixture.signs.get())
+        assertTrue(queried in 1..16)
+        println("Audio preparation poll JDBC=$queried bytes=${readyResponse.body().toByteArray(Charsets.UTF_8).size} signing=1")
+        println("Audio preparation lookup plan ${membershipPlan(checkNotNull(planInput.get()), readOnly = true)}")
+        assertEquals(resource.toString(), ready["id"].asText())
+        assertTrue(ready["durationMs"].asLong() >= count * 100L)
+        val stream = ready["streamUrl"].asText()
+        assertTrue(stream.startsWith("https://127.0.0.1:") && stream.contains("/private-audio/audio/$resource/1/"))
+        val finalPath = URI(stream).path.substringAfter("private-audio/")
+        val bytes = checkNotNull(audioFixture.objects[finalPath])
+        assertEquals(bytes.size.toLong(), ready["byteLength"].asLong())
+        assertEquals(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)), ready["sha256"].asText())
+        val secondPrepared = audioResponse(call(second.first, audioPath, shared), 200)
+        assertEquals(resource.toString(), secondPrepared["resource"]["id"].asText())
+        assertEquals(count, audioFixture.starts.get())
+        assertEquals(protection, sql.queryForObject("SELECT protected_until FROM app.audio_resource WHERE id=?", java.sql.Timestamp::class.java, resource))
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val initialNow = clock.instant()
+        clock.fixed.set(initialNow.plusSeconds(61))
+        val refreshed = body(call(first.first, "$audioPath/$id"))["resource"]
+        assertTrue(Instant.parse(refreshed["expiresAt"].asText()) > Instant.parse(ready["expiresAt"].asText()))
+        sql.update("UPDATE app.audio_resource SET protected_until=? WHERE id=?", java.sql.Timestamp.from(clock.instant().plusSeconds(5)), resource)
+        val short = body(call(first.first, "$audioPath/$id"))["resource"]
+        assertTrue(Instant.parse(short["expiresAt"].asText()) <= clock.instant().plusSeconds(5))
+        clock.fixed.set(clock.instant().plusSeconds(5))
+        assertEquals("unavailable", body(call(first.first, "$audioPath/$id"))["status"].asText())
+        val replacement = prepareAudioCommand(first.first, article)
+        assertEquals("ready", audioResponse(call(first.first, audioPath, replacement), 200)["status"].asText())
+        val beforeInvalidKey = audioFixture.signs.get()
+        sql.update("UPDATE app.audio_resource SET storage_key=? WHERE id=?", "audio/$resource/1/part-0.mp3", resource)
+        assertEquals("unavailable", body(call(first.first, "$audioPath/$id"))["status"].asText())
+        assertEquals(beforeInvalidKey, audioFixture.signs.get())
+        sql.update("UPDATE app.audio_resource SET storage_key=? WHERE id=?", finalPath, resource)
+        audioFixture.objects.remove(finalPath)
+        assertEquals("unavailable", body(call(first.first, "$audioPath/$id"))["status"].asText())
+        assertEquals(count, audioFixture.starts.get())
+    }
+
+    /** 전송 후 응답 유실·결과 미확정·잘못된 파일을 서로 다른 결과로 보존한다. */
+    @Test
+    fun audioPreparationDoesNotChargeAgainAfterLostStart() = withAudioFixture {
+        val actor = member()
+        shareEntitlement(actor.second, "member")
+        val command = prepareAudioCommand(actor.first, story(actor.second))
+        val id = audioResponse(call(actor.first, audioPath, command), 202)["preparationId"].asText()
+        audioFixture.mode = "lost"
+        audioWorker()
+        assertEquals("unknown", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+        assertEquals("unknown", audioResponse(call(actor.first, audioPath, command), 200)["status"].asText())
+        audioAdvance(15)
+        audioWorker()
+        audioWorker()
+        assertEquals("ready", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+        val first = audioFixture.starts.get()
+        assertTrue(first in 1..2, "Only the original external starts may occur")
+        assertEquals(1, audioFixture.inspections.get())
+
+        audioFixture.mode = "lost-no-proof"
+        val absent = audioResponse(call(actor.first, audioPath, prepareAudioCommand(actor.first, story(actor.second))), 202)["preparationId"].asText()
+        audioWorker()
+        audioAdvance(15)
+        audioWorker()
+        assertEquals("unknown", body(call(actor.first, "$audioPath/$absent"))["status"].asText())
+        assertEquals(first + 1, audioFixture.starts.get())
+        assertEquals(2, audioFixture.inspections.get())
+
+        audioFixture.mode = "malformed"
+        val malformed = audioResponse(call(actor.first, audioPath, prepareAudioCommand(actor.first, story(actor.second))), 202)["preparationId"].asText()
+        audioWorker()
+        val failed = body(call(actor.first, "$audioPath/$malformed"))
+        assertEquals("failed", failed["status"].asText())
+        assertEquals("AUDIO_FILE_INVALID", failed["errorCode"].asText())
+        assertTrue(failed["resource"].isNull)
+    }
+
+    /** 실제 actor 잠금 경합에서 동일 명령을 합류시키고 서명 중 철회를 재검사한다. */
+    @Test
+    fun audioPreparationSerializesReplayAndDiscardsRevokedGrant() = withAudioFixture {
+        val actor = member()
+        val other = member()
+        val subscription = shareEntitlement(actor.second, "member")
+        shareEntitlement(other.second, "member")
+        val article = story(other.second)
+        val command = prepareAudioCommand(actor.first, article)
+        val entered = java.util.concurrent.CountDownLatch(2)
+        val both = db.admin().use { locking ->
+            locking.autoCommit = false
+            val pid = locking.createStatement().use { st ->
+                st.executeQuery("SELECT pg_backend_pid()").use { rs ->
+                    rs.next()
+                    rs.getInt(1)
+                }
+            }
+            locking.prepareStatement("SELECT id FROM app.app_user WHERE id=? FOR NO KEY UPDATE").use { st ->
+                st.setObject(1, actor.second)
+                st.executeQuery().close()
+            }
+            val tasks = List(2) {
+                workers.submit<HttpResponse<String>> {
+                    entered.countDown()
+                    call(actor.first, audioPath, command)
+                }
+            }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                waitForSharingState("audio requests are waiting for the owner") {
+                    sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid))", Int::class.java, pid)!! > 0
+                }
+                locking.commit()
+                tasks.map { it.get(10, TimeUnit.SECONDS) }
+            } finally {
+                locking.rollback()
+                tasks.forEach { it.cancel(true) }
+            }
+        }
+        assertEquals(listOf(200, 202), both.map { it.statusCode() }.sorted())
+        val id = audioResponse(both.first { it.statusCode() == 202 }, 202)["preparationId"].asText()
+        error(call(other.first, audioPath, command), 409, "OPERATION_CONFLICT")
+        error(call(actor.first, audioPath, command.replace("\"voiceId\":\"emma\"", "\"voiceId\":\"hans\"")), 409, "OPERATION_CONFLICT")
+        audioWorker()
+        audioWorker()
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active) VALUES(?,?,true)", actor.second, other.second)
+        error(call(actor.first, "$audioPath/$id"), 403, "STORY_ACCESS_DENIED")
+        assertEquals(0, audioFixture.signs.get())
+        sql.update("DELETE FROM app.block WHERE actor_id=? AND writer_id=?", actor.second, other.second)
+        val enteredSigner = java.util.concurrent.CountDownLatch(1)
+        val resumeSigner = java.util.concurrent.CountDownLatch(1)
+        audioFixture.beforeSign = {
+            enteredSigner.countDown()
+            check(resumeSigner.await(5, TimeUnit.SECONDS))
+        }
+        val pending = workers.submit<HttpResponse<String>> { call(actor.first, "$audioPath/$id") }
+        try {
+            assertTrue(enteredSigner.await(5, TimeUnit.SECONDS))
+            sql.update("UPDATE app.verified_transaction SET revoked_at=clock_timestamp() WHERE subscription_id=?", subscription)
+            resumeSigner.countDown()
+            val result = pending.get(10, TimeUnit.SECONDS)
+            error(result, 403, "MEMBERSHIP_REQUIRED")
+            assertFalse(result.body().contains("streamUrl"))
+        } finally {
+            resumeSigner.countDown()
+            pending.cancel(true)
+            audioFixture.beforeSign = null
+        }
+        assertEquals(1, audioFixture.starts.get())
+    }
+
+    /** 다음 generation으로 넘어간 후 옛 외부 결과를 객체나 준비에 반영하지 않는다. */
+    @Test
+    fun audioPreparationRejectsLateGeneration() = withAudioFixture {
+        val actor = member()
+        shareEntitlement(actor.second, "member")
+        val id = UUID.fromString(audioResponse(call(actor.first, audioPath, prepareAudioCommand(actor.first, story(actor.second))), 202)["preparationId"].asText())
+        val resource = sql.queryForObject("SELECT resource_id FROM app.audio_preparation WHERE id=?", UUID::class.java, id)!!
+        val waiting = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        audioFixture.afterStart = {
+            waiting.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+        }
+        val task = workers.submit { audioWorker() }
+        try {
+            assertTrue(waiting.await(5, TimeUnit.SECONDS))
+            assertEquals("sending", sql.queryForObject("SELECT state FROM app.audio_segment WHERE resource_id=?", String::class.java, resource))
+            sql.update("UPDATE app.audio_resource SET generation=generation+1,next_attempt_at=NULL,lease_token=NULL,lease_until=NULL WHERE id=?", resource)
+            release.countDown()
+            task.get(10, TimeUnit.SECONDS)
+            assertEquals("unavailable", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+            assertEquals(0, audioFixture.creations.get())
+        } finally {
+            release.countDown()
+            task.cancel(true)
+            audioFixture.afterStart = null
+        }
+    }
+
+    /** 임대가 끝난 작업의 응답은 폐기하고 새 작업자는 이미 접수한 결과만 읽는다. */
+    @Test
+    fun audioPreparationRecoversAfterLeaseExpiryWithoutAnotherStart() = withAudioFixture {
+        val actor = member()
+        shareEntitlement(actor.second, "member")
+        val id = UUID.fromString(audioResponse(call(actor.first, audioPath, prepareAudioCommand(actor.first, story(actor.second))), 202)["preparationId"].asText())
+        val resource = sql.queryForObject("SELECT resource_id FROM app.audio_preparation WHERE id=?", UUID::class.java, id)!!
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        audioFixture.afterStart = {
+            entered.countDown()
+            check(resume.await(5, TimeUnit.SECONDS))
+        }
+        val first = workers.submit { audioWorker() }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            sql.update("UPDATE app.audio_resource SET lease_until=clock_timestamp()-interval '1 second' WHERE id=?", resource)
+            audioWorker()
+            assertEquals(1, audioFixture.inspections.get())
+            resume.countDown()
+            first.get(10, TimeUnit.SECONDS)
+            audioWorker()
+            assertEquals("ready", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+            assertEquals(1, audioFixture.starts.get())
+            assertEquals(2, audioFixture.creations.get())
+        } finally {
+            resume.countDown()
+            first.cancel(true)
+            audioFixture.afterStart = null
+        }
+    }
+
+    /** 최종 객체 저장과 DB 결과 커밋 사이의 실패를 같은 객체에서 복구한다. */
+    @Test
+    fun audioPreparationRecoversObjectAfterCommitFailure() = withAudioFixture {
+        val actor = member()
+        shareEntitlement(actor.second, "member")
+        val id = UUID.fromString(audioResponse(call(actor.first, audioPath, prepareAudioCommand(actor.first, story(actor.second))), 202)["preparationId"].asText())
+        audioWorker()
+        val resource = sql.queryForObject("SELECT resource_id FROM app.audio_preparation WHERE id=?", UUID::class.java, id)!!
+        admin(
+            """CREATE FUNCTION app.test_fail_audio_ready() RETURNS trigger LANGUAGE plpgsql AS
+            'BEGIN IF NEW.id = ''$resource''::uuid AND NEW.state = ''ready'' THEN RAISE EXCEPTION ''synthetic audio commit failure''; END IF; RETURN NEW; END'""",
+        )
+        try {
+            admin("CREATE CONSTRAINT TRIGGER test_fail_audio_ready AFTER UPDATE ON app.audio_resource DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.test_fail_audio_ready()")
+            audioWorker()
+            assertEquals("preparing", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+            val reserved = sql.queryForObject("SELECT storage_key FROM app.audio_resource WHERE id=?", String::class.java, resource)
+            assertTrue(audioFixture.objects.containsKey(reserved))
+        } finally {
+            admin("DROP TRIGGER IF EXISTS test_fail_audio_ready ON app.audio_resource")
+            admin("DROP FUNCTION IF EXISTS app.test_fail_audio_ready()")
+        }
+        val creations = audioFixture.creations.get()
+        audioAdvance(15)
+        audioWorker()
+        assertEquals("ready", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+        assertEquals(1, audioFixture.starts.get())
+        assertEquals(creations, audioFixture.creations.get())
+    }
+
+    /** 준비 입력의 정규 계약과 현재 버전·듣기 자격을 적용한다. */
+    @Test
+    fun audioPreparationRejectsStaleUnconfiguredAndUnentitledRequests() = withAudioFixture {
+        val actor = member()
+        val free = member()
+        shareEntitlement(actor.second, "member")
+        val article = story(actor.second)
+        val command = prepareAudioCommand(actor.first, article)
+        error(call(actor.first, audioPath, command, signed = ""), 401, "AUTH_REQUIRED")
+        error(call(actor.first, audioPath, command, signed = "invalid"), 401, "AUTH_INVALID")
+        error(call(free.first, audioPath, command), 403, "MEMBERSHIP_REQUIRED")
+        error(call(actor.first, audioPath, command.dropLast(1) + ",\"storage_key\":\"injected\"}"), 400, "VALIDATION_FAILED")
+        error(call(actor.first, audioPath, command.replace(article.second.toString(), UUID.randomUUID().toString())), 409, "CONTENT_CHANGED")
+        error(call(actor.first, audioPath, command.replace(Regex("[0-9a-f]{64}"), "old")), 409, "VOICE_CATALOG_CHANGED")
+        error(call(actor.first, audioPath, command.replace("\"voiceId\":\"emma\"", "\"voiceId\":\"hans\"")), 503, "VOICE_NOT_CONFIGURED")
+        val oversized = story(actor.second, title = "Unsupported fixture")
+        error(call(actor.first, audioPath, prepareAudioCommand(actor.first, oversized)), 422, "AUDIO_INPUT_UNSUPPORTED")
+        assertEquals(0, audioFixture.starts.get())
+        val nextMinute = context.getBean(ReadingMembershipClock::class.java)
+        nextMinute.fixed.set(nextMinute.instant().truncatedTo(ChronoUnit.MINUTES).plusSeconds(60))
+        val signed = token(actor.first)
+        val accepted = audioResponse(call(actor.first, audioPath, command, signed), 202)
+        repeat(19) { audioResponse(call(actor.first, audioPath, command, signed), 200) }
+        error(call(actor.first, audioPath, command, signed), 429, "RATE_LIMITED", "60")
+        val resultPath = "$audioPath/${accepted["preparationId"].asText()}"
+        repeat(120) { body(call(actor.first, resultPath, signed = signed)) }
+        error(call(actor.first, resultPath, signed = signed), 429, "RATE_LIMITED", "60")
+        assertEquals(0, audioFixture.starts.get())
+    }
+
+    /** 작성 문서의 제어 표시와 수준별 본문의 합성 범위를 실제 공급자 입력에서 확인한다. */
+    @Test
+    fun audioPreparationExtractsExactPublishedRepresentation() = withAudioFixture {
+        val actor = member()
+        shareEntitlement(actor.second, "member")
+        val document = """{"schemaVersion":3,"version":0,"title":"제목","body":"8. 첫 😀\n99. 둘째\n• 항목\n\n마지막","blocks":["numbered","numbered","bullet","divider","paragraph"],"marks":[],"images":[],"mentions":[]}"""
+        val written = story(actor.second, "written", document, "{}")
+        val leveled = story(actor.second, "leveled", """{"facts":["사실"],"interpretation":["해석"]}""", "{}")
+        sql.update("INSERT INTO app.level_content(revision_id,level,paragraphs,example,content_hash) VALUES(?,'adult',ARRAY['설명 😀',''], '예시',decode(repeat('00',32),'hex'))", leveled.second)
+        for ((source, representation, expected) in listOf(
+            Triple(written, "body", "제목\n\n첫 😀\n둘째\n항목\n\n마지막"),
+            Triple(leveled, "body", "제목\n\n사실\n\n해석"),
+            Triple(leveled, "adult", "제목\n\n설명 😀\n\n\n\n예시"),
+        )) {
+            audioFixture.inputs.clear()
+            val command = prepareAudioCommand(actor.first, source).replace(":body\"", ":$representation\"")
+            val id = UUID.fromString(audioResponse(call(actor.first, audioPath, command), 202)["preparationId"].asText())
+            val parts = sql.queryForObject("SELECT r.segment_count FROM app.audio_preparation p JOIN app.audio_resource r ON r.id=p.resource_id WHERE p.id=?", Int::class.java, id)!!
+            repeat(parts + 1) { audioWorker() }
+            assertEquals(expected, audioFixture.inputs.joinToString(""))
+            assertEquals("ready", body(call(actor.first, "$audioPath/$id"))["status"].asText())
+        }
+    }
+
+    /** 동일 공급자 ID의 배포 버전이 바뀌어도 과거 파일을 새 매핑의 결과로 사용하지 않는다. */
+    @Test
+    fun audioPreparationSeparatesChangedVoiceBinding() = withAudioFixture {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val article = story(owner.second)
+        val first = audioResponse(call(owner.first, audioPath, prepareAudioCommand(owner.first, article)), 202)["preparationId"].asText()
+        audioFixture.mode = "accepted"
+        audioWorker()
+        assertEquals("confirmed-task", sql.queryForObject("SELECT s.provider_task_id FROM app.audio_segment s JOIN app.audio_preparation p ON p.resource_id=s.resource_id WHERE p.id=?", String::class.java, UUID.fromString(first)))
+        audioAdvance(2)
+        audioWorker()
+        audioWorker()
+        val original = body(call(owner.first, "$audioPath/$first"))["resource"]["id"].asText()
+        assertEquals(1, audioFixture.starts.get())
+        assertEquals(1, audioFixture.inspections.get())
+        context.close()
+        launchAudio("2")
+        audioFixture.mode = "normal"
+        val second = audioResponse(call(owner.first, audioPath, prepareAudioCommand(owner.first, article)), 202)["preparationId"].asText()
+        assertEquals(original, body(call(owner.first, "$audioPath/$first"))["resource"]["id"].asText())
+        audioWorker()
+        audioWorker()
+        val newResource = body(call(owner.first, "$audioPath/$second"))["resource"]["id"].asText()
+        assertTrue(newResource.isNotEmpty())
+        assertNotEquals(original, newResource)
+        assertEquals(2, audioFixture.starts.get())
+    }
+
+    /** 다른 음원 세대의 형식상 유효한 경로도 작업 전송과 파일 쓰기에 쓰지 않는다. */
+    @Test
+    fun audioPreparationRejectsCorruptedSegmentLocatorBeforeExternalWork() = withAudioFixture {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val id = UUID.fromString(audioResponse(call(owner.first, audioPath, prepareAudioCommand(owner.first, story(owner.second))), 202)["preparationId"].asText())
+        val locator = "audio/${UUID.randomUUID()}/1/part-0.mp3"
+        assertEquals(1, sql.update("UPDATE app.audio_segment s SET output_locator=? FROM app.audio_preparation p WHERE p.id=? AND s.resource_id=p.resource_id AND s.ordinal=0", locator, id))
+        audioWorker()
+        val status = body(call(owner.first, "$audioPath/$id"))
+        assertEquals("failed", status["status"].asText())
+        assertEquals("AUDIO_FILE_INVALID", status["errorCode"].asText())
+        assertTrue(status["resource"].isNull)
+        assertEquals(0, audioFixture.starts.get())
+        assertEquals(0, audioFixture.inspections.get())
+        assertEquals(0, audioFixture.creations.get())
+    }
+
+    /** 접수된 작업이 계속 처리 중이면 자동 확인을 멈추고 명시적 재확인에서 같은 작업을 조회한다. */
+    @Test
+    fun audioPreparationStopsUnboundedAcceptedPolling() = withAudioFixture {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val article = story(owner.second)
+        val id = UUID.fromString(audioResponse(call(owner.first, audioPath, prepareAudioCommand(owner.first, article)), 202)["preparationId"].asText())
+        audioFixture.mode = "still-pending"
+        audioWorker()
+        sql.update("UPDATE app.audio_resource r SET attempts=39 FROM app.audio_preparation p WHERE p.id=? AND p.resource_id=r.id", id)
+        audioAdvance(2)
+        audioWorker()
+        assertEquals("unknown", body(call(owner.first, "$audioPath/$id"))["status"].asText())
+        assertTrue(sql.queryForObject("SELECT r.next_attempt_at IS NULL FROM app.audio_resource r JOIN app.audio_preparation p ON p.resource_id=r.id WHERE p.id=?", Boolean::class.java, id) == true)
+        audioAdvance(60)
+        audioWorker()
+        assertEquals(1, audioFixture.starts.get())
+        assertEquals(1, audioFixture.inspections.get())
+        audioFixture.mode = "normal"
+        audioResponse(call(owner.first, audioPath, prepareAudioCommand(owner.first, article)), 202)
+        audioWorker()
+        audioWorker()
+        assertEquals("ready", body(call(owner.first, "$audioPath/$id"))["status"].asText())
+        assertEquals(1, audioFixture.starts.get())
+        assertEquals(2, audioFixture.inspections.get())
+    }
+
+    /** 조각 검증에 성공하면 다음 조각은 소진 직전의 자동 확인 예산을 물려받지 않는다. */
+    @Test
+    fun audioPreparationResetsRecoveryBudgetAfterVerifiedPart() = withAudioFixture {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val article = story(owner.second, payload = referenceAudio("다음 조각으로 이어지는 본문입니다. ".repeat(5)))
+        val id = UUID.fromString(audioResponse(call(owner.first, audioPath, prepareAudioCommand(owner.first, article)), 202)["preparationId"].asText())
+        val resource = sql.queryForObject("SELECT resource_id FROM app.audio_preparation WHERE id=?", UUID::class.java, id)!!
+        audioFixture.mode = "accepted"
+        audioWorker()
+        sql.update("UPDATE app.audio_resource SET attempts=39 WHERE id=?", resource)
+        audioAdvance(2)
+        audioWorker()
+        assertEquals(0, sql.queryForObject("SELECT attempts FROM app.audio_resource WHERE id=?", Int::class.java, resource))
+        assertEquals("ready", sql.queryForObject("SELECT state FROM app.audio_segment WHERE resource_id=? AND ordinal=0", String::class.java, resource))
+        assertEquals("pending", sql.queryForObject("SELECT state FROM app.audio_segment WHERE resource_id=? AND ordinal=1", String::class.java, resource))
+        audioFixture.mode = "still-pending"
+        audioWorker()
+        audioAdvance(2)
+        audioWorker()
+        assertEquals("preparing", body(call(owner.first, "$audioPath/$id"))["status"].asText())
+        assertEquals(2, audioFixture.starts.get())
+        assertEquals(2, audioFixture.inspections.get())
+    }
+
+    /** 먼저 조회되는 신청자의 자격을 잃어도 다른 신청자의 승인으로 공용 음원을 준비한다. */
+    @Test
+    fun audioPreparationKeepsWorkingForRemainingEligibleRequester() = withAudioFixture {
+        val (first, second) = listOf(member(), member()).sortedBy { it.second.toString() }
+        val firstSubscription = shareEntitlement(first.second, "member")
+        val secondSubscription = shareEntitlement(second.second, "member")
+        val article = story(second.second)
+        val firstId = audioResponse(call(first.first, audioPath, prepareAudioCommand(first.first, article)), 202)["preparationId"].asText()
+        val secondId = audioResponse(call(second.first, audioPath, prepareAudioCommand(second.first, article)), 202)["preparationId"].asText()
+        val resource = sql.queryForObject("SELECT resource_id FROM app.audio_preparation WHERE id=?", UUID::class.java, UUID.fromString(secondId))!!
+        sql.update("UPDATE app.subscription SET normalized_state='revoked' WHERE id IN (?,?)", firstSubscription, secondSubscription)
+        audioWorker()
+        assertEquals(0, audioFixture.starts.get())
+        assertEquals(0, sql.queryForObject("SELECT attempts FROM app.audio_resource WHERE id=?", Int::class.java, resource))
+        sql.update("UPDATE app.subscription SET normalized_state='active' WHERE id=?", secondSubscription)
+        audioAdvance(300)
+        audioWorker()
+        audioWorker()
+        assertEquals(1, audioFixture.starts.get())
+        val expiresAt = context.getBean(ReadingMembershipClock::class.java).instant().plusSeconds(180)
+        assertEquals("ready", body(call(second.first, "$audioPath/$secondId", signed = token(second.first, expiresAt = expiresAt)))["status"].asText())
+        error(call(first.first, "$audioPath/$firstId", signed = token(first.first, expiresAt = expiresAt)), 403, "MEMBERSHIP_REQUIRED")
+        assertEquals(1, audioFixture.signs.get())
+    }
+
+    /** 음원과 기존 사진 버킷이 충돌하면 음원 준비만 사용 불가 상태로 유지한다. */
+    @Test
+    fun audioPreparationDisablesAudioWhenBucketCollidesWithPhotos() = withAudioFixture {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val article = story(owner.second)
+        context.close()
+        launchAudio("1", audioBucket = "private-final")
+        assertTrue(context.getBean(LocalPhotoStorage::class.java).configured)
+        assertFalse(context.getBean(PrivateAudioStorage::class.java).audioConfigured)
+        assertEquals("member", body(call(owner.first, "/v1/me/membership"))["tier"].asText())
+        error(call(owner.first, audioPath, prepareAudioCommand(owner.first, article)), 503, "VOICE_NOT_CONFIGURED")
+        assertEquals(0, count("app.audio_preparation", "user_id", owner.second))
+        assertEquals(0, audioFixture.starts.get())
+    }
+
+    /** 검증된 합성 설정은 해당 시험 컨텍스트에만 등록한다. */
+    private fun withAudioFixture(run: () -> Unit) {
+        context.close()
+        audioFixture.reset()
+        launchAudio("1")
+        audioFixture.now = { context.getBean(ReadingMembershipClock::class.java).instant() }
+        try {
+            run()
+        } finally {
+            context.close()
+            sql.update("UPDATE app.audio_resource SET next_attempt_at=NULL WHERE next_attempt_at IS NOT NULL")
+            audioFixture.reset()
+            launch()
+        }
+    }
+
+    /** 동일한 공급자 음성에 다른 배포 버전을 붙여 재사용 경계를 검증한다. */
+    private fun launchAudio(version: String, audioBucket: String = "private-audio") = launch(
+        voiceProperties = mapOf(
+            "app.test-audio.origin" to audioFixture.origin,
+            "app.media.ffmpeg-path" to testFfmpeg(),
+            "app.storage-signing.origin" to audioFixture.origin,
+            "app.storage-signing.api-key" to "sb_secret_synthetic",
+            "app.storage-signing.audio-bucket" to audioBucket,
+            "app.media.voice-bindings[0].voice-id" to "emma",
+            "app.media.voice-bindings[0].binding-id" to "synthetic-audio",
+            "app.media.voice-bindings[0].binding-version" to version,
+            "app.media.voice-bindings[0].supported-languages[0]" to "ko",
+        ),
+    )
+
+    /** 명시한 두 번째 시각을 실제 DB와 같은 테스트 시계에서 재현한다. */
+    private fun audioAdvance(seconds: Long) {
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        clock.fixed.set(clock.instant().plusSeconds(seconds).truncatedTo(ChronoUnit.MILLIS).plusNanos(700000))
+    }
+
+    /** 스케줄러 대신 동일한 제품 worker 회차를 결정적으로 실행한다. */
+    private fun audioWorker() = context.getBean(AudioWorker::class.java).runOne()
+
+    /** 기존 원본의 참조 본문 타입으로 합성할 텍스트를 만든다. */
+    private fun referenceAudio(text: String): String = mapper.writeValueAsString(mapOf("blocks" to listOf(mapOf("kind" to "text", "text" to text, "bold" to false, "highlight" to null))))
+
+    /** MED-001의 실제 카탈로그 버전으로 음원 준비 요청을 만든다. */
+    private fun prepareAudioCommand(subject: UUID, story: Pair<UUID, UUID>): String {
+        val version = body(call(subject, voicePath))["catalogVersion"].asText()
+        return """{"operationId":"${UUID.randomUUID()}","storyId":"${story.first}","contentVersion":"cv1:${story.second}:body","voiceId":"emma","voiceCatalogVersion":"$version"}"""
+    }
+
+    /** 준비 응답의 HTTP 상태와 개인 캐시 정책을 검증한다. */
+    private fun audioResponse(response: HttpResponse<String>, status: Int): JsonNode {
+        assertEquals(status, response.statusCode(), response.body())
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        assertTrue(UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow()).version() > 0)
+        return mapper.readTree(response.body())
+    }
+
     /** 전체 음성의 순서와 기본값을 보존하고 원시 입력 및 공통 인증 경계를 적용한다. */
     @Test
     fun audioVoicesSearchUsesOrderedLiteralDisplayFields() {
@@ -3847,6 +4398,7 @@ class ReadingApiIntegrationTest {
     private val client = HttpClient.newHttpClient()
     private val mapper = ObjectMapper()
     private val storeFixture = PurchaseStoreFixture(mapper)
+    private val audioFixture = AudioHttpFixture(mapper)
     private val users = ConcurrentHashMap<String, Pair<Int, String>>()
     private val providerContentTypes = ConcurrentHashMap<String, String>()
     private val redirectedRequests = java.util.concurrent.atomic.AtomicInteger()
@@ -3900,6 +4452,7 @@ class ReadingApiIntegrationTest {
         authServer.start()
         try {
             storeFixture.start(workers)
+            audioFixture.start(workers)
             db = IsolatedDatabase()
             db.install()
             sql = JdbcTemplate(db.runtime)
@@ -3918,6 +4471,7 @@ class ReadingApiIntegrationTest {
         } finally {
             if (::context.isInitialized) context.close()
             storeFixture.close()
+            audioFixture.close()
             authServer.stop(0)
             workers.shutdownNow()
             workers.awaitTermination(5, TimeUnit.SECONDS)
@@ -4555,9 +5109,10 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(98, mappings.size)
-        assertEquals(98, mappings.toSet().size)
+        assertEquals(100, mappings.size)
+        assertEquals(100, mappings.toSet().size)
         assertTrue(mappings.contains("GET" to voicePath))
+        assertTrue(mappings.containsAll(listOf("POST" to audioPath, "GET" to "$audioPath/{preparationId}")))
         assertTrue(mappings.containsAll(listOf("POST" to appleEvents, "POST" to googleEvents)))
         assertTrue(mappings.contains("POST" to purchasePath))
         assertTrue(mappings.containsAll(listOf("POST" to reconcilePath, "GET" to "$reconcilePath/{reconciliationId}")))
@@ -4650,7 +5205,7 @@ class ReadingApiIntegrationTest {
     /** 동일 격리 DB에 서버 표시 설정만 바꾸어 제품 HTTP 분기를 시험한다. */
     private fun launch(withFriendKeys: Boolean = true, origin: String? = "https://share.example.test", issuingKey: String = "test", allowedOrigin: String? = null, membershipAppleApp: String? = "synthetic.app", voiceProperties: Map<String, String> = emptyMap()) {
         val properties = db.runtimeProperties()
-        context = SpringApplicationBuilder(ReadingTestApplication::class.java, ReadingMembershipTimeConfiguration::class.java).profiles("test").properties(
+        context = SpringApplicationBuilder(ReadingTestApplication::class.java, ReadingMembershipTimeConfiguration::class.java, ReadingAudioTestConfiguration::class.java).profiles("test").properties(
             mapOf(
                 "server.port" to "0", "server.address" to "127.0.0.1", "spring.main.banner-mode" to "off",
                 "app.database.url" to properties.url, "app.database.username" to properties.username, "app.database.password" to properties.password,
@@ -4674,7 +5229,7 @@ class ReadingApiIntegrationTest {
         assertEquals(port, protocol.localPort)
         assertEquals("0", context.environment.getProperty("server.port"))
         assertEquals("127.0.0.1", context.environment.getProperty("server.address"))
-        println("Reading fixture endpoints: Spring=127.0.0.1:$port Auth/JWKS=127.0.0.1:${authServer.address.port} Store=127.0.0.1:${storeFixture.port}")
+        println("Reading fixture endpoints: Spring=127.0.0.1:$port Auth/JWKS=127.0.0.1:${authServer.address.port} Store=127.0.0.1:${storeFixture.port} Audio=${audioFixture.origin}")
     }
 
     /** 실제 HTTP 표본 전체를 기존 OpenAPI와 검사하고 의도적 반례도 거절되는지 확인한다. */
@@ -4700,8 +5255,8 @@ class ReadingApiIntegrationTest {
     }
 
     /** 검증된 세션·역할을 포함하는 시험 서명을 만들며 원문은 출력하지 않는다. */
-    private fun token(subject: UUID, kind: String = "valid", session: UUID = sessions.computeIfAbsent(subject) { UUID.randomUUID() }): String {
-        val claims = JWTClaimsSet.Builder().subject(subject.toString()).issuer(issuer).audience("authenticated").expirationTime(Date.from(Instant.now().plusSeconds(180))).claim(
+    private fun token(subject: UUID, kind: String = "valid", session: UUID = sessions.computeIfAbsent(subject) { UUID.randomUUID() }, expiresAt: Instant = Instant.now().plusSeconds(180)): String {
+        val claims = JWTClaimsSet.Builder().subject(subject.toString()).issuer(issuer).audience("authenticated").expirationTime(Date.from(expiresAt)).claim(
             "session_id",
             if (kind == "missingSession") {
                 null
@@ -4722,7 +5277,7 @@ class ReadingApiIntegrationTest {
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
         val method = if (input == null) {
             "GET"
-        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath) || path.startsWith("$purchasePath/") || path.startsWith("/v1/provider-events/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath, audioPath) || path.startsWith("$purchasePath/") || path.startsWith("/v1/provider-events/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
             "POST"
         } else {
             "PUT"
@@ -4735,6 +5290,7 @@ class ReadingApiIntegrationTest {
                     path.startsWith("$purchasePath/") && path.substringBefore('?').endsWith("/verification") -> "$purchasePath/{purchaseOperationId}/verification"
                     path.startsWith("$purchasePath/") -> "$purchasePath/{purchaseOperationId}"
                     path.startsWith("$reconcilePath/") -> "$reconcilePath/{reconciliationId}"
+                    path.startsWith("$audioPath/") -> "$audioPath/{preparationId}"
                     path.endsWith("/friend-links") -> "/v1/stories/{storyId}/friend-links"
                     path.substringBefore('?').endsWith("/related-stories") -> "/v1/stories/{storyId}/related-stories"
                     path.contains("/explanations/") -> "/v1/stories/{storyId}/explanations/{level}"

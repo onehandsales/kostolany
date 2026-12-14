@@ -6,6 +6,7 @@ import com.kostolany.server.community.application.Relationships
 import com.kostolany.server.content.application.PublishedCardSource
 import com.kostolany.server.content.application.PublishedContent
 import com.kostolany.server.content.application.PublishedContents
+import com.kostolany.server.content.application.StoryReferences
 import com.kostolany.server.content.application.selectionDocument
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
@@ -23,7 +24,46 @@ interface FriendLinkVerification {
 
 /** 읽기 유스케이스가 각 모듈 공개 query를 같은 snapshot에서 조율한다. */
 @Service
-class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinkVerification, private val presentation: ReadingPresentation) {
+class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinkVerification, private val presentation: ReadingPresentation, private val references: StoryReferences) {
+    /** 음원 준비와 전달에도 현재 본문과 동일한 공개·차단 규칙을 적용한다. */
+    fun audioRevision(actor: UUID, id: UUID, lock: Boolean = false): UUID {
+        if (lock && references.find(id, true) == null) throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
+        val story = currentCard(id, null)
+        checkAccess(story.authorId, story.visibility, relationships.blocked(actor))
+        return story.revisionId
+    }
+
+    /** 확인한 불변 표현에서 음성으로 읽을 제목과 텍스트만 순서대로 꺼낸다. */
+    fun audioText(id: UUID, revision: UUID, representation: String): String? {
+        val story = contents.read(setOf(id))[id]?.takeIf { it.revisionId == revision } ?: return null
+        val body = presentation.body(story)
+        val parts = when {
+            representation != "body" -> {
+                if (story.kind != "leveled") return null
+                val explanation = contents.explanation(revision, representation) ?: return null
+                explanation.paragraphs + listOf(explanation.example).filter { it.isNotEmpty() }
+            }
+            story.kind == "written" -> {
+                val document = body["document"]
+                val kinds = document["blocks"]
+                listOf(
+                    document["body"].textValue().split('\n').mapIndexedNotNull { index, line ->
+                        when {
+                            line == "\uFFFC" -> null
+                            kinds[index].textValue() == "divider" -> ""
+                            kinds[index].textValue() == "bullet" -> line.removePrefix("• ")
+                            kinds[index].textValue() == "numbered" -> line.replaceFirst(Regex("^[0-9]+\\. "), "")
+                            else -> line
+                        }
+                    }.joinToString("\n"),
+                )
+            }
+            story.kind == "reference" -> body["blocks"].filter { it["kind"].textValue() == "text" }.map { it["text"].textValue() }
+            else -> (body["facts"] + body["interpretation"]).map { it.textValue() }
+        }
+        return (listOf(story.title) + parts).joinToString("\n\n")
+    }
+
     /** 본문·표시·지원 수준을 한 읽기 거래에서 확정하며 어떠한 방문도 기록하지 않는다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun story(subject: UUID?, id: UUID, friend: String?): StoryRead {

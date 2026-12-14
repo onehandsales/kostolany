@@ -83,11 +83,18 @@ class MembershipReads(
 
     /** 호출자와 같은 읽기 거래에서 정해진 시각의 듣기 혜택만 확인한다. */
     @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
-    fun requireAudioBenefit(actor: UUID, asOf: Instant) {
-        if (!hasAudioBenefit(facts(actor, asOf))) {
-            throw ApiFailure(HttpStatus.FORBIDDEN, "MEMBERSHIP_REQUIRED", "글을 들으려면 멤버십이 필요해요.")
-        }
+    fun requireAudioBenefit(actor: UUID, asOf: Instant, lock: Boolean = false): Instant {
+        if (lock) repository.lockAudioAccount(actor)
+        return audioBenefit(actor, asOf)
+            ?: throw ApiFailure(HttpStatus.FORBIDDEN, "MEMBERSHIP_REQUIRED", "글을 들으려면 멤버십이 필요해요.")
     }
+
+    /** 공유 작업은 자격을 잃은 신청자를 건너뛰고 다른 신청자의 자격을 확인할 수 있다. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    fun audioBenefitUntil(actor: UUID, asOf: Instant): Instant? = audioBenefit(actor, asOf)
+
+    /** 각 스토어의 검증된 현재 구간 중 가장 늦게 끝나는 듣기 자격을 선택한다. */
+    private fun audioBenefit(actor: UUID, asOf: Instant): Instant? = facts(actor, asOf).active.maxOfOrNull { it.period.end }
 
     /** 하나의 읽기 시점에서 현재 권한과 과거 확정 거래 및 검증된 예약을 조합한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

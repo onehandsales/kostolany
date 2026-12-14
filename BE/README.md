@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른여덟 번째 묶음 — 2026-12-14.** [MED-002·003 음원 준비와 재생 권한](../TODO/BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-20261214)에 불변 본문·매핑 결속, 작업 임대, 합성 응답 유실 복구와 파일 검증·서명 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-precommit-20261214)에 조각 경로 결속, 자동 확인 예산, 버킷 설정 격리와 공유 음원 신청자별 자격을 기록한다. FFmpeg 실행 파일, 비공개 음원 버킷과 실제 TTS 어댑터는 검증한 배포 구성에서 연결한다.
+
 **서비스7 서른일곱 번째 묶음 — 2026-12-14.** [MED-001 듣기 음성 후보 조회](../TODO/BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-20261214)에 QRY-03의 현재 듣기 자격, 고정 사전의 검색·버전 및 실제 음성 매핑 인계를 기록한다. 검증된 배포 매핑은 `app.media.voice-bindings`로 주입한다. 미설정 배포는 15개 논리 음성을 `unconfigured`로 표시한다. [커밋 전 재검토](../TODO/BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-precommit-20261214)에 환경 변수 치환 실패와 계정별 호출 제한 검증을 기록한다.
 
 **서비스7 서른여섯 번째 묶음 — 2026-12-14.** [MEM-008·009 공급자 통지 수신과 현재 자격 재검증](../TODO/BACKEND_MEMBERSHIP_PROVIDER_EVENTS_RESULT.md#membership-provider-events-20261214)에 별도 인증·커밋 후 ACK·검증 거래·재처리·실제 스토어 설정 인계를 기록한다. [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_PROVIDER_EVENTS_RESULT.md#membership-provider-events-precommit-20261214)에 결제 취소·수신 세대·미디어 유형 보완 근거를 기록한다.

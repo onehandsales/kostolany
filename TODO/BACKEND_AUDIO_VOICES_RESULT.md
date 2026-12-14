@@ -62,6 +62,7 @@ JDBC 쓰기와 배치는 0회였고 계정·구독·검증 거래·음원 행 �
 
 - FE 연결에서 계정 전환, 검색 세대 변경, 취소·닫기 이후 도착한 응답을 폐기한다. 설정 미완료 음성에는 안내를 표시하고 이전 확정 선택과 재생 위치를 유지한다. MED-002는 조회한 `voiceId`와 `voiceCatalogVersion`을 받는다. 속도와 현재 위치는 기존 기기 상태로 유지한다.
 - MED-002·003은 불변 `contentVersion`과 현재 글 접근·듣기 자격을 재검사하고, AUD-01~03의 세대·권한·출력 검증을 적용한다. 합성 접수 응답을 잃은 뒤 유료 작업을 자동 재전송하지 않도록 실제 작업·출력 ID 복구 정책을 검증한다. 긴 본문을 전부 합성하는 분할·순서와 확인된 음성/발화 언어 매핑, 실제 TTS 및 Storage 전달, FE·기기 테스트가 남는다. 공급자 매핑과 긴 본문의 선행 조건은 [MM-P01](../AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)에 남긴다.
+- 후속 MED-002·003은 현재 자격과 음성 매핑을 이어 받아 접수·분할·응답 유실 복구·서명 경계에 연결했다. [음원 준비와 재생 권한 검증](BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-20261214)
 - 조건부 9행·6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03 및 서비스8~10 미착수 판정을 유지한다. [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md)
 
 <a id="audio-voices-precommit-20261214"></a>

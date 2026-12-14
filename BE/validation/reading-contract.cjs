@@ -117,7 +117,7 @@ for (const id of ['API-MEM-008', 'API-MEM-009']) {
   if (id === 'API-MEM-008') reject(receipt, value => { delete value.signedPayload; }, true);
   else reject(receipt, value => { value.message.data = '#invalid'; }, true);
 }
-const voices = successful('API-MED-001', value => value.items.some(item => item.availability === 'unconfigured'));
+const voices = successful('API-MED-001', value => value.items[0]?.availability === 'unconfigured');
 const readyVoice = successful('API-MED-001', value => value.items[0]?.availability === 'ready');
 if (!successful('API-MED-001', value => value.items.length === 0)) throw new Error('Missing empty voice search');
 reject(voices, value => { delete value.defaultVoiceId; });
@@ -127,4 +127,12 @@ reject(voices, value => { value.items[0].bindingVersion = 'synthetic'; });
 reject(readyVoice, value => { value.items[0].bindingVersion = null; });
 reject(readyVoice, value => { value.items[0].supportedLanguages = [42]; });
 reject(readyVoice, value => { value.items[0].providerVoiceId = 'synthetic'; });
+const preparingAudio = successful('API-MED-002', value => value.status === 'preparing', 202);
+const readyAudio = successful('API-MED-003', value => value.status === 'ready');
+const unknownAudio = successful('API-MED-003', value => value.status === 'unknown');
+reject(preparingAudio, value => { delete value.preparationId; });
+reject(preparingAudio, value => { value.storageKey = 'synthetic'; }, true);
+reject(readyAudio, value => { value.resource = null; });
+reject(readyAudio, value => { value.resource.generation = 0; });
+reject(unknownAudio, value => { value.resource = readyAudio.response.resource; });
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

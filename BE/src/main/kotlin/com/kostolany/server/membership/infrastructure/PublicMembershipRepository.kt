@@ -19,6 +19,11 @@ import java.util.UUID
 @Repository
 class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val settings: MembershipStoreProperties) {
 
+    /** 음원 준비를 멤버십 원본 갱신과 같은 계정 잠금 순서에서 직렬화한다. */
+    internal fun lockAudioAccount(actor: UUID) {
+        jdbc.queryForList("SELECT user_id FROM app.membership_account WHERE user_id=? FOR NO KEY UPDATE", UUID::class.java, actor)
+    }
+
     /** 현재 진입이 가능한 판매 매핑만 고정된 플랜 순으로 읽는다. */
     internal fun offers(provider: String, appIdentifier: String): List<SaleMapping> = jdbc.query(
         """

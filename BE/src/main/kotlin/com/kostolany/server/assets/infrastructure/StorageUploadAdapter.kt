@@ -11,7 +11,9 @@ import com.kostolany.server.assets.application.FinalPhoto
 import com.kostolany.server.assets.application.LOCAL_PHOTO_BYTES
 import com.kostolany.server.assets.application.LocalPhotoFailure
 import com.kostolany.server.assets.application.LocalPhotoStorage
+import com.kostolany.server.assets.application.PRIVATE_AUDIO_BYTES
 import com.kostolany.server.assets.application.PhotoObject
+import com.kostolany.server.assets.application.PrivateAudioStorage
 import com.kostolany.server.assets.application.StorageUploadSigner
 import com.kostolany.server.assets.application.assetReadProviderFailure
 import com.kostolany.server.assets.application.preparationProviderFailure
@@ -41,18 +43,20 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** 준비 서버에만 주입하는 Storage 프로젝트 위치와 발급 자격을 보관한다. */
 @ConfigurationProperties("app.storage-signing", ignoreUnknownFields = false)
-class StorageSigningProperties(val origin: String = "", val apiKey: String = "", val bucket: String = "private-staging", val finalBucket: String = "private-final")
+class StorageSigningProperties(val origin: String = "", val apiKey: String = "", val bucket: String = "private-staging", val finalBucket: String = "private-final", val audioBucket: String = "private-audio")
 
 /** 고정 Storage 경로의 서명과 검증 worker의 파일 읽기 및 쓰기를 수행한다. */
 @Component
 internal class StorageUploadAdapter(private val settings: StorageSigningProperties, environment: Environment, private val clock: Clock) :
     StorageUploadSigner,
     AssetReadSigner,
-    LocalPhotoStorage {
+    LocalPhotoStorage,
+    PrivateAudioStorage {
     private val origin = settings.origin.takeIf(String::isNotEmpty)?.let { runCatching { URI(it) }.getOrNull() }
     private val bucketName = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
     private val stagingPath = Regex("staging/[0-9a-f-]{36}/source")
     private val finalPath = Regex("final/[0-9a-f-]{36}/1/[0-9a-f]{64}\\.(jpg|png|webp)")
+    private val audioPath = Regex("audio/[0-9a-f-]{36}/[1-9][0-9]{0,15}/(part-[0-9]{1,4}|[0-9a-f]{64})\\.mp3")
     private val legacyKey = Regex("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
     private val secretKey = Regex("sb_secret_[A-Za-z0-9_-]+")
     private val opaqueToken = Regex("[A-Za-z0-9_.-]{1,8192}")
@@ -63,6 +67,7 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
     override val bucket: String = settings.bucket
     override val finalBucket: String = settings.finalBucket
     override val configured: Boolean = origin != null && settings.apiKey.isNotEmpty()
+    override val audioConfigured: Boolean = configured && bucketName.matches(settings.audioBucket) && settings.audioBucket !in setOf(bucket, finalBucket)
 
     /** 프로젝트 원점과 테스트용 loopback만 허용하고 설정 오류에 원문을 포함하지 않는다. */
     init {
@@ -71,6 +76,63 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
         require(bucketName.matches(finalBucket)) { "app.storage-signing.final-bucket invalid" }
         require(settings.apiKey.isEmpty() || (settings.apiKey.length <= 4096 && (secretKey.matches(settings.apiKey) || legacyKey.matches(settings.apiKey)))) { "app.storage-signing.api-key invalid" }
     }
+
+    /** 검증하거나 복구할 서버 예약 음원만 비공개 버킷에서 가져온다. */
+    override fun audioBytes(path: String): ByteArray? {
+        val name = audioName(path)
+        val response = exchange(objectRequest("/object/authenticated/$name").GET().build(), maxRead = PRIVATE_AUDIO_BYTES)
+        if (response.statusCode() == 200) return response.body()
+        if (missingAudio(response)) return null
+        assetReadProviderFailure()
+    }
+
+    /** 음원 쓰기는 공개 URL 없이 예약 객체 하나에만 수행한다. */
+    override fun createAudio(path: String, bytes: ByteArray): Boolean {
+        val name = audioName(path)
+        check(bytes.size in 1..PRIVATE_AUDIO_BYTES)
+        val response = exchange(
+            objectRequest("/object/$name").header("Content-Type", "audio/mpeg").header("x-upsert", "false")
+                .POST(HttpRequest.BodyPublishers.ofByteArray(bytes)).build(),
+        )
+        if (response.statusCode() in setOf(200, 201)) return true
+        if (response.statusCode() == 409 || objectError(response) in setOf("Duplicate", "ResourceAlreadyExists", "KeyAlreadyExists")) return false
+        assetReadProviderFailure()
+    }
+
+    /** 공급자 토큰의 실제 만료 시각도 접근 및 보호 기한 이내인지 확인한다. */
+    override fun signAudio(path: String, deadline: Instant): AssetReadCapability? {
+        if (!Regex("[0-9a-f]{64}\\.mp3").matches(path.substringAfterLast('/'))) assetReadProviderFailure()
+        val name = audioName(path)
+        val started = clock.instant()
+        val ttl = minOf(readTtl, Duration.between(started, deadline).seconds)
+        if (ttl < 1) return null
+        val relative = "/object/sign/$name"
+        val response = exchange(
+            objectRequest(relative).header("Content-Type", "application/json").header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":$ttl}")).build(),
+        )
+        if (missingAudio(response)) return null
+        if (response.statusCode() != 200 || !json(response.headers().firstValue("Content-Type").orElse(""))) assetReadProviderFailure()
+        val address = try {
+            mapper.readTree(response.body())?.path("signedURL")?.textValue() ?: assetReadProviderFailure()
+        } catch (_: JacksonException) {
+            assetReadProviderFailure()
+        }
+        val token = signedToken(address, relative) { assetReadProviderFailure() }
+        val url = "https://${checkNotNull(origin).rawAuthority}/storage/v1$relative?token=$token"
+        val expiry = readExpiry(token, name, started, ttl, deadline)
+        if (url.length > 4096) assetReadProviderFailure()
+        return AssetReadCapability("signed", url, expiry)
+    }
+
+    /** 클라이언트나 외부 응답이 지정한 임의 객체 위치를 허용하지 않는다. */
+    private fun audioName(path: String): String {
+        if (!audioConfigured || !audioPath.matches(path)) assetReadProviderFailure()
+        return "${settings.audioBucket}/$path"
+    }
+
+    /** 객체 부재와 권한·설정·일시 장애를 분리한다. */
+    private fun missingAudio(response: HttpResponse<ByteArray>): Boolean = response.statusCode() in setOf(400, 404) && objectError(response) in setOf("NoSuchKey", "NotFound", "404")
 
     /** 읽기 권한을 보관된 final 객체 한 개와 최대 60초에 결속한다. */
     override fun signRead(target: PhotoObject): AssetReadCapability {
@@ -99,7 +161,7 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
     }
 
     /** 공급자가 발행한 읽기 JWT의 범위와 수명을 검사하며 실제 서명 검증은 Storage가 담당한다. */
-    private fun readExpiry(token: String, objectName: String, started: Instant): Instant {
+    private fun readExpiry(token: String, objectName: String, started: Instant, ttl: Long = readTtl, deadline: Instant? = null): Instant {
         if (!legacyKey.matches(token)) assetReadProviderFailure()
         val parts = token.split('.')
         val algorithm = readTokenObject(parts[0]).path("alg").textValue()
@@ -110,12 +172,13 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
         val now = clock.instant()
         if (!issued.isIntegralNumber || !issued.canConvertToLong() || !expiry.isIntegralNumber || !expiry.canConvertToLong()) assetReadProviderFailure()
         val end = expiry.longValue()
-        if (end !in (now.epochSecond + 1)..(now.epochSecond + readTtl) || issued.longValue() !in (end - readTtl)..now.epochSecond ||
+        if (end !in (now.epochSecond + 1)..(now.epochSecond + ttl) || issued.longValue() !in (end - ttl)..now.epochSecond ||
+            (deadline != null && Instant.ofEpochSecond(end) > deadline) ||
             payload.path("url").textValue() != objectName || (payload.has("scope") && payload.path("scope").textValue() != "download") || payload.has("upsert") || payload.has("role") || payload.has("owner")
         ) {
             assetReadProviderFailure()
         }
-        return minOf(Instant.ofEpochSecond(end), started.plusSeconds(readTtl))
+        return minOf(Instant.ofEpochSecond(end), started.plusSeconds(ttl))
     }
 
     /** 공급자 토큰의 헤더와 본문을 중복 없는 JSON 객체로 읽는다. */
@@ -163,12 +226,12 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
     }
 
     /** 헤더와 전체 본문에 같은 상한을 적용하고 외부 실패 원문을 폐기한다. */
-    private fun exchange(request: HttpRequest, staging: Boolean = false): HttpResponse<ByteArray> {
+    private fun exchange(request: HttpRequest, staging: Boolean = false, maxRead: Int = LOCAL_PHOTO_BYTES): HttpResponse<ByteArray> {
         val reading = request.method() == "GET"
         val status = AtomicInteger()
         val future = client.sendAsync(request) { info ->
             status.set(info.statusCode())
-            LimitedHttpBody(if (reading && info.statusCode() == 200) LOCAL_PHOTO_BYTES else 32768)
+            LimitedHttpBody(if (reading && info.statusCode() == 200) maxRead else 32768)
         }
         return try {
             future.get(10, TimeUnit.SECONDS)
