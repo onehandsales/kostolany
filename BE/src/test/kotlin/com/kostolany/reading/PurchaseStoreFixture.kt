@@ -136,6 +136,25 @@ internal class PurchaseStoreFixture(private val mapper: ObjectMapper) : AutoClos
         if (untrusted) unrelated else certificates,
     )
 
+    /** Apple V2 통지 envelope와 내부 거래를 각각 합성 체인으로 검증 가능하게 서명한다. */
+    fun appleNotification(
+        id: UUID,
+        type: String,
+        signed: String? = null,
+        app: String = "synthetic.app",
+        environment: String = "Production",
+        untrusted: Boolean = false,
+    ): String = sign(
+        mapOf(
+            "notificationUUID" to id,
+            "notificationType" to type,
+            "version" to "2.0",
+            "signedDate" to Instant.now().toEpochMilli(),
+            "data" to mapOf("bundleId" to app, "appAppleId" to 4321, "environment" to environment, "signedTransactionInfo" to signed),
+        ),
+        if (untrusted) unrelated else certificates,
+    )
+
     /** 서버의 현재 구독 조회 내용과 서명된 거래를 명시적으로 연결한다. */
     fun appleStatus(original: String, signed: String, status: Int = 1) {
         responses["apple/$original"] = { exchange ->

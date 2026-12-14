@@ -15,6 +15,7 @@ import com.nimbusds.jose.JWSHeader
 import com.nimbusds.jose.crypto.RSASSASigner
 import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
+import org.springframework.core.env.Environment
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
@@ -22,7 +23,7 @@ import java.util.Date
 
 /** Google subscriptionsv2 응답의 현재 구독과 실제 확인된 주문을 변환한다. */
 @Component
-internal class GooglePurchaseVerifier(private val config: VerificationProperties, private val http: StoreProviderHttp, private val clock: Clock) :
+internal class GooglePurchaseVerifier(private val config: VerificationProperties, private val http: StoreProviderHttp, private val clock: Clock, private val environment: Environment) :
     StorePurchaseVerifier,
     StoreAcknowledgements {
     override val provider = "google"
@@ -33,6 +34,15 @@ internal class GooglePurchaseVerifier(private val config: VerificationProperties
 
     /** 고정 앱의 공급자 조회에서 본 환경·구매자·토큰 연결을 사용한다. */
     override fun verify(scope: StoreScope, evidence: StoreEvidence): VerifiedStorePurchase = decode(scope, evidence.value, read(scope, evidence.value))
+
+    /** RTDN의 환경은 동일한 인증 조회의 testPurchase에서만 결정한다. */
+    fun verifyNotification(app: String, key: String): Pair<StoreScope, VerifiedStorePurchase> {
+        val response = read(StoreScope(provider, "production", app), key)
+        val test = response.get("testPurchase")
+        if (test != null && !test.isObject) malformed()
+        val scope = StoreScope(provider, if (test == null) "production" else "sandbox", app)
+        return scope to decode(scope, key, response)
+    }
 
     /** 확정된 토큰의 현재 acknowledge 상태와 상품을 검사한 뒤에만 단일 호출한다. */
     override fun acknowledge(scope: StoreScope, key: String, plan: String, buyer: String, maySend: () -> Boolean) {
@@ -128,14 +138,14 @@ internal class GooglePurchaseVerifier(private val config: VerificationProperties
     }
 
     /** 운영 원점은 고정하고 격리 시험 대역은 숫자 루프백으로 제한한다. */
-    private fun origin(): String = config.googleLocalOrigin?.let(::localStoreOrigin) ?: "https://androidpublisher.googleapis.com"
+    private fun origin(): String = config.googleLocalOrigin?.let { localStoreOrigin(it, environment) } ?: "https://androidpublisher.googleapis.com"
 
     /** 서비스 계정 OAuth만 사용하며 유효 기간 안에서 짧게 발급 결과를 재사용한다. */
     @Synchronized
     private fun bearer(): String {
         val now = clock.instant()
         authorization?.takeIf { it.expires > now.plusSeconds(30) }?.let { return it.token }
-        val oauthOrigin = config.googleLocalOrigin?.let(::localStoreOrigin) ?: "https://oauth2.googleapis.com"
+        val oauthOrigin = config.googleLocalOrigin?.let { localStoreOrigin(it, environment) } ?: "https://oauth2.googleapis.com"
         val jwt = try {
             val signer = RSASSASigner(decodeStoreKey("RSA", requireNotNull(config.googlePrivateKey)))
             SignedJWT(

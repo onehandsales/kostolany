@@ -2,9 +2,12 @@ package com.kostolany.reading
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.server.membership.application.MembershipProviderEventWorker
 import com.kostolany.server.membership.application.MembershipReconciliationWorker
 import com.kostolany.server.membership.application.PurchaseVerificationWorker
+import com.kostolany.server.membership.infrastructure.ProviderEventRepository
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
 import com.nimbusds.jose.crypto.RSASSASigner
@@ -39,6 +42,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.Base64
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -50,7 +54,660 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    private val appleEvents = "/v1/provider-events/apple/subscriptions"
+    private val googleEvents = "/v1/provider-events/google/subscriptions"
+    private val pushAudience = "https://events.example.test/google"
+    private val pushAccount = "test-push@example.test"
+    private val pushSubscription = "projects/test/subscriptions/test-push"
     private val reconcilePath = "/v1/me/membership-reconciliations"
+
+    /** 운영 Google과 동일한 토큰 클레임을 합성하여 제품 검증기를 사용한다. */
+    private fun pushToken(audience: String = pushAudience, email: String = pushAccount, verified: Boolean = true, seconds: Long = 180): String {
+        val claims = JWTClaimsSet.Builder().issuer("https://accounts.google.com").audience(audience).subject("synthetic-push")
+            .expirationTime(Date.from(Instant.now().plusSeconds(seconds))).claim("email", email).claim("email_verified", verified).build()
+        return SignedJWT(JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.keyID).build(), claims).apply { sign(RSASSASigner(key)) }.serialize()
+    }
+
+    /** 실제 Pub/Sub wrapper와 구독 통지의 합성 전달 식별자를 생성한다. */
+    private fun pushInput(id: String, purchase: String = "synthetic-store-proof", type: Int = 2, subscription: String = pushSubscription, app: String = "synthetic.google"): String = pushEnvelope(id, """{"version":"1.0","packageName":"$app","eventTimeMillis":"${Instant.now().toEpochMilli()}","subscriptionNotification":{"version":"1.0","notificationType":$type,"purchaseToken":"$purchase"}}""", subscription)
+
+    /** Pub/Sub과 같은 표준 base64를 사용하고 인증값은 요청에만 보존한다. */
+    private fun pushEnvelope(id: String, data: String, subscription: String = pushSubscription): String = """{"message":{"messageId":"$id","data":"${Base64.getEncoder().encodeToString(data.encodeToByteArray())}","attributes":{"new":"value"}},"subscription":"$subscription"}"""
+
+    /** 수신 성공은 정확한 ACK와 요청 식별자 및 캐시 차단을 포함한다. */
+    private fun expectProviderAck(response: HttpResponse<String>) {
+        assertEquals(200, response.statusCode(), response.body())
+        assertEquals("""{"received":true}""", response.body())
+        assertTrue(response.headers().firstValue("X-Request-Id").isPresent)
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+    }
+
+    /** 영속 사건에는 전송 지문·시각과 별도로 공급자 검증 상태가 남는다. */
+    private fun inboxRow(id: String) = sql.queryForMap(
+        """SELECT id,user_id,subscription_id,requested_generation,environment,state,last_error_code,next_attempt_at,attempts,
+            payload_ciphertext IS NOT NULL AS retained,encode(payload_digest,'hex') AS digest
+            FROM app.provider_event WHERE provider_event_id=?
+        """.trimIndent(),
+        id,
+    )
+
+    /** Apple의 기본 신뢰 검사와 Google의 별도 push 신뢰 경계를 실제 HTTP로 검증한다. */
+    @Test
+    fun providerAuthenticatesReceiptsAndSeparatesEnvelopeErrors() {
+        val before = sql.queryForObject("SELECT count(*) FROM app.provider_event", Int::class.java)!!
+        val id = UUID.randomUUID()
+        val appSubject = UUID.randomUUID()
+        error(call(appSubject, appleEvents, "{}", ""), 400, "PROVIDER_PAYLOAD_INVALID")
+        error(call(appSubject, appleEvents, """{"signedPayload":"bad"}""", ""), 400, "PROVIDER_PAYLOAD_INVALID")
+        val original = storeFixture.appleNotification(id, "TEST")
+        val signature = original.substringAfterLast('.')
+        val first = if (signature.first() == 'A') 'B' else 'A'
+        val tampered = original.substringBeforeLast('.') + "." + first + signature.drop(1)
+        for (signed in listOf(
+            tampered,
+            storeFixture.appleNotification(id, "TEST", untrusted = true),
+            storeFixture.appleNotification(id, "TEST", app = "foreign.app"),
+            storeFixture.appleNotification(id, "TEST", environment = "Sandbox"),
+        )) {
+            error(call(appSubject, appleEvents, mapper.writeValueAsString(mapOf("signedPayload" to signed)), ""), 403, "PROVIDER_AUTH_INVALID")
+        }
+        val valid = pushInput(id.toString())
+        error(call(appSubject, googleEvents, valid.replace("\"attributes\":{\"new\":\"value\"}", "\"attributes\":{\"new\":5}"), pushToken()), 400, "PROVIDER_PAYLOAD_INVALID")
+        error(call(appSubject, googleEvents, valid.replace("\"attributes\"", "\"publishTime\":null,\"attributes\""), pushToken()), 400, "PROVIDER_PAYLOAD_INVALID")
+        for (bearer in listOf("", token(appSubject), pushToken(audience = "wrong"), pushToken(email = "wrong@example.test"), pushToken(verified = false), pushToken(seconds = -1))) {
+            error(call(appSubject, googleEvents, valid, bearer), 403, "PROVIDER_AUTH_INVALID")
+        }
+        error(call(appSubject, googleEvents, pushInput(id.toString(), app = "foreign.app"), pushToken()), 403, "PROVIDER_AUTH_INVALID")
+        error(call(appSubject, googleEvents, pushInput(id.toString(), subscription = "projects/test/subscriptions/different"), pushToken()), 403, "PROVIDER_AUTH_INVALID")
+        error(call(appSubject, googleEvents, """{"message":{"messageId":"abc","data":"AAAA"}}""", pushToken()), 400, "PROVIDER_PAYLOAD_INVALID")
+        for (bad in listOf("bad!", "/w==", "e30")) {
+            error(call(appSubject, googleEvents, """{"message":{"messageId":"abc","data":"$bad"},"subscription":"$pushSubscription"}""", pushToken()), 400, "PROVIDER_PAYLOAD_INVALID")
+        }
+        error(call(appSubject, googleEvents, valid.replace("\"messageId\"", "\"messageId\":\"second\",\"messageId\""), pushToken()), 400, "PROVIDER_PAYLOAD_INVALID")
+        assertEquals(before, sql.queryForObject("SELECT count(*) FROM app.provider_event", Int::class.java))
+        val noAppleOrder = storeFixture.appleNotification(id, "TEST")
+        expectProviderAck(call(appSubject, appleEvents, mapper.writeValueAsString(mapOf("signedPayload" to noAppleOrder)), ""))
+        assertEquals("ignored", inboxRow(id.toString())["state"])
+        assertEquals(false, inboxRow(id.toString())["retained"])
+        val ignored = UUID.randomUUID().toString()
+        val time = Instant.now().toEpochMilli()
+        expectProviderAck(call(appSubject, googleEvents, pushEnvelope(ignored, """{"version":"1.0","packageName":"synthetic.google","eventTimeMillis":"$time","testNotification":{"version":"1.0"}}"""), pushToken()))
+        assertEquals("ignored", inboxRow(ignored)["state"])
+        assertEquals(null, inboxRow(ignored)["environment"])
+        val unknown = UUID.randomUUID().toString()
+        expectProviderAck(call(appSubject, googleEvents, pushInput(unknown, type = 999), pushToken()))
+        assertEquals("quarantined", inboxRow(unknown)["state"])
+        assertEquals(true, inboxRow(unknown)["retained"])
+    }
+
+    /** 공급자 전송 한도를 앱 인증과 별개로 실제 HTTP 요청에 적용한다. */
+    @Test
+    fun providerEnforcesCommonBodyAndMediaLimits() {
+        for (path in listOf(appleEvents, googleEvents)) {
+            val uri = URI("http://127.0.0.1:$port$path")
+            for ((mime, description, status, code) in listOf(
+                listOf("text/plain", "{}", "415", "UNSUPPORTED_MEDIA_TYPE"),
+                listOf("application/x-www-form-urlencoded", "signedPayload=synthetic", "415", "UNSUPPORTED_MEDIA_TYPE"),
+                listOf("application/json", " ".repeat(2 * 1024 * 1024 + 1), "413", "PAYLOAD_TOO_LARGE"),
+            )) {
+                val request = HttpRequest.newBuilder(uri).header("Content-Type", mime).POST(HttpRequest.BodyPublishers.ofString(description))
+                if (path == googleEvents) request.header("Authorization", "Bearer ${pushToken()}")
+                error(client.send(request.build(), HttpResponse.BodyHandlers.ofString()), status.toInt(), code)
+            }
+        }
+    }
+
+    /** 동시에 도착한 통지의 단일 수신과 커밋 전 ACK 차단을 PostgreSQL에서 확인한다. */
+    @Test
+    fun providerReceiptsSurviveRedeliveryAndRejectCommitFailure() {
+        val subject = UUID.randomUUID()
+        val id = UUID.randomUUID().toString()
+        val payload = pushInput(id, type = 999)
+        val bearer = pushToken()
+        val fixture = UUID.randomUUID().toString()
+        try {
+            admin("CREATE FUNCTION app.reject_event_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.provider_event_id='$fixture' THEN RAISE EXCEPTION 'isolated inbox commit failure'; END IF; RETURN NEW; END $$")
+            admin("CREATE CONSTRAINT TRIGGER reject_event_commit AFTER INSERT ON app.provider_event DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reject_event_commit()")
+            val measuredReads = ReadingJdbcObservation.queries.get()
+            val measuredWrites = ReadingJdbcObservation.updates.get()
+            val storeCalls = storeFixture.requests.get()
+            val start = java.util.concurrent.CountDownLatch(1)
+            val tasks = (1..2).map {
+                workers.submit<HttpResponse<String>> {
+                    check(start.await(5, TimeUnit.SECONDS))
+                    call(subject, googleEvents, payload, bearer)
+                }
+            }
+            start.countDown()
+            tasks.forEach { expectProviderAck(it.get(10, TimeUnit.SECONDS)) }
+            println("Provider event receipts=2 jdbcReads=${ReadingJdbcObservation.queries.get() - measuredReads} jdbcWrites=${ReadingJdbcObservation.updates.get() - measuredWrites} storeCalls=${storeFixture.requests.get() - storeCalls} bytes=17")
+            val original = inboxRow(id)
+            expectProviderAck(call(subject, googleEvents, pushInput(id, type = 998), bearer))
+            assertEquals(original["digest"], inboxRow(id)["digest"])
+            assertEquals(original["id"], inboxRow(id)["id"])
+            assertEquals("EVENT_ID_COLLISION", inboxRow(id)["last_error_code"])
+            val retry = pushInput(fixture, type = 999)
+            error(call(subject, googleEvents, retry, bearer), 503, "PROVIDER_INGEST_UNAVAILABLE")
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.provider_event WHERE provider_event_id=?", Int::class.java, fixture))
+            admin("DROP TRIGGER reject_event_commit ON app.provider_event")
+            expectProviderAck(call(subject, googleEvents, retry, bearer))
+            assertEquals("quarantined", inboxRow(fixture)["state"])
+        } finally {
+            admin("DROP TRIGGER IF EXISTS reject_event_commit ON app.provider_event")
+            admin("DROP FUNCTION IF EXISTS app.reject_event_commit()")
+        }
+    }
+
+    /** 검증된 두 스토어가 하나의 자격 원본으로 합류하고 늦은 통지는 현재 상태를 조회한다. */
+    @Test
+    fun providerRevalidatesBothStoresAndMergesPurchaseLedger() {
+        val (subject, actor) = member()
+        val apple = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val google = offerFixture("google", "synthetic.google", "friend", "monthly")
+        val appleOp = UUID.randomUUID()
+        val restoreId = UUID.randomUUID()
+        val googleOp = UUID.randomUUID()
+        val original = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val googleKey = UUID.randomUUID().toString()
+        val googleOrder = UUID.randomUUID().toString()
+        val now = Instant.now().minusSeconds(1)
+        val appleId = UUID.randomUUID()
+        val googleId = UUID.randomUUID().toString()
+        val late = UUID.randomUUID()
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        try {
+            val applePreparation = purchaseBody(purchaseCall(subject, purchaseInput(apple, appleOp)), 201)
+            val googlePreparation = purchaseBody(purchaseCall(subject, purchaseInput(google, googleOp, version = 1)), 201)
+            val appleBuyer = UUID.fromString(applePreparation["binding"]["appAccountToken"].asText())
+            val googleBuyer = googlePreparation["binding"]["obfuscatedAccountId"].asText()
+            val proof = storeFixture.apple(original, order, "synthetic.$apple", appleBuyer, now)
+            storeFixture.appleStatus(original, proof)
+            val raw = mapper.writeValueAsString(mapOf("signedPayload" to storeFixture.appleNotification(appleId, "DID_RENEW", proof)))
+            expectProviderAck(call(subject, appleEvents, raw, ""))
+            assertEquals("received", inboxRow(appleId.toString())["state"])
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+            assertEquals("applied", inboxRow(appleId.toString())["state"])
+            assertEquals(false, inboxRow(appleId.toString())["retained"])
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            purchaseBody(submitProof(subject, appleOp, "apple", proof), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val result = purchaseBody(call(subject, "$purchasePath/$appleOp"), 200)
+            assertEquals("confirmed", result["state"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+
+            purchaseBody(call(subject, reconcilePath, reconcileInput(restoreId, "ios", listOf(proof))), 202)
+            assertTrue(reconcileWorker().verifyOnce())
+            val recovery = purchaseBody(call(subject, "$reconcilePath/$restoreId"), 200)
+            assertEquals(result["result"]["confirmationId"], recovery["items"][0]["confirmationId"])
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+
+            storeFixture.google(googleKey, googleBuyer, "synthetic.$google", null, now, state = "PENDING")
+            expectProviderAck(call(subject, googleEvents, pushInput(googleId, googleKey), pushToken()))
+            assertEquals(null, inboxRow(googleId)["environment"])
+            val reads = ReadingJdbcObservation.queries.get()
+            val writes = ReadingJdbcObservation.updates.get()
+            val calls = storeFixture.requests.get()
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+            assertEquals("received", inboxRow(googleId)["state"])
+            assertEquals("PROVIDER_PENDING", inboxRow(googleId)["last_error_code"])
+            assertEquals(0, storeFixture.acknowledgements(googleKey))
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            sql.update("UPDATE app.provider_event SET next_attempt_at=clock_timestamp() WHERE provider_event_id=?", googleId)
+            storeFixture.google(googleKey, googleBuyer, "synthetic.$google", googleOrder, now)
+            storeFixture.acknowledgement(googleKey) { exchange ->
+                storeFixture.google(googleKey, googleBuyer, "synthetic.$google", googleOrder, now, acknowledged = true)
+                exchange.close()
+            }
+            assertTrue(worker.verifyOnce())
+            println("Provider event costs phase=pending-to-active reads=${ReadingJdbcObservation.queries.get() - reads} writes=${ReadingJdbcObservation.updates.get() - writes} storeCalls=${storeFixture.requests.get() - calls}")
+            assertEquals("applied", inboxRow(googleId)["state"])
+            assertEquals("production", inboxRow(googleId)["environment"])
+            assertEquals(0, storeFixture.acknowledgements(googleKey))
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(googleKey))
+            assertEquals("unknown", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=? AND provider='google'", String::class.java, actor))
+            sql.update("UPDATE app.subscription SET ack_next_at=clock_timestamp() WHERE user_id=? AND provider='google'", actor)
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(googleKey))
+            assertEquals("acknowledged", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=? AND provider='google'", String::class.java, actor))
+            assertEquals("friend", purchaseBody(call(subject, "/v1/me/membership"), 200)["tier"].asText())
+
+            val revoked = storeFixture.apple(original, order, "synthetic.$apple", appleBuyer, now, signedOffset = 1, revoked = now)
+            storeFixture.appleStatus(original, revoked, status = 5)
+            val lateBody = mapper.writeValueAsString(mapOf("signedPayload" to storeFixture.appleNotification(late, "DID_RENEW", proof)))
+            expectProviderAck(call(subject, appleEvents, lateBody, ""))
+            assertTrue(worker.verifyOnce())
+            assertEquals("applied", inboxRow(late.toString())["state"])
+            assertEquals(2, count("app.verified_transaction", "user_id", actor))
+            val membership = purchaseBody(call(subject, "/v1/me/membership"), 200)
+            assertEquals("friend", membership["tier"].asText())
+            assertEquals(listOf("google"), membership["activeProviders"].map { it.asText() })
+        } finally {
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id IN (?,?,?)", appleId.toString(), googleId, late.toString())
+            silenceReconciliation(restoreId)
+            silencePurchaseWork(actor, apple)
+            silencePurchaseWork(actor, google)
+        }
+    }
+
+    /** Google push는 환경을 추정하지 않으며 일시 장애의 재호출 시각을 보존한다. */
+    @Test
+    fun providerIsolatesGoogleEnvironmentsAndRetainsRetryEvidence() {
+        val (subject, actor) = member()
+        val plan = offerFixture("google", "synthetic.google", "member", "monthly")
+        val prepared = purchaseBody(purchaseCall(subject, purchaseInput(plan, UUID.randomUUID())), 201)
+        val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+        val key = UUID.randomUUID().toString()
+        val id = UUID.randomUUID().toString()
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        try {
+            storeFixture.googleFailure(key, 429, "120")
+            expectProviderAck(call(subject, googleEvents, pushInput(id, key), pushToken()))
+            assertTrue(worker.verifyOnce())
+            val retry = inboxRow(id)
+            assertEquals("received", retry["state"])
+            assertEquals(true, retry["retained"])
+            assertTrue((retry["next_attempt_at"] as java.sql.Timestamp).toInstant().isAfter(Instant.now().plusSeconds(90)))
+            assertFalse(worker.verifyOnce())
+            sql.update("UPDATE app.provider_event SET next_attempt_at=clock_timestamp() WHERE id=?", retry["id"])
+            storeFixture.google(key, buyer, "synthetic.$plan", UUID.randomUUID().toString(), Instant.now(), test = true)
+            assertTrue(worker.verifyOnce())
+            assertEquals("sandbox", inboxRow(id)["environment"])
+            assertEquals("ignored", inboxRow(id)["state"])
+            assertEquals(false, inboxRow(id)["retained"])
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, storeFixture.acknowledgements(key))
+        } finally {
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id=?", id)
+            silencePurchaseWork(actor, plan)
+        }
+    }
+
+    /** 저장된 임대를 다른 후보가 재사용하지 않고 새 통지가 늦은 응답을 무효화한다. */
+    @Test
+    fun providerFencesLateResultsAndDoesNotHoldDatabaseDuringLookup() {
+        val (subject, actor) = member()
+        val plan = offerFixture("google", "synthetic.google", "member", "monthly")
+        val prep = purchaseBody(purchaseCall(subject, purchaseInput(plan, UUID.randomUUID())), 201)
+        val buyer = prep["binding"]["obfuscatedAccountId"].asText()
+        val key = UUID.randomUUID().toString()
+        val activeOrder = UUID.randomUUID().toString()
+        val staleOrder = UUID.randomUUID().toString()
+        val first = UUID.randomUUID().toString()
+        val unavailable = UUID.randomUUID().toString()
+        val slow = UUID.randomUUID().toString()
+        val newer = UUID.randomUUID().toString()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        val now = Instant.now().minusSeconds(1)
+        var pending: java.util.concurrent.Future<Boolean>? = null
+        try {
+            /** 같은 토큰의 서로 다른 전달을 실제 수신 경로로 보낸다. */
+            fun send(id: String, type: Int) {
+                expectProviderAck(call(subject, googleEvents, pushInput(id, key, type), pushToken()))
+            }
+
+            storeFixture.google(key, buyer, "synthetic.$plan", activeOrder, now, acknowledged = true)
+            send(first, 4)
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+
+            storeFixture.googleFailure(key, 503)
+            send(unavailable, 2)
+            assertTrue(worker.verifyOnce())
+            assertEquals("received", inboxRow(unavailable)["state"])
+            assertEquals(null, inboxRow(unavailable)["environment"])
+            sql.update("UPDATE app.provider_event SET next_attempt_at=clock_timestamp()+interval '1 hour' WHERE provider_event_id=?", unavailable)
+
+            storeFixture.google(key, buyer, "synthetic.$plan", staleOrder, now, before = {
+                entered.countDown()
+                check(release.await(7, TimeUnit.SECONDS))
+            }, acknowledged = true)
+            val delivery = pushInput(slow, key, 3)
+            val bearer = pushToken()
+            db.admin().use { connection ->
+                connection.autoCommit = false
+                val blocker = lockPurchaseFixture(connection, "app.app_user", actor)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val bytes = delivery.encodeToByteArray()
+                    val headers = "POST $googleEvents HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer $bearer\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(headers.encodeToByteArray())
+                        write(bytes)
+                        flush()
+                    }
+                    awaitPurchaseBlock(blocker)
+                }
+                connection.commit()
+            }
+            waitForSharingState("provider receipt survives TCP reset") {
+                sql.queryForObject("SELECT count(*) FROM app.provider_event WHERE provider_event_id=?", Int::class.java, slow) == 1
+            }
+            val originalReceipt = inboxRow(slow)
+            val lostAckReceipt = originalReceipt["id"]
+            expectProviderAck(call(subject, googleEvents, delivery, bearer))
+            assertEquals(lostAckReceipt, inboxRow(slow)["id"])
+            pending = workers.submit<Boolean> { worker.verifyOnce() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            assertFalse(worker.verifyOnce())
+            val token = sql.queryForObject("SELECT lease_token FROM app.membership_account WHERE user_id=?", UUID::class.java, actor)
+            assertTrue(token != null)
+            db.admin().use { connection ->
+                connection.autoCommit = false
+                try {
+                    val blocker = lockPurchaseFixture(connection, "app.app_user", actor)
+                    val request = workers.submit<Unit> { send(newer, 21) }
+                    awaitPurchaseBlock(blocker)
+                    connection.commit()
+                    request.get(6, TimeUnit.SECONDS)
+                } finally {
+                    connection.rollback()
+                }
+            }
+            // 응답을 풀기 전에 새 세대가 커밋된 상태를 별도 연결에서 확인한다.
+            val raised = sql.queryForObject("SELECT requested_generation>claimed_generation FROM app.membership_account WHERE user_id=?", Boolean::class.java, actor)
+            assertEquals(true, raised)
+            release.countDown()
+            assertTrue(pending.get(7, TimeUnit.SECONDS))
+            assertEquals("received", inboxRow(slow)["state"])
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            storeFixture.google(key, buyer, "synthetic.$plan", activeOrder, now, acknowledged = true)
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+            assertEquals("applied", inboxRow(slow)["state"])
+            assertEquals(originalReceipt["requested_generation"], inboxRow(slow)["requested_generation"])
+            assertEquals("applied", inboxRow(newer)["state"])
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, storeFixture.acknowledgements(key))
+        } finally {
+            release.countDown()
+            pending?.get(10, TimeUnit.SECONDS)
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id IN (?,?,?,?)", first, unavailable, slow, newer)
+            silencePurchaseWork(actor, plan)
+        }
+    }
+
+    /** 검사된 inbox 반영 거래가 실패하면 구독과 확정 기록을 같이 롤백한다. */
+    @Test
+    fun providerRollsBackSubscriptionAndRetriesUnresolvedWorker() {
+        val (subject, actor) = member()
+        val plan = offerFixture("google", "synthetic.google", "member", "monthly")
+        val prep = purchaseBody(purchaseCall(subject, purchaseInput(plan, UUID.randomUUID())), 201)
+        val buyer = prep["binding"]["obfuscatedAccountId"].asText()
+        val key = UUID.randomUUID().toString()
+        val id = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        try {
+            storeFixture.google(key, buyer, "synthetic.$plan", order, Instant.now(), acknowledged = true)
+            expectProviderAck(call(subject, googleEvents, pushInput(id, key), pushToken()))
+            assertTrue(worker.verifyOnce())
+            admin("CREATE FUNCTION app.reject_event_apply() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.provider_event_id='$id' AND NEW.state='applied' THEN RAISE EXCEPTION 'isolated event application failure'; END IF; RETURN NEW; END $$")
+            admin("CREATE CONSTRAINT TRIGGER reject_event_apply AFTER UPDATE ON app.provider_event DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION app.reject_event_apply()")
+            assertTrue(worker.verifyOnce())
+            assertEquals(0, count("app.subscription", "user_id", actor))
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+            assertEquals("DB_APPLY_RETRY", inboxRow(id)["last_error_code"])
+            assertEquals(true, inboxRow(id)["retained"])
+            admin("DROP TRIGGER reject_event_apply ON app.provider_event")
+            sql.update("UPDATE app.provider_event SET next_attempt_at=clock_timestamp() WHERE provider_event_id=?", id)
+            assertTrue(worker.verifyOnce())
+            assertEquals("applied", inboxRow(id)["state"])
+            assertEquals(1, count("app.subscription", "user_id", actor))
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+        } finally {
+            admin("DROP TRIGGER IF EXISTS reject_event_apply ON app.provider_event")
+            admin("DROP FUNCTION IF EXISTS app.reject_event_apply()")
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id=?", id)
+            silencePurchaseWork(actor, plan)
+        }
+    }
+
+    /** 대표 수신함에서 제품 후보와 전달 키 조회의 실제 SQL 비용을 확인한다. */
+    @Test
+    fun providerMeasuresInboxQueriesAndWorkerCandidates() {
+        val id = UUID.randomUUID().toString()
+        val seed = UUID.randomUUID().toString()
+        val subject = UUID.randomUUID()
+        val body = pushInput(id, type = 999)
+        val bearer = pushToken()
+        try {
+            sql.update(
+                """INSERT INTO app.provider_event(id,provider,app_identifier,provider_event_id,payload_digest,event_type,state,completed_at)
+                   SELECT gen_random_uuid(),'google','synthetic.google',? || '-' || idx,decode(repeat('00',32),'hex'),'TEST','ignored',now()
+                   FROM generate_series(1,1600) idx""",
+                seed,
+            )
+            expectProviderAck(call(subject, googleEvents, body, bearer))
+            admin("ANALYZE app.provider_event")
+            val store = storeFixture.requests.get()
+
+            /** 수신함 단계별 실제 SQL을 재사용해 실행 계획만 보존한다. */
+            fun measure(label: String, pattern: String, action: () -> Unit) {
+                val query = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+                val reads = ReadingJdbcObservation.queries.get()
+                val writes = ReadingJdbcObservation.updates.get()
+                check(
+                    ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, args ->
+                        if (statement.startsWith(pattern)) {
+                            val bindings = args.lastOrNull() as? Array<*> ?: emptyArray<Any>()
+                            check(query.compareAndSet(null, statement to bindings))
+                        }
+                    },
+                )
+                try {
+                    action()
+                } finally {
+                    ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+                }
+                val plan = membershipPlan(checkNotNull(query.get()), readOnly = true)
+                println("Provider event costs phase=$label reads=${ReadingJdbcObservation.queries.get() - reads} writes=${ReadingJdbcObservation.updates.get() - writes} storeCalls=${storeFixture.requests.get() - store}")
+                println("Provider event plan phase=$label $plan")
+                assertEquals(store, storeFixture.requests.get())
+            }
+
+            measure("duplicate", "SELECT id,payload_digest FROM app.provider_event") { expectProviderAck(call(subject, googleEvents, body, bearer)) }
+            sql.update(
+                """UPDATE app.provider_event SET state='received',completed_at=NULL,next_attempt_at=clock_timestamp()
+                   WHERE provider_event_id IN (SELECT ? || '-' || idx FROM generate_series(1,40) idx)""",
+                seed,
+            )
+            admin("ANALYZE app.provider_event")
+            measure("due", "SELECT e.id FROM app.provider_event") {
+                assertEquals(24, context.getBean(ProviderEventRepository::class.java).due().size)
+            }
+        } finally {
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id=? OR provider_event_id LIKE ?", id, "$seed-%")
+        }
+    }
+
+    /** 수신 용량을 이미 사용 중이면 공급자 재전달 오류를 반환하고 요청을 쓰지 않는다. */
+    @Test
+    fun providerBackpressureLeavesCapacityForOtherDatabaseWork() {
+        val subject = UUID.randomUUID()
+        val held = java.util.concurrent.CountDownLatch(4)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val rejects = UUID.randomUUID().toString()
+        val bearer = pushToken()
+        check(
+            ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, _ ->
+                if (statement.startsWith("SELECT id,payload_digest FROM app.provider_event")) {
+                    held.countDown()
+                    check(release.await(6, TimeUnit.SECONDS))
+                }
+            },
+        )
+        val tasks = (1..4).map {
+            val id = UUID.randomUUID().toString()
+            val input = pushInput(id, type = 999)
+            workers.submit<HttpResponse<String>> { call(subject, googleEvents, input, bearer) }
+        }
+        try {
+            assertTrue(held.await(4, TimeUnit.SECONDS))
+            error(call(subject, googleEvents, pushInput(rejects, type = 999), bearer), 503, "PROVIDER_INGEST_UNAVAILABLE")
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.provider_event WHERE provider_event_id=?", Int::class.java, rejects))
+        } finally {
+            release.countDown()
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            tasks.forEach { expectProviderAck(it.get(8, TimeUnit.SECONDS)) }
+        }
+    }
+
+    /** 구입 검증 대기 중 공급자 통지와 복원이 합류하며 교체 후 이전 키가 부활하지 않는지 확인한다. */
+    @Test
+    fun providerConvergesWithInFlightPurchaseRestoreAndLinkedGoogleReplacement() {
+        val (subject, actor) = member()
+        val memberOffer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val friendOffer = offerFixture("google", "synthetic.google", "friend", "annually")
+        val purchase = UUID.randomUUID()
+        val restore = UUID.randomUUID()
+        val first = UUID.randomUUID().toString()
+        val replacement = UUID.randomUUID().toString()
+        val oldSignal = UUID.randomUUID().toString()
+        val mismatched = UUID.randomUUID().toString()
+        val oldToken = UUID.randomUUID().toString()
+        val newToken = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val now = Instant.now().minusSeconds(1)
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        var pending: java.util.concurrent.Future<Boolean>? = null
+        try {
+            val initial = purchaseBody(purchaseCall(subject, purchaseInput(memberOffer, purchase)), 201)
+            val buyer = initial["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(submitProof(subject, purchase, "google", oldToken), 202)
+            storeFixture.google(oldToken, buyer, "synthetic.$memberOffer", order, now, acknowledged = true, before = {
+                entered.countDown()
+                check(release.await(8, TimeUnit.SECONDS))
+            })
+            pending = workers.submit<Boolean> { purchaseWorker().verifyOnce() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            storeFixture.google(oldToken, buyer, "synthetic.$memberOffer", order, now, acknowledged = true)
+            expectProviderAck(call(subject, googleEvents, pushInput(first, oldToken, 4), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertEquals(actor, inboxRow(first)["user_id"])
+            assertFalse(worker.verifyOnce())
+            purchaseBody(call(subject, reconcilePath, reconcileInput(restore, "android", listOf(oldToken))), 202)
+            release.countDown()
+            assertTrue(pending.get(8, TimeUnit.SECONDS))
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+
+            assertTrue(worker.verifyOnce())
+            assertTrue(purchaseWorker().verifyOnce())
+            assertTrue(reconcileWorker().verifyOnce())
+            val purchased = purchaseBody(call(subject, "$purchasePath/$purchase"), 200)
+            val restored = purchaseBody(call(subject, "$reconcilePath/$restore"), 200)
+            assertEquals("confirmed", purchased["state"].asText())
+            assertEquals(purchased["result"]["confirmationId"], restored["items"][0]["confirmationId"])
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            val oldSubscription = sql.queryForObject("SELECT id FROM app.subscription WHERE user_id=?", UUID::class.java, actor)
+
+            storeFixture.google(newToken, null, "synthetic.$friendOffer", UUID.randomUUID().toString(), now, acknowledged = true, predecessor = oldToken)
+            expectProviderAck(call(subject, googleEvents, pushInput(replacement, newToken, 4), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+            assertEquals(oldSubscription, sql.queryForObject("SELECT predecessor_id FROM app.subscription WHERE user_id=? AND predecessor_id IS NOT NULL", UUID::class.java, actor))
+            assertEquals("friend", purchaseBody(call(subject, "/v1/me/membership"), 200)["tier"].asText())
+
+            expectProviderAck(call(subject, googleEvents, pushInput(oldSignal, oldToken, 2), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertEquals("ignored", inboxRow(oldSignal)["state"])
+            storeFixture.google(newToken, "different-store-account", "synthetic.$friendOffer", UUID.randomUUID().toString(), now, acknowledged = true)
+            expectProviderAck(call(subject, googleEvents, pushInput(mismatched, newToken, 2), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertEquals("quarantined", inboxRow(mismatched)["state"])
+            assertEquals("PURCHASE_ACCOUNT_MISMATCH", inboxRow(mismatched)["last_error_code"])
+            assertEquals("friend", purchaseBody(call(subject, "/v1/me/membership"), 200)["tier"].asText())
+            assertEquals(2, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, storeFixture.acknowledgements(newToken))
+        } finally {
+            release.countDown()
+            pending?.get(10, TimeUnit.SECONDS)
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id IN (?,?,?,?)", first, replacement, oldSignal, mismatched)
+            silenceReconciliation(restore)
+            silencePurchaseWork(actor, memberOffer)
+            silencePurchaseWork(actor, friendOffer)
+        }
+    }
+
+    /** 결제가 취소된 신규 토큰은 제공 기록 없이 통지와 제출 증거를 종결한다. */
+    @Test
+    fun providerClosesCanceledPendingGooglePurchase() {
+        val (subject, actor) = member()
+        val plan = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val delivery = UUID.randomUUID().toString()
+        val key = UUID.randomUUID().toString()
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        try {
+            val prepared = purchaseBody(purchaseCall(subject, purchaseInput(plan, operation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            storeFixture.google(key, buyer, "synthetic.$plan", null, Instant.now(), state = "PENDING_PURCHASE_CANCELED")
+            purchaseBody(submitProof(subject, operation, "google", key), 202)
+            expectProviderAck(call(subject, googleEvents, pushInput(delivery, key, 20), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertEquals("ignored", inboxRow(delivery)["state"])
+            assertEquals(null, inboxRow(delivery)["next_attempt_at"])
+            assertEquals(false, inboxRow(delivery)["retained"])
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals("rejected", purchaseBody(call(subject, "$purchasePath/$operation"), 200)["state"].asText())
+            assertEquals("free", purchaseBody(call(subject, "/v1/me/membership"), 200)["tier"].asText())
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, storeFixture.acknowledgements(key))
+        } finally {
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id=?", delivery)
+            silencePurchaseWork(actor, plan)
+        }
+    }
+
+    /** 교체 결제 취소는 실제 이전 토큰을 재조회하고 현재 확인된 효력만 반영한다. */
+    @Test
+    fun providerRefreshesLinkedSubscriptionAfterPendingCancellation() {
+        val (subject, actor) = member()
+        val plan = offerFixture("google", "synthetic.google", "member", "monthly")
+        val first = UUID.randomUUID().toString()
+        val canceled = UUID.randomUUID().toString()
+        val key = UUID.randomUUID().toString()
+        val replacement = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val now = Instant.now().minusSeconds(1)
+        val worker = context.getBean(MembershipProviderEventWorker::class.java)
+        try {
+            val prepared = purchaseBody(purchaseCall(subject, purchaseInput(plan, UUID.randomUUID())), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            storeFixture.google(key, buyer, "synthetic.$plan", order, now, acknowledged = true)
+            expectProviderAck(call(subject, googleEvents, pushInput(first, key, 4), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+            assertEquals("member", purchaseBody(call(subject, "/v1/me/membership"), 200)["tier"].asText())
+
+            storeFixture.google(replacement, null, "synthetic.$plan", null, now, state = "PENDING_PURCHASE_CANCELED", predecessor = key)
+            storeFixture.google(key, buyer, "synthetic.$plan", order, now, state = "EXPIRED", acknowledged = true, expires = now.minusSeconds(1))
+            expectProviderAck(call(subject, googleEvents, pushInput(canceled, replacement, 20), pushToken()))
+            assertTrue(worker.verifyOnce())
+            assertTrue(worker.verifyOnce())
+            val row = inboxRow(canceled)
+            assertEquals("applied", row["state"])
+            assertEquals(sql.queryForObject("SELECT id FROM app.subscription WHERE user_id=?", UUID::class.java, actor), row["subscription_id"])
+            assertEquals(null, row["next_attempt_at"])
+            assertEquals(false, row["retained"])
+            assertEquals("free", purchaseBody(call(subject, "/v1/me/membership"), 200)["tier"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, storeFixture.acknowledgements(replacement))
+        } finally {
+            sql.update("DELETE FROM app.provider_event WHERE provider_event_id IN (?,?)", first, canceled)
+            silencePurchaseWork(actor, plan)
+        }
+    }
 
     /** 공급자별 증거를 실제 클라이언트 JSON의 배열로 조합한다. */
     private fun reconcileInput(id: UUID, platform: String, evidence: List<String> = emptyList()): String {
@@ -3009,6 +3666,12 @@ class ReadingApiIntegrationTest {
             exchange.sendResponseHeaders(401, -1)
             exchange.close()
         }
+        authServer.createContext("/jwks") { exchange ->
+            val payload = JWKSet(key.toPublicJWK()).toString().encodeToByteArray()
+            exchange.responseHeaders.set("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
         authServer.start()
         try {
             storeFixture.start(workers)
@@ -3667,8 +4330,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(95, mappings.size)
-        assertEquals(95, mappings.toSet().size)
+        assertEquals(97, mappings.size)
+        assertEquals(97, mappings.toSet().size)
+        assertTrue(mappings.containsAll(listOf("POST" to appleEvents, "POST" to googleEvents)))
         assertTrue(mappings.contains("POST" to purchasePath))
         assertTrue(mappings.containsAll(listOf("POST" to reconcilePath, "GET" to "$reconcilePath/{reconciliationId}")))
         assertTrue(mappings.contains("GET" to "/v1/membership/offers"))
@@ -3768,6 +4432,10 @@ class ReadingApiIntegrationTest {
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
                 "app.reading.bundle-keys" to "synthetic/cover,synthetic/avatar",
                 "app.membership.store.google-app-identifier" to "synthetic.google",
+                "app.membership.google-push.local-origin" to "http://127.0.0.1:${authServer.address.port}",
+                "app.membership.google-push.audience" to pushAudience,
+                "app.membership.google-push.email" to pushAccount,
+                "app.membership.google-push.subscription" to pushSubscription,
                 "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
             ).plus(storeFixture.properties()).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
                 .let { if (allowedOrigin == null) it else it + ("app.sharing.allowed-origins" to allowedOrigin) }
@@ -3828,7 +4496,7 @@ class ReadingApiIntegrationTest {
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
         val method = if (input == null) {
             "GET"
-        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath) || path.startsWith("$purchasePath/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath) || path.startsWith("$purchasePath/") || path.startsWith("/v1/provider-events/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
             "POST"
         } else {
             "PUT"
@@ -3859,11 +4527,21 @@ class ReadingApiIntegrationTest {
                 },
                 "method" to method.lowercase(),
                 "status" to response.statusCode(),
-                "request" to input?.let { runCatching { mapper.readTree(it) }.getOrNull() },
+                "request" to observedRequest(path.substringBefore('?'), input, response.statusCode()),
                 "response" to mapper.readTree(response.body()),
             ),
         )
         return response
+    }
+
+    /** 공급자 표본의 envelope를 보존하고 JWS·토큰이 든 data는 스키마 검사용 값으로 바꾼다. */
+    private fun observedRequest(path: String, input: String?, status: Int): JsonNode? {
+        val parsed = input?.let { runCatching { mapper.readTree(it) }.getOrNull() }
+        if (path !in setOf(appleEvents, googleEvents)) return parsed
+        if (status != 200) return null
+        val wrapper = parsed as ObjectNode
+        if (path == appleEvents) wrapper.put("signedPayload", "synthetic-redacted") else (wrapper["message"] as ObjectNode).put("data", "e30=")
+        return wrapper
     }
 
     /** 일반 주소 요청에는 서버가 확인할 대상과 구절만 넣는다. */

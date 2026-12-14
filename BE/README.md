@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른여섯 번째 묶음 — 2026-12-14.** [MEM-008·009 공급자 통지 수신과 현재 자격 재검증](../TODO/BACKEND_MEMBERSHIP_PROVIDER_EVENTS_RESULT.md#membership-provider-events-20261214)에 별도 인증·커밋 후 ACK·검증 거래·재처리·실제 스토어 설정 인계를 기록한다. [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_PROVIDER_EVENTS_RESULT.md#membership-provider-events-precommit-20261214)에 결제 취소·수신 세대·미디어 유형 보완 근거를 기록한다.
+
 **서비스7 서른다섯 번째 묶음 — 2026-12-14.** [MEM-006·007 구매 복원과 본인 조정 결과](../TODO/BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-20261214)에 계정 결속·부분 성공·공유 검증 임대·버전 결속 페이지의 구현과 격리 검증 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-precommit-20261214)에 조회 장애·버전 상한·장기 미확정 경보 보완을 기록한다.
 
 **서비스7 서른네 번째 묶음 — 2026-12-14.** [MEM-004·005 구매 증거 검증과 본인 결과 조회](../TODO/BACKEND_PURCHASE_VERIFICATION_RESULT.md#purchase-verification-20261214)에 공급자 결속, 경제 거래 중복 방지, 저장·재처리와 응답 유실 복구의 격리 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_PURCHASE_VERIFICATION_RESULT.md#purchase-verification-precommit-20261214)에 Google 확인 작업의 임대·HTTP 전체 기한·조회 종료 검증을 기록한다.
@@ -196,7 +198,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 앱 JSON에는 unknown field·중복 key·잘못된 타입·정수 범위·null·UTC 밀리초를 검사한다. nullable 필수 필드는 `@param:JsonProperty(required=true)`로 생략과 null을 구분한다. 부분 PATCH의 존재 여부 모델은 해당 실제 endpoint에서 구현한다. UUID 입력은 ACCOUNT 계약대로 대소문자를 정규화하고 응답은 소문자다. 문자열 trim/정규화는 공통 파서에서 수행하지 않는다.
 
-본문 한도는 각 `AppEndpointPolicy`에 명시한다. JSON의 크기는 실제 읽은 bytes로 검사하며 body 없는 명령과 구별한다. 현재는 압축 요청을415로 거절한다. FE의 JSON 전송 동작을 바꾸지 않으며 압축 지원이 필요하면 해당 입력 계약과 해제 후 한도를 함께 검증한다. 공급자 callback은 이 앱 정책에 등록할 수 없다. MEM-008/009 구현 때 별도 인증·확장 JSON 파서를 연결해야 한다.
+본문 한도는 각 `AppEndpointPolicy`에 명시한다. JSON의 크기는 실제 읽은 bytes로 검사하며 body 없는 명령과 구별한다. 현재는 압축 요청을415로 거절한다. FE의 JSON 전송 동작을 바꾸지 않으며 압축 지원이 필요하면 해당 입력 계약과 해제 후 한도를 함께 검증한다. MEM-008·009 공급자 callback은 별도 인증 경로와 2MiB UTF-8 JSON 한도를 적용한다. Google push 설정은 `app.membership.google-push.audience`, `email`, `subscription`이며 `local-origin`은 로컬·시험 루프백 전용이다.
 
 앱 JSON은 `application/json`과 UTF-8만 받으며 다른 charset·잘못된 charset·wildcard media type은415다. 시각 입력은 네 자리 연도/밀리초 UTC이고24시·윤초를 다른 시각으로 보정하지 않는다. 응답 시각도 이 범위와 정밀도를 벗어나면 내부 오류로 처리한다. 이는 기존 전송 계약의 보존이며 새로운 제품 일정/보존 정책이 아니다.
 

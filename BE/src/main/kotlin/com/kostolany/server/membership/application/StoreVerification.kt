@@ -46,7 +46,10 @@ internal class VerifiedStorePurchase(
     val signedAt: Instant? = null,
     val ack: String = "notApplicable",
     val started: Instant? = null,
-)
+) {
+    /** Google이 결제 대기를 취소한 토큰은 후속 결제 대기로 처리하지 않는다. */
+    val pendingPurchaseCanceled: Boolean = providerState == "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"
+}
 
 /** 공급자 실패의 확정성 및 안전한 재시도 시각만 업무 경계로 전달한다. */
 internal class StoreVerificationFailure(val code: String, val definitive: Boolean = false, val retryAt: Instant? = null) : RuntimeException(code)

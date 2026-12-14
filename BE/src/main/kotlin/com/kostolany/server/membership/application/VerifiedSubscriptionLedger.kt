@@ -24,11 +24,11 @@ internal class VerifiedSubscriptionLedger(
     private val mapper: ObjectMapper,
 ) {
     /** 검증된 결속과 기존 구독 소유의 모순을 어느 명령에서도 허용하지 않는다. */
-    fun requireOwner(actor: UUID, account: VerificationAccount, scope: StoreScope, observed: VerifiedStorePurchase, existing: LedgerSubscription?, predecessor: LedgerSubscription?) {
+    fun requireOwner(actor: UUID, account: VerificationAccount, scope: StoreScope, observed: VerifiedStorePurchase, existing: LedgerSubscription?, predecessor: LedgerSubscription?, signedBuyer: String? = null) {
         val expected = if (scope.provider == "apple") account.apple.toString() else account.google
         if ((existing != null && existing.actor != actor) || (predecessor != null && predecessor.actor != actor) ||
             (observed.buyer != null && observed.buyer != expected) ||
-            (observed.buyer == null && existing?.actor != actor && predecessor?.actor != actor)
+            (observed.buyer == null && signedBuyer != expected && existing?.actor != actor && predecessor?.actor != actor)
         ) {
             throw StoreVerificationFailure("PURCHASE_ACCOUNT_MISMATCH", true)
         }

@@ -109,4 +109,12 @@ reject(restoreResult, value => { value.state = 'confirmed'; });
 reject(restoreResult, value => { delete value.nextPollAfterSeconds; });
 reject(restoreResult, value => { value.items[0].subscriptionId = 5; });
 reject(restoreResult, value => { value.items[0].proof = 'synthetic'; });
+for (const id of ['API-MEM-008', 'API-MEM-009']) {
+  const receipt = successful(id);
+  reject(receipt, value => { delete value.received; });
+  reject(receipt, value => { value.received = false; });
+  reject(receipt, value => { value.proof = 'synthetic'; });
+  if (id === 'API-MEM-008') reject(receipt, value => { delete value.signedPayload; }, true);
+  else reject(receipt, value => { value.message.data = '#invalid'; }, true);
+}
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

@@ -80,7 +80,7 @@ internal class ReconciliationWorkTransactions(
         val existing = ledger.subscription(scope, digest)
         val predecessor = priorDigest?.let { ledger.subscription(scope, it) }
         verifiedLedger.requireOwner(key.actor, account, scope, observed, existing, predecessor)
-        if (observed.providerState == "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED" ||
+        if (observed.pendingPurchaseCanceled ||
             (existing != null && scope.provider == "google" && ledger.wasReplaced(existing.id, key.actor))
         ) {
             finish(parent, job, claim.lease, "noEntitlement", existing?.id, null, null, null, now)

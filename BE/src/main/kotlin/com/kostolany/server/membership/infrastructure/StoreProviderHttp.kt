@@ -10,6 +10,7 @@ import org.apache.hc.client5.http.impl.classic.HttpClients
 import org.apache.hc.core5.http.HttpEntity
 import org.apache.hc.core5.util.Timeout
 import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.core.env.Environment
 import org.springframework.stereotype.Component
 import java.net.URI
 import java.net.URLEncoder
@@ -120,7 +121,8 @@ internal class StoreProviderHttp(private val mapper: ObjectMapper, private val c
 }
 
 /** 시험용 공급자 원점은 숫자 루프백과 명시된 HTTP 포트만 허용한다. */
-internal fun localStoreOrigin(value: String): String {
+internal fun localStoreOrigin(value: String, environment: Environment): String {
+    if (environment.activeProfiles.none { it in setOf("local", "test") }) throw StoreVerificationFailure("PROVIDER_NOT_CONFIGURED")
     val uri = runCatching { URI(value) }.getOrElse { throw StoreVerificationFailure("PROVIDER_NOT_CONFIGURED") }
     if (uri.scheme != "http" || uri.host != "127.0.0.1" || uri.port !in 1..65535 || uri.authority != "127.0.0.1:${uri.port}" || uri.rawPath.isNotEmpty() || uri.rawQuery != null || uri.rawFragment != null) {
         throw StoreVerificationFailure("PROVIDER_NOT_CONFIGURED")

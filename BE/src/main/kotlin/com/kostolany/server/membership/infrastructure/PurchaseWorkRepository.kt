@@ -40,6 +40,7 @@ internal data class VerificationLease(val token: UUID, val generation: Long, val
 internal class VerificationAccount(
     val apple: UUID,
     val google: String,
+    val version: Long,
     val generation: Long,
     val claimed: Long?,
     val token: UUID?,
@@ -62,7 +63,7 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
     /** 한 계정의 공급자 응답을 적용하는 작업끼리 DB 행에서 직렬화한다. */
     fun account(actor: UUID): VerificationAccount? = jdbc.query(
         "SELECT * FROM app.membership_account WHERE user_id=? FOR NO KEY UPDATE",
-        { r, _ -> VerificationAccount(r.uuid("apple_account_token")!!, r.getString("google_account_id"), r.getLong("requested_generation"), r.getObject("claimed_generation", Long::class.javaObjectType), r.uuid("lease_token"), r.instant("lease_until")) },
+        { r, _ -> VerificationAccount(r.uuid("apple_account_token")!!, r.getString("google_account_id"), r.getLong("entitlement_version"), r.getLong("requested_generation"), r.getObject("claimed_generation", Long::class.javaObjectType), r.uuid("lease_token"), r.instant("lease_until")) },
         actor,
     ).singleOrNull()
 
@@ -245,7 +246,8 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
         ) o ON true
         WHERE s.id=? AND s.user_id=? AND s.provider='google' AND s.ack_state IN ('pending','unknown') AND s.ack_next_at IS NOT NULL
           AND (EXISTS (SELECT 1 FROM app.purchase_operation p WHERE p.user_id=s.user_id AND p.subscription_id=s.id AND p.state IN ('confirmed','scheduled'))
-            OR EXISTS (SELECT 1 FROM app.membership_reconciliation_item i WHERE i.user_id=s.user_id AND i.subscription_id=s.id AND i.state='applied'))
+            OR EXISTS (SELECT 1 FROM app.membership_reconciliation_item i WHERE i.user_id=s.user_id AND i.subscription_id=s.id AND i.state='applied')
+            OR EXISTS (SELECT 1 FROM app.provider_event e WHERE e.user_id=s.user_id AND e.subscription_id=s.id AND e.state='applied'))
         FOR NO KEY UPDATE OF s
         """.trimIndent(),
         { r, _ -> AcknowledgementWork(key, r.scope(), r.getBytes("provider_key_ciphertext"), r.getString("product_id"), r.getInt("ack_attempts"), r.instant("ack_next_at")!!) },

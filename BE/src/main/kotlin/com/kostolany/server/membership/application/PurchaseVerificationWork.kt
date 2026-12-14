@@ -72,7 +72,17 @@ internal class PurchaseVerificationTransactions(
         verifiedLedger.requireOwner(key.actor, account, scope, verified, existing, predecessor)
         if (verified.state == "pending") {
             if (verified.items.none { it.plan == job.plan }) throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
-            work.finishPurchase(job, "pending", null, null, null, null, retryTime(job.attempts, now, null), now)
+            val canceled = verified.pendingPurchaseCanceled
+            work.finishPurchase(
+                job,
+                if (canceled) "rejected" else "pending",
+                null,
+                null,
+                "PURCHASE_NOT_EFFECTIVE".takeIf { canceled },
+                null,
+                if (canceled) null else retryTime(job.attempts, now, null),
+                now,
+            )
             work.release(key.actor, claim.lease, now, advance = true)
             return
         }

@@ -64,31 +64,7 @@ class SecurityConfiguration {
     @Bean
     fun jwtDecoder(properties: AuthProperties, environment: Environment, clock: Clock): JwtDecoder {
         properties.validate(environment.activeProfiles.any { it in setOf("local", "test") })
-        val factory = FixedJwksRequestFactory()
-        factory.setConnectTimeout(Duration.ofMillis(properties.connectTimeoutMillis))
-        factory.setReadTimeout(Duration.ofMillis(properties.readTimeoutMillis))
-        val transport = RestTemplate(factory)
-        transport.interceptors.add { request, body, execution ->
-            try {
-                val response = execution.execute(request, body)
-                if (!response.statusCode.is2xxSuccessful) {
-                    response.close()
-                    throw JwksUnavailableException()
-                }
-                val bytes = try {
-                    val content = response.body.readNBytes(1048577)
-                    check(content.size <= 1048576) { "Signing key source size exceeded" }
-                    JWKSet.parse(content.toString(Charsets.UTF_8))
-                    content
-                } catch (failure: Exception) {
-                    response.close()
-                    throw JwksUnavailableException(failure)
-                }
-                BufferedJwksResponse(response, bytes)
-            } catch (failure: Exception) {
-                throw JwksUnavailableException(failure)
-            }
-        }
+        val transport = fixedJwksTransport(properties.connectTimeoutMillis, properties.readTimeoutMillis)
         val decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwks)
             .restOperations(transport)
             .jwsAlgorithms { algorithms ->
@@ -160,6 +136,36 @@ class SecurityConfiguration {
         val error = if (unavailable) ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "AUTH_PROVIDER_UNAVAILABLE", "인증 확인을 일시적으로 진행할 수 없어요.", RetryHint.LATER) else ApiFailure(HttpStatus.UNAUTHORIZED, "AUTH_INVALID", "인증 정보를 확인해 주세요.", RetryHint.REAUTHENTICATE)
         errors.write(request, response, error)
     }
+}
+
+/** 앱과 공급자의 독립 키 검증에 동일한 응답 크기와 연결 제한을 적용한다. */
+internal fun fixedJwksTransport(connectTimeoutMillis: Long, readTimeoutMillis: Long): RestTemplate {
+    val factory = FixedJwksRequestFactory()
+    factory.setConnectTimeout(Duration.ofMillis(connectTimeoutMillis))
+    factory.setReadTimeout(Duration.ofMillis(readTimeoutMillis))
+    val transport = RestTemplate(factory)
+    transport.interceptors.add { request, body, execution ->
+        try {
+            val response = execution.execute(request, body)
+            if (!response.statusCode.is2xxSuccessful) {
+                response.close()
+                throw JwksUnavailableException()
+            }
+            val bytes = try {
+                val content = response.body.readNBytes(1048577)
+                check(content.size <= 1048576) { "Signing key source size exceeded" }
+                JWKSet.parse(content.toString(Charsets.UTF_8))
+                content
+            } catch (failure: Exception) {
+                response.close()
+                throw JwksUnavailableException(failure)
+            }
+            BufferedJwksResponse(response, bytes)
+        } catch (failure: Exception) {
+            throw JwksUnavailableException(failure)
+        }
+    }
+    return transport
 }
 
 /** 설정한 JWKS 주소의 redirect를 따라 신뢰 범위 밖의 네트워크를 조회하지 않는다. */

@@ -5,6 +5,7 @@ import com.apple.itunes.storekit.model.JWSTransactionDecodedPayload
 import com.apple.itunes.storekit.verification.SignedDataVerifier
 import com.apple.itunes.storekit.verification.VerificationException
 import com.apple.itunes.storekit.verification.VerificationStatus
+import com.kostolany.server.membership.application.ProviderSignal
 import com.kostolany.server.membership.application.ReconciliationIdentity
 import com.kostolany.server.membership.application.StoreEvidence
 import com.kostolany.server.membership.application.StorePlan
@@ -13,6 +14,9 @@ import com.kostolany.server.membership.application.StoreScope
 import com.kostolany.server.membership.application.StoreVerificationFailure
 import com.kostolany.server.membership.application.VerifiedStoreItem
 import com.kostolany.server.membership.application.VerifiedStorePurchase
+import com.kostolany.server.membership.application.providerAuthInvalid
+import com.kostolany.server.membership.application.providerIngestUnavailable
+import com.kostolany.server.membership.application.providerPayloadInvalid
 import com.nimbusds.jose.JOSEException
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -29,11 +33,13 @@ import java.time.Clock
 import java.time.Instant
 import java.util.Base64
 import java.util.Date
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import org.springframework.core.env.Environment as SpringEnvironment
 
 /** Apple 공식 검증기로 거래 서명을 확인하고 인증된 최신 구독 상태를 조회한다. */
 @Component
-internal class ApplePurchaseVerifier(private val config: VerificationProperties, private val http: StoreProviderHttp, private val clock: Clock) : StorePurchaseVerifier {
+internal class ApplePurchaseVerifier(private val config: VerificationProperties, private val http: StoreProviderHttp, private val clock: Clock, private val springEnvironment: SpringEnvironment) : StorePurchaseVerifier {
     override val provider = "apple"
     private val verifiers = ConcurrentHashMap<StoreScope, SignedDataVerifier>()
 
@@ -52,9 +58,62 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
     /** 이미 검증한 구독 계열은 저장된 원래 키로 재동기화한다. */
     override fun verifyKnown(scope: StoreScope, key: String): VerifiedStorePurchase = latest(scope, key, null)
 
+    /** 외부 통지의 Apple 인증과 구독 계열 추출을 같은 공식 검증에서 수행한다. */
+    fun notification(scope: StoreScope, signed: String): ProviderSignal {
+        val header = try {
+            com.nimbusds.jose.JWSObject.parse(signed).header
+        } catch (_: java.text.ParseException) {
+            providerPayloadInvalid()
+        }
+        if (header.algorithm != JWSAlgorithm.ES256 || header.includedParams.any { it in setOf("jku", "x5u", "jwk") }) providerAuthInvalid()
+        val notice = try {
+            verifier(scope).verifyAndDecodeNotification(signed)
+        } catch (failure: VerificationException) {
+            if (failure.status == VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) providerIngestUnavailable()
+            providerAuthInvalid()
+        } catch (_: StoreVerificationFailure) {
+            providerIngestUnavailable()
+        }
+        val id = notice.notificationUUID?.takeIf { raw -> runCatching { UUID.fromString(raw).toString().equals(raw, true) }.getOrDefault(false) }
+            ?.lowercase() ?: providerPayloadInvalid()
+        val type = notice.rawNotificationType?.takeIf { it.matches(Regex("[A-Z0-9_]{1,128}")) } ?: providerPayloadInvalid()
+        val at = notice.signedDate?.takeIf { it > 0 && it <= clock.millis() + 300_000 }?.let(Instant::ofEpochMilli) ?: providerPayloadInvalid()
+        if (notice.version != "2.0" || notice.rawSubtype?.matches(Regex("[A-Z0-9_]{1,128}")) == false) providerPayloadInvalid()
+        if (type == "TEST") return ProviderSignal(scope.provider, scope.app, scope.environment, id, type, at, signed, ignored = true)
+        val supported = type in setOf(
+            "SUBSCRIBED", "DID_RENEW", "OFFER_REDEEMED", "DID_FAIL_TO_RENEW", "GRACE_PERIOD_EXPIRED",
+            "EXPIRED", "REFUND", "REFUND_REVERSED", "REVOKE", "DID_CHANGE_RENEWAL_STATUS", "DID_CHANGE_RENEWAL_PREF", "RENEWAL_EXTENDED",
+        )
+        if (!supported) return ProviderSignal(scope.provider, scope.app, scope.environment, id, type, at, signed)
+        val data = notice.data ?: providerPayloadInvalid()
+        val source = data.signedTransactionInfo ?: providerPayloadInvalid()
+        try {
+            val decoded = verifier(scope).verifyAndDecodeTransaction(source)
+            if (decoded.rawType != "Auto-Renewable Subscription" || decoded.rawInAppOwnershipType == "FAMILY_SHARED") {
+                return ProviderSignal(scope.provider, scope.app, scope.environment, id, type, at, signed, ignored = true)
+            }
+            validateTransaction(decoded, "PROOF_INVALID", submitted = true)
+            val renewal = data.signedRenewalInfo?.let { verifier(scope).verifyAndDecodeRenewalInfo(it) }
+            if (renewal != null && (
+                    renewal.originalTransactionId != decoded.originalTransactionId ||
+                        (renewal.appAccountToken != null && decoded.appAccountToken != null && renewal.appAccountToken != decoded.appAccountToken)
+                    )
+            ) {
+                providerAuthInvalid()
+            }
+            return ProviderSignal(scope.provider, scope.app, scope.environment, id, type, at, signed, decoded.originalTransactionId, decoded.appAccountToken?.toString())
+        } catch (failure: VerificationException) {
+            if (failure.status == VerificationStatus.RETRYABLE_VERIFICATION_FAILURE) providerIngestUnavailable()
+            providerAuthInvalid()
+        } catch (failure: StoreVerificationFailure) {
+            if (!failure.definitive) providerIngestUnavailable()
+            providerAuthInvalid()
+        }
+    }
+
     /** 계열 키·현재 서명·앱 환경을 모두 확인한 최신 구독만 조합한다. */
     private fun latest(scope: StoreScope, key: String, original: JWSTransactionDecodedPayload?): VerifiedStorePurchase {
-        val origin = config.appleLocalOrigin?.let(::localStoreOrigin)
+        val origin = config.appleLocalOrigin?.let { localStoreOrigin(it, springEnvironment) }
             ?: if (scope.environment == "production") "https://api.storekit.apple.com" else "https://api.storekit-sandbox.apple.com"
         val result = try {
             http.json(origin, "/inApps/v1/subscriptions/${storeSegment(key)}", bearer(scope))
@@ -128,6 +187,11 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
             val code = if (submitted && failure.status in setOf(VerificationStatus.INVALID_APP_IDENTIFIER, VerificationStatus.INVALID_ENVIRONMENT)) "PURCHASE_PRODUCT_MISMATCH" else invalidCode
             throw StoreVerificationFailure(code, submitted)
         }
+        return validateTransaction(payload, invalidCode, submitted)
+    }
+
+    /** 자동 갱신 거래만 구매와 구독 상태 재조회에 연결한다. */
+    private fun validateTransaction(payload: JWSTransactionDecodedPayload, invalidCode: String, submitted: Boolean): JWSTransactionDecodedPayload {
         if (payload.rawType != "Auto-Renewable Subscription" || payload.rawInAppOwnershipType != "PURCHASED" || (payload.quantity != null && payload.quantity != 1) ||
             payload.purchaseDate == null || payload.expiresDate == null || payload.signedDate == null || payload.purchaseDate >= payload.expiresDate ||
             payload.signedDate > clock.millis() + 300_000 || payload.purchaseDate > payload.signedDate
@@ -163,7 +227,8 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
             require(config.appleRoots.isNotEmpty())
             require(scope.environment != "production" || (config.appleAppId ?: 0L) > 0L)
             val roots = config.appleRoots.map { ByteArrayInputStream(Base64.getDecoder().decode(it)) }.toSet()
-            SignedDataVerifier(roots, scope.app, config.appleAppId, if (scope.environment == "production") Environment.PRODUCTION else Environment.SANDBOX, config.appleLocalOrigin == null)
+            val local = config.appleLocalOrigin?.let { localStoreOrigin(it, springEnvironment) }
+            SignedDataVerifier(roots, scope.app, config.appleAppId, if (scope.environment == "production") Environment.PRODUCTION else Environment.SANDBOX, local == null)
         } catch (_: Exception) {
             throw StoreVerificationFailure("PROVIDER_NOT_CONFIGURED")
         }
