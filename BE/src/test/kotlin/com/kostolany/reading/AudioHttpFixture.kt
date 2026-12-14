@@ -109,18 +109,24 @@ internal class AudioHttpFixture(private val mapper: ObjectMapper) : AutoCloseabl
                     send(exchange, 404, """{"code":"NoSuchKey"}""".encodeToByteArray())
                 }
             }
-            path.startsWith("/storage/v1/object/sign/private-audio/") -> {
+            path.startsWith("/storage/v1/object/sign/private-audio/") || path.startsWith("/storage/v1/object/sign/private-final/") -> {
+                val objectName = path.substringAfter("/storage/v1/object/sign/")
+                val key = objectName.substringAfter('/')
+                if (exchange.requestMethod == "GET") {
+                    val bytes = checkNotNull(objects[key])
+                    send(exchange, 200, bytes, "image/png")
+                    return
+                }
                 signs.incrementAndGet()
                 val ttl = mapper.readTree(exchange.requestBody)["expiresIn"].asLong()
                 beforeSign?.invoke()
                 check(ttl in 1..60)
-                val key = path.substringAfter("private-audio/")
                 if (!objects.containsKey(key)) {
                     send(exchange, 404, """{"code":"NoSuchKey"}""".encodeToByteArray())
                 } else {
                     val issued = now().epochSecond
                     val relative = path.removePrefix("/storage/v1")
-                    val claims = """{"url":"private-audio/$key","iat":$issued,"exp":${issued + ttl}}"""
+                    val claims = """{"url":"$objectName","iat":$issued,"exp":${issued + ttl}}"""
                     val signer = Base64.getUrlEncoder().withoutPadding()
                     val token = signer.encodeToString("""{"alg":"HS256"}""".encodeToByteArray()) + "." + signer.encodeToString(claims.encodeToByteArray()) + ".test"
                     send(exchange, 200, mapper.writeValueAsBytes(mapOf("signedURL" to "$relative?token=$token")))

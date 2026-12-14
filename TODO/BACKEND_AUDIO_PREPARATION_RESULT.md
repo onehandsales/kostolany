@@ -61,6 +61,7 @@ Gradle은 `BE`에서 `/usr/bin/caffeinate -di ./gradlew --no-daemon`으로 실�
 
 ## E. 후속 연결
 
+- MED-004·005 구현과 격리 검증을 이어서 기록한다. [오프라인 목록과 자료 전달 결과](BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-20261214), [커밋 전 재검토](BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
 - FE는 동일 operationId로 결과를 조회·복구하고, 이전 확정 음성과 위치를 유지한다. 글·계정·요청 세대 변경 이후 도착한 응답을 폐기한다. 배속은 기기 상태이며 서버 합성을 추가로 호출하지 않는다. URL 만료에는 현재 준비 결과를 다시 조회하고 기술 보호가 끝난 뒤에는 명시적 재준비를 요청한다.
 - 실제 15개 voice binding의 인증된 카탈로그와 발화 언어·긴 본문 전체 출력, 엔진/계정 한도·보존·결과 복구, 실제 Storage와 기기 테스트는 후속이다. MED-004·005에는 현재 자격과 글 접근의 공용 경계, 파일별 증거와 기술 보호, 오프라인 권한·기간 및 제3자 자산 계약의 검증을 인계한다. 조건부 9행·6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03 및 서비스8~10 판정을 유지한다.
 

@@ -3,6 +3,9 @@ package com.kostolany.server.membership.application
 import java.time.Instant
 import java.util.UUID
 
+/** 검증된 현재 오프라인 자격 버전과 연속 구간의 배타적 종료 시각이다. */
+data class OfflineEntitlement(val version: Long, val endsAt: Instant)
+
 /** 검증 기간과 독립 이력의 공개 시작 근거를 보관한다. */
 internal data class MembershipPeriod(val tier: String, val start: Instant?, val end: Instant, val historyFrom: Instant?)
 

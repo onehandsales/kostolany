@@ -1,7 +1,10 @@
 package com.kostolany.server.reading.application
 import com.kostolany.server.account.application.AccountAccess
+import com.kostolany.server.account.application.PublicProfile
 import com.kostolany.server.account.application.PublicProfiles
 import com.kostolany.server.catalog.application.ReadingCatalog
+import com.kostolany.server.catalog.application.ReadingPublication
+import com.kostolany.server.catalog.application.ReadingTopic
 import com.kostolany.server.community.application.Relationships
 import com.kostolany.server.content.application.PublishedCardSource
 import com.kostolany.server.content.application.PublishedContent
@@ -13,6 +16,7 @@ import com.kostolany.server.shared.api.RetryHint
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
@@ -71,14 +75,69 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
         val story = accessible(id, actor, friend)
         val author = checkNotNull(profiles.read(setOf(story.authorId))[story.authorId]) { "author profile integrity" }
         val publication = story.publicationId?.let { checkNotNull(catalog.publications(setOf(it))[it]) }
-        presentation.bundle(publication?.avatarBundleKey)
         val topicIds = contents.topics(id)
         val topics = catalog.topics(topicIds.toSet())
         presentation.validateImages(listOf(story), contents.images(setOf(story.revisionId)))
-        val body = presentation.body(story)
         val levels = contents.levels(story.revisionId)
+        return project(story, author.summary(), publication?.summary(), topicIds.map { checkNotNull(topics[it]) }, levels)
+    }
+
+    /** 모든 후보를 같은 글 접근 규칙으로 거르고 현재 공개 표시와 파일 식별자만 일괄 조회한다. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    fun offlineSources(actor: UUID, ids: Set<UUID>): Map<UUID, OfflineStorySource> {
+        val blocked = relationships.blocked(actor)
+        val cards = contents.cards(ids).values.filter { permitsReading(it.authorId, it.visibility, blocked) }
+        val authorIndex = profiles.read(cards.map { it.authorId }.toSet())
+        val publicationIndex = catalog.publications(cards.mapNotNull { it.publicationId }.toSet())
+        val topicIds = contents.topics(cards.map { it.id }.toSet())
+        val topics = catalog.topics(topicIds.values.flatten().toSet())
+        val revisions = cards.map { it.revisionId }.toSet()
+        val images = contents.images(revisions)
+        val levels = contents.offlineLevels(revisions)
+        val bundles = contents.offlineBundles(cards.filter { it.kind == "reference" }.map { it.revisionId }.toSet())
+        return cards.associate { card ->
+            val author = checkNotNull(authorIndex[card.authorId]).summary()
+            val publication = card.publicationId?.let { checkNotNull(publicationIndex[it]).summary() }
+            val hero = presentation.hero(card)?.path("bundleKey")?.textValue()
+            val reference = presentation.reference(card.presentation)?.path("avatarBundleKey")?.textValue()
+            val bundleKeys = (bundles[card.revisionId].orEmpty() + listOfNotNull(hero, reference, publication?.avatarBundleKey)).distinct().sorted()
+            val refs = images[card.revisionId].orEmpty().sortedBy { it.occurrence }
+            card.id to OfflineStorySource(card, author, publication, topicIds[card.id].orEmpty().map { checkNotNull(topics[it]) }, levels[card.revisionId].orEmpty(), refs, bundleKeys)
+        }
+    }
+
+    /** 같은 읽기 거래에서 승인한 후보의 기존 본문 DTO를 현재 페이지에만 만든다. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    fun offlineBodies(sources: Map<UUID, OfflineStorySource>): Map<UUID, StoryRead> {
+        val stories = contents.read(sources.keys)
+        check(stories.keys == sources.keys)
+        presentation.validateImages(stories.values.toList(), sources.values.associate { it.card.revisionId to it.references })
+        return stories.mapValues { (id, story) ->
+            val source = sources.getValue(id)
+            check(story.revisionId == source.card.revisionId)
+            val dto = project(story, source.author, source.publication, source.topics, source.levels)
+            val referenced = when (dto.kind) {
+                "reference" -> dto.body.path("blocks").mapNotNull { it.path("assetId").textValue() }
+                "written" -> dto.body.path("document").path("images").map { it.path("assetId").asText() }
+                else -> emptyList()
+            } + listOfNotNull(dto.hero?.path("assetId")?.textValue())
+            check(referenced.toSet() == source.references.map { it.assetId.toString() }.toSet()) { "offline image reference integrity" }
+            dto
+        }
+    }
+
+    /** 온라인과 오프라인에서 공개 작성자 필드를 동일하게 투영한다. */
+    private fun PublicProfile.summary() = StoryAuthor(id, name, metadata.path("handle").textValue(), photoAssetId)
+
+    /** 온라인과 오프라인에서 공개 Publication 필드를 동일하게 투영한다. */
+    private fun ReadingPublication.summary() = StoryPublication(id, name, avatarBundleKey)
+
+    /** 동일한 공개 글 자료와 표현을 온라인 본문과 오프라인 자료에 제공한다. */
+    private fun project(story: PublishedContent, author: StoryAuthor, publication: StoryPublication?, topics: List<ReadingTopic>, levels: List<String>): StoryRead {
+        presentation.bundle(publication?.avatarBundleKey)
+        val body = presentation.body(story)
         check(levels.isEmpty() || story.kind == "leveled") { "explanation kind integrity" }
-        return StoryRead(id, story.revisionId, story.kind, story.title, presentation.optional(story.presentation, "subtitle") ?: "", if (story.kind == "written") author.name else presentation.optional(story.presentation, "sourceName") ?: "", story.contentVersion(), presentation.hero(story), presentation.coverage(story), presentation.reference(story), StoryAuthor(author.id, author.name, author.metadata.path("handle").takeIf { it.isTextual }?.textValue(), author.photoAssetId), publication?.let { StoryPublication(it.id, it.name, it.avatarBundleKey) }, story.visibility, story.memberOnly, story.publishedAt, presentation.optional(story.presentation, "publishedLabel"), story.readingMinutes, topicIds.map { checkNotNull(topics[it]) }, body, presentation.selection(story), levels, StoryCapabilities(story.personalPassage))
+        return StoryRead(story.id, story.revisionId, story.kind, story.title, presentation.optional(story.presentation, "subtitle") ?: "", if (story.kind == "written") author.name else presentation.optional(story.presentation, "sourceName") ?: "", story.contentVersion(), presentation.hero(story), presentation.coverage(story), presentation.reference(story), author, publication, story.visibility, story.memberOnly, story.publishedAt, presentation.optional(story.presentation, "publishedLabel"), story.readingMinutes, topics, body, presentation.selection(story), levels, StoryCapabilities(story.personalPassage))
     }
 
     /** 설명은 요청이 확인한 현재 버전에서만 반환하고 다른 수준으로 대체하지 않는다. */

@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른아홉 번째 묶음 — 2026-12-14.** 목록 전체 지문, 현재 자격과 ES256 grant, 파일 완전성 및 늦은 서명 재검증을 기록한다. 검증한 키와 배포 파일 자료는 `app.offline-grants`와 `app.offline-bundles`에서 연결한다. [MED-004·005 구현](../TODO/BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-20261214), [커밋 전 재검토](../TODO/BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
+
 **서비스7 서른여덟 번째 묶음 — 2026-12-14.** [MED-002·003 음원 준비와 재생 권한](../TODO/BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-20261214)에 불변 본문·매핑 결속, 작업 임대, 합성 응답 유실 복구와 파일 검증·서명 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-precommit-20261214)에 조각 경로 결속, 자동 확인 예산, 버킷 설정 격리와 공유 음원 신청자별 자격을 기록한다. FFmpeg 실행 파일, 비공개 음원 버킷과 실제 TTS 어댑터는 검증한 배포 구성에서 연결한다.
 
 **서비스7 서른일곱 번째 묶음 — 2026-12-14.** [MED-001 듣기 음성 후보 조회](../TODO/BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-20261214)에 QRY-03의 현재 듣기 자격, 고정 사전의 검색·버전 및 실제 음성 매핑 인계를 기록한다. 검증된 배포 매핑은 `app.media.voice-bindings`로 주입한다. 미설정 배포는 15개 논리 음성을 `unconfigured`로 표시한다. [커밋 전 재검토](../TODO/BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-precommit-20261214)에 환경 변수 치환 실패와 계정별 호출 제한 검증을 기록한다.
@@ -185,6 +187,8 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.unsplash.access-key` / `APP_UNSPLASH_ACCESSKEY` | 사진 후보 조회용 서버 비밀. 미설정 시 AST-001은 `503 PROVIDER_NOT_CONFIGURED`를 반환한다. |
 | `app.unsplash.connect-timeout-millis`, `app.unsplash.request-timeout-millis` | 외부 연결과 전체 응답의 기본 예산은 3,000ms와 10,000ms다. `app.unsplash.origin`은 운영에서 `https://api.unsplash.com`으로 고정하고 test 프로필에서만 임시 loopback 대역을 허용한다. |
 | `app.storage-signing.origin/api-key/bucket/final-bucket` | Storage 프로젝트·서버 자격·staging/final 버킷이다. 기본 버킷은 `private-staging`과 `private-final`이다. `test`에서만 loopback 대역을 허용한다. |
+| `app.offline-grants.issuer/signing-jwk/previous-public-jwks` | 오프라인 발급 배포에 issuer와 비공개 P-256 JWK를 함께 넣는다. issuer는 공백 없는 인쇄 가능 ASCII 1~256자다. 공개 검증 키를 교체하는 동안 이전 공개 JWK를 배열에 제공할 수 있다. `kid`는 서로 다른 영숫자·`_`·`-` 1~64자다. 발급 키는 비밀 저장소에서 주입하며 기본 키가 없다. 전체 미설정 상태의 오프라인 발급은 503이다. |
+| `app.offline-bundles.version/files` | 앱과 서버의 동일 배포 카탈로그다. `files`에 key·byte-length·sha256·mime-type을 지정한다. 파일이 있을 때 version은 양의 안전 정수다. 파일 자료의 길이와 SHA-256은 실제 배포 바이트로 확인한다. 필수 파일의 자료가 누락된 다운로드는 503이다. |
 | `app.asset-verification.scheduled` | 자동 로컬 사진 검증을 제어한다. 기본 true이며 Storage가 구성됐을 때 로컬 작업을 가져온다. |
 | `app.onboarding.show-welcome` / `APP_ONBOARDING_SHOWWELCOME` | boolean, true 기본. 가상 시작 단계에 사용하며 최초 저장 후 고정 |
 | `app.onboarding.show-membership` / `APP_ONBOARDING_SHOWMEMBERSHIP` | boolean, true 기본. false 분기도 지원; 구매/혜택 정책이 아님 |

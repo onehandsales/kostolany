@@ -226,27 +226,45 @@ class AssetPreparationRepository(private val jdbc: JdbcTemplate, private val map
         asset,
     ) == true
 
-    /** 준비 응답과 같은 metadata를 반환하고 준비 중이거나 폐기된 자산의 위치는 읽기 권한에 쓰지 않는다. */
-    internal fun readTarget(id: UUID): AssetReadRecord? = jdbc.query(
-        """
+    private val readTargetColumns = """
         SELECT state,version AS asset_version,purpose,origin,width,height,mime_type,byte_size,encode(sha256,'hex') AS sha256,
-               description,credit,provider_metadata,storage_bucket,storage_key
-        FROM app.asset WHERE id=?
-        """.trimIndent(),
-        { row, _ ->
-            val state = row.getString("state")
-            if (state != "ready") return@query AssetReadRecord(state, null)
-            val source = row.getString("provider_metadata")?.let { mapper.readTree(it) }
-            val details = metadata(row, id, row.getString("purpose"), source)
-            val target = if (details.origin == "unsplash") {
-                AssetReadTarget(details, null, source?.path("imageUrl")?.textValue() ?: invalidStoredAssetMetadata())
-            } else {
-                AssetReadTarget(details, PhotoObject(row.getString("storage_bucket"), row.getString("storage_key")), null)
-            }
-            AssetReadRecord(state, target)
-        },
+               description,credit,provider_metadata,storage_bucket,storage_key,id,uploader_id
+        FROM app.asset
+    """.trimIndent()
+
+    /** 기존 단건 접근은 PK equality 조회로 현재 준비 상태를 확인한다. */
+    internal fun readTarget(id: UUID): AssetReadRecord? = jdbc.query(
+        "$readTargetColumns WHERE id=?",
+        { row, _ -> readTargetRow(row) },
         id,
     ).singleOrNull()
+
+    /** 승인 후보의 현재 사진 메타데이터를 한 번에 읽는다. */
+    internal fun readTargets(ids: Set<UUID>): Map<UUID, AssetReadRecord> = if (ids.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "$readTargetColumns WHERE id=ANY(?::uuid[])",
+            { row, _ -> row.getObject("id", UUID::class.java) to readTargetRow(row) },
+            ids.joinToString(",", "{", "}"),
+        ).toMap()
+    }
+
+    /** 단건과 일괄 조회에서 검증된 원본만 동일하게 투영한다. */
+    private fun readTargetRow(row: ResultSet): AssetReadRecord {
+        val state = row.getString("state")
+        if (state != "ready") return AssetReadRecord(state, null)
+        val id = row.getObject("id", UUID::class.java)
+        val source = row.getString("provider_metadata")?.let { mapper.readTree(it) }
+        val details = metadata(row, id, row.getString("purpose"), source)
+        val owner = row.getObject("uploader_id", UUID::class.java)
+        val target = if (details.origin == "unsplash") {
+            AssetReadTarget(details, null, source?.path("imageUrl")?.textValue() ?: invalidStoredAssetMetadata(), owner)
+        } else {
+            AssetReadTarget(details, PhotoObject(row.getString("storage_bucket"), row.getString("storage_key")), null, owner)
+        }
+        return AssetReadRecord(state, target)
+    }
 
     /** 외부 출처의 식별 자료 중 공개 응답에 허용된 출처만 투영한다. */
     private fun metadata(row: ResultSet, asset: UUID, purpose: String, source: JsonNode? = row.getString("provider_metadata")?.let { mapper.readTree(it) }): PreparedAssetMetadata {

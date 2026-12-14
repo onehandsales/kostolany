@@ -46,6 +46,12 @@ class PublishedContents(private val repository: PublishedContentRepository) {
     /** 본문에는 지원 수준 이름만 반환하고 설명 전문을 함께 읽지 않는다. */
     fun levels(revision: UUID): List<String> = repository.levels(revision)
 
+    /** 오프라인 후보 전체의 표시 수준을 본문 없이 읽는다. */
+    fun offlineLevels(revisions: Set<UUID>): Map<UUID, List<String>> = repository.offlineLevels(revisions)
+
+    /** 오프라인 후보 전체의 참조 본문 bundle 키를 읽는다. */
+    fun offlineBundles(revisions: Set<UUID>): Map<UUID, List<String>> = repository.offlineBundles(revisions)
+
     /** 요청한 수준의 실제 자료만 읽고 누락을 다른 수준으로 대체하지 않는다. */
     fun explanation(revision: UUID, level: String): PublishedExplanation? = repository.explanation(revision, level)
 

@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 서른아홉 번째 묶음 — 2026-12-14.** 스냅샷·서명된 자격·완전한 자료 전달의 구현과 격리 검증을 기록한다. 실제 키·Storage·FE·기기 저장 연결과 CA-P03 확인은 후속 범위다. [MED-004·005 구현](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-20261214), [커밋 전 재검토](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
+
 **서비스7 서른여덟 번째 묶음 — 2026-12-14.** [MED-002·003 음원 준비와 재생 권한](../BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-20261214)에 불변 입력과 분할, 재사용, 유료 작업 결과 복구, 검증된 파일의 현재 재생 권한을 기록한다. [커밋 전 재검토](../BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-precommit-20261214)에 조각 경로·자동 확인 예산·버킷 격리·공유 음원 신청자별 자격을 기록한다. 실제 TTS 매핑·Storage 및 FE·기기 연결은 후속이다.
 
 **서비스7 서른일곱 번째 묶음 — 2026-12-14.** [MED-001 듣기 음성 후보 조회](../BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-20261214)에 현재 멤버십 듣기 자격·검색·설정 상태·카탈로그 버전과 실행 근거를 기록한다. [커밋 전 재검토](../BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-precommit-20261214)에 미해결 배포 설정과 계정별 호출 제한을 검증했다. 실제 음성 매핑과 합성 및 FE·기기 연결은 후속 범위다.
@@ -189,7 +191,7 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 ### 현재 서비스 10단계 — 2026-12-04
 
-**최신 판정 — 2026-12-14.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 [MED-002·003 커밋 전 재검토](../BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-precommit-20261214)까지 제품 100/115개 경로와 전체 검사 824개를 격리 검증했다. 실제 TTS·스토어·공개 origin과 키 운영·카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다.
+**최신 판정 — 2026-12-14.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 MED-004·005까지 제품 102/115개 경로를 구현하고 커밋 전 전체 검사 837개를 격리 검증했다. 실제 TTS·스토어·공개 origin과 키 운영·카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이며 8~10은 미착수다. [MED-004·005 커밋 전 재검토](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
 
 **직전 판정 — 2026-12-14.** [MED-001 커밋 전 재검토](../BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-precommit-20261214)까지 제품 98/115개 경로와 전체 검사 808개를 격리 검증했다.
 

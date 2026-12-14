@@ -8,6 +8,9 @@ data class ListRecord(val id: UUID, val ownerUser: UUID?, val ownerPublication: 
 /** 항목의 현재 incarnation과 메모를 불변 조회 값으로 전달한다. */
 data class ItemRecord(val listId: UUID, val storyId: UUID, val incarnation: UUID, val position: Int, val note: String?, val version: Long)
 
+/** 전체 다운로드 스냅샷의 소속과 메모 변경 근거를 전문 없이 전달한다. */
+data class OfflineListItem(val storyId: UUID, val incarnation: UUID, val position: Int, val noteHash: String?, val version: Long)
+
 /** 개인 저장 표식 버전과 현재 공개 epoch에서 효력이 있는 집계를 구분한다. */
 data class ListSavedState(val saved: Boolean, val version: Long, val count: Long)
 

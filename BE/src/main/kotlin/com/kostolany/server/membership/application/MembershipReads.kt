@@ -96,6 +96,19 @@ class MembershipReads(
     /** 각 스토어의 검증된 현재 구간 중 가장 늦게 끝나는 듣기 자격을 선택한다. */
     private fun audioBenefit(actor: UUID, asOf: Instant): Instant? = facts(actor, asOf).active.maxOfOrNull { it.period.end }
 
+    /** 같은 읽기 스냅샷에서 현재 오프라인 혜택과 검증된 연속 기간의 끝을 반환한다. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    fun offlineEntitlement(actor: UUID, asOf: Instant): OfflineEntitlement {
+        val facts = facts(actor, asOf)
+        var end = facts.active.maxOfOrNull { it.period.end }
+            ?: throw ApiFailure(HttpStatus.FORBIDDEN, "MEMBERSHIP_REQUIRED", "다운로드하려면 멤버십이 필요해요.")
+        for (term in facts.terms.filter { it.verifiedAt <= asOf && it.confirmedAt <= asOf }.sortedBy { it.startsAt }) {
+            if (term.startsAt > end) break
+            end = maxOf(end, term.period.end)
+        }
+        return OfflineEntitlement(checkNotNull(facts.account).version, end)
+    }
+
     /** 하나의 읽기 시점에서 현재 권한과 과거 확정 거래 및 검증된 예약을 조합한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun current(subject: UUID): Membership {

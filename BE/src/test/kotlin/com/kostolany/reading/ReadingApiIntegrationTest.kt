@@ -13,8 +13,12 @@ import com.kostolany.server.membership.application.PurchaseVerificationWorker
 import com.kostolany.server.membership.infrastructure.ProviderEventRepository
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
+import com.nimbusds.jose.crypto.ECDSAVerifier
 import com.nimbusds.jose.crypto.RSASSASigner
+import com.nimbusds.jose.jwk.Curve
+import com.nimbusds.jose.jwk.ECKey
 import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.gen.ECKeyGenerator
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Tag
@@ -51,6 +56,7 @@ import java.util.Date
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -2604,6 +2610,556 @@ class ReadingApiIntegrationTest {
         return mapper.readTree(response.body())
     }
 
+    private val offlineManifestPath = "/v1/me/lists/{listId}/download-manifest"
+    private val offlinePackagePath = "/v1/me/lists/{listId}/download-stories/{storyId}"
+    private val downloadKey by lazy { ECKeyGenerator(Curve.P_256).keyID("offline-a").generate() }
+    private val rotatedDownloadKey by lazy { ECKeyGenerator(Curve.P_256).keyID("offline-b").generate() }
+
+    /** 목록 소유·현재 자격·정규 입력·미설정 키를 실제 HTTP 경계에서 구분한다. */
+    @Test
+    fun offlineDownloadRequiresOwnerAndMembership() = withOffline {
+        val owner = member()
+        val other = member()
+        val list = offlineList(owner.second)
+        error(offlineHttp(owner.first, list, signed = ""), 401, "AUTH_REQUIRED")
+        error(offlineHttp(owner.first, list, signed = "invalid"), 401, "AUTH_INVALID")
+        error(offlineHttp(authUser(), list), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(offlineHttp(other.first, list), 404, "RESOURCE_NOT_FOUND")
+        error(offlineHttp(owner.first, list), 403, "MEMBERSHIP_REQUIRED")
+        shareEntitlement(owner.second, "member")
+        error(offlineHttp(owner.first, list), 409, "EMPTY_COLLECTION")
+        val article = story(owner.second)
+        offlineItem(list, article.first, 0)
+        for (query in listOf("?limit=0", "?limit=101", "?limit=1&limit=2", "?knownListVersion=9007199254740992", "?unknown=x")) {
+            error(offlineHttp(owner.first, list, query = query), 400, "VALIDATION_FAILED")
+        }
+        error(offlineHttp(owner.first, list, query = "?cursor=invalid"), 400, "INVALID_CURSOR")
+        error(offlineHttp(owner.first, list, query = "?knownListVersion=9007199254740991"), 409, "COLLECTION_CHANGED")
+        error(offlineHttp(owner.first, list, withBody = true), 400, "VALIDATION_FAILED")
+        assertTrue(body(offlineHttp(owner.first, list))["list"]["isPrivate"].asBoolean())
+        context.close()
+        launch()
+        error(offlineHttp(owner.first, list), 503, "ASSET_METADATA_UNAVAILABLE")
+    }
+
+    /** 전체 descriptor를 결속하고 응답 한도에 맞춰 완전한 항목만 페이지로 반환한다. */
+    @Test
+    fun offlineDownloadUsesBoundedPagesAndDetectsOffPageChanges() = withOffline {
+        val owner = member()
+        shareEntitlement(owner.second, "friend")
+        val list = offlineList(owner.second)
+        val ids = List(101) { index -> story(owner.second, title = "오프라인 ${index + 1}").first }
+        ids.forEachIndexed { index, id -> offlineItem(list, id, index) }
+        val attempted = ReadingJdbcObservation.queries.get()
+        val short = body(offlineHttp(owner.first, list, query = "?limit=1"))
+        val small = ReadingJdbcObservation.queries.get() - attempted
+        val statement = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { text, args ->
+            if (text.contains(" AS note_hash")) statement.compareAndSet(null, text to (args.last() as Array<*>))
+        }
+        val before = ReadingJdbcObservation.queries.get()
+        val wide = try {
+            offlineHttp(owner.first, list, query = "?limit=100")
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val wideCount = ReadingJdbcObservation.queries.get() - before
+        val maximum = body(wide)
+        val large = wide.body().toByteArray(Charsets.UTF_8).size
+        assertEquals(100, maximum["items"].size())
+        assertEquals(101, maximum["totalItems"].asInt())
+        assertEquals(short["snapshotId"], maximum["snapshotId"])
+        assertTrue(wideCount <= small + 25)
+        println("Offline manifest JDBC small=$small maximum=$wideCount bytes=$large candidates=101")
+        println("Offline manifest plan ${membershipPlan(checkNotNull(statement.get()), readOnly = true)}")
+        val tail = body(offlineHttp(owner.first, list, query = "?limit=100&cursor=${maximum["nextCursor"].asText()}"))
+        assertEquals(ids.last().toString(), tail["items"][0]["storyId"].asText())
+        assertTrue(tail["nextCursor"].isNull)
+        val cursor = short["nextCursor"].asText()
+        error(offlineHttp(owner.first, list, query = "?limit=2&cursor=$cursor"), 400, "INVALID_CURSOR")
+        error(offlineHttp(owner.first, list, query = "?limit=1&cursor=${corruptOffline(cursor)}"), 400, "INVALID_CURSOR")
+        sql.update("UPDATE app.list_item SET note='페이지 밖 변경' WHERE list_id=? AND story_id=?", list, ids.last())
+        error(offlineHttp(owner.first, list, query = "?limit=1&cursor=$cursor"), 409, "CURSOR_STALE")
+        val notes = "n".repeat(32768)
+        sql.update("UPDATE app.list_item SET note=? WHERE list_id=?", notes, list)
+        val limited = offlineHttp(owner.first, list, query = "?limit=100")
+        val page = body(limited)
+        assertTrue(page["items"].size() in 1..99)
+        assertTrue(limited.body().toByteArray(Charsets.UTF_8).size < 2 * 1024 * 1024)
+        val rest = body(offlineHttp(owner.first, list, query = "?limit=100&cursor=${page["nextCursor"].asText()}"))
+        assertEquals(page["items"].size(), rest["items"][0]["position"].asInt())
+        assertEquals(page["snapshotId"], rest["snapshotId"])
+    }
+
+    /** 기존 본문·bundle·실제 로컬 파일을 모두 결속하고 GET은 원본을 변경하지 않는다. */
+    @Test
+    fun offlineDownloadBindsExactBodyAndAllFiles() = withOffline {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val list = offlineList(owner.second)
+        val photo = offlinePhoto(owner.second)
+        val additional = offlinePhoto(owner.second)
+        val original = story(
+            owner.second,
+            "reference",
+            """{"blocks":[{"kind":"image","assetId":"${photo.first}","bundleKey":null,"description":"설명","caption":"사진","width":1,"height":1},{"kind":"image","assetId":"${additional.first}","bundleKey":null,"description":"둘째 파일","caption":"","width":1,"height":1},{"kind":"image","assetId":null,"bundleKey":"synthetic/cover","description":"번들","caption":"","width":1,"height":1}]}""",
+            """{"bodyCoverage":"captured","hero":{"kind":"asset","assetId":"${photo.first}","description":"표지"}}""",
+        )
+        imageReference(original.second, photo.first, "hero", 0)
+        imageReference(original.second, photo.first, "block:0", 0)
+        imageReference(original.second, additional.first, "block:1", 1)
+        offlineItem(list, original.first, 0, "내 비공개 메모")
+        val exact = body(get(original.first, owner.first))
+        val writes = ReadingJdbcObservation.updates.get()
+        val manifest = body(offlineHttp(owner.first, list))
+        assertEquals(0, audioFixture.signs.get())
+        assertEquals("eligible", manifest["items"][0]["status"].asText())
+        val before = ReadingJdbcObservation.queries.get()
+        val captured = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if (statement.startsWith("SELECT s.*,r.story_id AS revision_story")) captured.compareAndSet(null, statement to (args.last() as Array<*>))
+        }
+        val response = try {
+            packageHttp(owner.first, list, manifest, 0)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val pack = body(response)
+        val queries = ReadingJdbcObservation.queries.get() - before
+        println("Offline package JDBC queries=$queries bytes=${response.body().toByteArray(Charsets.UTF_8).size} signs=${audioFixture.signs.get()}")
+        println("Offline package plan ${membershipPlan(checkNotNull(captured.get()), readOnly = true)}")
+        assertEquals(writes, ReadingJdbcObservation.updates.get())
+        assertEquals(exact, pack["body"]["story"])
+        assertEquals(manifest["items"][0]["bodyHash"], pack["bodyHash"])
+        assertEquals(independentOfflineHash(pack["body"]), pack["bodyHash"].asText())
+        assertFalse(pack.toString().contains("내 비공개 메모"))
+        val grant = checkedGrant(pack["offlineGrant"].asText(), downloadKey)
+        assertEquals(pack["bodyHash"].asText(), grant.getStringClaim("bodyHash"))
+        assertEquals(original.first.toString(), grant.getStringClaim("storyId"))
+        assertEquals("story", grant.getStringClaim("scope"))
+        assertEquals(independentOfflineHash(mapper.valueToTree(pack["files"].map { it["asset"] })), grant.getStringClaim("assetSetHash"))
+        assertEquals(3, pack["files"].size())
+        assertEquals(2, audioFixture.signs.get())
+        val bundle = pack["files"].first { it["asset"]["origin"].asText() == "bundle" }
+        assertTrue(bundle["url"].isNull && bundle["expiresAt"].isNull)
+        assertEquals(offlineBundleBytes.size, bundle["asset"]["byteLength"].asInt())
+        assertEquals(photoDigest(offlineBundleBytes), bundle["asset"]["sha256"].asText())
+        val local = pack["files"].first { it["asset"]["origin"].asText() == "local" }
+        val url = URI(local["url"].asText())
+        val storage = HttpRequest.newBuilder(URI("http://${url.rawAuthority}${url.rawPath}?${url.rawQuery}")).GET().build()
+        val bytes = client.send(storage, HttpResponse.BodyHandlers.ofByteArray()).body()
+        assertEquals(local["asset"]["byteLength"].asInt(), bytes.size)
+        assertEquals(local["asset"]["sha256"].asText(), photoDigest(bytes))
+        assertEquals("image/png", local["asset"]["mimeType"].asText())
+        assertTrue(Instant.parse(local["expiresAt"].asText()) <= Instant.now().plusSeconds(60))
+        val short = Instant.now().plusSeconds(20).truncatedTo(ChronoUnit.SECONDS)
+        sql.update("UPDATE app.subscription_item SET access_until=? WHERE subscription_id=?", java.sql.Timestamp.from(short), subscription)
+        val narrowed = body(packageHttp(owner.first, list, manifest, 0))
+        assertTrue(narrowed["files"].filter { it["expiresAt"].isTextual }.all { Instant.parse(it["expiresAt"].asText()) <= short })
+        val last = listOf(photo, additional).maxBy { it.first.toString() }
+        audioFixture.objects.remove(last.second)
+        val signs = audioFixture.signs.get()
+        val failed = packageHttp(owner.first, list, manifest, 0)
+        error(failed, 503, "ASSET_METADATA_UNAVAILABLE")
+        assertEquals(signs + 2, audioFixture.signs.get())
+        assertFalse(failed.body().contains("private-final"))
+    }
+
+    /** 사진 권리 미확인과 차단된 글은 전체 완료로 표현하지 않는다. */
+    @Test
+    fun offlineDownloadSeparatesRightsAndUnavailableItems() = withOffline {
+        val owner = member()
+        val writer = member()
+        shareEntitlement(owner.second, "member")
+        val list = offlineList(owner.second)
+        val asset = UUID.randomUUID()
+        val metadata = """{"imageUrl":"https://images.unsplash.com/fixture","photographerName":"사진가","photographerUrl":"https://unsplash.com/@fixture","providerName":"Unsplash","providerUrl":"https://unsplash.com/"}"""
+        sql.update("INSERT INTO app.asset(id,uploader_id,purpose,origin,state,provider_asset_id,width,height,provider_metadata,ready_at) VALUES(?,?,'editor','unsplash','ready',?,1,1,?::jsonb,CURRENT_TIMESTAMP)", asset, owner.second, asset.toString(), metadata)
+        val source = story(owner.second, "leveled", """{"facts":["자료"],"interpretation":[]}""", """{"hero":{"kind":"asset","assetId":"$asset","description":"설명"}}""")
+        imageReference(source.second, asset, "hero", 0)
+        val blocked = story(writer.second)
+        offlineItem(list, source.first, 0)
+        offlineItem(list, blocked.first, 1, "비노출 메모")
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active) VALUES(?,?,true)", owner.second, writer.second)
+        val manifest = body(offlineHttp(owner.first, list))
+        assertEquals("rightsUnverified", manifest["items"][0]["status"].asText())
+        assertEquals("providerConfirmationRequired", manifest["items"][0]["assets"][0]["offlineDisposition"].asText())
+        assertTrue(manifest["items"][0]["assets"][0]["evidenceRef"].isNull)
+        assertEquals("unavailable", manifest["items"][1]["status"].asText())
+        assertTrue(manifest["items"][1]["note"].isNull)
+        error(packageHttp(owner.first, list, manifest, 0), 409, "ASSET_OFFLINE_RIGHTS_UNVERIFIED")
+        error(packageHttp(owner.first, list, manifest, 1, version = "cv1:${blocked.second}:body"), 403, "STORY_ACCESS_DENIED")
+        assertEquals(0, audioFixture.signs.get())
+        context.close()
+        launchOffline(downloadKey, includeBundle = false)
+        val bundle = story(owner.second, presentation = """{"bodyCoverage":"captured","hero":{"kind":"bundle","bundleKey":"synthetic/cover","description":""}}""")
+        val missing = offlineList(owner.second)
+        offlineItem(missing, bundle.first, 0)
+        error(offlineHttp(owner.first, missing), 503, "ASSET_METADATA_UNAVAILABLE")
+    }
+
+    /** 전체 목록을 읽는 동안 자격이 끝나면 이미 만료된 manifest를 반환하지 않는다. */
+    @Test
+    fun offlineDownloadRejectsManifestThatExpiresDuringRead() = withOffline {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val list = offlineList(owner.second)
+        offlineItem(list, story(owner.second).first, 0)
+        val cutoff = Instant.now().plusSeconds(40).truncatedTo(ChronoUnit.SECONDS)
+        sql.update("UPDATE app.subscription_item SET access_until=? WHERE subscription_id=?", java.sql.Timestamp.from(cutoff), subscription)
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        clock.fixed.set(cutoff.minusSeconds(1))
+        val response = withMembershipReadPaused("AS revision_story", { offlineHttp(owner.first, list) }) {
+            clock.fixed.set(cutoff)
+        }
+        error(response, 403, "MEMBERSHIP_REQUIRED")
+        assertEquals(0, audioFixture.signs.get())
+    }
+
+    /** 확인 해시와 다른 final 키가 있으면 양쪽 경로에서 서명 전에 실패한다. */
+    @Test
+    fun offlineDownloadRejectsInconsistentFinalObjectBeforeAnySigning() = withOffline {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val list = offlineList(owner.second)
+        val photo = offlinePhoto(owner.second)
+        val article = story(owner.second, presentation = """{"bodyCoverage":"captured","hero":{"kind":"asset","assetId":"${photo.first}","description":"표지"}}""")
+        imageReference(article.second, photo.first, "hero", 0)
+        offlineItem(list, article.first, 0)
+        val first = body(offlineHttp(owner.first, list))
+        val otherPath = "final/${photo.first}/1/${"a".repeat(64)}.png"
+        assertEquals(1, sql.update("UPDATE app.asset SET storage_key=? WHERE id=?", otherPath, photo.first))
+        error(offlineHttp(owner.first, list), 503, "ASSET_METADATA_UNAVAILABLE")
+        error(packageHttp(owner.first, list, first, 0), 503, "ASSET_METADATA_UNAVAILABLE")
+        assertEquals(1, sql.update("UPDATE app.asset SET storage_bucket='private-staging',storage_key=? WHERE id=?", photo.second, photo.first))
+        error(offlineHttp(owner.first, list), 503, "ASSET_METADATA_UNAVAILABLE")
+        error(packageHttp(owner.first, list, first, 0), 503, "ASSET_METADATA_UNAVAILABLE")
+        assertEquals(0, audioFixture.signs.get())
+    }
+
+    /** 각 다운로드 조회의 요청 예산이 계정별로 격리되고 다음 분에 회복하는지 확인한다. */
+    @Test
+    fun offlineDownloadLimitsEachAccountAndRecoversNextMinute() = withOffline {
+        val owner = member()
+        val other = member()
+        shareEntitlement(owner.second, "member")
+        shareEntitlement(other.second, "friend")
+        val article = story(owner.second).first
+        val list = offlineList(owner.second).also { offlineItem(it, article, 0) }
+        val otherList = offlineList(other.second).also { offlineItem(it, article, 0) }
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val window = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(120)
+        clock.fixed.set(window)
+        val first = body(offlineHttp(owner.first, list))
+        repeat(119) { body(offlineHttp(owner.first, list)) }
+        error(offlineHttp(owner.first, list), 429, "RATE_LIMITED", "60")
+        val otherManifest = body(offlineHttp(other.first, otherList))
+        repeat(120) { body(packageHttp(owner.first, list, first, 0)) }
+        error(packageHttp(owner.first, list, first, 0), 429, "RATE_LIMITED", "60")
+        body(packageHttp(other.first, otherList, otherManifest, 0))
+        clock.fixed.set(window.plusSeconds(59))
+        error(offlineHttp(owner.first, list), 429, "RATE_LIMITED", "1")
+        error(packageHttp(owner.first, list, first, 0), 429, "RATE_LIMITED", "1")
+        clock.fixed.set(window.plusSeconds(60))
+        val renewed = body(offlineHttp(owner.first, list))
+        assertEquals(first["snapshotId"], renewed["snapshotId"])
+        body(packageHttp(owner.first, list, renewed, 0))
+        assertEquals(0, audioFixture.signs.get())
+    }
+
+    /** 현재 자격의 연속 구간과 이전 공개 키, 잘못된 scope·문맥·만료를 확인한다. */
+    @Test
+    fun offlineDownloadChecksGrantRotationAndContinuousTerm() = withOffline {
+        val owner = member()
+        val first = shareEntitlement(owner.second, "friend")
+        val second = shareEntitlement(owner.second, "member", provider = "google")
+        val list = offlineList(owner.second)
+        val original = story(owner.second)
+        offlineItem(list, original.first, 0)
+        val end = Instant.now().plusSeconds(85).truncatedTo(ChronoUnit.SECONDS).plusMillis(700)
+        val extended = end.plusSeconds(60)
+        assertEquals(1, sql.update("UPDATE app.subscription_item SET access_until=? WHERE subscription_id=?", java.sql.Timestamp.from(end), first))
+        assertEquals(1, sql.update("UPDATE app.subscription_item SET access_from=?,access_until=? WHERE subscription_id=?", java.sql.Timestamp.from(end), java.sql.Timestamp.from(extended), second))
+        val manifest = body(offlineHttp(owner.first, list))
+        val originalToken = manifest["offlineGrant"].asText()
+        val claims = checkedGrant(originalToken, downloadKey)
+        assertEquals(extended.truncatedTo(ChronoUnit.SECONDS), claims.expirationTime.toInstant())
+        val otro = offlineList(owner.second)
+        offlineItem(otro, original.first, 0)
+        error(packageHttp(owner.first, otro, manifest, 0), 409, "OFFLINE_GRANT_INVALID")
+        error(packageHttp(owner.first, list, manifest, 0, grant = corruptOffline(originalToken)), 409, "OFFLINE_GRANT_INVALID")
+        error(packageHttp(owner.first, list, manifest, 0, grant = "a".repeat(16385)), 400, "VALIDATION_FAILED")
+        val pack = body(packageHttp(owner.first, list, manifest, 0))
+        error(packageHttp(owner.first, list, manifest, 0, grant = pack["offlineGrant"].asText()), 409, "OFFLINE_GRANT_INVALID")
+        context.close()
+        launchOffline(rotatedDownloadKey, previous = downloadKey)
+        val rotated = body(packageHttp(owner.first, list, manifest, 0))
+        assertEquals("story", checkedGrant(rotated["offlineGrant"].asText(), rotatedDownloadKey).getStringClaim("scope"))
+        context.close()
+        launchOffline(rotatedDownloadKey)
+        error(packageHttp(owner.first, list, manifest, 0), 409, "OFFLINE_GRANT_INVALID")
+        sql.update("UPDATE app.subscription_item SET access_from=? WHERE subscription_id=?", java.sql.Timestamp.from(end.plusSeconds(1)), second)
+        val gap = body(offlineHttp(owner.first, list))
+        assertEquals(end.truncatedTo(ChronoUnit.SECONDS), checkedGrant(gap["offlineGrant"].asText(), rotatedDownloadKey).expirationTime.toInstant())
+        val testClock = context.getBean(ReadingMembershipClock::class.java)
+        testClock.fixed.set(end.minusMillis(100))
+        error(offlineHttp(owner.first, list), 403, "MEMBERSHIP_REQUIRED")
+        testClock.fixed.set(end.plusSeconds(1))
+        error(packageHttp(owner.first, list, gap, 0), 409, "OFFLINE_GRANT_INVALID")
+        assertNotNull(body(offlineHttp(owner.first, list))["offlineGrant"].textValue())
+    }
+
+    /** 파일 서명 동안 거래를 잡지 않고 늦은 승인 결과를 현재 목록·자격에 다시 대조한다. */
+    @Test
+    fun offlineDownloadDiscardsLateStorageAuthorization() = withOffline {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val list = offlineList(owner.second)
+        val photo = offlinePhoto(owner.second)
+        val source = story(owner.second, presentation = """{"bodyCoverage":"captured","hero":{"kind":"asset","assetId":"${photo.first}","description":""}}""")
+        imageReference(source.second, photo.first, "hero", 0)
+        offlineItem(list, source.first, 0)
+        /** 외부 서명 요청이 도착한 뒤 독립 DB 거래에서 변경을 확정한다. */
+        fun suspendSigning(change: () -> Unit): HttpResponse<String> {
+            val manifest = body(offlineHttp(owner.first, list))
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            audioFixture.beforeSign = {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            }
+            val future = workers.submit<HttpResponse<String>> { packageHttp(owner.first, list, manifest, 0) }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                db.admin().use { connection ->
+                    connection.createStatement().use { statement ->
+                        statement.executeQuery("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND usename='foundation_runtime' AND state='idle in transaction'").use {
+                            assertTrue(it.next())
+                            assertEquals(0, it.getInt(1))
+                        }
+                    }
+                }
+                change()
+                release.countDown()
+                return future.get(10, TimeUnit.SECONDS)
+            } finally {
+                release.countDown()
+                if (!future.isDone) future.get(10, TimeUnit.SECONDS)
+                audioFixture.beforeSign = null
+            }
+        }
+        val changed = suspendSigning { assertEquals(1, sql.update("UPDATE app.list_item SET incarnation=? WHERE list_id=?", UUID.randomUUID(), list)) }
+        error(changed, 409, "COLLECTION_CHANGED")
+        val revoked = suspendSigning { assertEquals(1, sql.update("UPDATE app.subscription SET normalized_state='revoked' WHERE id=?", subscription)) }
+        error(revoked, 403, "MEMBERSHIP_REQUIRED")
+        assertFalse(revoked.body().contains("signedURL"))
+    }
+
+    /** 불변 본문과 별개로 현재 공개 표시·사진 버전·목록 구성이 바뀌면 이전 자료를 거절한다. */
+    @Test
+    fun offlineDownloadInvalidatesOldPublicAndAssetEvidence() = withOffline {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val list = offlineList(owner.second)
+        val photo = offlinePhoto(owner.second)
+        val document = """{"schemaVersion":3,"version":1,"title":"제목","body":"앞\n￼\n뒤","blocks":["paragraph","paragraph","paragraph"],"marks":[],"images":[{"id":"photo","offset":2,"assetId":"${photo.first}","source":"library","description":"표시","credit":"","width":1,"height":1}],"mentions":[]}"""
+        val (story, revision) = story(owner.second, "written", document, "{}")
+        imageReference(revision, photo.first, "image:photo", 2)
+        offlineItem(list, story, 0)
+        val first = body(offlineHttp(owner.first, list))
+        assertEquals("written", body(packageHttp(owner.first, list, first, 0))["body"]["story"]["kind"].asText())
+        val avatar = offlinePhoto(owner.second, "profile")
+        sql.update("UPDATE app.profile SET name='현재 오프라인 작가',photo_asset_id=?,version=version+1 WHERE user_id=?", avatar.first, owner.second)
+        error(packageHttp(owner.first, list, first, 0), 409, "COLLECTION_CHANGED")
+        val second = body(offlineHttp(owner.first, list))
+        assertEquals(first["items"][0]["contentVersion"], second["items"][0]["contentVersion"])
+        assertNotEquals(first["items"][0]["bodyHash"], second["items"][0]["bodyHash"])
+        assertTrue(body(packageHttp(owner.first, list, second, 0))["files"].any { it["asset"]["assetId"].asText() == avatar.first.toString() })
+        sql.update("UPDATE app.asset SET version=version+1 WHERE id=?", photo.first)
+        error(packageHttp(owner.first, list, second, 0), 409, "COLLECTION_CHANGED")
+        val third = body(offlineHttp(owner.first, list))
+        assertNotEquals(second["snapshotId"], third["snapshotId"])
+        error(packageHttp(owner.first, list, third, 0, version = "cv1:$revision:adult"), 409, "CONTENT_CHANGED")
+        val leveled = story(owner.second, "leveled", """{"facts":["사실"],"interpretation":["해석"]}""", "{}")
+        offlineItem(list, leveled.first, 1)
+        db.admin().use { connection ->
+            connection.createStatement().use { it.execute("INSERT INTO app.level_content (revision_id,level,paragraphs,example,content_hash) VALUES ('${leveled.second}','adult',ARRAY['설명'],'',decode(repeat('00',32),'hex'))") }
+        }
+        val fourth = body(offlineHttp(owner.first, list))
+        val selected = body(packageHttp(owner.first, list, fourth, 1))["body"]["story"]
+        assertEquals("leveled", selected["kind"].asText())
+        assertEquals("사실", selected["body"]["facts"][0].asText())
+        assertEquals("adult", selected["availableLevels"][0].asText())
+        error(packageHttp(owner.first, list, third, 0), 409, "COLLECTION_CHANGED")
+        val scope = UUID.randomUUID()
+        body(call(owner.first, "/v1/me/library-scopes/$scope", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"state":"active"}"""))
+        val incarnation = fourth["items"][0]["incarnationId"].asText()
+        val removed = offlineListCommand(
+            owner.first,
+            "/v1/lists/$list/items/$story",
+            "DELETE",
+            headers = mapOf(
+                "Idempotency-Key" to UUID.randomUUID().toString(),
+                "X-Expected-Composition-Version" to fourth["list"]["compositionVersion"].asText(),
+                "X-Item-Incarnation" to incarnation,
+                "X-Library-Scope-Id" to scope.toString(),
+            ),
+        )["current"]["value"]["removalId"].asText()
+        val restored = offlineListCommand(owner.first, "/v1/lists/$list/item-restorations", "POST", """{"operationId":"${UUID.randomUUID()}","removalId":"$removed","scopeId":"$scope"}""")["current"]["value"]["item"]
+        assertNotEquals(incarnation, restored["incarnation"].asText())
+        error(packageHttp(owner.first, list, fourth, 0), 409, "COLLECTION_CHANGED")
+        val fresh = body(offlineHttp(owner.first, list))
+        assertEquals(restored["incarnation"], fresh["items"][0]["incarnationId"])
+    }
+
+    /** 별도 외부 계정 없이 시계·서명·Storage를 현재 시험 서버에 결속한다. */
+    private fun withOffline(run: () -> Unit) {
+        context.close()
+        audioFixture.reset()
+        launchOffline(downloadKey)
+        audioFixture.now = { context.getBean(ReadingMembershipClock::class.java).instant() }
+        try {
+            run()
+        } finally {
+            context.close()
+            audioFixture.reset()
+            launch()
+        }
+    }
+
+    /** 검증된 bundle 자료와 회전 전 공개 키만 현재 합성 배포에 제공한다. */
+    private fun launchOffline(key: ECKey, previous: ECKey? = null, includeBundle: Boolean = true) {
+        val properties = mutableMapOf(
+            "app.offline-grants.issuer" to "https://offline.example.test",
+            "app.offline-grants.signing-jwk" to key.toJSONString(),
+            "app.storage-signing.origin" to audioFixture.origin,
+            "app.storage-signing.api-key" to "sb_secret_synthetic",
+        )
+        if (includeBundle) {
+            properties.putAll(
+                mapOf(
+                    "app.offline-bundles.version" to "1",
+                    "app.offline-bundles.files[0].key" to "synthetic/cover",
+                    "app.offline-bundles.files[0].sha256" to photoDigest(offlineBundleBytes),
+                    "app.offline-bundles.files[0].byte-length" to offlineBundleBytes.size.toString(),
+                    "app.offline-bundles.files[0].mime-type" to "image/png",
+                ),
+            )
+        }
+        if (previous != null) properties["app.offline-grants.previous-public-jwks[0]"] = previous.toPublicJWK().toJSONString()
+        launch(voiceProperties = properties)
+    }
+
+    private val offlineBundleBytes by lazy {
+        java.io.ByteArrayOutputStream().use {
+            check(javax.imageio.ImageIO.write(java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", it))
+            it.toByteArray()
+        }
+    }
+
+    /** 본인 private 목록을 시험 전용 DB에 구성한다. */
+    private fun offlineList(owner: UUID): UUID = UUID.randomUUID().also {
+        sql.update("INSERT INTO app.story_list(id,owner_user_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom',?,?,?,'private')", it, owner, "오프라인 $it", "오프라인 $it", "")
+    }
+
+    /** 위치와 incarnation을 고정한 현재 소속을 준비한다. */
+    private fun offlineItem(list: UUID, story: UUID, position: Int, note: String? = null) {
+        sql.update("INSERT INTO app.list_item(list_id,story_id,incarnation,position,note) VALUES(?,?,?,?,?)", list, story, UUID.randomUUID(), position, note)
+    }
+
+    /** 시험 사진 파일의 바이트와 AST의 확인 해시를 실제로 일치시킨다. */
+    private fun offlinePhoto(owner: UUID, purpose: String = "editor"): Pair<UUID, String> {
+        val asset = UUID.randomUUID()
+        val hash = photoDigest(offlineBundleBytes)
+        val path = "final/$asset/1/$hash.png"
+        audioFixture.objects[path] = offlineBundleBytes
+        sql.update("INSERT INTO app.asset(id,uploader_id,purpose,origin,state,storage_bucket,storage_key,mime_type,byte_size,width,height,sha256,ready_at) VALUES(?,?,?,'library','ready','private-final',?,'image/png',?,1,1,decode(?,'hex'),CURRENT_TIMESTAMP)", asset, owner, purpose, path, offlineBundleBytes.size, hash)
+        return asset to path
+    }
+
+    /** 발행 본문의 실제 사진 보호 참조를 작성한다. */
+    private fun imageReference(revision: UUID, asset: UUID, occurrence: String, offset: Int) {
+        sql.update("INSERT INTO app.document_reference(id,revision_id,occurrence_key,kind,asset_id,start_offset) VALUES(?,?,?,'image',?,?)", UUID.randomUUID(), revision, occurrence, asset, offset)
+    }
+
+    /** 시험 클라이언트에서 내려받은 실제 파일의 SHA-256을 확인한다. */
+    private fun photoDigest(value: ByteArray): String = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value))
+
+    /** 실제 목록 제거 및 복구 API로 오프라인 소속의 교체를 재현한다. */
+    private fun offlineListCommand(subject: UUID, path: String, method: String, input: String? = null, headers: Map<String, String> = emptyMap()): JsonNode {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).timeout(java.time.Duration.ofSeconds(10))
+            .header("Authorization", "Bearer ${token(subject)}")
+        headers.forEach(request::header)
+        val data = if (input == null) {
+            HttpRequest.BodyPublishers.noBody()
+        } else {
+            request.header("Content-Type", "application/json")
+            HttpRequest.BodyPublishers.ofString(input)
+        }
+        return body(client.send(request.method(method, data).build(), HttpResponse.BodyHandlers.ofString()))
+    }
+
+    /** 실제 응답의 본문과 파일 집합을 ECMAScript 순서로 독립 해시한다. */
+    private fun independentOfflineHash(value: JsonNode): String {
+        val script = """
+            const value = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            function canon(value) {
+              if (Array.isArray(value)) return '[' + value.map(canon).join(',') + ']';
+              if (value !== null && typeof value === 'object') return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canon(value[key])).join(',') + '}';
+              return JSON.stringify(value);
+            }
+            console.log(require('crypto').createHash('sha256').update(canon(value)).digest('hex'));
+        """.trimIndent()
+        val node = ProcessBuilder("node", "-e", script).redirectErrorStream(true).start()
+        try {
+            node.outputStream.use { it.write(mapper.writeValueAsBytes(value)) }
+            assertTrue(node.waitFor(5, TimeUnit.SECONDS))
+            assertEquals(0, node.exitValue())
+            return node.inputStream.bufferedReader().readText().trim()
+        } finally {
+            node.destroyForcibly()
+        }
+    }
+
+    /** 시험 클라이언트가 가진 공개 키로 실제 ES256 서명을 독립 검증한다. */
+    private fun checkedGrant(token: String, key: ECKey): JWTClaimsSet {
+        val jwt = SignedJWT.parse(token)
+        assertEquals(JWSAlgorithm.ES256, jwt.header.algorithm)
+        assertEquals("kostolany-offline+jwt", jwt.header.type.type)
+        assertTrue(jwt.verify(ECDSAVerifier(key.toPublicJWK())))
+        return jwt.jwtClaimsSet
+    }
+
+    /** compact 값의 서명 시작 문자를 교체해 확실한 바이트 변조를 만든다. */
+    private fun corruptOffline(token: String): String {
+        val start = token.lastIndexOf('.') + 1
+        return token.replaceRange(start, start + 1, if (token[start] == 'A') "B" else "A")
+    }
+
+    /** 현재 manifest의 소속으로 다운로드를 요청하고 필요 시 반례만 치환한다. */
+    private fun packageHttp(subject: UUID, list: UUID, manifest: JsonNode, index: Int, version: String? = null, grant: String = manifest["offlineGrant"].asText()): HttpResponse<String> {
+        val item = manifest["items"][index]
+        val content = version ?: item["contentVersion"].asText()
+        val query = "?snapshotId=${manifest["snapshotId"].asText()}&incarnationId=${item["incarnationId"].asText()}&contentVersion=$content"
+        return offlineHttp(subject, list, item["storyId"].asText(), query, grant)
+    }
+
+    /** 실제 루프백 HTTP를 호출하고 검사기에 공급할 합성 표본에서 권한 원문을 제거한다. */
+    private fun offlineHttp(subject: UUID, list: UUID, story: String? = null, query: String = "", grant: String? = null, signed: String = token(subject), withBody: Boolean = false): HttpResponse<String> {
+        val template = if (story == null) offlineManifestPath else offlinePackagePath
+        val path = template.replace("{listId}", list.toString()).replace("{storyId}", story.orEmpty())
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path$query")).timeout(java.time.Duration.ofSeconds(15))
+        if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
+        if (grant != null) request.header("X-Offline-Grant", grant)
+        if (withBody) request.header("Content-Type", "application/json").method("GET", HttpRequest.BodyPublishers.ofString("{}")) else request.GET()
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        val captured = mapper.readTree(response.body()) as ObjectNode
+        if (captured.has("offlineGrant")) captured.put("offlineGrant", "synthetic-redacted")
+        captured.path("files").forEach { if (it.path("url").isTextual) (it as ObjectNode).put("url", "https://storage.example.test/redacted") }
+        observations.add(mapOf("path" to template, "method" to "get", "status" to response.statusCode(), "request" to null, "response" to captured))
+        return response
+    }
+
     /** 실제 분할·합성·조립·서명 뒤 두 계정이 독립 준비에서 같은 음원을 사용한다. */
     @Test
     fun audioPreparationAssemblesAndReusesVerifiedResource() = withAudioFixture {
@@ -5109,8 +5665,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(100, mappings.size)
-        assertEquals(100, mappings.toSet().size)
+        assertEquals(102, mappings.size)
+        assertEquals(102, mappings.toSet().size)
+        assertTrue(mappings.containsAll(listOf("GET" to offlineManifestPath, "GET" to offlinePackagePath)))
         assertTrue(mappings.contains("GET" to voicePath))
         assertTrue(mappings.containsAll(listOf("POST" to audioPath, "GET" to "$audioPath/{preparationId}")))
         assertTrue(mappings.containsAll(listOf("POST" to appleEvents, "POST" to googleEvents)))
@@ -5401,7 +5958,7 @@ class ReadingApiIntegrationTest {
 @EnableAutoConfiguration
 @org.springframework.context.annotation.Import(ReadingJdbcObservation::class)
 @ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding", "com.kostolany.server.media")
-@ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
+@ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding", "com.kostolany.server.media")
 class ReadingTestApplication
 
 /** 멤버십 읽기 시험에만 시각 제어를 등록해 공용 시험 설정을 유지한다. */

@@ -3,6 +3,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.library.application.ItemRecord
 import com.kostolany.server.library.application.ListRecord
 import com.kostolany.server.library.application.ListSavedState
+import com.kostolany.server.library.application.OfflineListItem
 import com.kostolany.server.library.application.SavedListCandidate
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
@@ -55,6 +56,25 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
 
     /** 전체 순열 확인에는 본문이나 메모 없이 위치순 식별자만 읽는다. */
     fun itemIds(list: UUID): List<UUID> = jdbc.queryForList("SELECT story_id FROM app.list_item WHERE list_id=? ORDER BY position,story_id", UUID::class.java, list)
+
+    /** 고정 크기 메모 지문만 전송하여 페이지 밖 개인 자료 조회량을 제한한다. */
+    fun offlineItems(list: UUID): List<OfflineListItem> = jdbc.query(
+        "SELECT story_id,incarnation,position,encode(sha256(convert_to(note,'UTF8')),'hex') AS note_hash,version FROM app.list_item WHERE list_id=? ORDER BY position,story_id",
+        { r, _ -> OfflineListItem(r.getObject(1, UUID::class.java), r.getObject(2, UUID::class.java), r.getInt(3), r.getString(4), r.getLong(5)) },
+        list,
+    )
+
+    /** 페이지 안에서 접근 가능한 글의 메모만 목록에 결속해 읽는다. */
+    fun offlineNotes(list: UUID, stories: Set<UUID>): Map<UUID, String?> = if (stories.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "SELECT story_id,note FROM app.list_item WHERE list_id=? AND story_id=ANY(?::uuid[])",
+            { r, _ -> r.getObject(1, UUID::class.java) to r.getString(2) },
+            list,
+            stories.joinToString(",", "{", "}"),
+        ).toMap()
+    }
 
     /** 항목 원본의 nullable 메모와 독립 수명을 공개 내부 값에 보존한다. */
     private fun item(r: ResultSet): ItemRecord = ItemRecord(r.getObject(1, UUID::class.java), r.getObject(2, UUID::class.java), r.getObject(3, UUID::class.java), r.getInt(4), r.getString(5), r.getLong(6))

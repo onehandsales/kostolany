@@ -38,6 +38,12 @@ class Lists(private val repository: ListRepository) {
     /** 목록별 호출을 반복하지 않고 현재 항목 전체를 일괄 조회한다. */
     fun items(ids: Set<UUID>): List<ItemRecord> = repository.items(ids)
 
+    /** 다운로드 전체 소속의 위치와 메모 지문만 같은 읽기 거래에서 확인한다. */
+    fun offlineItems(list: UUID): List<OfflineListItem> = repository.offlineItems(list)
+
+    /** 승인한 페이지 항목의 메모 전문만 제공한다. */
+    fun offlineNotes(list: UUID, stories: Set<UUID>): Map<UUID, String?> = repository.offlineNotes(list, stories)
+
     /** 현재 저장 상태와 실제 유효 저장 수를 같은 snapshot에서 읽는다. */
     fun saved(ids: Set<UUID>, actor: UUID?): Map<UUID, ListSavedState> = repository.saved(ids, actor)
 

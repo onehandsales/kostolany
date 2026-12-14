@@ -5,6 +5,7 @@ import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -15,20 +16,57 @@ data class AssetAccessResult(val asset: PreparedAssetMetadata, val access: Asset
 class AssetReadCapability(val kind: String, val url: String, val expiresAt: Instant?)
 
 /** 현재 자산과 서버가 사용할 원본 위치를 한 조회에서 읽는다. */
-internal data class AssetReadTarget(val metadata: PreparedAssetMetadata, val objectLocation: PhotoObject?, val externalUrl: String?)
+internal data class AssetReadTarget(val metadata: PreparedAssetMetadata, val objectLocation: PhotoObject?, val externalUrl: String?, val owner: UUID)
 
 /** 미준비와 정리 중 상태도 위치 정보 없이 구분할 수 있는 원본이다. */
 internal data class AssetReadRecord(val state: String, val ready: AssetReadTarget?)
 
+/** 검증된 공개 metadata와 외부 호출에만 쓰는 비공개 저장 위치를 결속한다. */
+class OfflinePhoto internal constructor(val metadata: PreparedAssetMetadata, internal val location: PhotoObject?, private val owner: UUID) {
+    /** 현재 글 또는 프로필에 허용된 소유자와 파일 목적을 대조한다. */
+    fun matchesReference(actor: UUID, purpose: String): Boolean = owner == actor && metadata.purpose == purpose
+
+    /** 외부 호출 이후 같은 객체와 검증 원본에 대한 승인인지 확인한다. */
+    fun sameFile(latest: OfflinePhoto?): Boolean = latest != null && metadata == latest.metadata && location == latest.location && owner == latest.owner
+}
+
 /** 승인된 final 객체의 읽기 서명만 발급하는 공급자 경계다. */
 internal interface AssetReadSigner {
+    /** 읽기 대상이 서버의 비공개 final 버킷과 객체 형식에 맞는지 확인한다. */
+    fun isFinalPhotoObject(target: PhotoObject): Boolean
+
     /** 지정된 객체 하나의 제한된 읽기 권한을 돌려준다. */
-    fun signRead(target: PhotoObject): AssetReadCapability
+    fun signRead(target: PhotoObject, deadline: Instant? = null, budget: Duration = Duration.ofSeconds(10)): AssetReadCapability
 }
 
 /** 자산 원본의 상태와 버전을 확인하고 로컬 서명과 외부 참조를 조합한다. */
 @Service
 class AssetReads internal constructor(private val repository: AssetPreparationRepository, private val signer: AssetReadSigner) {
+    /** 본문 접근을 확인한 조율 서비스에만 현재 ready 파일 원본을 일괄 제공한다. */
+    fun offlinePhotos(ids: Set<UUID>): Map<UUID, OfflinePhoto> = repository.readTargets(ids).mapNotNull { (id, record) ->
+        val target = record.ready ?: return@mapNotNull null
+        val photo = OfflinePhoto(target.metadata, target.objectLocation, target.owner)
+        if (photo.metadata.origin == "unsplash" || offlineLocation(photo) != null) id to photo else null
+    }.toMap()
+
+    /** 검증 해시와 연결된 비공개 final 객체 하나만 자격 종료 시각 안에서 서명한다. */
+    fun signOffline(photo: OfflinePhoto, deadline: Instant, budget: Duration): AssetReadCapability {
+        val location = offlineLocation(photo) ?: assetReadProviderFailure()
+        return signer.signRead(location, deadline, budget)
+    }
+
+    /** 조합 단계부터 저장 위치와 파일 해시·MIME가 함께 검증된 객체만 승인한다. */
+    private fun offlineLocation(photo: OfflinePhoto): PhotoObject? {
+        val location = photo.location ?: return null
+        val extension = when (photo.metadata.mimeType) {
+            "image/jpeg" -> "jpg"
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> return null
+        }
+        return location.takeIf { signer.isFinalPhotoObject(it) && it.path.substringAfterLast('/') == "${photo.metadata.sha256}.$extension" }
+    }
+
     /** 본인의 준비가 현재 가리키는 자산인지 확인한다. */
     fun preparationContains(actor: UUID, preparation: UUID, asset: UUID): Boolean = repository.preparationContains(actor, preparation, asset)
 

@@ -134,16 +134,21 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
     /** 객체 부재와 권한·설정·일시 장애를 분리한다. */
     private fun missingAudio(response: HttpResponse<ByteArray>): Boolean = response.statusCode() in setOf(400, 404) && objectError(response) in setOf("NoSuchKey", "NotFound", "404")
 
+    /** 외부 요청 없이 서버 final 버킷과 검증 객체 경로의 형식을 확인한다. */
+    override fun isFinalPhotoObject(target: PhotoObject): Boolean = target.bucket == finalBucket && finalPath.matches(target.path)
+
     /** 읽기 권한을 보관된 final 객체 한 개와 최대 60초에 결속한다. */
-    override fun signRead(target: PhotoObject): AssetReadCapability {
+    override fun signRead(target: PhotoObject, deadline: Instant?, budget: Duration): AssetReadCapability {
         val endpoint = origin ?: assetReadProviderFailure()
-        if (!configured || target.bucket != finalBucket || !finalPath.matches(target.path)) assetReadProviderFailure()
+        if (!configured || !isFinalPhotoObject(target)) assetReadProviderFailure()
         val objectName = "${target.bucket}/${target.path}"
         val relative = "/object/sign/$objectName"
         val started = clock.instant()
-        val request = objectRequest(relative).header("Content-Type", "application/json").header("Accept", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":$readTtl}")).build()
-        val response = receive(request, Duration.ofSeconds(10), { assetReadProviderFailure() }, { assetReadProviderFailure() })
+        val ttl = deadline?.let { minOf(readTtl, Duration.between(started, it).seconds) } ?: readTtl
+        if (ttl < 1) assetReadProviderFailure()
+        val request = objectRequest(relative).timeout(budget).header("Content-Type", "application/json").header("Accept", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"expiresIn\":$ttl}")).build()
+        val response = receive(request, budget, { assetReadProviderFailure() }, { assetReadProviderFailure() })
         if (response.statusCode() != 200 || !json(response.headers().firstValue("Content-Type").orElse(""))) {
             runCatching { response.body().close() }
             assetReadProviderFailure(providerRetryAfter(response.headers(), clock.instant()))
@@ -156,7 +161,7 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
         val token = signedToken(address, relative) { assetReadProviderFailure() }
         val url = "https://${endpoint.rawAuthority}/storage/v1$relative?token=$token"
         if (url.length > 4096) assetReadProviderFailure()
-        val expiry = readExpiry(token, objectName, started)
+        val expiry = readExpiry(token, objectName, started, ttl, deadline)
         return AssetReadCapability("signed", url, expiry)
     }
 
@@ -178,7 +183,7 @@ internal class StorageUploadAdapter(private val settings: StorageSigningProperti
         ) {
             assetReadProviderFailure()
         }
-        return minOf(Instant.ofEpochSecond(end), started.plusSeconds(ttl))
+        return minOf(Instant.ofEpochSecond(end), Instant.ofEpochMilli(started.plusSeconds(ttl).toEpochMilli()))
     }
 
     /** 공급자 토큰의 헤더와 본문을 중복 없는 JSON 객체로 읽는다. */

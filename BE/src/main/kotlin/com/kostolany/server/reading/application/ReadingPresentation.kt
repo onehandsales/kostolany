@@ -178,8 +178,11 @@ class ReadingPresentation(private val assets: ReadingAssets, private val setting
     }
 
     /** 보관 표시의 nullable 필드를 빠짐없이 반환하고 실제 집계로 변환하지 않는다. */
-    fun reference(story: PublishedContent): JsonNode? {
-        val source = story.presentation.get("referenceDisplay") ?: return null
+    fun reference(story: PublishedContent): JsonNode? = reference(story.presentation)
+
+    /** 같은 참조 표시 필드를 본문 없는 후보에서도 검사한다. */
+    fun reference(presentation: JsonNode): JsonNode? {
+        val source = presentation.get("referenceDisplay") ?: return null
         check(source.isObject && source.fieldNames().asSequence().all { it in setOf("authorFollowers", "authorFollowing", "authorBio", "avatarBundleKey") })
         return nodes.objectNode().also { out ->
             listOf("authorFollowers", "authorFollowing", "authorBio", "avatarBundleKey").forEach { key ->

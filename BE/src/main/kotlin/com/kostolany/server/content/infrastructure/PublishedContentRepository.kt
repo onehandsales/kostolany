@@ -96,6 +96,32 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
     /** 네 단계의 지원 목록은 설명 본문을 전송하지 않고 순서만 조회한다. */
     fun levels(revision: UUID): List<String> = jdbc.query("SELECT level FROM app.level_content WHERE revision_id=? ORDER BY array_position(ARRAY['elementary','middle','high','adult'],level::text)", { r, _ -> r.getString(1) }, revision)
 
+    /** 오프라인 후보의 지원 수준만 일괄 조회한다. */
+    fun offlineLevels(revisions: Set<UUID>): Map<UUID, List<String>> = if (revisions.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "SELECT revision_id,level FROM app.level_content WHERE revision_id=ANY(?::uuid[]) ORDER BY revision_id,array_position(ARRAY['elementary','middle','high','adult'],level::text)",
+            { r, _ -> r.getObject(1, UUID::class.java) to r.getString(2) },
+            revisions.joinToString(",", "{", "}"),
+        ).groupBy({ it.first }, { it.second })
+    }
+
+    /** 참조 본문에서 이미지 bundle 키만 투영하여 페이지 밖 본문 전송을 피한다. */
+    fun offlineBundles(revisions: Set<UUID>): Map<UUID, List<String>> = if (revisions.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            """
+        SELECT r.id,b.block->>'bundleKey' FROM app.published_revision r
+        CROSS JOIN LATERAL jsonb_array_elements(r.payload->'blocks') AS b(block)
+        WHERE r.id=ANY(?::uuid[]) AND r.kind='reference' AND b.block->>'kind'='image' AND b.block->>'bundleKey' IS NOT NULL
+            """.trimIndent(),
+            { r, _ -> r.getObject(1, UUID::class.java) to r.getString(2) },
+            revisions.joinToString(",", "{", "}"),
+        ).groupBy({ it.first }, { it.second })
+    }
+
     /** 요청한 하나의 설명을 PK 조건으로 읽고 원문 문자열을 보존한다. */
     fun explanation(revision: UUID, level: String): PublishedExplanation? = jdbc.query("SELECT level,paragraphs,example FROM app.level_content WHERE revision_id=? AND level=?", { r, _ -> PublishedExplanation(r.getString(1), (r.getArray(2).array as Array<*>).map { checkNotNull(it) as String }, r.getString(3)) }, revision, level).singleOrNull()
 
