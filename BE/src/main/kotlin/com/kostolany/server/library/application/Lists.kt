@@ -23,6 +23,9 @@ class Lists(private val repository: ListRepository) {
     /** 연결 목록의 현재 공개 여부와 개인 소유자만 일괄 확인한다. */
     fun publicOwners(ids: Set<UUID>): Map<UUID, UUID?> = repository.publicOwners(ids)
 
+    /** 알림 같은 외부 이동 경로에는 공개 목록의 최소 원본만 일괄 제공한다. */
+    fun publicDestinations(ids: Set<UUID>): Map<UUID, PublicListDestination> = repository.publicDestinations(ids)
+
     /** 공개 epoch와 저장 시각을 포함한 후보에 호출자가 현재 개인 접근을 적용한다. */
     fun savedCandidates(actor: UUID): List<SavedListCandidate> = repository.savedCandidates(actor)
 

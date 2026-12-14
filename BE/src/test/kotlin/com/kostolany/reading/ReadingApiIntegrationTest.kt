@@ -5655,6 +5655,502 @@ class ReadingApiIntegrationTest {
         println("Related slot small-fixture plan: $plan")
     }
 
+    private val notificationsPath = "/v1/me/notifications"
+
+    /** 인증과 입력 오류를 기존 빈 알림함의 정상 결과와 구별한다. */
+    @Test
+    fun notificationInboxEnforcesAuthenticationAndHttpBoundaries() {
+        val owner = member()
+        val id = UUID.randomUUID()
+        error(noticeHttp(owner.first, signed = ""), 401, "AUTH_REQUIRED")
+        error(noticeHttp(owner.first, signed = token(owner.first, kind = "badSession")), 401, "AUTH_INVALID")
+        error(noticeHttp(authUser()), 409, "ACCOUNT_NOT_INITIALIZED")
+        val empty = body(noticeHttp(owner.first))
+        assertEquals(0, empty["version"].asInt())
+        assertEquals(0, empty["unreadCount"].asInt())
+        assertTrue(empty["notifications"].isEmpty && empty["nextCursor"].isNull)
+        assertEquals(0, count("app.notification_account_state", "user_id", owner.second))
+        for (query in listOf("?limit=0", "?limit=101", "?limit=1&limit=2", "?actor=$id")) {
+            error(noticeHttp(owner.first, query), 400, "VALIDATION_FAILED")
+        }
+        for (cursor in listOf("", "null", "x".repeat(4097))) error(noticeHttp(owner.first, "?cursor=$cursor"), 400, "CURSOR_INVALID")
+        error(noticeHttp(owner.first, "/bad/destination"), 400, "VALIDATION_FAILED")
+        error(noticeHttp(owner.first, "/$id/destination?next=foreign"), 400, "VALIDATION_FAILED")
+        error(noticeHttp(owner.first, "/$id/destination"), 404, "RESOURCE_NOT_FOUND")
+        error(noticeHttp(owner.first, "/$id/read", noticeInput("synthetic")), 404, "RESOURCE_NOT_FOUND")
+        for (input in listOf(noticeInput("x").replace("true", "false"), noticeInput("x").replace("true", "null"), noticeInput("x").replace("true", "\"true\""), "{}", noticeInput("x").dropLast(1) + ",\"read\":true}", noticeInput("x").dropLast(1) + ",\"userId\":\"$id\"}", noticeInput("x".repeat(2049)))) {
+            error(noticeHttp(owner.first, "/$id/read", input), 400, "VALIDATION_FAILED")
+        }
+        error(noticeHttp(owner.first, "/$id/read", noticeInput("x".repeat(65536))), 413, "PAYLOAD_TOO_LARGE")
+        error(noticeHttp(owner.first, "/$id/read", noticeInput("x"), mime = "text/plain"), 415, "UNSUPPORTED_MEDIA_TYPE")
+        error(noticeHttp(owner.first, withBody = true), 400, "VALIDATION_FAILED")
+    }
+
+    /** 네 목적지 종류의 현재 공개 상태와 다섯 알림 종류 및 동률 순서를 확인한다. */
+    @Test
+    fun notificationInboxMasksUnavailableRowsAndChecksTypedDestinations() {
+        val recipient = member()
+        val writer = member()
+        val other = member()
+        val article = story(writer.second, title = "합성 표제").first
+        val replyArticle = story(recipient.second, title = "답글이 있는 글").first
+        val list = offlineList(writer.second)
+        sql.update("UPDATE app.story_list SET visibility='public' WHERE id=?", list)
+        val publication = UUID.randomUUID()
+        val publicList = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name) VALUES(?,'합성 매체')", publication)
+        sql.update("INSERT INTO app.story_list(id,owner_publication_id,kind,name,name_key,description,visibility) VALUES(?,?,'custom','출판물 목록','출판물 목록','','public')", publicList, publication)
+        val thread = UUID.randomUUID()
+        val root = UUID.randomUUID()
+        val reply = UUID.randomUUID()
+        sql.update("INSERT INTO app.discussion(id,target_kind,story_id) VALUES(?,'story',?)", thread, replyArticle)
+        sql.update("INSERT INTO app.response(id,discussion_id,author_id,body) VALUES(?,?,?,'숨겨질 조상 원문')", root, thread, other.second)
+        sql.update("INSERT INTO app.response(id,discussion_id,author_id,parent_id,body) VALUES(?,?,?,?,'비공개 미리보기 금지')", reply, thread, writer.second, root)
+        val fixed = Instant.parse("2026-12-04T01:00:00Z")
+        val follow = seedNotice(recipient.second, writer.second, occurred = fixed)
+        val clap = seedNotice(recipient.second, writer.second, "clap", "story", story = article, occurred = fixed)
+        val listStory = seedNotice(recipient.second, writer.second, "list-story", "list", list = list, listOwner = writer.second, occurred = fixed.minusSeconds(1))
+        val listClap = seedNotice(recipient.second, writer.second, "clap", "list", list = publicList, listOwner = publication, ownerKind = "publication", occurred = fixed.minusSeconds(2))
+        val response = seedNotice(recipient.second, writer.second, "response", "response", story = replyArticle, response = reply, occurred = fixed.minusSeconds(3))
+        val mention = seedNotice(recipient.second, writer.second, "mention", "story", story = article, occurred = fixed.minusSeconds(4))
+        val wrongParent = seedNotice(recipient.second, writer.second, "mention", "response", story = article, response = reply, occurred = fixed.minusSeconds(5))
+        val wrongOwner = seedNotice(recipient.second, writer.second, "list-story", "list", list = publicList, listOwner = writer.second, occurred = fixed.minusSeconds(6))
+        val first = body(noticeHttp(recipient.first, "?limit=2"))
+        assertEquals(listOf(follow.toString(), clap.toString()).sorted(), first["notifications"].map { it["id"].asText() })
+        assertEquals(8, first["unreadCount"].asInt())
+        assertEquals(8, first["version"].asInt())
+        val cursor = first["nextCursor"].asText()
+        error(noticeHttp(other.first, "?limit=2&cursor=$cursor"), 400, "CURSOR_INVALID")
+        error(noticeHttp(recipient.first, "?limit=3&cursor=$cursor"), 400, "CURSOR_INVALID")
+        error(noticeHttp(recipient.first, "?limit=2&cursor=${corruptOffline(cursor)}"), 400, "CURSOR_INVALID")
+        val found = body(noticeHttp(recipient.first))["notifications"].associateBy { it["id"].asText() }
+        for ((id, kind) in listOf(follow to "writer", clap to "story", listStory to "list", listClap to "list", response to "response", mention to "story")) {
+            val destination = body(noticeHttp(recipient.first, "/$id/destination"))
+            assertEquals(kind, destination["target"]["kind"].asText())
+            assertEquals(found.getValue(id.toString())["target"], destination["target"])
+            assertTrue(destination["readProof"].isTextual)
+        }
+        assertEquals("publication", found.getValue(listClap.toString())["target"]["owner"]["kind"].asText())
+        assertEquals("답글이 있는 글", found.getValue(response.toString())["subject"].asText())
+        for (id in listOf(wrongParent, wrongOwner)) error(noticeHttp(recipient.first, "/$id/destination"), 404, "DESTINATION_UNAVAILABLE")
+        error(noticeHttp(other.first, "/$clap/destination"), 404, "RESOURCE_NOT_FOUND")
+        sql.update("UPDATE app.story_list SET visibility='private' WHERE id=?", list)
+        sql.update("UPDATE app.response SET hidden=true WHERE id=?", root)
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active) VALUES(?,?,true)", recipient.second, writer.second)
+        val second = body(noticeHttp(recipient.first, "?limit=2&cursor=$cursor"))
+        assertEquals(8, second["unreadCount"].asInt())
+        assertEquals(listStory.toString(), second["notifications"][0]["id"].asText())
+        val latest = body(noticeHttp(recipient.first))["notifications"].associateBy { it["id"].asText() }
+        for (id in listOf(clap, listStory, mention, response, wrongOwner, wrongParent)) {
+            val row = latest.getValue(id.toString())
+            assertEquals("unavailable", row["availability"].asText())
+            assertTrue(listOf("actor", "subject", "target").all { row[it].isNull })
+            error(noticeHttp(recipient.first, "/$id/destination"), 404, "DESTINATION_UNAVAILABLE")
+        }
+        body(noticeHttp(recipient.first, "/$follow/destination"))
+        error(get(article, recipient.first), 403, "STORY_ACCESS_DENIED")
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.notification WHERE recipient_id=? AND read_at IS NOT NULL", Int::class.java, recipient.second))
+        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='notification.read'", Int::class.java, recipient.second))
+    }
+
+    /** 두 읽기 응답이 각각 원본 세대와 미읽음 수를 일관되게 관찰한다. */
+    @Test
+    fun notificationInboxKeepsOneSnapshotAndRejectsChangedOrExpiredCursor() {
+        val recipient = member()
+        val writer = member()
+        val firstId = seedNotice(recipient.second, writer.second)
+        seedNotice(recipient.second, writer.second)
+        val proof = body(noticeHttp(recipient.first, "/$firstId/destination"))["readProof"].asText()
+        val before = withMembershipReadPaused("SELECT inbox_version FROM app.notification_account_state", { noticeHttp(recipient.first, "?limit=1") }) {
+            seedNotice(recipient.second, writer.second, occurred = Instant.parse("2025-01-01T00:00:00Z"))
+        }
+        val view = body(before)
+        assertEquals(2, view["unreadCount"].asInt())
+        assertEquals(2, view["version"].asInt())
+        error(noticeHttp(recipient.first, "?limit=1&cursor=${view["nextCursor"].asText()}"), 409, "INBOX_CHANGED")
+        val fresh = body(noticeHttp(recipient.first, "?limit=1"))
+        val read = body(noticeHttp(recipient.first, "/$firstId/read", noticeInput(proof)))
+        assertEquals(2, read["current"]["unreadCount"].asInt())
+        error(noticeHttp(recipient.first, "?limit=1&cursor=${fresh["nextCursor"].asText()}"), 409, "INBOX_CHANGED")
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now().plusSeconds(1)
+        val signed = token(recipient.first, expiresAt = at.plusSeconds(2000))
+        try {
+            clock.fixed.set(at)
+            val initial = body(noticeHttp(recipient.first, "?limit=1", signed = signed))
+            clock.fixed.set(at.plusSeconds(899))
+            val continued = body(noticeHttp(recipient.first, "?limit=1&cursor=${initial["nextCursor"].asText()}", signed = signed))
+            clock.fixed.set(at.plusSeconds(900))
+            error(noticeHttp(recipient.first, "?limit=1&cursor=${continued["nextCursor"].asText()}", signed = signed), 409, "INBOX_CHANGED")
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 후속 페이지를 읽는 동안 커서가 만료되면 진행분을 성공으로 반환하지 않는다. */
+    @Test
+    fun notificationInboxChecksCursorExpiryAfterSnapshotRead() {
+        val recipient = member()
+        val writer = member()
+        repeat(3) { seedNotice(recipient.second, writer.second) }
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now().plusSeconds(1)
+        val signed = token(recipient.first, expiresAt = at.plusSeconds(2000))
+        try {
+            clock.fixed.set(at)
+            val initial = body(noticeHttp(recipient.first, "?limit=1", signed = signed))
+            clock.fixed.set(at.plusSeconds(899))
+            val response = withMembershipReadPaused("ORDER BY occurred_at DESC,id LIMIT", {
+                noticeHttp(recipient.first, "?limit=1&cursor=${initial["nextCursor"].asText()}", signed = signed)
+            }) {
+                clock.fixed.set(at.plusSeconds(900))
+            }
+            error(response, 409, "INBOX_CHANGED")
+            assertEquals(3, body(noticeHttp(recipient.first, signed = signed))["unreadCount"].asInt())
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** DB가 한 읽기를 재시도해도 계정 예산은 실제 HTTP 요청 한 번만 차감한다. */
+    @Test
+    fun notificationInboxInternalRetryUsesOneRequestSlot() {
+        val recipient = member()
+        val writer = member()
+        val other = member()
+        val id = seedNotice(recipient.second, writer.second)
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(120)
+        val signed = token(recipient.first, expiresAt = at.plusSeconds(240))
+        val otherToken = token(other.first, expiresAt = at.plusSeconds(240))
+        val jdbc = context.getBean(JdbcTemplate::class.java)
+        try {
+            clock.fixed.set(at)
+            repeat(118) { body(noticeHttp(recipient.first, signed = signed)) }
+            body(noticeHttp(recipient.first, "/$id/destination", signed = signed))
+            ReadingJdbcObservation.beforeNextQuery.set(
+                "SELECT count(*) FROM app.notification" to {
+                    jdbc.execute("DO ${'$'}${'$'} BEGIN RAISE EXCEPTION 'synthetic read serialization conflict' USING ERRCODE='40001'; END ${'$'}${'$'}")
+                },
+            )
+            val recovered = noticeHttp(recipient.first, signed = signed)
+            assertEquals(null, ReadingJdbcObservation.beforeNextQuery.get())
+            assertEquals(1, body(recovered)["unreadCount"].asInt())
+            error(noticeHttp(recipient.first, "/$id/destination", signed = signed), 429, "RATE_LIMITED", "60")
+            body(noticeHttp(other.first, signed = otherToken))
+            clock.fixed.set(at.plusSeconds(60))
+            body(noticeHttp(recipient.first, signed = signed))
+        } finally {
+            ReadingJdbcObservation.beforeNextQuery.set(null)
+            clock.fixed.set(null)
+        }
+    }
+
+    /** proof 발급 이후 철회는 읽음과 현재 목적지 접근에 각각 적용한다. */
+    @Test
+    fun notificationReadBindsProofButRecoversConfirmedCommandsAcrossSessions() {
+        val recipient = member()
+        val writer = member()
+        val other = member()
+        val article = story(writer.second).first
+        val id = seedNotice(recipient.second, writer.second, "clap", "story", story = article)
+        val second = seedNotice(recipient.second, writer.second)
+        val proof = body(noticeHttp(recipient.first, "/$id/destination"))["readProof"].asText()
+        val newSession = token(recipient.first, session = UUID.randomUUID())
+        error(noticeHttp(other.first, "/$id/read", noticeInput(proof)), 404, "RESOURCE_NOT_FOUND")
+        error(noticeHttp(recipient.first, "/$second/read", noticeInput(proof)), 409, "READ_PROOF_INVALID")
+        error(noticeHttp(recipient.first, "/$id/read", noticeInput(corruptOffline(proof))), 409, "READ_PROOF_INVALID")
+        error(noticeHttp(recipient.first, "/$id/read", noticeInput(proof), signed = newSession), 409, "READ_PROOF_INVALID")
+        val input = noticeInput(proof)
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active) VALUES(?,?,true)", recipient.second, writer.second)
+        error(noticeHttp(recipient.first, "/$id/destination"), 404, "DESTINATION_UNAVAILABLE")
+        val first = body(noticeHttp(recipient.first, "/$id/read", input))
+        assertFalse(first["replayed"].asBoolean())
+        assertEquals(2, first["appliedVersion"].asInt())
+        assertEquals(3, first["current"]["inboxVersion"].asInt())
+        assertEquals(1, first["current"]["unreadCount"].asInt())
+        error(noticeHttp(recipient.first, "/$id/destination"), 404, "DESTINATION_UNAVAILABLE")
+        val replay = body(noticeHttp(recipient.first, "/$id/read", input, signed = newSession))
+        assertTrue(replay["replayed"].asBoolean())
+        assertEquals(first["current"], replay["current"])
+        val op = UUID.fromString(first["operationId"].asText())
+        error(noticeHttp(recipient.first, "/$id/read", noticeInput("different", op)), 409, "OPERATION_CONFLICT")
+        val newCommand = body(noticeHttp(recipient.first, "/$id/read", noticeInput(proof)))
+        assertFalse(newCommand["replayed"].asBoolean())
+        assertEquals(first["current"], newCommand["current"])
+        assertEquals(0, count("app.reading_history", "user_id", recipient.second))
+        assertEquals(0, count("app.measurement_receipt", "story_id", article))
+        assertEquals(0, count("app.story_day_aggregate", "story_id", article))
+    }
+
+    /** DB 잠금에 대기한 동시 읽음에서 미읽음이 한 번만 감소하는지 확인한다. */
+    @Test
+    fun notificationReadSerializesConcurrentCommandsAndKeepsOriginalReceipt() {
+        val recipient = member()
+        val writer = member()
+        val id = seedNotice(recipient.second, writer.second)
+        val proof = body(noticeHttp(recipient.first, "/$id/destination"))["readProof"].asText()
+        val input = noticeInput(proof)
+        val workers = Executors.newFixedThreadPool(3)
+        val start = CountDownLatch(1)
+        try {
+            val requests = db.admin().use { holder ->
+                holder.autoCommit = false
+                val pid = lockPurchaseFixture(holder, "app.app_user", recipient.second)
+                val futures = listOf(input, input, noticeInput(proof)).map { payload ->
+                    workers.submit<HttpResponse<String>> {
+                        check(start.await(5, TimeUnit.SECONDS))
+                        noticeHttp(recipient.first, "/$id/read", payload)
+                    }
+                }
+                start.countDown()
+                try {
+                    waitForSharingState("notification commands wait on the recipient row") {
+                        sql.queryForObject(
+                            "WITH RECURSIVE waiting(pid) AS (VALUES (?::integer) UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid=ANY(pg_blocking_pids(a.pid))) SELECT count(*) FROM waiting",
+                            Int::class.java,
+                            pid,
+                        )!! >= 3
+                    }
+                    holder.commit()
+                } finally {
+                    holder.rollback()
+                }
+                futures
+            }
+            val done = requests.map { body(it.get(10, TimeUnit.SECONDS)) }
+            assertEquals(1, done.count { it["replayed"].asBoolean() })
+            assertTrue(done.all { it["current"] == done.first()["current"] && it["appliedVersion"].asInt() == 2 })
+            assertEquals(0, done.first()["current"]["unreadCount"].asInt())
+            assertEquals(2, done.first()["current"]["inboxVersion"].asInt())
+            assertEquals(2, count("app.command_receipt", "target_id", id))
+            val later = seedNotice(recipient.second, writer.second)
+            assertEquals(1, body(noticeHttp(recipient.first))["unreadCount"].asInt())
+            val retry = body(noticeHttp(recipient.first, "/$id/read", input))
+            assertEquals(2, retry["appliedVersion"].asInt())
+            assertEquals(3, retry["current"]["inboxVersion"].asInt())
+            assertEquals(done.first()["current"]["readAt"], retry["current"]["readAt"])
+            assertTrue(body(noticeHttp(recipient.first))["notifications"].any { it["id"].asText() == later.toString() && !it["read"].asBoolean() })
+        } finally {
+            start.countDown()
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 커밋 실패는 세 원본을 함께 되돌리고 실제 클라이언트 단절 뒤 원 명령을 복구한다. */
+    @Test
+    fun notificationReadRollsBackCommitFailureAndRecoversAfterDisconnect() {
+        val recipient = member()
+        val writer = member()
+        val id = seedNotice(recipient.second, writer.second)
+        val operation = UUID.randomUUID()
+        val proof = body(noticeHttp(recipient.first, "/$id/destination"))["readProof"].asText()
+        val input = noticeInput(proof, operation)
+        admin(
+            """
+            CREATE FUNCTION app.fail_notice_commit() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN IF NEW.operation_id='$operation' THEN RAISE EXCEPTION 'synthetic commit fault' USING ERRCODE='XX000'; END IF; RETURN NEW; END;
+            ${'$'}${'$'};
+            CREATE CONSTRAINT TRIGGER fail_notice_commit AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION app.fail_notice_commit();
+            """.trimIndent(),
+        )
+        try {
+            error(noticeHttp(recipient.first, "/$id/read", input), 503, "WRITE_RETRY_REQUIRED")
+            assertEquals(0, count("app.command_receipt", "operation_id", operation))
+            val restored = body(noticeHttp(recipient.first))
+            assertEquals(1, restored["version"].asInt())
+            assertEquals(1, restored["unreadCount"].asInt())
+            assertTrue(restored["notifications"].first()["readAt"].isNull)
+        } finally {
+            admin("DROP TRIGGER fail_notice_commit ON app.command_receipt; DROP FUNCTION app.fail_notice_commit()")
+        }
+        val payload = input.encodeToByteArray()
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            try {
+                val pid = lockPurchaseFixture(holder, "app.app_user", recipient.second)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val head = "PUT $notificationsPath/$id/read HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(recipient.first)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(payload)
+                        flush()
+                    }
+                    waitForSharingState("disconnected notification request reached the recipient lock") {
+                        sql.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid)))", Boolean::class.java, pid) == true
+                    }
+                }
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+        }
+        waitForSharingState("read receipt committed after socket disconnect") { count("app.command_receipt", "operation_id", operation) == 1 }
+        val recovered = body(noticeHttp(recipient.first, "/$id/read", input))
+        assertTrue(recovered["replayed"].asBoolean())
+        assertEquals(2, recovered["current"]["inboxVersion"].asInt())
+        assertEquals(0, recovered["current"]["unreadCount"].asInt())
+    }
+
+    /** 회전한 키와 예전 검증 키를 분리하고 보호된 상태 버전 상한을 확인한다. */
+    @Test
+    fun notificationReadRotatesVerificationKeysAndPreservesVersionLimit() {
+        val recipient = member()
+        val writer = member()
+        val readId = seedNotice(recipient.second, writer.second)
+        val pending = seedNotice(recipient.second, writer.second)
+        val key = Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32))
+        val next = Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32))
+        val prefix = "app.notification-read-proof"
+        val nextSettings = mapOf("$prefix.key-id" to "second", "$prefix.signing-key" to next)
+        context.close()
+        try {
+            launch(voiceProperties = mapOf("$prefix.key-id" to "first", "$prefix.signing-key" to key))
+            val prior = body(noticeHttp(recipient.first, "/$readId/destination"))["readProof"].asText()
+            val priorPending = body(noticeHttp(recipient.first, "/$pending/destination"))["readProof"].asText()
+            val original = noticeInput(prior)
+            context.close()
+            launch(voiceProperties = nextSettings + ("$prefix.previous-keys.first" to key))
+            val approved = body(noticeHttp(recipient.first, "/$readId/read", original))
+            assertTrue(body(noticeHttp(recipient.first, "/$pending/destination"))["readProof"].asText().startsWith("second."))
+            context.close()
+            launch(voiceProperties = nextSettings)
+            error(noticeHttp(recipient.first, "/$pending/read", noticeInput(priorPending)), 409, "READ_PROOF_INVALID")
+            assertEquals(approved["current"], body(noticeHttp(recipient.first, "/$readId/read", original))["current"])
+            val valid = body(noticeHttp(recipient.first, "/$pending/destination"))["readProof"].asText()
+            sql.update("UPDATE app.notification_account_state SET inbox_version=9007199254740991 WHERE user_id=?", recipient.second)
+            error(noticeHttp(recipient.first, "/$pending/read", noticeInput(valid)), 409, "VERSION_EXHAUSTED")
+            assertEquals(1, body(noticeHttp(recipient.first))["unreadCount"].asInt())
+            assertEquals(0, count("app.command_receipt", "target_id", pending))
+        } finally {
+            context.close()
+            launch()
+        }
+    }
+
+    /** 최대 페이지가 행 수에 비례하는 SQL을 만들지 않으며 조회 장애를 노출하지 않는다. */
+    @Test
+    fun notificationInboxMeasuresBoundedQueriesAndReportsDatabaseFailure() {
+        val recipient = member()
+        val writer = member()
+        val otherWriter = member()
+        val article = story(writer.second).first
+        val replyThread = UUID.randomUUID()
+        val reply = UUID.randomUUID()
+        val list = offlineList(writer.second)
+        sql.update("UPDATE app.story_list SET visibility='public' WHERE id=?", list)
+        sql.update("INSERT INTO app.discussion(id,target_kind,story_id) VALUES(?,'story',?)", replyThread, article)
+        sql.update("INSERT INTO app.response(id,discussion_id,author_id,body) VALUES(?,?,?,'본문 미조회')", reply, replyThread, otherWriter.second)
+        val start = Instant.parse("2026-12-04T01:00:00Z")
+        repeat(101) { i ->
+            val occurred = start.plusSeconds(i.toLong())
+            when (i % 3) {
+                0 -> seedNotice(recipient.second, writer.second, "clap", "story", story = article, occurred = occurred)
+                1 -> seedNotice(recipient.second, writer.second, "list-story", "list", list = list, listOwner = writer.second, occurred = occurred)
+                else -> seedNotice(recipient.second, otherWriter.second, "response", "response", story = article, response = reply, occurred = occurred)
+            }
+        }
+        val before = ReadingJdbcObservation.queries.get()
+        body(noticeHttp(recipient.first, "?limit=3"))
+        val small = ReadingJdbcObservation.queries.get() - before
+        val statements = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if (statement.contains("FROM app.notification WHERE recipient_id=") || statement.startsWith("WITH RECURSIVE displayed") || statement.contains("FROM app.story s LEFT JOIN app.published_revision r")) {
+                statements[statement] = statement to (args.last() as Array<*>)
+            }
+        }
+        val initial = ReadingJdbcObservation.queries.get()
+        val maximum = try {
+            noticeHttp(recipient.first, "?limit=100")
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val measured = ReadingJdbcObservation.queries.get() - initial
+        val page = body(maximum)
+        assertEquals(100, page["notifications"].size())
+        assertEquals(101, page["unreadCount"].asInt())
+        assertEquals(small, measured)
+        assertTrue(measured <= 10)
+        val tail = body(noticeHttp(recipient.first, "?limit=100&cursor=${page["nextCursor"].asText()}"))
+        assertEquals(1, tail["notifications"].size())
+        assertTrue(tail["nextCursor"].isNull)
+        println("Notification inbox JDBC small=$small maximum=$measured bytes=${maximum.body().toByteArray().size} candidates=101")
+        assertEquals(4, statements.size)
+        val projection = statements.keys.single { it.contains("FROM app.story s LEFT JOIN app.published_revision r") }
+        assertFalse(projection.contains("r.presentation") || projection.contains("r.payload"), "The notification story lookup should not read card images or presentation")
+        for ((statement, captured) in statements.toSortedMap()) {
+            val label = when {
+                statement == projection -> "story"
+                statement.startsWith("WITH RECURSIVE") -> "response"
+                statement.contains("count(*)") -> "unread"
+                else -> "page"
+            }
+            val plan = membershipPlan(captured, readOnly = true)
+            assertTrue(plan.toString().contains("Actual Rows"))
+            println("Notification $label plan $plan")
+        }
+        admin("REVOKE SELECT ON app.block FROM foundation_runtime")
+        try {
+            error(noticeHttp(recipient.first), 503, "READ_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.block TO foundation_runtime")
+        }
+    }
+
+    /** 합성 업무 사건과 알림을 함께 저장해 존재하는 DB 제약을 통과한다. */
+    private fun seedNotice(recipient: UUID, actor: UUID, kind: String = "follow", targetKind: String = "writer", story: UUID? = null, list: UUID? = null, listOwner: UUID? = null, ownerKind: String = "writer", response: UUID? = null, occurred: Instant = Instant.parse("2026-12-04T01:00:00Z")): UUID {
+        val id = UUID.randomUUID()
+        val event = UUID.randomUUID()
+        val task = UUID.randomUUID()
+        db.runtime.connection.use { c ->
+            c.autoCommit = false
+            val time = java.sql.Timestamp.from(occurred)
+            c.prepareStatement("INSERT INTO app.outbox_event(id,producer,event_id,consumer,scope_id,source_id,source_version,occurred_at,payload_hash,state,next_attempt_at,completed_at) VALUES(?,'community',?,'notification.create',?,?,1,?,decode(repeat('00',32),'hex'),'done',NULL,?)").use { p ->
+                listOf(task, event, recipient, id, time, time).forEachIndexed { i, value -> p.setObject(i + 1, value) }
+                check(p.executeUpdate() == 1)
+            }
+            c.prepareStatement("INSERT INTO app.notification(id,recipient_id,actor_id,event_id,source_task_id,kind,target_kind,writer_id,story_id,list_id,list_owner_id,list_owner_kind,response_id,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { p ->
+                listOf(id, recipient, actor, event, task, kind, targetKind, actor.takeIf { targetKind == "writer" }, story, list, listOwner, ownerKind.takeIf { list != null }, response, time).forEachIndexed { i, value -> p.setObject(i + 1, value) }
+                check(p.executeUpdate() == 1)
+            }
+            c.prepareStatement("INSERT INTO app.notification_account_state(user_id) VALUES(?) ON CONFLICT(user_id) DO UPDATE SET inbox_version=app.notification_account_state.inbox_version+1,updated_at=CURRENT_TIMESTAMP").use { p ->
+                p.setObject(1, recipient)
+                check(p.executeUpdate() == 1)
+            }
+            c.commit()
+        }
+        return id
+    }
+
+    /** 시험 명령을 증거 원문을 출력하지 않는 JSON 요청으로 만든다. */
+    private fun noticeInput(proof: String, operation: UUID = UUID.randomUUID()): String = mapper.writeValueAsString(mapOf("operationId" to operation, "read" to true, "readProof" to proof))
+
+    /** 루프백 HTTP를 호출하고 OpenAPI 표본에서 현재 proof와 cursor를 제거한다. */
+    private fun noticeHttp(subject: UUID, suffix: String = "", input: String? = null, signed: String = token(subject), withBody: Boolean = false, mime: String = "application/json"): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$notificationsPath$suffix")).timeout(java.time.Duration.ofSeconds(15))
+        if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
+        val method = if (input == null) "GET" else "PUT"
+        val payload = input ?: "{}".takeIf { withBody }
+        if (payload == null) request.GET() else request.header("Content-Type", mime).method(method, HttpRequest.BodyPublishers.ofString(payload))
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        val addressed = when {
+            method == "PUT" -> "$notificationsPath/{notificationId}/read"
+            suffix.substringBefore('?').endsWith("/destination") -> "$notificationsPath/{notificationId}/destination"
+            else -> notificationsPath
+        }
+        val envelope = mapper.readTree(response.body()) as ObjectNode
+        if (envelope.has("readProof")) envelope.put("readProof", "synthetic-redacted")
+        if (envelope.path("nextCursor").isTextual) envelope.put("nextCursor", "synthetic-redacted")
+        val bodySample = input?.takeIf { response.statusCode() == 200 }?.let { (mapper.readTree(it) as ObjectNode).put("readProof", "synthetic-redacted") }
+        observations.add(mapOf("path" to addressed, "method" to method.lowercase(), "status" to response.statusCode(), "request" to bodySample, "response" to envelope))
+        return response
+    }
+
     /** 새 GET의 전송 정책과 제품 등록 경로를 실제 Spring에 연결한다. */
     @Test
     fun gGetBodyAndProductMappings() {
@@ -5665,8 +6161,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(102, mappings.size)
-        assertEquals(102, mappings.toSet().size)
+        assertEquals(105, mappings.size)
+        assertEquals(105, mappings.toSet().size)
+        assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/notifications", "GET" to "/v1/me/notifications/{notificationId}/destination", "PUT" to "/v1/me/notifications/{notificationId}/read")))
         assertTrue(mappings.containsAll(listOf("GET" to offlineManifestPath, "GET" to offlinePackagePath)))
         assertTrue(mappings.contains("GET" to voicePath))
         assertTrue(mappings.containsAll(listOf("POST" to audioPath, "GET" to "$audioPath/{preparationId}")))
@@ -5957,8 +6454,8 @@ class ReadingApiIntegrationTest {
 @SpringBootConfiguration
 @EnableAutoConfiguration
 @org.springframework.context.annotation.Import(ReadingJdbcObservation::class)
-@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding", "com.kostolany.server.media")
-@ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding", "com.kostolany.server.media")
+@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding", "com.kostolany.server.media", "com.kostolany.server.notification")
+@ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding", "com.kostolany.server.media", "com.kostolany.server.notification")
 class ReadingTestApplication
 
 /** 멤버십 읽기 시험에만 시각 제어를 등록해 공용 시험 설정을 유지한다. */

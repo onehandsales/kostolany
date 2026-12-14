@@ -2,6 +2,10 @@ package com.kostolany.server.library.application
 import com.fasterxml.jackson.databind.JsonNode
 import java.time.Instant
 import java.util.UUID
+
+/** 활성 공개 목록의 소유 관계와 현재 제목만 반환하는 이동 원본이다. */
+data class PublicListDestination(val ownerUser: UUID?, val ownerPublication: UUID?, val name: String)
+
 /** 목록 소유 모듈이 공개하는 현재 원본이며 삭제 표식도 권한 판정용으로 구분한다. */
 data class ListRecord(val id: UUID, val ownerUser: UUID?, val ownerPublication: UUID?, val kind: String, val name: String?, val description: String?, val visibility: String, val version: Long, val metadataVersion: Long, val compositionVersion: Long, val publicEpoch: Long, val reference: JsonNode, val deletedAt: Instant?, val createdAt: Instant, val updatedAt: Instant)
 

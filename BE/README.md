@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 마흔 번째 묶음 — 2026-12-14.** 알림함·미읽음 조회, 현재 목적지 검증, 같은 세션의 읽음 확정과 명령 복구를 기록한다. [NOT-001~003 구현과 격리 검증](../TODO/BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-20261214), [커밋 전 재검토](../TODO/BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-precommit-20261214)
+
 **서비스7 서른아홉 번째 묶음 — 2026-12-14.** 목록 전체 지문, 현재 자격과 ES256 grant, 파일 완전성 및 늦은 서명 재검증을 기록한다. 검증한 키와 배포 파일 자료는 `app.offline-grants`와 `app.offline-bundles`에서 연결한다. [MED-004·005 구현](../TODO/BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-20261214), [커밋 전 재검토](../TODO/BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
 
 **서비스7 서른여덟 번째 묶음 — 2026-12-14.** [MED-002·003 음원 준비와 재생 권한](../TODO/BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-20261214)에 불변 본문·매핑 결속, 작업 임대, 합성 응답 유실 복구와 파일 검증·서명 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_AUDIO_PREPARATION_RESULT.md#audio-preparation-precommit-20261214)에 조각 경로 결속, 자동 확인 예산, 버킷 설정 격리와 공유 음원 신청자별 자격을 기록한다. FFmpeg 실행 파일, 비공개 음원 버킷과 실제 TTS 어댑터는 검증한 배포 구성에서 연결한다.
@@ -184,6 +186,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.database.socket-timeout-seconds` / `APP_DATABASE_SOCKETTIMEOUTSECONDS` | JDBC socket 초,40 기본,statement 시간+5초 이상~120 |
 | `app.database.ssl-root-certificate-path` / `APP_DATABASE_SSLROOTCERTIFICATEPATH` | 선택, 읽을 수 있는 CA 파일 경로. 미지정 시 driver 기본 신뢰 설정; 실제 원격 TLS 시험 필요 |
 | `app.pagination.signing-key` / `APP_PAGINATION_SIGNINGKEY` | 필수, 표준 Base64로 주입한32~64 random bytes. 모든 서버 인스턴스 공유, 기본 키 없음; 교체 시 기존 cursor 재조회 |
+| `app.notification-read-proof.key-id/signing-key/previous-keys` | 알림 읽음 전용 HMAC의 현재 ID·발급 키·이전 검증 키 매핑이다. ID는 소문자 영숫자·`_`·`-` 1~32자다. 초기 ID는 `v1`이며 명시 키가 없으면 기존 필수 페이지 키를 알림 읽음 용도로 분리해 사용한다. 키는 표준 Base64 32~64바이트다. 회전할 때 현재 ID를 변경하고 이전 Auth 세션의 증거에 필요한 검증 키를 유지한다. |
 | `app.unsplash.access-key` / `APP_UNSPLASH_ACCESSKEY` | 사진 후보 조회용 서버 비밀. 미설정 시 AST-001은 `503 PROVIDER_NOT_CONFIGURED`를 반환한다. |
 | `app.unsplash.connect-timeout-millis`, `app.unsplash.request-timeout-millis` | 외부 연결과 전체 응답의 기본 예산은 3,000ms와 10,000ms다. `app.unsplash.origin`은 운영에서 `https://api.unsplash.com`으로 고정하고 test 프로필에서만 임시 loopback 대역을 허용한다. |
 | `app.storage-signing.origin/api-key/bucket/final-bucket` | Storage 프로젝트·서버 자격·staging/final 버킷이다. 기본 버킷은 `private-staging`과 `private-final`이다. `test`에서만 loopback 대역을 허용한다. |

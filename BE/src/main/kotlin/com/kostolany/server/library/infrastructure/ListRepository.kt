@@ -4,6 +4,7 @@ import com.kostolany.server.library.application.ItemRecord
 import com.kostolany.server.library.application.ListRecord
 import com.kostolany.server.library.application.ListSavedState
 import com.kostolany.server.library.application.OfflineListItem
+import com.kostolany.server.library.application.PublicListDestination
 import com.kostolany.server.library.application.SavedListCandidate
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
@@ -38,6 +39,17 @@ class ListRepository(private val jdbc: JdbcTemplate, private val mapper: ObjectM
         jdbc.query(
             "SELECT id,owner_user_id FROM app.story_list WHERE id=ANY(?::uuid[]) AND visibility='public' AND deleted_at IS NULL",
             { r, _ -> r.getObject(1, UUID::class.java) to r.getObject(2, UUID::class.java) },
+            ids.joinToString(",", "{", "}"),
+        ).toMap()
+    }
+
+    /** 현재 활성 공개 목록의 제목과 개인·출판물 소유자를 일괄 확인한다. */
+    fun publicDestinations(ids: Set<UUID>): Map<UUID, PublicListDestination> = if (ids.isEmpty()) {
+        emptyMap()
+    } else {
+        jdbc.query(
+            "SELECT id,owner_user_id,owner_publication_id,name FROM app.story_list WHERE id=ANY(?::uuid[]) AND kind='custom' AND visibility='public' AND deleted_at IS NULL",
+            { r, _ -> r.getObject(1, UUID::class.java) to PublicListDestination(r.getObject(2, UUID::class.java), r.getObject(3, UUID::class.java), r.getString(4)) },
             ids.joinToString(",", "{", "}"),
         ).toMap()
     }

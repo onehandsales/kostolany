@@ -25,6 +25,9 @@ class Discussions(private val repository: DiscussionRepository, private val resp
     /** 직접 이동에 필요한 상위 대상만 원본 관계에서 읽는다. */
     fun target(id: UUID): Target? = responses.target(id)
 
+    /** 방문할 응답의 현재 글 소속과 표시 가능한 조상 경로를 본문 없이 확인한다. */
+    fun visibleStoryResponses(ids: Set<UUID>, stories: Set<UUID>, viewerOwnedStories: Set<UUID>, blocked: Set<UUID>): Map<UUID, UUID> = responses.visibleStoryResponses(ids, stories, viewerOwnedStories, blocked)
+
     /** 전체 숨김은 비공개 관리 조회로 우회하지 않고 빈 표시 집합으로 유지한다. */
     fun tree(row: DiscussionRecord?, blocked: Set<UUID>): ResponseTree = ResponseTree(if (row == null || row.state == "hidden") emptyList() else responses.nodes(row.id, blocked))
 

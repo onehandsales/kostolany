@@ -9,6 +9,7 @@ import com.kostolany.server.community.application.Relationships
 import com.kostolany.server.content.application.PublishedCardSource
 import com.kostolany.server.content.application.PublishedContent
 import com.kostolany.server.content.application.PublishedContents
+import com.kostolany.server.content.application.PublishedStoryDestination
 import com.kostolany.server.content.application.StoryReferences
 import com.kostolany.server.content.application.selectionDocument
 import com.kostolany.server.shared.api.ApiFailure
@@ -165,6 +166,12 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
     /** 공유 주소는 본문 전문 없이 동일한 현재 발행·차단 조건으로 판정한다. */
     fun shareableCard(id: UUID, actor: UUID?): PublishedCardSource? = contents.cards(setOf(id))[id]?.takeIf {
         permitsReading(it.authorId, it.visibility, relationships.blocked(actor))
+    }
+
+    /** 조율 모듈이 같은 차단 스냅샷으로 현재 글 목적지와 제목만 한 번에 확인한다. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    fun accessibleDestinations(ids: Set<UUID>, blocked: Set<UUID>): Map<UUID, PublishedStoryDestination> = contents.destinations(ids).filterValues {
+        permitsReading(it.authorId, it.visibility, blocked)
     }
 
     /** 공유 문맥과 현재 버전의 카드 원본을 본문 전문 없이 조회한다. */

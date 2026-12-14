@@ -16,7 +16,10 @@ class PageParameters(private val request: HttpServletRequest, allowed: Set<Strin
     fun value(name: String): String? = request.getParameter(name)?.also { if (it.isEmpty() || it == "null") queryInvalid("/$name") }
 
     /** 기본값도 서명 문맥에 포함될 수 있도록 실제 limit을 확정한다. */
-    fun page(onInvalidCursor: () -> Nothing = { queryInvalid("/cursor") }): PageInput {
+    fun page(onInvalidCursor: () -> Nothing = { queryInvalid("/cursor") }): PageInput = page(2048, onInvalidCursor)
+
+    /** 명세에 별도 상한이 있는 경로도 공통 limit 검증을 사용한다. */
+    fun page(maximumCursor: Int, onInvalidCursor: () -> Nothing): PageInput {
         val text = value("limit")
         val limit = if (text == null) {
             20
@@ -27,7 +30,7 @@ class PageParameters(private val request: HttpServletRequest, allowed: Set<Strin
         }
         if (limit !in 1..100) queryInvalid("/limit")
         val cursor = request.getParameter("cursor")
-        if (cursor != null && (cursor.isEmpty() || cursor == "null" || cursor.length > 2048 || cursor.any { it.code !in 33..126 })) onInvalidCursor()
+        if (cursor != null && (cursor.isEmpty() || cursor == "null" || cursor.length > maximumCursor || cursor.any { it.code !in 33..126 })) onInvalidCursor()
         return PageInput(limit, cursor)
     }
 

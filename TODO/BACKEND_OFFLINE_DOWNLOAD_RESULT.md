@@ -79,6 +79,7 @@
 
 ## F. 실제 연결과 기기 후속
 
+- 이어지는 백엔드 묶음의 알림함·이동·읽음 격리 검증은 별도 기록에 연결한다. [NOT-001~003 인계](BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-20261214)
 - FE는 같은 스냅샷의 전 페이지를 받는다. Retry에서 snapshot/incarnation/content/hash가 같은 성공분만 다시 사용한다. 목록·자격 변경이나 CURSOR_STALE에서는 새 manifest를 확인한다. 부적격·미확인·누락 항목이 있으면 전체 완료를 표시하지 않는다.
 - 계정과 작업 세대를 결속해 취소·제거·계정 전환 이후 늦은 결과를 폐기한다. 파일 길이·MIME·해시를 검증하고 atomic 저장과 로컬 transaction이 완료된 뒤에만 사본을 확정한다. grant나 URL의 만료에는 현재 서버 권한을 다시 확인한다. 재시도·계정 전환·오프라인 재시작·실기기 저장은 MM-E03 후속 범위다.
 - 실제 비공개 Storage 및 운영 키·번들 검증은 합성 대역 결과와 별개다. 조건부 9행·6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03과 서비스8~10의 상태를 유지한다.

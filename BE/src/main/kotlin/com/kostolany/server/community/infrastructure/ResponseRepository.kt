@@ -61,6 +61,34 @@ class ResponseRepository(private val jdbc: JdbcTemplate, private val mapper: Obj
     /** 직접 이동의 대상은 응답이 소유한 토론의 typed target에서만 도출한다. */
     fun target(id: UUID): Target? = jdbc.query("SELECT d.target_kind,d.story_id,d.list_id FROM app.response r JOIN app.discussion d ON d.id=r.discussion_id WHERE r.id=?", { r, _ -> Target(r.getString("target_kind"), r.getObject(if (r.getString("target_kind") == "story") "story_id" else "list_id", UUID::class.java)) }, id).singleOrNull()
 
+    /** 선택된 응답에서 루트까지만 검사하며 숨긴 조상과 소유자 차단을 동일하게 적용한다. */
+    internal fun visibleStoryResponses(ids: Set<UUID>, stories: Set<UUID>, viewerOwnedStories: Set<UUID>, blocked: Set<UUID>): Map<UUID, UUID> {
+        if (ids.isEmpty() || stories.isEmpty()) return emptyMap()
+        return jdbc.query(
+            """
+            WITH RECURSIVE displayed(candidate,story_id,discussion_id,parent_id,owner_view) AS (
+              SELECT r.id,d.story_id,r.discussion_id,r.parent_id,d.story_id=ANY(?::uuid[])
+              FROM app.response r JOIN app.discussion d ON d.id=r.discussion_id
+              WHERE r.id=ANY(?::uuid[]) AND d.target_kind='story' AND d.story_id=ANY(?::uuid[])
+                AND d.state<>'hidden' AND NOT r.deleted AND NOT r.hidden
+                AND NOT (d.story_id=ANY(?::uuid[]) AND r.author_id=ANY(?::uuid[]))
+              UNION
+              SELECT c.candidate,c.story_id,c.discussion_id,p.parent_id,c.owner_view
+              FROM displayed c JOIN app.response p ON p.id=c.parent_id AND p.discussion_id=c.discussion_id
+              WHERE NOT p.hidden AND NOT (c.owner_view AND p.author_id=ANY(?::uuid[]))
+            )
+            SELECT candidate,story_id FROM displayed WHERE parent_id IS NULL
+            """.trimIndent(),
+            { r, _ -> r.getObject(1, UUID::class.java) to r.getObject(2, UUID::class.java) },
+            array(viewerOwnedStories),
+            array(ids),
+            array(stories),
+            array(viewerOwnedStories),
+            array(blocked),
+            array(blocked),
+        ).toMap()
+    }
+
     /** 검증된 UUID 집합만 PostgreSQL 배열로 바인딩하며 SQL에 사용자 원문을 연결하지 않는다. */
     private fun array(ids: Set<UUID>): String = ids.joinToString(",", "{", "}")
 }

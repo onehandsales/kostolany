@@ -4,12 +4,14 @@ import com.kostolany.server.content.application.PublishedCardSource
 import com.kostolany.server.content.application.PublishedContent
 import com.kostolany.server.content.application.PublishedExplanation
 import com.kostolany.server.content.application.PublishedImageReference
+import com.kostolany.server.content.application.PublishedStoryDestination
 import com.kostolany.server.shared.api.ApiFailure
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.PreparedStatementCreator
 import org.springframework.jdbc.core.RowCallbackHandler
 import org.springframework.stereotype.Repository
+import java.sql.ResultSet
 import java.util.UUID
 /** 콘텐츠 소유 테이블만 조회하며 revision 소속과 종류 불일치를 성공으로 숨기지 않는다. */
 @Repository
@@ -25,6 +27,17 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
     /** 카드 표지에 필요한 첫 사진만 추출하고 본문 문자열을 JDBC로 전송하지 않는다. */
     fun cards(ids: Set<UUID>): List<PublishedCardSource> = if (ids.isEmpty()) emptyList() else selectCards("s.id=ANY(?::uuid[])", ids.joinToString(",", "{", "}"))
 
+    /** 글의 접근과 제목에 필요한 값만 읽고 현재 revision의 무결성은 기존 조회와 함께 검사한다. */
+    fun destinations(ids: Set<UUID>): List<PublishedStoryDestination> = if (ids.isEmpty()) {
+        emptyList()
+    } else {
+        jdbc.query(
+            "SELECT s.id,s.author_id,s.kind,s.visibility,r.story_id AS revision_story,r.kind AS revision_kind,r.selection_schema_version,r.title FROM app.story s LEFT JOIN app.published_revision r ON r.id=s.current_revision_id WHERE s.id=ANY(?::uuid[])",
+            { r, _ -> PublishedStoryDestination(currentStoryId(r), r.getObject("author_id", UUID::class.java), r.getString("visibility"), r.getString("title")) },
+            ids.joinToString(",", "{", "}"),
+        )
+    }
+
     /** 작성자와 Publication 소속은 같은 UUID에서도 각 FK와 공개 상태로 읽는다. */
     fun identityCards(id: UUID, publication: Boolean, visibility: String): List<PublishedCardSource> {
         val ownerColumn = if (publication) "publication_id" else "author_id"
@@ -33,8 +46,7 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
 
     /** 직접 조회와 공개 신원 목록이 같은 현재 카드와 revision 검증을 사용한다. */
     private fun selectCards(predicate: String, vararg arguments: Any): List<PublishedCardSource> = jdbc.query("SELECT s.id,s.author_id,s.publication_id,s.current_revision_id,s.kind,s.visibility,s.member_only,s.published_at,r.story_id AS revision_story,r.kind AS revision_kind,r.title,r.presentation::text,r.reading_minutes,r.selection_schema_version,CASE WHEN s.kind='written' THEN r.payload->'images'->0 ELSE NULL END AS first_image FROM app.story s LEFT JOIN app.published_revision r ON r.id=s.current_revision_id WHERE $predicate", { r, _ ->
-        val id = r.getObject("id", UUID::class.java)
-        if (r.getObject("revision_story", UUID::class.java) != id || r.getString("kind") != r.getString("revision_kind") || r.getInt("selection_schema_version") != 1) throw ApiFailure(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "본문 원본을 확인할 수 없어요.")
+        val id = currentStoryId(r)
         PublishedCardSource(id, r.getObject("author_id", UUID::class.java), r.getObject("publication_id", UUID::class.java), r.getObject("current_revision_id", UUID::class.java), r.getString("kind"), r.getString("visibility"), r.getBoolean("member_only"), r.getTimestamp("published_at")?.toInstant(), r.getString("title"), mapper.readTree(r.getString("presentation")), r.getString("first_image")?.let { mapper.readTree(it) }, r.getInt("reading_minutes"))
     }, *arguments)
 
@@ -43,10 +55,18 @@ class PublishedContentRepository(private val jdbc: JdbcTemplate, private val map
         emptyList()
     } else {
         jdbc.query("SELECT s.*,r.story_id AS revision_story,r.kind AS revision_kind,r.title,r.payload::text,r.presentation::text,r.personal_passage_enabled,r.reading_minutes,r.selection_schema_version FROM app.story s LEFT JOIN app.published_revision r ON r.id=s.current_revision_id WHERE s.id=ANY(?::uuid[])", { r, _ ->
-            val id = r.getObject("id", UUID::class.java)
-            if (r.getObject("revision_story", UUID::class.java) != id || r.getString("kind") != r.getString("revision_kind") || r.getInt("selection_schema_version") != 1) throw ApiFailure(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "본문 원본을 확인할 수 없어요.")
+            val id = currentStoryId(r)
             PublishedContent(id, r.getObject("author_id", UUID::class.java), r.getObject("publication_id", UUID::class.java), r.getObject("current_revision_id", UUID::class.java), r.getString("kind"), r.getString("visibility"), r.getBoolean("member_only"), r.getTimestamp("published_at")?.toInstant(), r.getString("title"), mapper.readTree(r.getString("payload")), mapper.readTree(r.getString("presentation")), r.getBoolean("personal_passage_enabled"), r.getInt("reading_minutes"))
         }, ids.joinToString(",", "{", "}"))
+    }
+
+    /** 본문·카드·이동 조회가 같은 현재 버전 소속·종류·선택 스키마를 검사한다. */
+    private fun currentStoryId(r: ResultSet): UUID {
+        val id = r.getObject("id", UUID::class.java)
+        if (r.getObject("revision_story", UUID::class.java) != id || r.getString("kind") != r.getString("revision_kind") || r.getInt("selection_schema_version") != 1) {
+            throw ApiFailure(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "본문 원본을 확인할 수 없어요.")
+        }
+        return id
     }
 
     /** 정식 토픽 소속의 공개 글만 집계하며 차단 작가의 글은 제외한다. */
