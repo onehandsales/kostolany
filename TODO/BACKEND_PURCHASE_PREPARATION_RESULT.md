@@ -88,6 +88,8 @@ AppUser `FOR NO KEY UPDATE` → 기존 MEM-07 잠금 → 본인 MEM-02 확인 �
 
 ## FE·스토어 연결 인계
 
+MEM-004·005의 제품 격리 결과와 증거 제출·기기 연결은 [구매 검증 후속](BACKEND_PURCHASE_VERIFICATION_RESULT.md#purchase-verification-adapter)에 기록한다.
+
 - 기기 adapter는 MEM-001 상품 매핑에 해당하는 OS 상품을 찾아 현지화 금액·통화·주기·locale·storefront를 대조한다. 사용자가 승인한 입력과 `operationId` v4 UUID는 최초 전송 전에 해당 계정의 의도로 영속 저장한다. MEM-002의 `entitlementVersion`은 같은 계정과 세대의 응답에서 사용한다.
 - 같은 의도의 서버 결과가 유실되면 같은 계정의 고정 ID로 MEM-005 확인 후 미접수 의도만 같은 payload로 다시 전송한다. MEM-005가 연결되기 전 격리 범위에서는 MEM-003 동일 명령으로 준비의 재확인을 검증했다. 가격·상품·승인 조건이 달라지면 사용자에게 새 조건을 먼저 제시하고 새 UUID를 발급한다.
 - 준비 응답의 계정·상품·스토어별 binding·시도 상태·화면 세대를 대조한 뒤 현재 시도에 대해 OS 구매창 한 번만 실행한다. `prepared` 재응답에 이전 OS 청구의 유무를 추정하는 의미를 부여하지 않는다. 닫힌 시트·계정 전환·timeout 이후 기기의 미확정 청구는 OS의 현재 구매/unfinished와 MEM-006으로 조정한다. `confirmed` 결과의 표시와 현재 자격의 갱신은 MEM-004·005와 MEM-002를 각각 사용한다.

@@ -43,6 +43,7 @@ dependencies {
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.apache.httpcomponents.client5:httpclient5")
+    implementation("com.apple.itunes.storekit:app-store-server-library:5.2.0")
     runtimeOnly("com.twelvemonkeys.imageio:imageio-webp:3.15.0")
     runtimeOnly("org.postgresql:postgresql")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
@@ -51,6 +52,7 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("com.tngtech.archunit:archunit:1.4.1")
     testImplementation("org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.21")
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.84")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     ktlint("com.pinterest.ktlint:ktlint-cli:1.7.1")
 }

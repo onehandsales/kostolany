@@ -64,12 +64,24 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val set
         """
         SELECT a.entitlement_version,a.last_verified_at,
                a.requested_generation>a.completed_generation OR EXISTS
-                 (SELECT 1 FROM app.subscription s WHERE s.user_id=a.user_id AND $storeScope AND s.normalized_state='pending') AS processing,
-               a.last_error_code IS NOT NULL AS failed
-        FROM app.membership_account a WHERE a.user_id=?
+                 (SELECT 1 FROM app.subscription s WHERE s.user_id=a.user_id AND $storeScope AND s.normalized_state='pending')
+                 OR receipts.processing AS processing,
+               a.last_error_code IS NOT NULL OR receipts.failed AS failed
+        FROM app.membership_account a
+        CROSS JOIN LATERAL (
+            SELECT coalesce(bool_or(p.next_attempt_at IS NOT NULL),false) AS processing,
+                   coalesce(bool_or(p.state='unknown' AND p.last_error_code IS NOT NULL),false) AS failed
+            FROM app.purchase_operation p JOIN app.product_offer s ON s.id=p.offer_id
+            WHERE p.user_id=a.user_id AND $storeScope AND p.proof_digest IS NOT NULL
+              AND p.state IN ('verifying','pending','unknown')
+        ) receipts
+        WHERE a.user_id=?
         """.trimIndent(),
         { r, _ -> MembershipAccountState(r.getLong("entitlement_version"), r.getTimestamp("last_verified_at")?.toInstant(), r.getBoolean("processing"), r.getBoolean("failed")) },
         settings.checked().environment,
+        settings.appleAppIdentifier,
+        settings.googleAppIdentifier,
+        settings.environment,
         settings.appleAppIdentifier,
         settings.googleAppIdentifier,
         actor,

@@ -34,6 +34,7 @@ internal data class StoredPurchase(
     val result: PurchaseConfirmation?,
     val scheduled: ScheduledChange?,
     val rejection: String?,
+    val hasNextAttempt: Boolean,
 )
 
 /** 구매 의도와 결속의 저장 및 본인 조회를 멤버십 스키마에 한정한다. */
@@ -63,12 +64,12 @@ class PurchaseRepository(private val jdbc: JdbcTemplate, private val settings: M
         return BuyerBinding(version, apple, google)
     }
 
-    /** 동일 계정이 접수한 의도와 연결된 결과를 명령 잠금 아래에서 복구한다. */
-    internal fun find(actor: UUID, operation: UUID): StoredPurchase? = jdbc.query(
+    /** 동일 계정의 결과를 복구하고 쓰기 명령만 의도 행을 잠근다. */
+    internal fun find(actor: UUID, operation: UUID, lock: Boolean = true): StoredPurchase? = jdbc.query(
         """
         SELECT p.user_id,p.offer_id,o.provider,o.tier,o.period,p.request_fingerprint,p.version,p.state,p.rejection_code,
                s.id AS matched_subscription_id,p.result_transaction_id,coalesce(t.origin_operation_id,t.id) AS request_id,t.first_verified_at,
-               proof_offer.id IS NOT NULL AS confirmation_matches,i.effective_at
+               proof_offer.id IS NOT NULL AS confirmation_matches,i.effective_at,p.next_attempt_at IS NOT NULL AS has_next_attempt
         FROM app.purchase_operation p
         JOIN app.product_offer o ON o.id=p.offer_id
         LEFT JOIN app.subscription s ON s.id=p.subscription_id AND s.user_id=p.user_id
@@ -82,8 +83,8 @@ class PurchaseRepository(private val jdbc: JdbcTemplate, private val settings: M
                   o.base_plan_id,o.store_offer_id,o.subscription_group_id,o.tier,o.period)
         LEFT JOIN app.subscription_item i ON i.subscription_id=s.id AND i.offer_id=p.offer_id
           AND i.item_role='scheduled' AND p.state='scheduled'
-        WHERE p.user_id=? AND p.id=? FOR NO KEY UPDATE OF p
-        """.trimIndent(),
+        WHERE p.user_id=? AND p.id=?
+        """.trimIndent() + if (lock) " FOR NO KEY UPDATE OF p" else "",
         { r, _ -> storedPurchase(r) },
         actor,
         operation,
@@ -132,6 +133,6 @@ class PurchaseRepository(private val jdbc: JdbcTemplate, private val settings: M
         }
         val subscription = r.getObject("matched_subscription_id", UUID::class.java)
         val scheduled = if (state == "scheduled" && subscription != null) ScheduledChange(subscription, tier, period, r.getTimestamp("effective_at")?.toInstant()) else null
-        return StoredPurchase(r.getObject("offer_id", UUID::class.java), r.getString("provider"), r.getBytes("request_fingerprint"), r.getLong("version"), state, result, scheduled, r.getString("rejection_code"))
+        return StoredPurchase(r.getObject("offer_id", UUID::class.java), r.getString("provider"), r.getBytes("request_fingerprint"), r.getLong("version"), state, result, scheduled, r.getString("rejection_code"), r.getBoolean("has_next_attempt"))
     }
 }

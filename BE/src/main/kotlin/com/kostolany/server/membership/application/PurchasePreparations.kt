@@ -69,6 +69,7 @@ class PurchasePreparations(
     private val memberships: MembershipReads,
     private val catalog: PublicMembershipRepository,
     private val purchases: PurchaseRepository,
+    private val projection: PurchaseResultProjection,
     private val mapper: ObjectMapper,
     clock: Clock,
 ) {
@@ -87,10 +88,7 @@ class PurchasePreparations(
         val existing = purchases.find(actor, command.operationId)
         if (existing != null) {
             if (!MessageDigest.isEqual(existing.fingerprint, fingerprint)) conflict("OPERATION_CONFLICT")
-            if ((existing.state == "confirmed" && existing.result == null) || (existing.state == "scheduled" && existing.scheduled == null)) unavailable()
-            val asOf = purchases.now()
-            val current = memberships.snapshot(actor, asOf, memberships.facts(actor, asOf))
-            val purchase = Purchase(command.operationId, actor, existing.version, existing.offerId, existing.state, existing.result, existing.scheduled, existing.rejection, current)
+            val purchase = projection.view(actor, command.operationId, existing)
             return PurchasePreparation(PreparedPurchase(purchase, checkNotNull(binding).forProvider(existing.provider)), false)
         }
 

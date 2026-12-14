@@ -26,7 +26,7 @@ for (const sample of samples) {
   const response = operation.responses[String(sample.status)];
   if (!response) throw new Error(operation.operationId + ': undocumented HTTP status ' + sample.status);
   validate(response.content['application/json'].schema, sample.response, operation.operationId + ' response');
-  if ([200, 201].includes(sample.status)) {
+  if ([200, 201, 202].includes(sample.status)) {
     observed.add(operation['x-api-id']);
     if (sample.request !== null) validate(operation.requestBody.content['application/json'].schema, sample.request, operation.operationId + ' request');
   }
@@ -91,4 +91,14 @@ reject(preparedApple, value => { value.purchase.state = 'confirmed'; });
 reject(preparedApple, value => { delete value.purchase.current; });
 reject(preparedApple, value => { value.displayedPrice.amount = 6.98; }, true);
 reject(preparedGoogle, value => { value.provider = 'google'; }, true);
+const verifying = successful('API-MEM-004', value => value.state === 'verifying', 202);
+const confirmedPurchase = successful('API-MEM-004', value => value.state === 'confirmed');
+const confirmedResult = successful('API-MEM-005', value => value.state === 'confirmed');
+const scheduledResult = successful('API-MEM-005', value => value.state === 'scheduled');
+reject(verifying, value => { value.proof[value.proof.provider === 'apple' ? 'purchaseToken' : 'signedTransaction'] = 'unexpected'; }, true);
+reject(verifying, value => { value.result = confirmedPurchase.response.result; });
+reject(confirmedPurchase, value => { value.result = null; });
+reject(confirmedResult, value => { delete value.current; });
+reject(confirmedResult, value => { value.binding = preparedGoogle.response.binding; });
+reject(scheduledResult, value => { value.scheduledChange = null; });
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

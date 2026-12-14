@@ -3,6 +3,7 @@ package com.kostolany.reading
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.server.membership.application.PurchaseVerificationWorker
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
 import com.nimbusds.jose.crypto.RSASSASigner
@@ -48,6 +49,705 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    /** Apple의 검증된 원래 주문을 같은 서명 재제출 및 별도 의도에도 한 번만 확정한다. */
+    @Test
+    fun purchaseVerificationRecoversAppleOrderAndHistoricalResult() {
+        val owner = member()
+        val outsider = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        val plan = "synthetic.$offer"
+        val original = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, first, amount = "0.99")), 201)
+            val buyer = UUID.fromString(prepared["binding"]["appAccountToken"].asText())
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, second, version = 1)), 201)
+            val proof = storeFixture.apple(original, order, plan, buyer, now)
+            val resign = storeFixture.apple(original, order, plan, buyer, now, signedOffset = 1)
+            val untrusted = storeFixture.apple(original, order, plan, buyer, now, untrusted = true)
+            observeVerification("reject", { submitProof(owner.first, first, "apple", untrusted) }) { error(it, 400, "PROOF_INVALID") }
+            error(submitProof(owner.first, first, "apple", storeFixture.apple(original, order, plan, buyer, now, environment = "Sandbox")), 409, "PURCHASE_PRODUCT_MISMATCH")
+            error(submitProof(owner.first, first, "apple", storeFixture.apple(original, order, plan, buyer, now, app = "another.app")), 409, "PURCHASE_PRODUCT_MISMATCH")
+            error(submitProof(outsider.first, first, "apple", proof), 404, "RESOURCE_NOT_FOUND")
+            error(call(outsider.first, "$purchasePath/$first"), 404, "RESOURCE_NOT_FOUND")
+            assertEquals("prepared", body(call(owner.first, "$purchasePath/$first"))["state"].asText())
+
+            val accepted = observeVerification("receipt", { submitProof(owner.first, first, "apple", proof) }) { purchaseBody(it, 202) }
+            val acceptedAgain = purchaseBody(submitProof(owner.first, first, "apple", resign), 202)
+            assertEquals("verifying", accepted["state"].asText())
+            assertEquals(accepted["version"], acceptedAgain["version"])
+            assertEquals("free", accepted["current"]["tier"].asText())
+            assertTrue(accepted["result"].isNull)
+            error(submitProof(owner.first, first, "apple", storeFixture.apple(original, UUID.randomUUID().toString(), plan, buyer, now)), 409, "OPERATION_CONFLICT")
+            val sealed = sql.queryForObject("SELECT proof_ciphertext FROM app.purchase_operation WHERE id=?", ByteArray::class.java, first)!!
+            assertFalse(sealed.contentEquals(proof.encodeToByteArray()))
+            assertEquals(1, sealed[0].toInt())
+            storeFixture.appleStatus(original, proof)
+            observeVerification("apply", { purchaseWorker().verifyOnce() }, ::assertTrue)
+            val confirmed = body(call(owner.first, "$purchasePath/$first"))
+            assertEquals("confirmed", confirmed["state"].asText())
+            assertEquals("member", confirmed["current"]["tier"].asText())
+            assertEquals(first.toString(), confirmed["result"]["requestId"].asText())
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.purchase_operation WHERE id=? AND proof_ciphertext IS NOT NULL", Int::class.java, first))
+            val counts = sql.queryForMap("SELECT amount,currency,amount_source FROM app.verified_transaction WHERE user_id=?", owner.second)
+            assertEquals(0, (counts["amount"] as java.math.BigDecimal).compareTo(java.math.BigDecimal("6.980")))
+            assertEquals("appleTransaction", counts["amount_source"])
+            assertEquals("SGD", counts["currency"])
+
+            purchaseBody(submitProof(owner.first, second, "apple", resign), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val recovered = observeVerification("replay", { submitProof(owner.first, second, "apple", resign) }) { purchaseBody(it, 200) }
+            assertEquals(confirmed["result"], recovered["result"])
+            assertEquals(confirmed["current"]["entitlementVersion"], recovered["current"]["entitlementVersion"])
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(1, count("app.subscription", "user_id", owner.second))
+
+            sql.update("UPDATE app.subscription SET normalized_state='revoked' WHERE user_id=?", owner.second)
+            val before = storeFixture.requests.get()
+            val historical = observePurchaseGet(owner.first, first)
+            assertEquals("free", historical["current"]["tier"].asText())
+            assertEquals(confirmed["result"], historical["result"])
+            assertEquals(confirmed["version"], historical["version"])
+            assertFalse(historical.has("binding"))
+            assertEquals(before, storeFixture.requests.get())
+        } finally {
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** Google 대기에는 혜택이 없고 제공 커밋 뒤의 유실은 기존 토큰 상태로 확인한다. */
+    @Test
+    fun purchaseVerificationGooglePendingAndAcknowledgementRecovery() {
+        val owner = member()
+        val outsider = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val copied = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val plan = "synthetic.$offer"
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, operation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(purchaseCall(outsider.first, purchaseInput(offer, copied)), 201)
+            storeFixture.google(token, buyer, plan, null, now, state = "PENDING")
+            purchaseBody(submitProof(owner.first, operation, "google", token), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val pending = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("pending", pending["state"].asText())
+            assertEquals("free", pending["current"]["tier"].asText())
+            assertEquals("processing", pending["current"]["refreshStatus"].asText())
+            assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(0, storeFixture.acknowledgements(token))
+            assertFalse(purchaseWorker().acknowledgeOnce())
+            assertTrue(pending["result"].isNull)
+            error(purchaseCall(owner.first, purchaseInput(offer, version = 1)), 409, "PURCHASE_IN_PROGRESS")
+
+            storeFixture.google(token, buyer, plan, order, now)
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            val confirmed = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("confirmed", confirmed["state"].asText())
+            assertEquals("member", confirmed["current"]["tier"].asText())
+            assertEquals(0, storeFixture.acknowledgements(token))
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.verified_transaction WHERE user_id=? AND (amount IS NOT NULL OR purchased_at IS NOT NULL)", Int::class.java, owner.second))
+
+            storeFixture.google(token, "inconsistent-account", plan, order, now)
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(0, storeFixture.acknowledgements(token))
+            assertEquals("unknown", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=?", String::class.java, owner.second))
+            sql.update("UPDATE app.subscription SET ack_next_at=clock_timestamp() WHERE user_id=?", owner.second)
+            storeFixture.google(token, buyer, plan, order, now)
+            storeFixture.acknowledgement(token) { exchange ->
+                check(count("app.verified_transaction", "user_id", owner.second) == 1)
+                check(sql.queryForObject("SELECT state FROM app.purchase_operation WHERE id=?", String::class.java, operation) == "confirmed")
+                storeFixture.google(token, buyer, plan, order, now, acknowledged = true)
+                exchange.close()
+            }
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(token))
+            assertEquals("unknown", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=?", String::class.java, owner.second))
+            sql.update("UPDATE app.subscription SET ack_next_at=clock_timestamp() WHERE user_id=?", owner.second)
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(token))
+            assertEquals("acknowledged", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=?", String::class.java, owner.second))
+
+            purchaseBody(submitProof(outsider.first, copied, "google", token), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val rejected = purchaseBody(submitProof(outsider.first, copied, "google", token), 200)
+            assertEquals("rejected", rejected["state"].asText())
+            assertEquals("PURCHASE_ACCOUNT_MISMATCH", rejected["rejectionCode"].asText())
+            assertTrue(rejected["result"].isNull)
+            assertEquals(0, count("app.subscription", "user_id", outsider.second))
+            assertEquals(confirmed["result"], body(call(owner.first, "$purchasePath/$operation"))["result"])
+        } finally {
+            silencePurchaseWork(outsider.second, offer)
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** Google 상태 조회 도중 새 증거가 접수되면 이전 작업은 확인 통지를 보낼 수 없다. */
+    @Test
+    fun purchaseVerificationChecksAcknowledgementGenerationBeforeSend() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val plan = "synthetic.$offer"
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, first)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, second, version = 1)), 201)
+            storeFixture.google(token, buyer, plan, order, now)
+            purchaseBody(submitProof(owner.first, first, "google", token), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals("confirmed", body(call(owner.first, "$purchasePath/$first"))["state"].asText())
+            storeFixture.google(token, buyer, plan, order, now, before = {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            })
+            storeFixture.acknowledgement(token) { exchange -> exchange.sendResponseHeaders(204, -1) }
+            val previous = workers.submit<Boolean> { purchaseWorker().acknowledgeOnce() }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                purchaseBody(submitProof(owner.first, second, "google", UUID.randomUUID().toString()), 202)
+            } finally {
+                release.countDown()
+                assertTrue(previous.get(10, TimeUnit.SECONDS))
+            }
+            assertEquals(0, storeFixture.acknowledgements(token))
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(token))
+            assertEquals("acknowledged", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=?", String::class.java, owner.second))
+        } finally {
+            release.countDown()
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 공급자가 조금씩 응답해도 전체 호출 시간 제한 뒤 구매 상태는 미확정으로 남는다. */
+    @Test
+    fun purchaseVerificationBoundsProviderBodyDeadline() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val id = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, id)), 201)
+            storeFixture.googleTrickle(token, entered, release)
+            purchaseBody(submitProof(owner.first, id, "google", token), 202)
+            val running = workers.submit<Boolean> { purchaseWorker().verifyOnce() }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                assertTrue(running.get(13, TimeUnit.SECONDS))
+                val result = body(call(owner.first, "$purchasePath/$id"))
+                assertEquals("unknown", result["state"].asText())
+                assertEquals("free", result["current"]["tier"].asText())
+                assertEquals("PROVIDER_UNAVAILABLE", sql.queryForObject("SELECT last_error_code FROM app.purchase_operation WHERE id=?", String::class.java, id))
+                assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+            } finally {
+                release.countDown()
+                assertTrue(running.get(5, TimeUnit.SECONDS))
+            }
+        } finally {
+            release.countDown()
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 공급자가 종료한 토큰은 재조회 중단 표식을 남기고 이전 권리와 결과를 보존한다. */
+    @Test
+    fun purchaseVerificationStopsUnavailableGoogleTokenPolling() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val first = UUID.randomUUID()
+        val followup = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, first)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, followup, version = 1)), 201)
+            storeFixture.google(token, buyer, "synthetic.$offer", UUID.randomUUID().toString(), Instant.now())
+            purchaseBody(submitProof(owner.first, first, "google", token), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val confirmed = body(call(owner.first, "$purchasePath/$first"))
+            storeFixture.googleFailure(token, 410)
+            purchaseBody(submitProof(owner.first, followup, "google", token), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val retrying = body(call(owner.first, "$purchasePath/$followup"))
+            assertEquals(10, retrying["nextPollAfterSeconds"].asInt())
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.subscription WHERE user_id=? AND query_unavailable_at IS NOT NULL", Int::class.java, owner.second))
+            storeFixture.googleFailure(token, 410, reason = "subscriptionNoLongerAvailable")
+            duePurchase(followup)
+            assertTrue(purchaseWorker().verifyOnce())
+            val unresolved = body(call(owner.first, "$purchasePath/$followup"))
+            assertEquals("unknown", unresolved["state"].asText())
+            assertTrue(unresolved["nextPollAfterSeconds"].isNull)
+            assertEquals(retrying["version"].asLong() + 1L, unresolved["version"].asLong())
+            assertEquals(retrying["current"]["entitlementVersion"], unresolved["current"]["entitlementVersion"])
+            assertEquals("member", unresolved["current"]["tier"].asText())
+            assertEquals(confirmed["result"], body(call(owner.first, "$purchasePath/$first"))["result"])
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.subscription WHERE user_id=? AND query_unavailable_at IS NOT NULL", Int::class.java, owner.second))
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.purchase_operation WHERE id=? AND proof_ciphertext IS NOT NULL AND next_attempt_at IS NULL", Int::class.java, followup))
+            val seen = storeFixture.requests.get()
+            assertFalse(purchaseWorker().verifyOnce())
+            assertFalse(purchaseWorker().acknowledgeOnce())
+            assertEquals(seen, storeFixture.requests.get())
+        } finally {
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 나중에 발효되는 Google 항목은 현재 플랜과 거래가 달라 예약으로만 표시한다. */
+    @Test
+    fun purchaseVerificationSeparatesScheduledAndCurrentItems() {
+        val owner = member()
+        val currentOffer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val replacement = offerFixture("google", "synthetic.google", "friend", "annually")
+        val operation = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        val oldOrder = UUID.randomUUID().toString()
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(replacement, operation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            storeFixture.google(
+                token,
+                buyer,
+                "synthetic.$currentOffer",
+                oldOrder,
+                now,
+                acknowledged = true,
+                deferred = "synthetic.$replacement",
+                replacement = "synthetic.$replacement",
+            )
+            purchaseBody(submitProof(owner.first, operation, "google", token), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val scheduled = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("scheduled", scheduled["state"].asText())
+            assertEquals("member", scheduled["current"]["tier"].asText())
+            assertEquals("friend", scheduled["scheduledChange"]["tier"].asText())
+            assertFalse(scheduled["current"]["capabilities"]["friendLinkForOthers"].asBoolean())
+            assertTrue(scheduled["result"].isNull)
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+
+            val later = now.plusSeconds(90_000)
+            storeFixture.google(
+                token, buyer, "synthetic.$currentOffer", oldOrder, now, acknowledged = true,
+                deferred = "synthetic.$replacement", replacement = "synthetic.$replacement", expires = later,
+            )
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            val rescheduled = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("scheduled", rescheduled["state"].asText())
+            assertEquals(later, Instant.parse(rescheduled["scheduledChange"]["effectiveAt"].asText()))
+            assertEquals(scheduled["version"].asLong() + 1L, rescheduled["version"].asLong())
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+
+            storeFixture.google(token, buyer, "synthetic.$replacement", UUID.randomUUID().toString(), now, acknowledged = true)
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            val confirmed = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("confirmed", confirmed["state"].asText())
+            assertEquals("friend", confirmed["current"]["tier"].asText())
+            assertTrue(confirmed["scheduledChange"].isNull)
+            assertTrue(confirmed["current"]["capabilities"]["friendLinkForOthers"].asBoolean())
+            assertEquals(2, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(0, storeFixture.acknowledgements(token))
+        } finally {
+            silencePurchaseWork(owner.second, currentOffer)
+            silencePurchaseWork(owner.second, replacement)
+        }
+    }
+
+    /** 이전 Google 토큰의 같은 주문은 이전 구독에 두고 새 항목의 발효 뒤에만 효력을 교체한다. */
+    @Test
+    fun purchaseVerificationKeepsLinkedOrderAndAcknowledgesDeferredTokenOnce() {
+        val owner = member()
+        val currentOffer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val replacement = offerFixture("google", "synthetic.google", "friend", "annually")
+        val older = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val priorToken = UUID.randomUUID().toString()
+        val newToken = UUID.randomUUID().toString()
+        val oldOrder = UUID.randomUUID().toString()
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(currentOffer, older)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(purchaseCall(owner.first, purchaseInput(replacement, operation, version = 1)), 201)
+            storeFixture.google(priorToken, buyer, "synthetic.$currentOffer", oldOrder, now, acknowledged = true)
+            purchaseBody(submitProof(owner.first, older, "google", priorToken), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val previous = body(call(owner.first, "$purchasePath/$older"))
+            val oldSubscription = previous["current"]["currentPlan"]["subscriptionId"].asText()
+
+            storeFixture.google(
+                newToken,
+                null,
+                "synthetic.$currentOffer",
+                oldOrder,
+                now,
+                deferred = "synthetic.$replacement",
+                replacement = "synthetic.$replacement",
+                predecessor = priorToken,
+            )
+            purchaseBody(submitProof(owner.first, operation, "google", newToken), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val deferred = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("scheduled", deferred["state"].asText())
+            assertEquals(oldSubscription, deferred["current"]["currentPlan"]["subscriptionId"].asText())
+            assertEquals("member", deferred["current"]["tier"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(0, storeFixture.acknowledgements(newToken))
+            storeFixture.acknowledgement(newToken) { exchange -> exchange.sendResponseHeaders(204, -1) }
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(newToken))
+
+            storeFixture.google(
+                newToken,
+                null,
+                "synthetic.$replacement",
+                UUID.randomUUID().toString(),
+                now,
+                predecessor = priorToken,
+                previous = "synthetic.$currentOffer" to oldOrder,
+            )
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            val activated = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("confirmed", activated["state"].asText())
+            assertEquals("friend", activated["current"]["tier"].asText())
+            assertFalse(activated["current"]["hasMultipleActiveSubscriptions"].asBoolean())
+            assertEquals("expired", sql.queryForObject("SELECT normalized_state FROM app.subscription WHERE id=?", String::class.java, UUID.fromString(oldSubscription)))
+            assertEquals(previous["result"], body(call(owner.first, "$purchasePath/$older"))["result"])
+            assertEquals(2, count("app.verified_transaction", "user_id", owner.second))
+            assertFalse(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(newToken))
+        } finally {
+            silencePurchaseWork(owner.second, currentOffer)
+            silencePurchaseWork(owner.second, replacement)
+        }
+    }
+
+    /** 실제 공급자 읽기 시간 초과와 5xx가 기존 타 스토어의 확인된 권리를 지우지 않는다. */
+    @Test
+    fun purchaseVerificationPreservesOtherStoreDuringTimeoutAndServerFailure() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, operation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            shareEntitlement(owner.second, "friend")
+            storeFixture.google(token, buyer, "synthetic.$offer", UUID.randomUUID().toString(), now, acknowledged = true, before = {
+                entered.countDown()
+                check(release.await(15, TimeUnit.SECONDS))
+            })
+            purchaseBody(submitProof(owner.first, operation, "google", token), 202)
+            val timeout = workers.submit<Boolean> { purchaseWorker().verifyOnce() }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                assertTrue(timeout.get(13, TimeUnit.SECONDS))
+            } finally {
+                release.countDown()
+            }
+            val unknown = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("unknown", unknown["state"].asText())
+            assertEquals("friend", unknown["current"]["tier"].asText())
+            assertEquals("error", unknown["current"]["refreshStatus"].asText())
+            assertEquals(listOf("apple"), unknown["current"]["activeProviders"].map { it.asText() })
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+
+            storeFixture.googleFailure(token, 503)
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals("unknown", body(call(owner.first, "$purchasePath/$operation"))["state"].asText())
+
+            storeFixture.google(token, buyer, "synthetic.$offer", UUID.randomUUID().toString(), now, acknowledged = true)
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            val current = body(call(owner.first, "$purchasePath/$operation"))
+            assertEquals("confirmed", current["state"].asText())
+            assertEquals("friend", current["current"]["tier"].asText())
+            assertEquals(listOf("apple", "google"), current["current"]["activeProviders"].map { it.asText() })
+            assertEquals(2, count("app.verified_transaction", "user_id", owner.second))
+        } finally {
+            release.countDown()
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 동일 계정이라도 Google의 샌드박스와 다른 판매 상품을 운영 구매로 확정하지 않는다. */
+    @Test
+    fun purchaseVerificationRejectsGoogleEnvironmentAndProductMismatch() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        try {
+            for (sandbox in listOf(true, false)) {
+                val operation = UUID.randomUUID()
+                val token = UUID.randomUUID().toString()
+                val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, operation, version = if (sandbox) 0 else 1)), 201)
+                val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+                storeFixture.google(token, buyer, if (sandbox) "synthetic.$offer" else "foreign.product", UUID.randomUUID().toString(), now, test = sandbox)
+                purchaseBody(submitProof(owner.first, operation, "google", token), 202)
+                assertTrue(purchaseWorker().verifyOnce())
+                val rejected = body(call(owner.first, "$purchasePath/$operation"))
+                assertEquals("rejected", rejected["state"].asText())
+                assertEquals("PURCHASE_PRODUCT_MISMATCH", rejected["rejectionCode"].asText())
+                assertEquals("free", rejected["current"]["tier"].asText())
+                assertTrue(rejected["result"].isNull)
+                assertEquals(0, storeFixture.acknowledgements(token))
+            }
+            assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(0, count("app.subscription", "user_id", owner.second))
+        } finally {
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 커밋 시점 실패 뒤 같은 증거로 원자적으로 복구하고 전송 후 유실도 조회로 확인한다. */
+    @Test
+    fun purchaseVerificationRollsBackAndRecoversFromSocketLoss() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val storeToken = UUID.randomUUID().toString()
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, operation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            val submitted = proofInput("google", storeToken).encodeToByteArray()
+            db.admin().use { blocker ->
+                blocker.autoCommit = false
+                val pid = lockPurchaseFixture(blocker, "app.app_user", owner.second)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val headers = "POST $purchasePath/$operation/verification HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(owner.first)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${submitted.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(headers.encodeToByteArray())
+                        write(submitted)
+                        flush()
+                    }
+                    awaitPurchaseBlock(pid)
+                }
+                blocker.commit()
+            }
+            waitForSharingState("proof receipt survives TCP reset") { sql.queryForObject("SELECT state FROM app.purchase_operation WHERE id=?", String::class.java, operation) == "verifying" }
+            assertEquals("verifying", body(call(owner.first, "$purchasePath/$operation"))["state"].asText())
+            storeFixture.google(storeToken, buyer, "synthetic.$offer", UUID.randomUUID().toString(), now, acknowledged = true)
+            admin(
+                """
+                CREATE FUNCTION foundation_fixture.fail_verification_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+                CREATE CONSTRAINT TRIGGER fail_verification_commit AFTER INSERT ON app.verified_transaction DEFERRABLE INITIALLY DEFERRED
+                  FOR EACH ROW WHEN (NEW.user_id='${owner.second}') EXECUTE FUNCTION foundation_fixture.fail_verification_commit();
+                """.trimIndent(),
+            )
+            try {
+                assertTrue(purchaseWorker().verifyOnce())
+                assertEquals("unknown", body(call(owner.first, "$purchasePath/$operation"))["state"].asText())
+                assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+                assertEquals(0, count("app.subscription", "user_id", owner.second))
+                assertEquals(1, sql.queryForObject("SELECT entitlement_version FROM app.membership_account WHERE user_id=?", Int::class.java, owner.second))
+                assertEquals(0, storeFixture.acknowledgements(storeToken))
+            } finally {
+                admin("DROP TRIGGER fail_verification_commit ON app.verified_transaction; DROP FUNCTION foundation_fixture.fail_verification_commit()")
+            }
+            purchaseBody(submitProof(owner.first, operation, "google", storeToken), 202)
+            duePurchase(operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals("confirmed", body(call(owner.first, "$purchasePath/$operation"))["state"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals(1, count("app.subscription", "user_id", owner.second))
+        } finally {
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 만료된 임대의 늦은 응답을 버리고 더 최신 세대의 재조회만 적용한다. */
+    @Test
+    fun purchaseVerificationDiscardsStaleWorkerAndHonorsRetryAfter() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+        val slowToken = UUID.randomUUID().toString()
+        val late = UUID.randomUUID().toString()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val original = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, first)), 201)
+            val buyer = original["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, second, version = 1)), 201)
+            val plan = "synthetic.$offer"
+            storeFixture.google(slowToken, buyer, plan, UUID.randomUUID().toString(), now, acknowledged = true, before = {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            })
+            purchaseBody(submitProof(owner.first, first, "google", slowToken), 202)
+            val slow = workers.submit<Boolean> { purchaseWorker().verifyOnce() }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                purchaseBody(submitProof(owner.first, second, "google", late), 202)
+                assertEquals("free", body(call(owner.first, "$purchasePath/$first"))["current"]["tier"].asText())
+                assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+                sql.update("UPDATE app.membership_account SET lease_until=clock_timestamp()-interval '1 second' WHERE user_id=?", owner.second)
+                storeFixture.googleFailure(late, 429, "120")
+                assertTrue(purchaseWorker().verifyOnce())
+                assertEquals("unknown", body(call(owner.first, "$purchasePath/$second"))["state"].asText())
+                assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.purchase_operation WHERE id=? AND next_attempt_at>clock_timestamp()+interval '100 seconds'", Int::class.java, second))
+            } finally {
+                release.countDown()
+                assertTrue(slow.get(10, TimeUnit.SECONDS))
+            }
+            assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+            assertEquals("verifying", body(call(owner.first, "$purchasePath/$first"))["state"].asText())
+            val before = storeFixture.requests.get()
+            assertFalse(purchaseWorker().verifyOnce())
+            assertEquals(before, storeFixture.requests.get())
+            storeFixture.google(slowToken, buyer, plan, UUID.randomUUID().toString(), now, acknowledged = true)
+            duePurchase(first)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals("confirmed", body(call(owner.first, "$purchasePath/$first"))["state"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", owner.second))
+        } finally {
+            release.countDown()
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 결과를 조회하거나 거절된 입력을 보낼 때 공급자와 업무 원본을 호출하지 않는다. */
+    @Test
+    fun purchaseVerificationGuardsInputAndReadOnlyResult() {
+        val owner = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        try {
+            purchaseBody(purchaseCall(owner.first, purchaseInput(offer, operation)), 201)
+            val path = "$purchasePath/$operation/verification"
+            val before = storeFixture.requests.get()
+            error(call(owner.first, path, proofInput("google", token), ""), 401, "AUTH_REQUIRED")
+            error(call(owner.first, "$path?actor=${owner.second}", proofInput("google", token)), 400, "VALIDATION_FAILED")
+            error(call(owner.first, "$purchasePath/${UUID.randomUUID()}/verification", proofInput("google", token)), 404, "RESOURCE_NOT_FOUND")
+            for (input in listOf(
+                "{}",
+                "{\"proof\":null}",
+                "{\"proof\":{\"provider\":\"google\",\"purchaseToken\":4}}",
+                "{\"proof\":{\"provider\":\"google\",\"purchaseToken\":\"한\"}}",
+                "{\"proof\":{\"provider\":\"google\",\"purchaseToken\":\"a\",\"signedTransaction\":\"b\"}}",
+                "{\"proof\":{\"provider\":\"google\",\"purchaseToken\":\"a\",\"purchaseToken\":\"b\"}}",
+            )) {
+                error(call(owner.first, path, input), 400, "VALIDATION_FAILED")
+            }
+            error(call(owner.first, path, proofInput("apple", "a".repeat(256 * 1024 + 1))), 400, "VALIDATION_FAILED")
+            error(call(owner.first, path, proofInput("apple", "a".repeat(321 * 1024))), 413, "PAYLOAD_TOO_LARGE")
+            error(call(owner.first, "$purchasePath/$operation?userId=${owner.second}"), 400, "VALIDATION_FAILED")
+            val getWithBody = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$purchasePath/$operation"))
+                .header("Authorization", "Bearer ${token(owner.first)}").header("Content-Type", "application/json")
+                .method("GET", HttpRequest.BodyPublishers.ofString("{}")).build()
+            error(client.send(getWithBody, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+            val result = observePurchaseGet(owner.first, operation)
+            assertEquals("prepared", result["state"].asText())
+            assertEquals(1, result["version"].asInt())
+            assertEquals(0, sql.queryForObject("SELECT requested_generation FROM app.membership_account WHERE user_id=?", Int::class.java, owner.second))
+            assertEquals(before, storeFixture.requests.get())
+            assertEquals(0, count("app.verified_transaction", "user_id", owner.second))
+        } finally {
+            silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 실제 제품 작업자를 호출하여 운영과 동일한 트랜잭션 프록시를 사용한다. */
+    private fun purchaseWorker(): PurchaseVerificationWorker = context.getBean(PurchaseVerificationWorker::class.java)
+
+    /** 공급자 판별형 JSON은 시험에서만 조립하며 원문을 보고서에 쓰지 않는다. */
+    private fun proofInput(provider: String, proof: String): String = mapper.writeValueAsString(mapOf("proof" to mapOf("provider" to provider, (if (provider == "apple") "signedTransaction" else "purchaseToken") to proof)))
+
+    /** 구매 증거 제출은 준비 ID 경로로 실제 HTTP를 사용한다. */
+    private fun submitProof(subject: UUID, id: UUID, provider: String, proof: String): HttpResponse<String> = call(subject, "$purchasePath/$id/verification", proofInput(provider, proof))
+
+    /** 대기 시간의 경과를 전용 DB에서만 재현하고 제품 코드의 시계를 변경하지 않는다. */
+    private fun duePurchase(id: UUID) {
+        sql.update("UPDATE app.purchase_operation SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=?", id)
+    }
+
+    /** 합성 작업이 다른 통합 사례의 공급자 호출 수에 영향을 주지 않게 한다. */
+    private fun silencePurchaseWork(actor: UUID, offer: UUID) {
+        sql.update("UPDATE app.purchase_operation SET next_attempt_at=NULL WHERE user_id=?", actor)
+        sql.update("UPDATE app.subscription SET ack_next_at=NULL WHERE user_id=?", actor)
+        sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+    }
+
+    /** 저장된 결과 조회의 JDBC 비용과 실제 실행 계획을 같은 연결 역할에서 확인한다. */
+    private fun observePurchaseGet(subject: UUID, id: UUID): JsonNode {
+        val reads = ReadingJdbcObservation.queries.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val observed = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        check(
+            ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, args ->
+                if (statement.contains("AS confirmation_matches")) observed.set(statement to (args.last() as Array<*>))
+            },
+        )
+        val result = try {
+            call(subject, "$purchasePath/$id")
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        assertEquals(writes, ReadingJdbcObservation.updates.get())
+        val plan = membershipPlan(checkNotNull(observed.get()), readOnly = true)
+        println("Purchase result JDBC reads=${ReadingJdbcObservation.queries.get() - reads} writes=0 bytes=${result.body().encodeToByteArray().size} indexes=${plan.findValues("Index Name")}")
+        println("Purchase result plan $plan")
+        return body(result)
+    }
+
+    /** 접수·확정·재전송에 소요된 SQL과 네트워크 호출 수를 제품 경로에서 기록한다. */
+    private fun <T, R> observeVerification(phase: String, request: () -> T, check: (T) -> R): R {
+        val reads = ReadingJdbcObservation.queries.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val external = storeFixture.requests.get()
+        val observed = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        check(
+            ReadingJdbcObservation.afterSuccessfulQuery.compareAndSet(null) { statement, args ->
+                val capture = if (phase == "apply") statement.contains("p.next_attempt_at<=CURRENT_TIMESTAMP") else statement.contains("SELECT p.*,o.provider")
+                if (capture) observed.compareAndSet(null, statement to (args.last() as Array<*>))
+            },
+        )
+        val response = try {
+            request()
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        val result = check(response)
+        val size = (response as? HttpResponse<*>)?.body()?.toString()?.encodeToByteArray()?.size
+        println("Purchase verification JDBC phase=$phase reads=${ReadingJdbcObservation.queries.get() - reads} writes=${ReadingJdbcObservation.updates.get() - writes} provider=${storeFixture.requests.get() - external} bytes=$size")
+        observed.get()?.let { statement ->
+            println("Purchase verification plan phase=$phase ${membershipPlan(statement, readOnly = !statement.first.contains("FOR NO KEY UPDATE"))}")
+        }
+        return result
+    }
+
     /** 최초 준비와 재전송에서 같은 계정 결속을 스토어별로 분리한다. */
     @Test
     fun purchasePreparationBindsBothStoresAndRecoversOriginalIntent() {
@@ -1614,6 +2314,7 @@ class ReadingApiIntegrationTest {
     private val key = RSAKeyGenerator(2048).keyID("account-test").generate()
     private val client = HttpClient.newHttpClient()
     private val mapper = ObjectMapper()
+    private val storeFixture = PurchaseStoreFixture(mapper)
     private val users = ConcurrentHashMap<String, Pair<Int, String>>()
     private val providerContentTypes = ConcurrentHashMap<String, String>()
     private val redirectedRequests = java.util.concurrent.atomic.AtomicInteger()
@@ -1660,6 +2361,7 @@ class ReadingApiIntegrationTest {
         }
         authServer.start()
         try {
+            storeFixture.start(workers)
             db = IsolatedDatabase()
             db.install()
             sql = JdbcTemplate(db.runtime)
@@ -1677,6 +2379,7 @@ class ReadingApiIntegrationTest {
             if (::context.isInitialized && observations.isNotEmpty()) verifyOpenApi()
         } finally {
             if (::context.isInitialized) context.close()
+            storeFixture.close()
             authServer.stop(0)
             workers.shutdownNow()
             workers.awaitTermination(5, TimeUnit.SECONDS)
@@ -2314,8 +3017,8 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(91, mappings.size)
-        assertEquals(91, mappings.toSet().size)
+        assertEquals(93, mappings.size)
+        assertEquals(93, mappings.toSet().size)
         assertTrue(mappings.contains("POST" to purchasePath))
         assertTrue(mappings.contains("GET" to "/v1/membership/offers"))
         assertTrue(mappings.contains("GET" to "/v1/me/membership"))
@@ -2415,7 +3118,7 @@ class ReadingApiIntegrationTest {
                 "app.reading.bundle-keys" to "synthetic/cover,synthetic/avatar",
                 "app.membership.store.google-app-identifier" to "synthetic.google",
                 "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
-            ).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
+            ).plus(storeFixture.properties()).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
                 .let { if (allowedOrigin == null) it else it + ("app.sharing.allowed-origins" to allowedOrigin) }
                 .let { if (membershipAppleApp == null) it else it + ("app.membership.store.apple-app-identifier" to membershipAppleApp) }
                 .let { if (withFriendKeys) it + mapOf("app.friend-links.issuing-key-id" to issuingKey, "app.friend-links.keys.test" to java.util.Base64.getEncoder().encodeToString(friendKey), "app.friend-links.keys.rotated" to java.util.Base64.getEncoder().encodeToString(rotatedKey)) else it },
@@ -2426,7 +3129,7 @@ class ReadingApiIntegrationTest {
         assertEquals(port, protocol.localPort)
         assertEquals("0", context.environment.getProperty("server.port"))
         assertEquals("127.0.0.1", context.environment.getProperty("server.address"))
-        println("Reading fixture endpoints: Spring=127.0.0.1:$port Auth/JWKS=127.0.0.1:${authServer.address.port}")
+        println("Reading fixture endpoints: Spring=127.0.0.1:$port Auth/JWKS=127.0.0.1:${authServer.address.port} Store=127.0.0.1:${storeFixture.port}")
     }
 
     /** 실제 HTTP 표본 전체를 기존 OpenAPI와 검사하고 의도적 반례도 거절되는지 확인한다. */
@@ -2474,7 +3177,7 @@ class ReadingApiIntegrationTest {
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
         val method = if (input == null) {
             "GET"
-        } else if (path.substringBefore('?') == purchasePath || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+        } else if (path.substringBefore('?') == purchasePath || path.startsWith("$purchasePath/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
             "POST"
         } else {
             "PUT"
@@ -2484,6 +3187,8 @@ class ReadingApiIntegrationTest {
         observations.add(
             mapOf(
                 "path" to when {
+                    path.startsWith("$purchasePath/") && path.substringBefore('?').endsWith("/verification") -> "$purchasePath/{purchaseOperationId}/verification"
+                    path.startsWith("$purchasePath/") -> "$purchasePath/{purchaseOperationId}"
                     path.endsWith("/friend-links") -> "/v1/stories/{storyId}/friend-links"
                     path.substringBefore('?').endsWith("/related-stories") -> "/v1/stories/{storyId}/related-stories"
                     path.contains("/explanations/") -> "/v1/stories/{storyId}/explanations/{level}"
