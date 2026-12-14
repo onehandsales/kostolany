@@ -3,6 +3,7 @@ package com.kostolany.reading
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.server.membership.application.MembershipReconciliationWorker
 import com.kostolany.server.membership.application.PurchaseVerificationWorker
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -49,6 +50,655 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    private val reconcilePath = "/v1/me/membership-reconciliations"
+
+    /** 공급자별 증거를 실제 클라이언트 JSON의 배열로 조합한다. */
+    private fun reconcileInput(id: UUID, platform: String, evidence: List<String> = emptyList()): String {
+        val provider = if (platform == "ios") "apple" else "google"
+        val field = if (provider == "apple") "signedTransaction" else "purchaseToken"
+        return mapper.writeValueAsString(mapOf("operationId" to id, "platform" to platform, "proofs" to evidence.map { mapOf("provider" to provider, field to it) }))
+    }
+
+    /** 테스트에서도 제품에 등록된 실제 재동기화 작업자를 사용한다. */
+    private fun reconcileWorker() = context.getBean(MembershipReconciliationWorker::class.java)
+
+    /** 전용 DB의 미확정 합성 작업을 다른 시험이 처리하지 않도록 종료한다. */
+    private fun silenceReconciliation(id: UUID) {
+        sql.update("DELETE FROM app.membership_reconciliation_item WHERE reconciliation_id=?", id)
+        sql.update("DELETE FROM app.membership_reconciliation WHERE id=?", id)
+    }
+
+    /** 신규 빈 명령과 완료 replay를 구분하고 인증·검증·계정 격리를 적용한다. */
+    @Test
+    fun reconciliationChecksEmptyReceiptAndHttpBoundaries() {
+        val (subject, actor) = member()
+        val outsider = member()
+        val operation = UUID.randomUUID()
+        val input = reconcileInput(operation, "ios")
+        val path = "$reconcilePath/$operation"
+        error(call(subject, reconcilePath, input, ""), 401, "AUTH_REQUIRED")
+        error(call(subject, reconcilePath, input, "invalid"), 401, "AUTH_INVALID")
+        error(call(authUser(), reconcilePath, input), 409, "ACCOUNT_NOT_INITIALIZED")
+        val first = purchaseBody(call(subject, reconcilePath, input), 202)
+        assertEquals("complete", first["state"].asText())
+        assertEquals(0, first["items"].size())
+        assertTrue(first["nextPollAfterSeconds"].isNull)
+        assertEquals(1, first["current"]["entitlementVersion"].asInt())
+        assertEquals(first["version"], purchaseBody(call(subject, reconcilePath, input), 200)["version"])
+        assertEquals(actor.toString(), purchaseBody(call(subject, path), 200)["userId"].asText())
+        error(call(outsider.first, path), 404, "RESOURCE_NOT_FOUND")
+        error(call(outsider.first, reconcilePath, input), 404, "RESOURCE_NOT_FOUND")
+        assertEquals(0, count("app.membership_account", "user_id", outsider.second))
+        error(call(subject, reconcilePath, reconcileInput(operation, "android")), 409, "OPERATION_CONFLICT")
+        error(call(subject, reconcilePath, input.replace("\"proofs\":[]", "\"proofs\":null")), 400, "VALIDATION_FAILED")
+        error(call(subject, reconcilePath, input.replace("\"proofs\":[]", "\"proofs\":[],\"proofs\":[]")), 400, "VALIDATION_FAILED")
+        error(call(subject, reconcilePath, """{"operationId":"$operation","platform":"ios","proofs":[{"provider":"google","purchaseToken":"synthetic"}]}"""), 400, "VALIDATION_FAILED")
+        error(call(subject, "$path?limit=1&limit=2"), 400, "VALIDATION_FAILED")
+        error(call(subject, "$path?cursor=invalid"), 400, "INVALID_CURSOR")
+        assertEquals(0, count("app.verified_transaction", "user_id", actor))
+    }
+
+    /** 서명 거래의 재서명과 계열 중복을 처리하고 구매 검증에 같은 경제 거래를 제공한다. */
+    @Test
+    fun reconciliationSharesAppleLedgerAndResyncsKnownStores() {
+        val (subject, actor) = member()
+        val apple = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val google = offerFixture("google", "synthetic.google", "friend", "monthly")
+        val applePurchase = UUID.randomUUID()
+        val googlePurchase = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val resync = UUID.randomUUID()
+        val appleKey = UUID.randomUUID().toString()
+        val appleOrder = UUID.randomUUID().toString()
+        val googleKey = UUID.randomUUID().toString()
+        val now = Instant.now().minusSeconds(1).truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val applePrepared = purchaseBody(purchaseCall(subject, purchaseInput(apple, applePurchase)), 201)
+            val googlePrepared = purchaseBody(purchaseCall(subject, purchaseInput(google, googlePurchase, version = 1)), 201)
+            val appleBuyer = UUID.fromString(applePrepared["binding"]["appAccountToken"].asText())
+            val googleBuyer = googlePrepared["binding"]["obfuscatedAccountId"].asText()
+            val proof = storeFixture.apple(appleKey, appleOrder, "synthetic.$apple", appleBuyer, now)
+            val resign = storeFixture.apple(appleKey, appleOrder, "synthetic.$apple", appleBuyer, now, signedOffset = 1)
+            val untrusted = storeFixture.apple(appleKey, appleOrder, "synthetic.$apple", appleBuyer, now, untrusted = true)
+            storeFixture.appleStatus(appleKey, proof)
+            storeFixture.google(googleKey, googleBuyer, "synthetic.$google", UUID.randomUUID().toString(), now, acknowledged = true)
+            purchaseBody(submitProof(subject, googlePurchase, "google", googleKey), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            val accepted = purchaseBody(call(subject, reconcilePath, reconcileInput(operation, "ios", listOf(proof, untrusted))), 202)
+            assertEquals(3, accepted["items"].size())
+            val replay = purchaseBody(call(subject, reconcilePath, reconcileInput(operation, "ios", listOf(untrusted, resign))), 202)
+            assertEquals(accepted["items"], replay["items"])
+            error(call(subject, reconcilePath, reconcileInput(operation, "ios", listOf(proof, resign))), 400, "VALIDATION_FAILED")
+            repeat(2) { assertTrue(reconcileWorker().verifyOnce()) }
+            val checked = purchaseBody(call(subject, "$reconcilePath/$operation"), 200)
+            assertEquals("partial", checked["state"].asText())
+            assertTrue(checked["nextPollAfterSeconds"].isNull)
+            assertEquals(listOf("applied", "applied", "rejected"), checked["items"].map { it["state"].asText() }.sorted())
+            assertEquals("friend", checked["current"]["tier"].asText())
+            val canonical = sql.queryForObject("SELECT id FROM app.verified_transaction WHERE provider_transaction_id=?", UUID::class.java, appleOrder)
+            assertTrue(checked["items"].any { it["confirmationId"].asText() == canonical.toString() })
+            purchaseBody(submitProof(subject, applePurchase, "apple", resign), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals(canonical.toString(), body(call(subject, "$purchasePath/$applePurchase"))["result"]["confirmationId"].asText())
+            assertEquals(2, count("app.verified_transaction", "user_id", actor))
+
+            val before = storeFixture.requests.get()
+            val fresh = purchaseBody(call(subject, reconcilePath, reconcileInput(resync, "android")), 202)
+            assertEquals(2, fresh["items"].size())
+            repeat(2) { assertTrue(reconcileWorker().verifyOnce()) }
+            assertEquals(2, storeFixture.requests.get() - before)
+            assertEquals("complete", purchaseBody(call(subject, "$reconcilePath/$resync"), 200)["state"].asText())
+            assertEquals(2, count("app.verified_transaction", "user_id", actor))
+        } finally {
+            silenceReconciliation(operation)
+            silenceReconciliation(resync)
+            silencePurchaseWork(actor, apple)
+            silencePurchaseWork(actor, google)
+        }
+    }
+
+    /** 부분 확인과 일시 장애는 이미 유효한 다른 구독 및 부모 페이지의 일관성을 보존한다. */
+    @Test
+    fun reconciliationPaginatesPartialResultsAndStopsUnavailableGoogle() {
+        val (subject, actor) = member()
+        val outsider = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val prepared = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val valid = UUID.randomUUID().toString()
+        val denied = UUID.randomUUID().toString()
+        val unavailable = UUID.randomUUID().toString()
+        try {
+            val buyer = purchaseBody(purchaseCall(subject, purchaseInput(offer, prepared)), 201)["binding"]["obfuscatedAccountId"].asText()
+            val product = "synthetic.$offer"
+            storeFixture.google(valid, buyer, product, "GPA.${UUID.randomUUID()}", Instant.now(), acknowledged = true)
+            storeFixture.google(denied, null, product, "GPA.${UUID.randomUUID()}", Instant.now(), acknowledged = true)
+            storeFixture.googleFailure(unavailable, 429, "120")
+            val path = "$reconcilePath/$operation"
+            purchaseBody(call(subject, reconcilePath, reconcileInput(operation, "android", listOf(valid, denied, unavailable))), 202)
+            val receipt = purchaseBody(call(subject, "$path?limit=1"), 200)
+            val stale = receipt["nextCursor"].asText()
+            error(call(subject, "$path?limit=2&cursor=$stale"), 400, "INVALID_CURSOR")
+            error(call(outsider.first, "$path?limit=1&cursor=$stale"), 404, "RESOURCE_NOT_FOUND")
+            repeat(3) { assertTrue(reconcileWorker().verifyOnce()) }
+            val partial = purchaseBody(call(subject, path), 200)
+            assertEquals("partial", partial["state"].asText())
+            assertEquals("member", partial["current"]["tier"].asText())
+            assertEquals(listOf("accountMismatch", "applied", "unknown"), partial["items"].map { it["state"].asText() }.sorted())
+            assertTrue(partial["items"].first { it["state"].asText() == "accountMismatch" }["confirmationId"].isNull)
+            assertTrue(partial["nextPollAfterSeconds"].isInt)
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            assertTrue(sql.queryForObject("SELECT next_attempt_at>clock_timestamp()+interval '100 seconds' FROM app.membership_reconciliation_item WHERE reconciliation_id=? AND state='unknown'", Boolean::class.java, operation)!!)
+            error(call(subject, "$path?limit=1&cursor=$stale"), 409, "CURSOR_STALE")
+            val first = purchaseBody(call(subject, "$path?limit=1"), 200)
+            val second = purchaseBody(call(subject, "$path?limit=1&cursor=${first["nextCursor"].asText()}"), 200)
+            assertNotEquals(first["items"][0]["id"], second["items"][0]["id"])
+            val writes = ReadingJdbcObservation.updates.get()
+            val requests = storeFixture.requests.get()
+            purchaseBody(call(subject, "$path?limit=100"), 200)
+            assertEquals(writes, ReadingJdbcObservation.updates.get())
+            assertEquals(requests, storeFixture.requests.get())
+
+            storeFixture.googleFailure(unavailable, 410, reason = "subscriptionNoLongerAvailable")
+            sql.update("UPDATE app.membership_reconciliation_item SET next_attempt_at=clock_timestamp() WHERE reconciliation_id=? AND state='unknown'", operation)
+            assertTrue(reconcileWorker().verifyOnce())
+            val ended = purchaseBody(call(subject, path), 200)
+            assertTrue(ended["nextPollAfterSeconds"].isNull)
+            assertEquals("member", ended["current"]["tier"].asText())
+            assertEquals("PROVIDER_LOOKUP_UNAVAILABLE", ended["items"].first { it["state"].asText() == "rejected" }["errorCode"].asText())
+            assertFalse(reconcileWorker().verifyOnce())
+        } finally {
+            silenceReconciliation(operation)
+            silencePurchaseWork(actor, offer)
+        }
+    }
+
+    /** 분리된 연결의 실제 잠금 대기와 교체된 요청 세대가 동시 복원을 중복 반영하지 않음을 확인한다. */
+    @Test
+    fun reconciliationSerializesReceiptAndDiscardsOutdatedPurchaseObservation() {
+        val (subject, actor) = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val purchase = UUID.randomUUID()
+        val proof = UUID.randomUUID().toString()
+        val incoming = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val now = Instant.now()
+        val product = "synthetic.$offer"
+        try {
+            val buyer = purchaseBody(purchaseCall(subject, purchaseInput(offer, purchase)), 201)["binding"]["obfuscatedAccountId"].asText()
+            val input = reconcileInput(operation, "android", listOf(proof))
+            db.admin().use { blocker ->
+                blocker.autoCommit = false
+                val pid = lockPurchaseFixture(blocker, "app.app_user", actor)
+                val one = workers.submit<HttpResponse<String>> { call(subject, reconcilePath, input) }
+                val two = workers.submit<HttpResponse<String>> { call(subject, reconcilePath, input) }
+                try {
+                    awaitPurchaseBlock(pid)
+                } finally {
+                    blocker.commit()
+                }
+                assertEquals(purchaseBody(one.get(8, TimeUnit.SECONDS), 202)["items"], purchaseBody(two.get(8, TimeUnit.SECONDS), 202)["items"])
+            }
+            assertEquals(1, count("app.membership_reconciliation_item", "reconciliation_id", operation))
+            assertEquals(1, sql.queryForObject("SELECT requested_generation FROM app.membership_account WHERE user_id=?", Int::class.java, actor))
+            val oldOrder = "GPA.${UUID.randomUUID()}"
+            storeFixture.google(proof, buyer, product, oldOrder, now, acknowledged = true, before = {
+                incoming.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+            })
+            val older = workers.submit<Boolean> { reconcileWorker().verifyOnce() }
+            try {
+                assertTrue(incoming.await(5, TimeUnit.SECONDS))
+                purchaseBody(submitProof(subject, purchase, "google", proof), 202)
+                assertFalse(purchaseWorker().verifyOnce())
+                assertEquals(0, count("app.verified_transaction", "user_id", actor))
+            } finally {
+                release.countDown()
+                assertTrue(older.get(10, TimeUnit.SECONDS))
+            }
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+            assertEquals("processing", body(call(subject, "$reconcilePath/$operation"))["state"].asText())
+            val newOrder = "GPA.${UUID.randomUUID()}"
+            storeFixture.google(proof, buyer, product, newOrder, now, acknowledged = true)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertTrue(reconcileWorker().verifyOnce())
+            val confirmed = body(call(subject, "$purchasePath/$purchase"))["result"]["confirmationId"]
+            val restored = body(call(subject, "$reconcilePath/$operation"))["items"][0]["confirmationId"]
+            assertEquals(confirmed, restored)
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.verified_transaction WHERE provider_transaction_id=?", Int::class.java, oldOrder))
+        } finally {
+            release.countDown()
+            silenceReconciliation(operation)
+            silencePurchaseWork(actor, offer)
+        }
+    }
+
+    /** 유실된 HTTP 응답은 재조회로 살리고 지연 커밋 실패가 공급자 제공 확인으로 이어지지 않음을 검증한다. */
+    @Test
+    fun reconciliationRecoversSocketLossAndDeferredCommitBeforeAcknowledging() {
+        val (subject, actor) = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val proof = UUID.randomUUID().toString()
+        val product = "synthetic.$offer"
+        try {
+            val buyer = purchaseBody(purchaseCall(subject, purchaseInput(offer)), 201)["binding"]["obfuscatedAccountId"].asText()
+            val payload = reconcileInput(operation, "android", listOf(proof))
+            val bytes = payload.encodeToByteArray()
+            db.admin().use { blocker ->
+                blocker.autoCommit = false
+                val pid = lockPurchaseFixture(blocker, "app.app_user", actor)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val headers = "POST $reconcilePath HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(subject)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(headers.encodeToByteArray())
+                        write(bytes)
+                        flush()
+                    }
+                    awaitPurchaseBlock(pid)
+                }
+                blocker.commit()
+            }
+            waitForSharingState("restore survives TCP reset") { count("app.membership_reconciliation_item", "reconciliation_id", operation) == 1 }
+            val path = "$reconcilePath/$operation"
+            assertEquals("processing", purchaseBody(call(subject, path), 200)["state"].asText())
+            error(purchaseCall(subject, purchaseInput(offer, version = 1)), 409, "PURCHASE_IN_PROGRESS")
+            val order = "GPA.${UUID.randomUUID()}"
+            storeFixture.google(proof, buyer, product, order, Instant.now())
+            admin(
+                """
+                CREATE FUNCTION foundation_fixture.fail_restore_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+                CREATE CONSTRAINT TRIGGER fail_restore_commit AFTER INSERT ON app.verified_transaction DEFERRABLE INITIALLY DEFERRED
+                  FOR EACH ROW WHEN (NEW.user_id='$actor') EXECUTE FUNCTION foundation_fixture.fail_restore_commit();
+                """.trimIndent(),
+            )
+            try {
+                assertTrue(reconcileWorker().verifyOnce())
+                val failed = purchaseBody(call(subject, path), 200)
+                assertEquals("unknown", failed["items"][0]["state"].asText())
+                assertEquals("free", failed["current"]["tier"].asText())
+                assertEquals(1, failed["current"]["entitlementVersion"].asInt())
+                assertEquals(0, count("app.verified_transaction", "user_id", actor))
+                assertEquals(0, count("app.subscription", "user_id", actor))
+                assertFalse(purchaseWorker().acknowledgeOnce())
+                assertEquals(0, storeFixture.acknowledgements(proof))
+            } finally {
+                admin("DROP TRIGGER fail_restore_commit ON app.verified_transaction; DROP FUNCTION foundation_fixture.fail_restore_commit()")
+            }
+            purchaseBody(call(subject, reconcilePath, payload), 202)
+            sql.update("UPDATE app.membership_reconciliation_item SET next_attempt_at=clock_timestamp() WHERE reconciliation_id=?", operation)
+            assertTrue(reconcileWorker().verifyOnce())
+            assertEquals("complete", purchaseBody(call(subject, reconcilePath, payload), 200)["state"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.membership_reconciliation_item WHERE reconciliation_id=? AND proof_ciphertext IS NOT NULL", Int::class.java, operation))
+            storeFixture.acknowledgement(proof) { exchange -> exchange.close() }
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(proof))
+            storeFixture.google(proof, buyer, product, order, Instant.now(), acknowledged = true)
+            sql.update("UPDATE app.subscription SET ack_next_at=clock_timestamp() WHERE user_id=?", actor)
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertEquals(1, storeFixture.acknowledgements(proof))
+            sql.update("UPDATE app.subscription SET normalized_state='revoked' WHERE user_id=?", actor)
+            val after = purchaseBody(call(subject, path), 200)
+            assertEquals("applied", after["items"][0]["state"].asText())
+            assertEquals("free", after["current"]["tier"].asText())
+        } finally {
+            silenceReconciliation(operation)
+            silencePurchaseWork(actor, offer)
+        }
+    }
+
+    /** 증거 개수 및 바이트 한도와 기본·최대 페이지에서 조회 비용의 항목별 증가가 없는지 확인한다. */
+    @Test
+    fun reconciliationMeasuresPagesAndProofLimits() {
+        val (subject, actor) = member()
+        val setup = UUID.randomUUID()
+        val operation = UUID.randomUUID()
+        val tokens = List(20) { UUID.randomUUID().toString() }
+        try {
+            error(call(subject, reconcilePath, reconcileInput(operation, "android", tokens + UUID.randomUUID().toString())), 400, "VALIDATION_FAILED")
+            error(call(subject, reconcilePath, reconcileInput(operation, "ios", listOf("x".repeat(256 * 1024 + 1)))), 400, "VALIDATION_FAILED")
+            error(call(subject, reconcilePath, reconcileInput(operation, "ios", List(9) { "x".repeat(256 * 1024) })), 413, "PAYLOAD_TOO_LARGE")
+
+            purchaseBody(call(subject, reconcilePath, reconcileInput(setup, "android")), 202)
+            sql.update(
+                """
+                INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,
+                    provider_state,normalized_state,snapshot_digest,verified_at)
+                SELECT gen_random_uuid(),?,'google','production','synthetic.google',sha256(uuid_send(gen_random_uuid())),
+                    decode('01','hex'),'SYNTHETIC','expired',decode(repeat('00',32),'hex'),clock_timestamp()
+                FROM generate_series(1,101)
+                """.trimIndent(),
+                actor,
+            )
+            val path = "$reconcilePath/$operation"
+            val captured = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+            val costs = linkedMapOf<String, List<Int>>()
+            for ((label, input, query, status) in listOf(
+                listOf("receive", reconcileInput(operation, "android", tokens), "", "202"),
+                listOf("replay", reconcileInput(operation, "android", tokens.reversed()), "", "202"),
+                listOf("small", null, "?limit=1", "200"),
+                listOf("default", null, "", "200"),
+                listOf("maximum", null, "?limit=100", "200"),
+            )) {
+                val reads = ReadingJdbcObservation.queries.get()
+                val writes = ReadingJdbcObservation.updates.get()
+                val requests = storeFixture.requests.get()
+                val batches = ReadingJdbcObservation.batches.get()
+                ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+                    if (statement.contains("AND id>?::uuid ORDER BY id LIMIT ?")) captured.set(statement to (args.last() as Array<*>))
+                }
+                val response = try {
+                    call(subject, if (input == null) path + query else reconcilePath, input)
+                } finally {
+                    ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+                }
+                val result = purchaseBody(response, status!!.toInt())
+                assertEquals(
+                    when (label) {
+                        "small" -> 1
+                        "maximum" -> 100
+                        else -> 20
+                    },
+                    result["items"].size(),
+                )
+                assertFalse(result["nextCursor"].isNull)
+                costs[checkNotNull(label)] = listOf(
+                    ReadingJdbcObservation.queries.get() - reads,
+                    ReadingJdbcObservation.updates.get() - writes,
+                    storeFixture.requests.get() - requests,
+                    response.body().encodeToByteArray().size,
+                    ReadingJdbcObservation.batches.get() - batches,
+                )
+                if (label == "maximum") {
+                    val followup = purchaseBody(call(subject, "$path?limit=100&cursor=${result["nextCursor"].asText()}"), 200)
+                    assertEquals(21, followup["items"].size())
+                    assertTrue(followup["nextCursor"].isNull)
+                    assertTrue(result["items"].map { it["id"] }.intersect(followup["items"].map { it["id"] }.toSet()).isEmpty())
+                }
+            }
+            val plan = membershipPlan(checkNotNull(captured.get()), readOnly = true)
+            val duePlan = membershipPlan(
+                """
+                SELECT i.user_id,i.reconciliation_id,i.id FROM app.membership_reconciliation_item i
+                JOIN app.membership_account a ON a.user_id=i.user_id
+                WHERE i.state IN ('pending','unknown') AND i.next_attempt_at<=CURRENT_TIMESTAMP
+                  AND (a.lease_until IS NULL OR a.lease_until<=CURRENT_TIMESTAMP)
+                ORDER BY i.next_attempt_at,i.id LIMIT 24
+                """.trimIndent() to emptyArray<Any>(),
+                readOnly = true,
+            )
+            assertEquals(costs.getValue("small").take(3), costs.getValue("maximum").take(3))
+            assertEquals(listOf(0, 0), costs.getValue("maximum").subList(1, 3))
+            assertTrue(costs.getValue("maximum")[3] > costs.getValue("small")[3])
+            println("Reconciliation costs reads,writes,provider,bytes,batches=$costs")
+            println("Reconciliation page plan $plan")
+            println("Reconciliation due plan $duePlan")
+        } finally {
+            silenceReconciliation(operation)
+            silenceReconciliation(setup)
+            sql.update("DELETE FROM app.subscription WHERE user_id=?", actor)
+        }
+    }
+
+    /** 성공한 Google 교체 뒤 알려진 이전 토큰의 오래된 active 응답은 혜택을 복구하지 않는다. */
+    @Test
+    fun reconciliationPreservesReplacementAndCanceledPending() {
+        val (subject, actor) = member()
+        val oldOffer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val newOffer = offerFixture("google", "synthetic.google", "friend", "annually")
+        val old = UUID.randomUUID()
+        val replacement = UUID.randomUUID()
+        val refresh = UUID.randomUUID()
+        val oldToken = UUID.randomUUID().toString()
+        val newToken = UUID.randomUUID().toString()
+        val canceled = UUID.randomUUID().toString()
+        val now = Instant.now()
+        try {
+            val buyer = purchaseBody(purchaseCall(subject, purchaseInput(oldOffer)), 201)["binding"]["obfuscatedAccountId"].asText()
+            storeFixture.google(oldToken, buyer, "synthetic.$oldOffer", "GPA.${UUID.randomUUID()}", now, acknowledged = true)
+            storeFixture.google(newToken, null, "synthetic.$newOffer", "GPA.${UUID.randomUUID()}", now, acknowledged = true, predecessor = oldToken)
+            storeFixture.google(canceled, buyer, "synthetic.$newOffer", null, now, state = "PENDING_PURCHASE_CANCELED")
+            purchaseBody(call(subject, reconcilePath, reconcileInput(old, "android", listOf(oldToken))), 202)
+            assertTrue(reconcileWorker().verifyOnce())
+            val oldId = UUID.fromString(body(call(subject, "$reconcilePath/$old"))["items"][0]["subscriptionId"].asText())
+
+            purchaseBody(call(subject, reconcilePath, reconcileInput(replacement, "android", listOf(newToken, canceled))), 202)
+            repeat(3) { assertTrue(reconcileWorker().verifyOnce()) }
+            val changed = purchaseBody(call(subject, "$reconcilePath/$replacement"), 200)
+            assertEquals("complete", changed["state"].asText())
+            assertTrue(changed["items"].any { it["state"].asText() == "noEntitlement" })
+            assertEquals("friend", changed["current"]["tier"].asText())
+            assertFalse(changed["current"]["hasMultipleActiveSubscriptions"].asBoolean())
+            assertEquals(2, count("app.verified_transaction", "user_id", actor))
+
+            purchaseBody(call(subject, reconcilePath, reconcileInput(refresh, "android")), 202)
+            repeat(2) { assertTrue(reconcileWorker().verifyOnce()) }
+            val refreshed = purchaseBody(call(subject, "$reconcilePath/$refresh"), 200)
+            assertEquals("noEntitlement", refreshed["items"].first { it["subscriptionId"].asText() == oldId.toString() }["state"].asText())
+            assertEquals("expired", sql.queryForObject("SELECT normalized_state FROM app.subscription WHERE id=?", String::class.java, oldId))
+            assertEquals(2, count("app.verified_transaction", "user_id", actor))
+        } finally {
+            silenceReconciliation(old)
+            silenceReconciliation(replacement)
+            silenceReconciliation(refresh)
+            silencePurchaseWork(actor, oldOffer)
+            silencePurchaseWork(actor, newOffer)
+        }
+    }
+
+    /** 진행 중 읽기는 부모·항목·현재 자격을 같은 PostgreSQL 스냅샷에서 유지한다. */
+    @Test
+    fun reconciliationReadKeepsItsSnapshotDuringCommit() {
+        val (subject, actor) = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val storeToken = UUID.randomUUID().toString()
+        val arrived = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            val buyer = purchaseBody(purchaseCall(subject, purchaseInput(offer)), 201)["binding"]["obfuscatedAccountId"].asText()
+            storeFixture.google(storeToken, buyer, "synthetic.$offer", "GPA.${UUID.randomUUID()}", Instant.now(), acknowledged = true)
+            val receipt = purchaseBody(call(subject, reconcilePath, reconcileInput(operation, "android", listOf(storeToken))), 202)
+            val intercepted = java.util.concurrent.atomic.AtomicBoolean()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { statement, _ ->
+                if (statement.contains("AS pending") && statement.contains("r.request_fingerprint") && intercepted.compareAndSet(false, true)) {
+                    arrived.countDown()
+                    check(release.await(5, TimeUnit.SECONDS))
+                }
+            }
+            val result = workers.submit<HttpResponse<String>> { call(subject, "$reconcilePath/$operation") }
+            try {
+                assertTrue(arrived.await(5, TimeUnit.SECONDS))
+                assertTrue(reconcileWorker().verifyOnce())
+                assertEquals(1, count("app.verified_transaction", "user_id", actor))
+            } finally {
+                release.countDown()
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            val before = purchaseBody(result.get(8, TimeUnit.SECONDS), 200)
+            assertEquals(receipt["version"], before["version"])
+            assertEquals("pending", before["items"][0]["state"].asText())
+            assertEquals("free", before["current"]["tier"].asText())
+            val after = purchaseBody(call(subject, "$reconcilePath/$operation"), 200)
+            assertEquals("applied", after["items"][0]["state"].asText())
+            assertEquals("member", after["current"]["tier"].asText())
+            assertTrue(after["version"].asLong() > before["version"].asLong())
+        } finally {
+            release.countDown()
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            silenceReconciliation(operation)
+            silencePurchaseWork(actor, offer)
+        }
+    }
+
+    /** 제출 당시 서명이 성공이었어도 최신 서명이 철회를 확인하면 경제 거래의 철회를 유지한다. */
+    @Test
+    fun reconciliationOldAppleProofKeepsSignedRevocation() {
+        val (subject, actor) = member()
+        val offer = offerFixture("apple", "synthetic.app", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val series = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val now = Instant.now().minusSeconds(5).truncatedTo(ChronoUnit.MILLIS)
+        try {
+            val prepared = purchaseBody(purchaseCall(subject, purchaseInput(offer)), 201)
+            val buyer = UUID.fromString(prepared["binding"]["appAccountToken"].asText())
+            val old = storeFixture.apple(series, order, "synthetic.$offer", buyer, now)
+            val revoked = storeFixture.apple(series, order, "synthetic.$offer", buyer, now, signedOffset = 2, revoked = now.plusSeconds(1))
+            storeFixture.appleStatus(series, revoked, status = 5)
+            purchaseBody(call(subject, reconcilePath, reconcileInput(operation, "ios", listOf(old))), 202)
+            assertTrue(reconcileWorker().verifyOnce())
+            val result = purchaseBody(call(subject, "$reconcilePath/$operation"), 200)
+            assertEquals("noEntitlement", result["items"][0]["state"].asText())
+            assertEquals("free", result["current"]["tier"].asText())
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.verified_transaction WHERE user_id=? AND revoked_at IS NOT NULL", Int::class.java, actor))
+        } finally {
+            silenceReconciliation(operation)
+            silencePurchaseWork(actor, offer)
+        }
+    }
+
+    /** 복원의 쓰기 호출 예산은 새 청구 횟수와 별개이며 다른 계정에 적용하지 않는다. */
+    @Test
+    fun reconciliationLimitsSubmissionAndReplayPerAccount() {
+        val (subject, _) = member()
+        val other = member()
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val instant = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(25)
+        val id = UUID.randomUUID()
+        val original = reconcileInput(id, "android")
+        try {
+            clock.fixed.set(instant)
+            purchaseBody(call(subject, reconcilePath, original), 202)
+            repeat(9) { purchaseBody(call(subject, reconcilePath, original), 200) }
+            val limited = call(subject, reconcilePath, original)
+            error(limited, 429, "RATE_LIMITED", retryAfter = "35")
+            purchaseBody(call(other.first, reconcilePath, reconcileInput(UUID.randomUUID(), "android")), 202)
+            assertEquals("complete", purchaseBody(call(subject, "$reconcilePath/$id"), 200)["state"].asText())
+            clock.fixed.set(instant.plusSeconds(35))
+            purchaseBody(call(subject, reconcilePath, original), 200)
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 복원 결과 저장소에서 장애가 나면 본인 읽기 계약의 안전한 503으로 안내한다. */
+    @Test
+    fun reconciliationGetUsesMembershipUnavailableForDatabaseFailure() {
+        val (subject, _) = member()
+        val id = UUID.randomUUID()
+        val path = "$reconcilePath/$id"
+        purchaseBody(call(subject, reconcilePath, reconcileInput(id, "ios")), 202)
+        val requests = storeFixture.requests.get()
+        admin("REVOKE SELECT ON app.membership_reconciliation_item FROM foundation_runtime")
+        try {
+            val response = call(subject, path)
+            error(response, 503, "MEMBERSHIP_UNAVAILABLE")
+            assertEquals("later", mapper.readTree(response.body())["retry"].asText())
+        } finally {
+            admin("GRANT SELECT ON app.membership_reconciliation_item TO foundation_runtime")
+        }
+        assertEquals("complete", purchaseBody(call(subject, path), 200)["state"].asText())
+        assertEquals(requests, storeFixture.requests.get())
+    }
+
+    /** 버전 상한으로 확정을 보류한 복원이 정상 계정의 다음 작업을 계속 가로막지 않게 한다. */
+    @Test
+    fun reconciliationParksVersionExhaustedItemsWithoutStarvingOtherAccounts() {
+        val (blockedSubject, blockedActor) = member()
+        val (readySubject, readyActor) = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val blocked = UUID.randomUUID()
+        val ready = UUID.randomUUID()
+        val blockedProofs = List(20) { UUID.randomUUID().toString() }
+        val readyProof = UUID.randomUUID().toString()
+        try {
+            val buyer = purchaseBody(purchaseCall(readySubject, purchaseInput(offer)), 201)["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(call(blockedSubject, reconcilePath, reconcileInput(blocked, "android", blockedProofs)), 202)
+            sql.update(
+                """
+                INSERT INTO app.membership_reconciliation_item(id,reconciliation_id,user_id,identity_digest,proof_ciphertext,next_attempt_at)
+                SELECT gen_random_uuid(),?,?,sha256(uuid_send(gen_random_uuid())),decode('01','hex'),clock_timestamp()
+                FROM generate_series(1,4)
+                """.trimIndent(),
+                blocked,
+                blockedActor,
+            )
+            sql.update("UPDATE app.membership_reconciliation SET version=9007199254740991 WHERE id=?", blocked)
+            sql.update("UPDATE app.membership_reconciliation_item SET next_attempt_at=clock_timestamp()-interval '1 minute' WHERE reconciliation_id=?", blocked)
+            purchaseBody(call(readySubject, reconcilePath, reconcileInput(ready, "android", listOf(readyProof))), 202)
+            storeFixture.google(readyProof, buyer, "synthetic.$offer", "GPA.${UUID.randomUUID()}", Instant.now(), acknowledged = true)
+            val before = storeFixture.requests.get()
+            assertFalse(reconcileWorker().verifyOnce())
+            assertEquals(before, storeFixture.requests.get())
+            assertTrue(reconcileWorker().verifyOnce(), "The next account must not be starved by exhausted receipts")
+            val last = purchaseBody(call(blockedSubject, "$reconcilePath/$blocked?limit=100"), 200)
+            assertEquals(9007199254740991L, last["version"].asLong())
+            assertEquals("processing", last["state"].asText())
+            assertTrue(last["items"].all { it["state"].asText() == "pending" })
+            assertEquals(
+                24,
+                sql.queryForObject(
+                    "SELECT count(*) FROM app.membership_reconciliation_item WHERE reconciliation_id=? AND next_attempt_at IS NULL AND proof_ciphertext IS NOT NULL",
+                    Int::class.java,
+                    blocked,
+                ),
+            )
+            assertEquals(0, count("app.verified_transaction", "user_id", blockedActor))
+            assertEquals("applied", purchaseBody(call(readySubject, "$reconcilePath/$ready"), 200)["items"][0]["state"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", readyActor))
+        } finally {
+            silenceReconciliation(blocked)
+            silenceReconciliation(ready)
+            silencePurchaseWork(readyActor, offer)
+        }
+    }
+
+    /** 장기 미확정과 연속 실패 임계값은 증거 없이 경보만 남기고 재시도 가능 상태를 보존한다. */
+    @Test
+    fun reconciliationReportsRetryAgeAndAttemptsWithoutLeakingEvidence() {
+        val (subject, actor) = member()
+        val operation = UUID.randomUUID()
+        val proof = UUID.randomUUID().toString()
+        val events = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+        val logger = org.slf4j.LoggerFactory.getLogger("com.kostolany.server.membership.application.ReconciliationWorkTransactions") as ch.qos.logback.classic.Logger
+        events.start()
+        logger.addAppender(events)
+        try {
+            purchaseBody(call(subject, reconcilePath, reconcileInput(operation, "android", listOf(proof))), 202)
+            storeFixture.googleFailure(proof, 503)
+            sql.update("UPDATE app.membership_reconciliation_item SET attempts=9 WHERE reconciliation_id=?", operation)
+            assertTrue(reconcileWorker().verifyOnce())
+            assertEquals(1, sql.queryForObject("SELECT attempts FROM app.membership_reconciliation_item WHERE reconciliation_id=?", Int::class.java, operation))
+            assertTrue(events.list.none { it.level == ch.qos.logback.classic.Level.WARN })
+            sql.update("UPDATE app.membership_reconciliation_item SET attempts=9,next_attempt_at=clock_timestamp() WHERE reconciliation_id=?", operation)
+            assertTrue(reconcileWorker().verifyOnce())
+            assertEquals(1, events.list.count { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("consecutiveFailures=10") })
+            sql.update(
+                "UPDATE app.membership_reconciliation_item SET attempts=0,created_at=clock_timestamp()-interval '61 minutes',next_attempt_at=clock_timestamp() WHERE reconciliation_id=?",
+                operation,
+            )
+            assertTrue(reconcileWorker().verifyOnce())
+            assertEquals(1, events.list.count { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("consecutiveFailures=1 ") })
+            assertTrue(events.list.none { it.formattedMessage.contains(proof) })
+            val view = purchaseBody(call(subject, "$reconcilePath/$operation"), 200)
+            assertEquals("unknown", view["items"][0]["state"].asText())
+            assertTrue(view["nextPollAfterSeconds"].isInt)
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+        } finally {
+            logger.detachAppender(events)
+            events.stop()
+            silenceReconciliation(operation)
+        }
+    }
+
     /** Apple의 검증된 원래 주문을 같은 서명 재제출 및 별도 의도에도 한 번만 확정한다. */
     @Test
     fun purchaseVerificationRecoversAppleOrderAndHistoricalResult() {
@@ -1773,7 +2423,7 @@ class ReadingApiIntegrationTest {
                 successes.incrementAndGet()
                 if (statement.startsWith("INSERT INTO")) returningWrites.incrementAndGet()
                 if (statement.contains(filter)) check(captured.compareAndSet(null, statement to (arguments.last() as Array<*>)))
-                if (status == 201 && statement.contains("FROM app.membership_reconciliation r")) {
+                if (status == 201 && statement.contains("OR EXISTS (SELECT 1 FROM app.membership_reconciliation r")) {
                     check(proofCheck.compareAndSet(null, statement to (arguments.last() as Array<*>)))
                 }
             },
@@ -3017,9 +3667,10 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(93, mappings.size)
-        assertEquals(93, mappings.toSet().size)
+        assertEquals(95, mappings.size)
+        assertEquals(95, mappings.toSet().size)
         assertTrue(mappings.contains("POST" to purchasePath))
+        assertTrue(mappings.containsAll(listOf("POST" to reconcilePath, "GET" to "$reconcilePath/{reconciliationId}")))
         assertTrue(mappings.contains("GET" to "/v1/membership/offers"))
         assertTrue(mappings.contains("GET" to "/v1/me/membership"))
         assertTrue(mappings.contains("POST" to "/v1/share-addresses/query"))
@@ -3177,7 +3828,7 @@ class ReadingApiIntegrationTest {
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
         val method = if (input == null) {
             "GET"
-        } else if (path.substringBefore('?') == purchasePath || path.startsWith("$purchasePath/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath) || path.startsWith("$purchasePath/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
             "POST"
         } else {
             "PUT"
@@ -3189,6 +3840,7 @@ class ReadingApiIntegrationTest {
                 "path" to when {
                     path.startsWith("$purchasePath/") && path.substringBefore('?').endsWith("/verification") -> "$purchasePath/{purchaseOperationId}/verification"
                     path.startsWith("$purchasePath/") -> "$purchasePath/{purchaseOperationId}"
+                    path.startsWith("$reconcilePath/") -> "$reconcilePath/{reconciliationId}"
                     path.endsWith("/friend-links") -> "/v1/stories/{storyId}/friend-links"
                     path.substringBefore('?').endsWith("/related-stories") -> "/v1/stories/{storyId}/related-stories"
                     path.contains("/explanations/") -> "/v1/stories/{storyId}/explanations/{level}"
@@ -3252,7 +3904,7 @@ class ReadingApiIntegrationTest {
     }
 
     /** 오류 본문과 요청 식별자·캐시 헤더·안전한 메시지를 실제 HTTP에서 검사한다. */
-    private fun error(response: HttpResponse<String>, status: Int, code: String) {
+    private fun error(response: HttpResponse<String>, status: Int, code: String, retryAfter: String? = null) {
         assertEquals(status, response.statusCode(), "Expected safe API error $code")
         val value = mapper.readTree(response.body())
         assertEquals(code, value["code"].asText())
@@ -3261,7 +3913,7 @@ class ReadingApiIntegrationTest {
         assertTrue(value["fieldErrors"].isArray)
         assertFalse(response.body().contains("current@example.test"))
         assertFalse(response.body().contains("SELECT"))
-        assertFalse(response.headers().firstValue("Retry-After").isPresent)
+        assertEquals(retryAfter, response.headers().firstValue("Retry-After").orElse(null))
     }
 
     /** 원문의 필드 오류 예시와 실제 HTTP 오류 위치·코드를 직접 대조한다. */

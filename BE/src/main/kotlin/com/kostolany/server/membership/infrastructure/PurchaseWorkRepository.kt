@@ -99,12 +99,17 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
                 work.key.id,
             ) == 1,
         )
+        requestVerification(work.key.actor, account.generation, now)
+    }
+
+    /** 구매와 복원의 새 증거가 이전 작업 결과를 무효화하도록 계정 세대를 올린다. */
+    fun requestVerification(actor: UUID, generation: Long, now: Instant) {
         check(
             jdbc.update(
                 "UPDATE app.membership_account SET requested_generation=?,updated_at=? WHERE user_id=?",
-                increment(account.generation),
+                increment(generation),
                 now.sql(),
-                work.key.actor,
+                actor,
             ) == 1,
         )
     }
@@ -239,7 +244,8 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
             ORDER BY (i.subscription_id=s.id) DESC,i.access_until DESC,i.offer_id LIMIT 1
         ) o ON true
         WHERE s.id=? AND s.user_id=? AND s.provider='google' AND s.ack_state IN ('pending','unknown') AND s.ack_next_at IS NOT NULL
-          AND EXISTS (SELECT 1 FROM app.purchase_operation p WHERE p.user_id=s.user_id AND p.subscription_id=s.id AND p.state IN ('confirmed','scheduled'))
+          AND (EXISTS (SELECT 1 FROM app.purchase_operation p WHERE p.user_id=s.user_id AND p.subscription_id=s.id AND p.state IN ('confirmed','scheduled'))
+            OR EXISTS (SELECT 1 FROM app.membership_reconciliation_item i WHERE i.user_id=s.user_id AND i.subscription_id=s.id AND i.state='applied'))
         FOR NO KEY UPDATE OF s
         """.trimIndent(),
         { r, _ -> AcknowledgementWork(key, r.scope(), r.getBytes("provider_key_ciphertext"), r.getString("product_id"), r.getInt("ack_attempts"), r.instant("ack_next_at")!!) },
@@ -258,9 +264,11 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
     }
 }
 
+internal const val MAX_MEMBERSHIP_VERSION = 9_007_199_254_740_991L
+
 /** 안전 정수의 범위를 넘기는 상태 갱신은 명시적 충돌로 중단한다. */
 internal fun increment(version: Long): Long {
-    if (version >= 9007199254740991L) throw ApiFailure(HttpStatus.CONFLICT, "VERSION_EXHAUSTED", "구매 기록을 더 변경할 수 없어요.", RetryHint.NONE)
+    if (version >= MAX_MEMBERSHIP_VERSION) throw ApiFailure(HttpStatus.CONFLICT, "VERSION_EXHAUSTED", "구매 기록을 더 변경할 수 없어요.", RetryHint.NONE)
     return version + 1
 }
 

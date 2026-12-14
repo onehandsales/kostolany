@@ -5,6 +5,7 @@ import com.apple.itunes.storekit.model.JWSTransactionDecodedPayload
 import com.apple.itunes.storekit.verification.SignedDataVerifier
 import com.apple.itunes.storekit.verification.VerificationException
 import com.apple.itunes.storekit.verification.VerificationStatus
+import com.kostolany.server.membership.application.ReconciliationIdentity
 import com.kostolany.server.membership.application.StoreEvidence
 import com.kostolany.server.membership.application.StorePlan
 import com.kostolany.server.membership.application.StorePurchaseVerifier
@@ -39,13 +40,24 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
     /** 유효한 서명과 앱 환경을 확인한 뒤 안정된 거래 ID로 접수한다. */
     override fun identity(scope: StoreScope, evidence: StoreEvidence): String = transaction(scope, evidence.value, submitted = true).transactionId
 
+    /** 같은 거래의 재서명과 같은 계열의 현재 구독을 별도로 식별한다. */
+    override fun reconciliationIdentity(scope: StoreScope, evidence: StoreEvidence): ReconciliationIdentity = transaction(scope, evidence.value, submitted = true).let { ReconciliationIdentity(it.transactionId, it.originalTransactionId) }
+
     /** 제출 거래와 인증된 현재 상태를 대조하며 갱신 및 예약을 분리한다. */
     override fun verify(scope: StoreScope, evidence: StoreEvidence): VerifiedStorePurchase {
         val original = transaction(scope, evidence.value, submitted = true)
+        return latest(scope, original.originalTransactionId, original)
+    }
+
+    /** 이미 검증한 구독 계열은 저장된 원래 키로 재동기화한다. */
+    override fun verifyKnown(scope: StoreScope, key: String): VerifiedStorePurchase = latest(scope, key, null)
+
+    /** 계열 키·현재 서명·앱 환경을 모두 확인한 최신 구독만 조합한다. */
+    private fun latest(scope: StoreScope, key: String, original: JWSTransactionDecodedPayload?): VerifiedStorePurchase {
         val origin = config.appleLocalOrigin?.let(::localStoreOrigin)
             ?: if (scope.environment == "production") "https://api.storekit.apple.com" else "https://api.storekit-sandbox.apple.com"
         val result = try {
-            http.json(origin, "/inApps/v1/subscriptions/${storeSegment(original.originalTransactionId)}", bearer(scope))
+            http.json(origin, "/inApps/v1/subscriptions/${storeSegment(key)}", bearer(scope))
         } catch (failure: StoreHttpFailure) {
             throw StoreVerificationFailure("PROVIDER_UNAVAILABLE", retryAt = failure.retryAt)
         }
@@ -57,14 +69,14 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
         val record = result.path("data").flatMap { group ->
             val items = group.path("lastTransactions")
             if (!items.isArray) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
-            items.filter { it.path("originalTransactionId").textValue() == original.originalTransactionId }.map { group to it }
+            items.filter { it.path("originalTransactionId").textValue() == key }.map { group to it }
         }.singleOrNull() ?: throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
 
         val (group, last) = record
         val current = transaction(scope, last.path("signedTransactionInfo").textValue(), submitted = false)
-        if (current.originalTransactionId != original.originalTransactionId || current.subscriptionGroupIdentifier != original.subscriptionGroupIdentifier ||
+        if (current.originalTransactionId != key || (original != null && current.subscriptionGroupIdentifier != original.subscriptionGroupIdentifier) ||
             group.path("subscriptionGroupIdentifier").textValue() != current.subscriptionGroupIdentifier ||
-            (original.appAccountToken != null && current.appAccountToken != null && original.appAccountToken != current.appAccountToken)
+            (original?.appAccountToken != null && current.appAccountToken != null && original.appAccountToken != current.appAccountToken)
         ) {
             throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
         }
@@ -102,7 +114,7 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
                 add(VerifiedStoreItem(StorePlan(storeIdentifier(it), group = current.subscriptionGroupIdentifier), null, null, null, effective = renewal.renewalDate?.let(Instant::ofEpochMilli), scheduled = true))
             }
         }
-        return VerifiedStorePurchase(original.originalTransactionId, original.appAccountToken?.toString(), null, normalized, "APPLE_$status", items, item(original), Instant.ofEpochMilli(current.signedDate))
+        return VerifiedStorePurchase(key, (original?.appAccountToken ?: current.appAccountToken)?.toString(), null, normalized, "APPLE_$status", items, original?.let(::item), Instant.ofEpochMilli(current.signedDate))
     }
 
     /** 서명 성공 뒤에도 자동 갱신 상품의 식별자와 거래 시각을 검증한다. */

@@ -146,6 +146,7 @@ internal class VerifiedPurchaseRepository(private val jdbc: JdbcTemplate) {
         origin: UUID?,
         evidence: ByteArray,
         now: Instant,
+        refreshExisting: Boolean = true,
     ): LedgerTransaction {
         val order = checkNotNull(item.order)
         val previously = transaction(scope, order)
@@ -155,7 +156,7 @@ internal class VerifiedPurchaseRepository(private val jdbc: JdbcTemplate) {
         if (existing.subscription != subscription || storedOffer?.plan != offer.plan || storedOffer.tier != offer.tier || storedOffer.period != offer.period) {
             throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
         }
-        if (previously != null) {
+        if (previously != null && refreshExisting) {
             jdbc.update(
                 """
                 UPDATE app.verified_transaction SET last_verified_at=?,updated_at=?,revoked_at=?,revocation_kind=?,
@@ -227,6 +228,23 @@ internal class VerifiedPurchaseRepository(private val jdbc: JdbcTemplate) {
             actor,
         )
     }
+
+    /** 실제 교체로 닫힌 옛 토큰은 후속 조회의 지연된 active 응답으로 되살리지 않는다. */
+    fun wasReplaced(id: UUID, actor: UUID): Boolean = checkNotNull(
+        jdbc.queryForObject(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM app.subscription old
+                JOIN app.subscription replacement ON replacement.predecessor_id=old.id AND replacement.user_id=old.user_id
+                JOIN app.verified_transaction t ON t.user_id=replacement.user_id AND t.subscription_id=replacement.id
+                WHERE old.id=? AND old.user_id=? AND old.provider='google' AND old.normalized_state='expired'
+            )
+            """.trimIndent(),
+            Boolean::class.java,
+            id,
+            actor,
+        ),
+    )
 
     /** 공급자가 확인한 실제 교체 뒤 이전 구독의 이력은 보존하고 효력만 닫는다. */
     fun retirePredecessor(id: UUID, actor: UUID, now: Instant): Boolean = jdbc.update(

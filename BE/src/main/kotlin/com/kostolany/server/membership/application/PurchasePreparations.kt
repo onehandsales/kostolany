@@ -12,10 +12,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 
 /** 화면에서 승인한 구매 조건으로 한 명령을 식별한다. */
@@ -74,7 +72,6 @@ class PurchasePreparations(
     clock: Clock,
 ) {
     private val quota = AccountMinuteQuota(clock, 10, "잠시 후 구매 준비를 다시 확인해 주세요.")
-    private val random = SecureRandom()
 
     /** 검증된 주체별로 HTTP 요청 한 번의 준비 호출 예산을 차감한다. */
     fun admit(subject: UUID) = quota.acquire(subject)
@@ -106,7 +103,7 @@ class PurchasePreparations(
             "available" -> Unit
             else -> conflict("PLAN_CHANGE_UNCONFIGURED")
         }
-        val confirmedBinding = binding ?: purchases.createBinding(actor, UUID.randomUUID(), Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes)))
+        val confirmedBinding = binding ?: purchases.createBinding(actor)
         if (!purchases.insert(actor, command, fingerprint)) conflict("OPERATION_CONFLICT")
         val current = memberships.snapshot(actor, asOf, facts).copy(entitlementVersion = confirmedBinding.version)
         return PurchasePreparation(

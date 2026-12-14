@@ -65,8 +65,8 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val set
         SELECT a.entitlement_version,a.last_verified_at,
                a.requested_generation>a.completed_generation OR EXISTS
                  (SELECT 1 FROM app.subscription s WHERE s.user_id=a.user_id AND $storeScope AND s.normalized_state='pending')
-                 OR receipts.processing AS processing,
-               a.last_error_code IS NOT NULL OR receipts.failed AS failed
+                 OR receipts.processing OR reconciliation.processing AS processing,
+               a.last_error_code IS NOT NULL OR receipts.failed OR reconciliation.failed AS failed
         FROM app.membership_account a
         CROSS JOIN LATERAL (
             SELECT coalesce(bool_or(p.next_attempt_at IS NOT NULL),false) AS processing,
@@ -75,6 +75,12 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val set
             WHERE p.user_id=a.user_id AND $storeScope AND p.proof_digest IS NOT NULL
               AND p.state IN ('verifying','pending','unknown')
         ) receipts
+        CROSS JOIN LATERAL (
+            SELECT coalesce(bool_or(i.next_attempt_at IS NOT NULL),false) AS processing,
+                   coalesce(bool_or(i.state='unknown' AND i.last_error_code IS NOT NULL),false) AS failed
+            FROM app.membership_reconciliation r JOIN app.membership_reconciliation_item i ON i.reconciliation_id=r.id AND i.user_id=r.user_id
+            WHERE r.user_id=a.user_id AND r.completed_at IS NULL AND i.state IN ('pending','unknown')
+        ) reconciliation
         WHERE a.user_id=?
         """.trimIndent(),
         { r, _ -> MembershipAccountState(r.getLong("entitlement_version"), r.getTimestamp("last_verified_at")?.toInstant(), r.getBoolean("processing"), r.getBoolean("failed")) },

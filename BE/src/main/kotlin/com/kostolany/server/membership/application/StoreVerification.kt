@@ -9,6 +9,9 @@ internal const val STORE_LOOKUP_UNAVAILABLE = "PROVIDER_LOOKUP_UNAVAILABLE"
 /** 증거 전문은 외부 검증과 암호화 저장에만 사용한다. */
 internal class StoreEvidence(val provider: String, val value: String)
 
+/** 제출 거래와 알고 있는 구독의 검색 키를 분리해 검증과 중복 제거에 사용한다. */
+internal data class ReconciliationIdentity(val transaction: String, val subscription: String)
+
 /** 배포가 허용한 공급자 앱과 환경은 구매 준비의 원래 선택과 일치해야 한다. */
 internal data class StoreScope(val provider: String, val environment: String, val app: String)
 
@@ -54,6 +57,12 @@ internal interface StorePurchaseVerifier {
 
     /** 구매 시도에 결속할 공급자 증거의 안정된 식별자를 확인한다. */
     fun identity(scope: StoreScope, evidence: StoreEvidence): String
+
+    /** 서명된 거래의 식별자와 구독 계열을 안전하게 대조한다. */
+    fun reconciliationIdentity(scope: StoreScope, evidence: StoreEvidence): ReconciliationIdentity = identity(scope, evidence).let { ReconciliationIdentity(it, it) }
+
+    /** 저장된 구독의 키로 공급자의 최신 사실을 다시 확인한다. */
+    fun verifyKnown(scope: StoreScope, key: String): VerifiedStorePurchase = verify(scope, StoreEvidence(scope.provider, key))
 
     /** 원래 앱과 환경에서 공급자가 확인한 최신 상태를 조회한다. */
     fun verify(scope: StoreScope, evidence: StoreEvidence): VerifiedStorePurchase

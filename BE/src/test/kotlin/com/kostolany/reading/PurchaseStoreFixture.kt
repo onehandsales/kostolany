@@ -123,6 +123,7 @@ internal class PurchaseStoreFixture(private val mapper: ObjectMapper) : AutoClos
         environment: String = "Production",
         app: String = "synthetic.app",
         signedOffset: Long = 0,
+        revoked: Instant? = null,
     ): String = sign(
         mapOf(
             "transactionId" to order, "originalTransactionId" to original, "appAccountToken" to buyer,
@@ -130,6 +131,7 @@ internal class PurchaseStoreFixture(private val mapper: ObjectMapper) : AutoClos
             "type" to "Auto-Renewable Subscription", "inAppOwnershipType" to "PURCHASED", "quantity" to 1,
             "purchaseDate" to now.minusSeconds(60).toEpochMilli(), "expiresDate" to now.plusSeconds(86_400).toEpochMilli(),
             "signedDate" to now.plusSeconds(signedOffset).toEpochMilli(), "price" to 6980, "currency" to "SGD",
+            "revocationDate" to revoked?.toEpochMilli(),
         ),
         if (untrusted) unrelated else certificates,
     )

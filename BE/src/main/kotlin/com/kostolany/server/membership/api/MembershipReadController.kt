@@ -44,7 +44,7 @@ class MembershipReadController(private val memberships: MembershipReads) {
 }
 
 /** 읽기 거래의 획득과 종료를 포함한 DB 장애는 멤버십 계약의 오류를 사용한다. */
-private fun <T> membershipDatabase(action: () -> T): T = try {
+internal fun <T> membershipDatabase(action: () -> T): T = try {
     database(false, action)
 } catch (failure: ApiFailure) {
     if (failure.code == "WRITE_RETRY_REQUIRED") unavailable(failure)

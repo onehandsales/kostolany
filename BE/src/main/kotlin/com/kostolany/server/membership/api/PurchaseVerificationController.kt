@@ -58,27 +58,31 @@ internal class PurchaseVerificationController(private val verification: Purchase
     /** 공급자 판별형의 필드와 문자·바이트 상한을 원문 변경 없이 검사한다. */
     private fun proof(input: JsonNode): StoreEvidence {
         if (!input.isObject || input.size() != 1 || !input.has("proof")) invalid("/proof")
-        val proof = input.path("proof")
-        if (!proof.isObject) invalid("/proof")
-        val provider = proof.path("provider").textValue()
-        val name = when (provider) {
-            "apple" -> "signedTransaction"
-            "google" -> "purchaseToken"
-            else -> invalid("/proof/provider")
-        }
-        if (proof.size() != 2) invalid("/proof")
-        val value = proof.path(name).textValue() ?: invalid("/proof/$name")
-        if (provider == "apple") {
-            if (value.isEmpty() || value.length > 256 * 1024 || value.toByteArray(Charsets.UTF_8).size > 256 * 1024) invalid("/proof/$name")
-        } else if (value.length !in 1..4096 || value.any { it.code !in 1..127 }) {
-            invalid("/proof/$name")
-        }
-        return StoreEvidence(provider, value)
+        return storeProof(input.path("proof"), "/proof")
     }
-
-    /** 잘못 입력한 경로만 표시하고 증거 내용이나 공격자가 보낸 키를 반환하지 않는다. */
-    private fun invalid(field: String): Nothing = throw ApiFailure(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "구매 증거 입력을 확인해 주세요.", fields = listOf(FieldError(field, "INVALID", "허용 조건을 확인해 주세요.")))
 }
+
+/** 공급자 증거의 필드와 바이트 경계를 구매와 복원 요청에서 동일하게 적용한다. */
+internal fun storeProof(proof: JsonNode, path: String): StoreEvidence {
+    if (!proof.isObject) invalid(path)
+    val provider = proof.path("provider").textValue()
+    val name = when (provider) {
+        "apple" -> "signedTransaction"
+        "google" -> "purchaseToken"
+        else -> invalid("$path/provider")
+    }
+    if (proof.size() != 2) invalid(path)
+    val value = proof.path(name).textValue() ?: invalid("$path/$name")
+    if (provider == "apple") {
+        if (value.isEmpty() || value.length > 256 * 1024 || value.toByteArray(Charsets.UTF_8).size > 256 * 1024) invalid("$path/$name")
+    } else if (value.length !in 1..4096 || value.any { it.code !in 1..127 }) {
+        invalid("$path/$name")
+    }
+    return StoreEvidence(provider, value)
+}
+
+/** 잘못 입력한 경로만 표시하고 증거 내용이나 알 수 없는 키를 반환하지 않는다. */
+private fun invalid(field: String): Nothing = throw ApiFailure(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "구매 증거 입력을 확인해 주세요.", fields = listOf(FieldError(field, "INVALID", "허용 조건을 확인해 주세요.")))
 
 /** 구매의 두 경로에 기존 인증 설정과 검증 요청 크기 제한을 적용한다. */
 @Configuration(proxyBeanMethods = false)

@@ -8,10 +8,12 @@ import com.kostolany.server.membership.application.ScheduledChange
 import com.kostolany.server.membership.application.unavailable
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
+import java.security.SecureRandom
 import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.Base64
 import java.util.UUID
 
 /** 잠긴 계정의 결속을 보관하고 선택한 스토어에 해당하는 값만 투영한다. */
@@ -40,6 +42,8 @@ internal data class StoredPurchase(
 /** 구매 의도와 결속의 저장 및 본인 조회를 멤버십 스키마에 한정한다. */
 @Repository
 class PurchaseRepository(private val jdbc: JdbcTemplate, private val settings: MembershipStoreProperties) {
+    private val random = SecureRandom()
+
     /** 대기한 잠금을 얻은 후 DB 시각으로 구매 자격의 기준을 정한다. */
     internal fun now(): Instant = checkNotNull(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp::class.java)).toInstant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -51,7 +55,9 @@ class PurchaseRepository(private val jdbc: JdbcTemplate, private val settings: M
     ).singleOrNull()
 
     /** 첫 승인 거래에서만 계정의 스토어별 고정 결속을 만든다. */
-    internal fun createBinding(actor: UUID, apple: UUID, google: String): BuyerBinding {
+    internal fun createBinding(actor: UUID): BuyerBinding {
+        val apple = UUID.randomUUID()
+        val google = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
         val version = checkNotNull(
             jdbc.queryForObject(
                 "INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id) VALUES (?,?,?) RETURNING entitlement_version",

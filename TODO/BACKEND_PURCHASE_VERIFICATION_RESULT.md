@@ -97,5 +97,6 @@ HEAD `fe0035f`, 빈 스테이징, 이번 묶음의 제품·시험·기록과 별
 - 기존 계정과 저장한 `operationId`로 증거를 제출한다. 통신 결과가 유실되면 MEM-005의 본인 원본을 확인한 뒤 같은 증거만 재전송한다. 앱이 이미 수행한 구매는 timeout만으로 취소 또는 결제 실패라고 해석하지 않는다.
 - 계정과 시트 세대가 일치할 때만 화면에 적용한다. 현재 유효하고 선택과 일치하는 canonical 확인만 열린 시트의 성공·환영과 연결한다. historical confirmed와 현재 free, scheduled 및 pending/unknown은 각각 현재 UI 상태와 분리한다.
 - Apple finish는 서버의 서비스 제공 처리를 확인한 뒤 기기에서 수행한다. Google acknowledge는 DB에서 확인한 제공 근거 이후에 서버 작업이 맡는다. 실제 서명 루트·서버 자격·스토어 상품·Google 허용 교체·기기 동작은 격리 시험과 구분한다.
+- [MEM-006·007 구현과 검증](BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-20261214)에 실제 복원 접수와 현재 자격 조정의 후속 이력을 기록한다.
 - MEM-006·007에서 재설치·외부 구매·다른 기기에서 얻은 증거를 기존 소유·경제 거래 유일 키·계정 임대에 연결한다. 계정이 다른 증거는 자동 전송하거나 기존 검증 기록의 소유를 이전하지 않는다. MEM-008·009의 공급자 inbox와 운영 동기화는 별도다.
 - CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03의 조건부 9행·6사안을 유지한다. 실제 스토어·Supabase·FE·기기 연결과 서비스8~10은 후속이다.

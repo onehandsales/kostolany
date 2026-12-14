@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른다섯 번째 묶음 — 2026-12-14.** [MEM-006·007 구매 복원과 본인 조정 결과](../TODO/BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-20261214)에 계정 결속·부분 성공·공유 검증 임대·버전 결속 페이지의 구현과 격리 검증 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-precommit-20261214)에 조회 장애·버전 상한·장기 미확정 경보 보완을 기록한다.
+
 **서비스7 서른네 번째 묶음 — 2026-12-14.** [MEM-004·005 구매 증거 검증과 본인 결과 조회](../TODO/BACKEND_PURCHASE_VERIFICATION_RESULT.md#purchase-verification-20261214)에 공급자 결속, 경제 거래 중복 방지, 저장·재처리와 응답 유실 복구의 격리 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_PURCHASE_VERIFICATION_RESULT.md#purchase-verification-precommit-20261214)에 Google 확인 작업의 임대·HTTP 전체 기한·조회 종료 검증을 기록한다.
 
 **서비스7 서른세 번째 묶음 — 2026-12-13.** [MEM-003 구매 준비·구매자 결속·같은 명령 복구](../TODO/BACKEND_PURCHASE_PREPARATION_RESULT.md#purchase-preparation-20261213)에 구현, 실패 복구, 격리 검증과 실제 스토어 연결의 선행 조건을 기록한다.

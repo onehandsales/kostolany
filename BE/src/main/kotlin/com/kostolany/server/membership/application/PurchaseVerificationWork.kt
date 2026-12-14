@@ -1,17 +1,13 @@
 package com.kostolany.server.membership.application
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.kostolany.server.account.application.AccountTransactions
 import com.kostolany.server.membership.infrastructure.AcknowledgementWork
-import com.kostolany.server.membership.infrastructure.LedgerOffer
 import com.kostolany.server.membership.infrastructure.LedgerSubscription
-import com.kostolany.server.membership.infrastructure.LedgerTransaction
 import com.kostolany.server.membership.infrastructure.PurchaseEvidenceVault
 import com.kostolany.server.membership.infrastructure.PurchaseRepository
 import com.kostolany.server.membership.infrastructure.PurchaseWork
 import com.kostolany.server.membership.infrastructure.PurchaseWorkKey
 import com.kostolany.server.membership.infrastructure.PurchaseWorkRepository
-import com.kostolany.server.membership.infrastructure.SubscriptionItemChange
 import com.kostolany.server.membership.infrastructure.VerificationAccount
 import com.kostolany.server.membership.infrastructure.VerificationLease
 import com.kostolany.server.membership.infrastructure.VerifiedPurchaseRepository
@@ -26,7 +22,6 @@ import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.security.MessageDigest
 import java.time.Instant
 import java.util.UUID
 
@@ -44,7 +39,7 @@ internal class PurchaseVerificationTransactions(
     private val work: PurchaseWorkRepository,
     private val ledger: VerifiedPurchaseRepository,
     private val vault: PurchaseEvidenceVault,
-    private val mapper: ObjectMapper,
+    private val verifiedLedger: VerifiedSubscriptionLedger,
 ) {
     /** 기존 의도의 증거를 읽을 작업 하나를 임대하고 거래를 닫는다. */
     @Transactional(rollbackFor = [Exception::class])
@@ -74,20 +69,13 @@ internal class PurchaseVerificationTransactions(
 
         val existing = ledger.subscription(scope, providerKey)
         val predecessor = predecessorKey?.let { ledger.subscription(scope, it) }
-        val expectedBuyer = if (scope.provider == "apple") account.apple.toString() else account.google
-        if ((existing != null && existing.actor != key.actor) || (predecessor != null && predecessor.actor != key.actor) ||
-            (verified.buyer != null && verified.buyer != expectedBuyer) ||
-            (verified.buyer == null && existing?.actor != key.actor && predecessor?.actor != key.actor)
-        ) {
-            throw StoreVerificationFailure("PURCHASE_ACCOUNT_MISMATCH", true)
-        }
+        verifiedLedger.requireOwner(key.actor, account, scope, verified, existing, predecessor)
         if (verified.state == "pending") {
             if (verified.items.none { it.plan == job.plan }) throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
             work.finishPurchase(job, "pending", null, null, null, null, retryTime(job.attempts, now, null), now)
             work.release(key.actor, claim.lease, now, advance = true)
             return
         }
-        if (existing?.signedAt != null && verified.signedAt?.isBefore(existing.signedAt) == true) throw StoreVerificationFailure("STALE_PROVIDER_OBSERVATION")
         applyVerified(claim, job, verified, existing, predecessor?.id, providerKey, now)
     }
 
@@ -201,16 +189,12 @@ internal class PurchaseVerificationTransactions(
             item.plan == selected.plan || (item.scheduled && item.plan == StorePlan(selected.plan.product))
         }
         if (!containsSelection) throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
-        val products = observed.items.map { it.plan.product }.toSet() + selected.plan.product
-        val mappings = ledger.offers(job.scope, products)
-        val mapped = observed.items.map { it to mapping(it, selected, mappings) }.distinct()
-        if (mapped.groupBy { (item, offer) -> offer.id to item.scheduled }.any { it.value.size > 1 }) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        val mapped = verifiedLedger.mapItems(job.scope, observed.items, selected)
         val scheduled = mapped.firstOrNull { (item, mappedOffer) -> item.scheduled && mappedOffer.id == selected.id }?.first
         val selectedCurrent = mapped.firstOrNull { (item, mappedOffer) -> !item.scheduled && mappedOffer.id == selected.id }?.first
         val submitted = observed.submitted?.takeIf { it.plan == selected.plan }
         if (observed.submitted != null && submitted == null && scheduled == null) throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
         if (submitted == null && selectedCurrent == null && scheduled == null) throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
-        if (mapped.any { (item, _) -> !item.scheduled && (item.end == null || item.order == null) }) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
 
         val scope = job.scope
         val actor = job.key.actor
@@ -228,34 +212,8 @@ internal class PurchaseVerificationTransactions(
         }
         val canConfirm = previousConfirmation != null || currentlyBought != null
 
-        val snapshot = digest(observed.state, mapped)
-        if (existing == null) {
-            val encrypted = vault.seal(id, "subscription", observed.key)
-            if (!ledger.insertSubscription(id, actor, scope, providerKey, encrypted, predecessor, observed, snapshot, now)) {
-                if (ledger.subscription(scope, providerKey)?.actor != actor) throw StoreVerificationFailure("PURCHASE_ACCOUNT_MISMATCH", true)
-                throw StoreVerificationFailure("PROVIDER_UNAVAILABLE")
-            }
-        }
-        val changed = existing == null || !MessageDigest.isEqual(existing.digest, snapshot)
-        if (existing != null) ledger.observeSubscription(id, actor, observed, snapshot, if (changed) increment(existing.version) else existing.version, now)
-
-        val proofs = mapped.mapNotNull { (item, offer) ->
-            val order = item.order
-            val proof = order?.let {
-                val historical = predecessor?.let { ledger.transaction(scope, order) }
-                if (historical != null && historical.subscription == predecessor) {
-                    val oldOffer = ledger.offer(historical.offer)
-                    if (historical.actor != actor || oldOffer?.plan != offer.plan || oldOffer.tier != offer.tier || oldOffer.period != offer.period || currentlyBought?.order == order) {
-                        throw StoreVerificationFailure("PURCHASE_PRODUCT_MISMATCH", true)
-                    }
-                    return@mapNotNull null
-                }
-                val submittedOrder = candidate?.order == order && offer.id == selected.id
-                ledger.record(scope, actor, id, offer, item, job.key.id.takeIf { submittedOrder && currentlyBought != null }, vault.digest(scope, "order", order), now)
-            }
-            SubscriptionItemChange(proof?.offer ?: offer.id, item, proof?.id)
-        }
-        if (changed) ledger.replaceItems(id, proofs)
+        val origin = currentlyBought?.let { PurchaseOrigin(job.key.id, selected.id, it.order) }
+        val changed = verifiedLedger.persist(actor, scope, id, providerKey, existing, predecessor, observed, mapped, now, origin)
         val confirmation = if (canConfirm) {
             previousConfirmation ?: checkNotNull(candidate?.order?.let { ledger.transaction(scope, it) })
         } else {
@@ -285,32 +243,6 @@ internal class PurchaseVerificationTransactions(
         )
         work.release(actor, claim.lease, now, advance = true, changed = changed || retired, observed = true)
     }
-
-    /** 같은 외부 상품의 매핑 버전 차이는 허용하되 모호한 예약 후보를 추정하지 않는다. */
-    private fun mapping(item: VerifiedStoreItem, selected: LedgerOffer, mappings: List<LedgerOffer>): LedgerOffer {
-        val matches = if (item.scheduled && item.plan.basePlan == null && item.plan.group == null) {
-            mappings.filter { it.plan.product == item.plan.product }.distinctBy { Triple(it.plan, it.tier, it.period) }
-        } else {
-            mappings.filter { it.plan == item.plan }.distinctBy { Triple(it.plan, it.tier, it.period) }
-        }
-        val resolved = matches.singleOrNull() ?: throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
-        return if (resolved.plan == selected.plan && resolved.tier == selected.tier && resolved.period == selected.period) selected else resolved
-    }
-
-    /** 효력·예약·증명 주문이 같은 응답은 자격 버전을 다시 바꾸지 않는다. */
-    private fun digest(state: String, items: List<Pair<VerifiedStoreItem, LedgerOffer>>): ByteArray = MessageDigest.getInstance("SHA-256").digest(
-        mapper.writeValueAsBytes(
-            listOf(
-                state,
-                items.sortedWith(compareBy({ it.second.id }, { it.first.scheduled })).map { (item, offer) ->
-                    listOf(
-                        offer.plan.product, offer.plan.basePlan, offer.plan.offer, offer.plan.group, offer.tier, offer.period, item.scheduled, item.order,
-                        item.start, item.end, item.grace, item.revoked, item.autoRenew, item.effective,
-                    )
-                },
-            ),
-        ),
-    )
 }
 
 /** 공급자 호출과 DB 적용을 분리하고 실패한 작업을 영속 큐로 되돌린다. */
@@ -377,7 +309,7 @@ internal class PurchaseVerificationWorker(
 }
 
 /** 계약의 초기 지연과 공급자가 요청한 나중 시각 중 더 늦은 값을 적용한다. */
-private fun retryTime(attempt: Int, now: Instant, external: Instant?): Instant {
+internal fun retryTime(attempt: Int, now: Instant, external: Instant?): Instant {
     val seconds = listOf(1L, 5L, 30L, 300L).getOrElse((attempt - 1).coerceAtLeast(0)) { 900L }
     return maxOf(now.plusSeconds(seconds), external ?: now)
 }
