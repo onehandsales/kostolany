@@ -60,6 +60,8 @@ Corretto 21.0.5·Gradle Wrapper 8.14.3·Docker 28.5.1을 사용했다. `DOCKER_H
 
 ## D. FE와 서비스7 후속
 
+기기 등록·토큰 소유 확인·해제와 복구는 마흔두 번째 묶음에 기록한다. [NOT-006·007·010 인계](BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-20261214) · [커밋 전 재검토](BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-precommit-20261214)
+
 FE adapter는 읽기 결과를 `fieldVersions[key]`에 따라 각 필드별로 병합한다. 서로 다른 필드의 응답 순서가 뒤바뀌어도 각 확정값을 유지한다. 같은 필드에는 하나의 진행 명령과 최신 사용자 의도를 구분한다. `current.version > appliedVersion`이면 현재 값을 받아들이고 대기 선택의 의도를 다시 확인한다. `VERSION_CONFLICT`는 최신값 조회와 의도 재확인으로 연결한다. 응답 유실 시 계정·필드·값·기대 버전·operationId를 그대로 보내 복구한다. Done은 확정 명령을 제출하고 Cancel은 미제출 초안만 폐기한다. 화면/계정 세대가 달라진 뒤 늦게 도착한 성공과 실패는 현재 UI에서 폐기한다.
 
 설치 등록·해제·복구, Digest 발행·조회와 실제 푸시·이메일, Supabase·FE·기기 연결은 후속이다. 후속 설치 API는 설치 비밀·등록 세대·OS 권한·공급자 토큰 검증 및 계정 전환을 기준으로 이어간다. 조건부 9행·6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03과 서비스8~10 미착수 상태를 유지한다. [조건부 기술 계약](../AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)

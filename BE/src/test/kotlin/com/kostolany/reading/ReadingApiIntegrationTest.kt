@@ -4948,6 +4948,12 @@ class ReadingApiIntegrationTest {
         assertEquals(0, count("app.history_story_boundary", "user_id", user.second))
     }
 
+    private val deviceKey = java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32))
+    private val deviceLookupKey = java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32))
+    private val devicePushes = ConcurrentHashMap<String, JsonNode>()
+    private val devicePushThrottled = ConcurrentHashMap.newKeySet<String>()
+    private val devicePushFailures = ConcurrentHashMap.newKeySet<String>()
+    private val devicePushGate = java.util.concurrent.atomic.AtomicReference<Triple<String, CountDownLatch, CountDownLatch>?>()
     private val friendKey = java.security.SecureRandom().generateSeed(32)
     private val rotatedKey = java.security.SecureRandom().generateSeed(32)
     private val key = RSAKeyGenerator(2048).keyID("account-test").generate()
@@ -5003,6 +5009,27 @@ class ReadingApiIntegrationTest {
             val payload = JWKSet(key.toPublicJWK()).toString().encodeToByteArray()
             exchange.responseHeaders.set("Content-Type", "application/json")
             exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        authServer.createContext("/--/api/v2/push/send") { exchange ->
+            val packet = exchange.requestBody.use { mapper.readTree(it.readNBytes(8192)) }
+            val id = packet.path("data").path("challengeId").asText()
+            devicePushes[id] = packet
+            devicePushGate.get()?.takeIf { it.first == id }?.let { (_, sent, release) ->
+                sent.countDown()
+                check(release.await(4, TimeUnit.SECONDS))
+            }
+            if (devicePushThrottled.remove(id)) {
+                exchange.responseHeaders.set("Retry-After", "60")
+                val oversized = ByteArray(9 * 1024)
+                exchange.sendResponseHeaders(429, oversized.size.toLong())
+                runCatching { exchange.responseBody.use { it.write(oversized) } }
+                return@createContext
+            }
+            val failed = devicePushFailures.remove(id)
+            val payload = """{"data":{"status":"ok","id":"synthetic-ticket"}}""".encodeToByteArray()
+            exchange.responseHeaders.set("Content-Type", "application/json")
+            exchange.sendResponseHeaders(if (failed) 503 else 200, payload.size.toLong())
             exchange.responseBody.use { it.write(payload) }
         }
         authServer.start()
@@ -5657,6 +5684,7 @@ class ReadingApiIntegrationTest {
 
     private val notificationsPath = "/v1/me/notifications"
     private val preferencesPath = "/v1/me/notification-preferences"
+    private val devicePath = "/v1/me/device-registrations"
 
     /** 인증과 입력 오류를 기존 빈 알림함의 정상 결과와 구별한다. */
     @Test
@@ -6602,6 +6630,570 @@ class ReadingApiIntegrationTest {
     /** 같은 명령의 식별자와 기대 버전을 정규 JSON으로 전달한다. */
     private fun preferenceInput(value: Any?, operation: UUID = UUID.randomUUID(), expected: Long = 0): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedFieldVersion" to expected, "value" to value))
 
+    /** 최초 접수·소유 확인·복구·해제를 같은 설치와 다른 계정에서 검증한다. */
+    @Test
+    fun notificationDeviceCompletesChallengeAndRestoresCurrentBinding() {
+        val account = member()
+        val other = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val providerToken = syntheticDeviceToken()
+        val operation = UUID.randomUUID()
+        val register = deviceRegister(4, providerToken, operation)
+        val pending = deviceBody(deviceHttp(account.first, id, proof, "PUT", register), 202)
+        val state = pending["current"]
+        val challenge = UUID.fromString(state["challenge"]["id"].asText())
+        assertEquals("pending", state["state"].asText())
+        assertTrue(state["belongsToCurrentUser"].booleanValue())
+        assertFalse(state["canDispatch"].booleanValue())
+        assertFalse(pending.toString().contains(providerToken) || pending.toString().contains(proof))
+        assertEquals(state, body(deviceHttp(account.first, id, proof)))
+        val masked = body(deviceHttp(other.first, id, proof))
+        assertFalse(masked["belongsToCurrentUser"].booleanValue())
+        assertFalse(masked["canDispatch"].booleanValue())
+        assertTrue(masked["challenge"].isNull)
+        assertFalse(masked.has("userId") || masked.has("authSessionId"))
+        val receipt = sql.queryForMap("SELECT result_id,result_kind FROM app.command_receipt WHERE actor_id=? AND operation_id=?", account.second, operation)
+        assertEquals(mapOf("result_id" to challenge, "result_kind" to "challenge"), receipt)
+        assertEquals(mapper.valueToTree<JsonNode>(mapOf("challengeId" to challenge)), mapper.readTree(sql.queryForObject("SELECT payload::text FROM app.outbox_event WHERE source_id=?", String::class.java, challenge)))
+        assertTrue(deviceBody(deviceHttp(account.first, id, proof, "PUT", register), 202)["replayed"].booleanValue())
+        assertEquals(1, count("app.outbox_event", "source_id", challenge))
+        assertEquals(1, count("app.device_binding_challenge", "installation_id", id))
+        val packet = deliveredDeviceChallenge(challenge)
+        assertEquals(setOf("to", "ttl", "data", "contentAvailable"), packet.fieldNames().asSequence().toSet())
+        assertTrue(packet["to"].asText() == providerToken)
+        assertEquals(setOf("installationId", "challengeId", "registrationGeneration", "nonce"), packet["data"].fieldNames().asSequence().toSet())
+        assertEquals(4L, packet["data"]["registrationGeneration"].longValue())
+        assertTrue(packet["ttl"].longValue() in 1..600)
+        assertEquals("pending", body(deviceHttp(account.first, id, proof))["state"].asText())
+        val nonce = packet["data"]["nonce"].asText()
+        error(deviceHttp(account.first, id, proof, "PUT", deviceConfirm(4, challenge, installationSecret())), 409, "CHALLENGE_INVALID")
+        val confirm = deviceConfirm(4, challenge, nonce)
+        error(deviceHttp(account.first, id, proof, "PUT", confirm, signed = token(account.first, session = UUID.randomUUID())), 409, "CHALLENGE_INVALID")
+        val activated = body(deviceHttp(account.first, id, proof, "PUT", confirm))
+        assertEquals("active", activated["current"]["state"].asText())
+        assertTrue(activated["current"]["canDispatch"].booleanValue())
+        assertTrue(activated["current"]["challenge"].isNull)
+        assertFalse(activated.toString().contains(nonce))
+        val repeatProof = body(deviceHttp(account.first, id, proof, "PUT", deviceConfirm(4, challenge, nonce)))
+        assertEquals(activated["current"], repeatProof["current"])
+        assertFalse(repeatProof["replayed"].booleanValue())
+        val encrypted = sql.queryForObject("SELECT token_ciphertext FROM app.device_registration WHERE installation_id=?", ByteArray::class.java, id)!!
+        assertFalse(encrypted.decodeToString().contains(providerToken))
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.device_binding_challenge WHERE id=? AND state='confirmed' AND nonce_ciphertext IS NULL AND token_ciphertext IS NULL", Int::class.java, challenge))
+        val remove = deviceRemoveHeaders(4, 5)
+        error(deviceHttp(account.first, id, proof, "DELETE", headers = remove, signed = token(account.first, session = UUID.randomUUID())), 409, "REGISTRATION_STALE")
+        val removed = body(deviceHttp(account.first, id, proof, "DELETE", headers = remove))
+        assertEquals("unbound", removed["current"]["state"].asText())
+        assertEquals(5L, removed["current"]["registrationGeneration"].longValue())
+        assertFalse(removed["current"]["canDispatch"].booleanValue())
+        assertTrue(body(deviceHttp(account.first, id, proof, "DELETE", headers = remove))["replayed"].booleanValue())
+        val oldConfirm = body(deviceHttp(account.first, id, proof, "PUT", confirm))
+        assertTrue(oldConfirm["replayed"].booleanValue())
+        assertEquals(activated["appliedVersion"], oldConfirm["appliedVersion"])
+        assertEquals(removed["current"], body(deviceHttp(account.first, id, proof)))
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.device_registration WHERE installation_id=? AND user_id IS NULL AND auth_session_id IS NULL AND token_ciphertext IS NULL AND octet_length(proof_digest)=32", Int::class.java, id))
+        assertEquals(0, count("app.notification_preference", "user_id", account.second))
+    }
+
+    /** 헤더·본문·JWT와 도전 형식의 경계를 실제 HTTP에서 검증한다. */
+    @Test
+    fun notificationDeviceRejectsMalformedInputsAndUnverifiedInstallations() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val providerToken = syntheticDeviceToken()
+        val valid = deviceRegister(1, providerToken)
+        error(deviceHttp(account.first, id, proof, signed = ""), 401, "AUTH_REQUIRED")
+        error(deviceHttp(account.first, id, proof, signed = "invalid"), 401, "AUTH_INVALID")
+        error(deviceHttp(authUser(), id, proof), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(deviceHttp(account.first, id, null), 400, "VALIDATION_FAILED")
+        error(deviceHttp(account.first, id, "not-base64"), 403, "INSTALLATION_PROOF_INVALID")
+        error(deviceHttp(account.first, id, proof), 404, "RESOURCE_NOT_FOUND")
+        error(deviceHttp(account.first, id, proof, query = "?userId=foreign"), 400, "VALIDATION_FAILED")
+        error(deviceHttp(account.first, id, proof, "GET", "{}"), 400, "VALIDATION_FAILED")
+        error(deviceHttp(account.first, id, proof, "PUT", valid, mime = "text/plain"), 415, "UNSUPPORTED_MEDIA_TYPE")
+        error(deviceHttp(account.first, id, proof, "PUT", valid + " ".repeat(65_536)), 413, "PAYLOAD_TOO_LARGE")
+        val malformed = listOf(
+            valid.replace("\"registrationGeneration\":1", "\"registrationGeneration\":0"),
+            valid.replace("\"registrationGeneration\":1", "\"registrationGeneration\":1.0"),
+            valid.replace("\"registrationGeneration\":1", "\"registrationGeneration\":9007199254740992"),
+            valid.replace("\"registrationGeneration\":1", "\"registrationGeneration\":1,\"registrationGeneration\":2"),
+            valid.dropLast(1) + ""","nonce":"unexpected"}""",
+            valid.dropLast(1) + ""","userId":"${UUID.randomUUID()}"}""",
+            valid.replace("\"action\":\"register\"", "\"action\":\"unlisted\""),
+            valid.replace(",\"providerToken\":\"${providerToken}\"", ""),
+            deviceRegister(1, providerToken, permission = "denied"),
+            deviceRegister(1, null, permission = "granted"),
+            deviceConfirm(1, UUID.randomUUID(), "invalid"),
+        )
+        malformed.forEach { input -> error(deviceHttp(account.first, id, proof, "PUT", input), 400, "VALIDATION_FAILED") }
+        error(deviceHttp(account.first, id, proof, "PUT", deviceRegister(1, providerToken, environment = "development")), 409, "REGISTRATION_STALE")
+        assertEquals(0, count("app.device_registration", "installation_id", id))
+        assertEquals(0, count("app.command_receipt", "actor_id", account.second))
+        deviceBody(deviceHttp(account.first, id, proof, "PUT", valid), 202)
+        error(deviceHttp(account.first, id, installationSecret()), 403, "INSTALLATION_PROOF_INVALID")
+        error(deviceHttp(account.first, id, proof, "GET", headers = listOf("X-Installation-Proof" to proof)), 400, "VALIDATION_FAILED")
+        error(deviceHttp(account.first, id, proof, "DELETE", "{}", headers = deviceRemoveHeaders(1, 2)), 400, "VALIDATION_FAILED")
+        error(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2) + ("X-Registration-Generation" to "2")), 400, "VALIDATION_FAILED")
+        val badGeneration = deviceRemoveHeaders(1, 2).map { (name, value) -> name to if (name == "X-Registration-Generation") "02" else value }
+        error(deviceHttp(account.first, id, proof, "DELETE", headers = badGeneration), 400, "VALIDATION_FAILED")
+        body(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+    }
+
+    /** A→B→A의 세대가 늦은 쓰기 및 권한 철회와 독립적인 다른 설치를 보호한다. */
+    @Test
+    fun notificationDeviceFencesOldSessionsAndRevokesOnlyTheCurrentBinding() {
+        val a = member()
+        val b = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val tokenValue = syntheticDeviceToken()
+        val first = deviceBody(deviceHttp(a.first, id, proof, "PUT", deviceRegister(4, tokenValue)), 202)
+        val challenge = UUID.fromString(first["current"]["challenge"]["id"].asText())
+        val nonce = deliveredDeviceChallenge(challenge)["data"]["nonce"].asText()
+        body(deviceHttp(a.first, id, proof, "PUT", deviceConfirm(4, challenge, nonce)))
+        val exchange = body(deviceHttp(b.first, id, proof, "PUT", deviceRegister(5, tokenValue)))
+        assertTrue(exchange["current"]["canDispatch"].booleanValue())
+        assertFalse(body(deviceHttp(a.first, id, proof))["belongsToCurrentUser"].booleanValue())
+        val nextSession = token(a.first, session = UUID.randomUUID())
+        val returned = body(deviceHttp(a.first, id, proof, "PUT", deviceRegister(6, tokenValue), signed = nextSession))
+        assertTrue(returned["current"]["canDispatch"].booleanValue())
+        val oldSession = body(deviceHttp(a.first, id, proof))
+        assertTrue(oldSession["belongsToCurrentUser"].booleanValue())
+        assertFalse(oldSession["canDispatch"].booleanValue())
+        error(deviceHttp(a.first, id, proof, "PUT", deviceRegister(4, tokenValue)), 409, "REGISTRATION_STALE")
+        error(deviceHttp(a.first, id, proof, "PUT", deviceConfirm(4, challenge, nonce)), 409, "REGISTRATION_STALE")
+        error(deviceHttp(a.first, id, proof, "DELETE", headers = deviceRemoveHeaders(4, 7)), 409, "REGISTRATION_STALE")
+        error(deviceHttp(b.first, id, proof, "DELETE", headers = deviceRemoveHeaders(5, 7)), 409, "REGISTRATION_STALE")
+        val revoked = body(deviceHttp(a.first, id, proof, "PUT", deviceRegister(7, null, permission = "denied"), signed = nextSession))
+        assertEquals("unbound", revoked["current"]["state"].asText())
+        assertEquals("denied", revoked["current"]["permission"].asText())
+        assertFalse(revoked["current"]["canDispatch"].booleanValue())
+        assertEquals(1, count("app.device_binding_challenge", "installation_id", id))
+        assertEquals(1, count("app.outbox_event", "scope_id", id))
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.device_registration WHERE installation_id=? AND user_id IS NULL AND token_digest IS NULL AND token_key_version IS NULL", Int::class.java, id))
+    }
+
+    /** 동일 토큰의 두 설치가 확인을 경합해도 검증 전에 이전 연결을 가로채지 않는다. */
+    @Test
+    fun notificationDeviceSerializesCompetingTokenClaims() {
+        val first = member()
+        val second = member()
+        val tokenValue = syntheticDeviceToken()
+        val ids = listOf(UUID.randomUUID(), UUID.randomUUID())
+        val proofs = listOf(installationSecret(), installationSecret())
+        val owners = listOf(first.first, second.first)
+        val challenges = owners.indices.map { i ->
+            val pending = deviceBody(deviceHttp(owners[i], ids[i], proofs[i], "PUT", deviceRegister(1, tokenValue)), 202)
+            UUID.fromString(pending["current"]["challenge"]["id"].asText())
+        }
+        val submissions = challenges.map { id -> deviceConfirm(1, id, deliveredDeviceChallenge(id)["data"]["nonce"].asText()) }
+        val executor = Executors.newFixedThreadPool(2)
+        val finalLookup = CountDownLatch(2)
+        val count = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+        val lookups = java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.atomic.AtomicInteger>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, _ ->
+            if (statement.startsWith("SELECT installation_id FROM app.device_registration WHERE provider=")) {
+                val thread = Thread.currentThread().threadId()
+                if (lookups.computeIfAbsent(thread) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet() == 2 && count.add(thread)) {
+                    finalLookup.countDown()
+                    check(finalLookup.await(5, TimeUnit.SECONDS))
+                }
+            }
+        }
+        try {
+            val requests = owners.indices.map { i -> executor.submit<HttpResponse<String>> { deviceHttp(owners[i], ids[i], proofs[i], "PUT", submissions[i]) } }
+            requests.forEach { response -> body(response.get(12, TimeUnit.SECONDS)) }
+            assertEquals(2, count.size)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+        }
+        val states = ids.indices.map { i -> body(deviceHttp(owners[i], ids[i], proofs[i])) }
+        assertEquals(setOf("active", "invalid"), states.map { it["state"].asText() }.toSet())
+        assertEquals(1, states.count { it["canDispatch"].booleanValue() })
+        assertEquals(2L, states.single { it["state"].asText() == "invalid" }["registrationGeneration"].longValue())
+        assertEquals(2, challenges.sumOf { id -> sql.queryForObject("SELECT count(*) FROM app.device_binding_challenge WHERE id=? AND state='confirmed' AND nonce_ciphertext IS NULL", Int::class.java, id)!! })
+    }
+
+    /** 설치의 기존 수정 시각이 미래여도 challenge는 DB 현재 시각 이후 10분으로 제한한다. */
+    @Test
+    fun notificationDeviceSeparatesChallengeExpiryFromStoredTimeFloor() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        body(deviceHttp(account.first, id, proof, "PUT", deviceRegister(1, null, permission = "denied")))
+        val future = java.sql.Timestamp.from(Instant.parse("2099-04-03T02:01:00.789Z"))
+        sql.update("UPDATE app.device_registration SET updated_at=? WHERE installation_id=?", future, id)
+        val initial = deviceBody(deviceHttp(account.first, id, proof, "PUT", deviceRegister(2, syntheticDeviceToken())), 202)
+        val challenge = UUID.fromString(initial["current"]["challenge"]["id"].asText())
+        assertEquals(
+            1,
+            sql.queryForObject("SELECT count(*) FROM app.device_binding_challenge WHERE id=? AND expires_at<=CURRENT_TIMESTAMP+interval '10 minutes' AND expires_at>CURRENT_TIMESTAMP", Int::class.java, challenge),
+        )
+        val nonce = deliveredDeviceChallenge(challenge)["data"]["nonce"].asText()
+        val confirmed = body(deviceHttp(account.first, id, proof, "PUT", deviceConfirm(2, challenge, nonce)))
+        assertTrue(confirmed["current"]["canDispatch"].booleanValue())
+        assertEquals(future, sql.queryForObject("SELECT updated_at FROM app.device_registration WHERE installation_id=?", java.sql.Timestamp::class.java, id))
+    }
+
+    /** 설치 등록 예산을 공유하면서도 같은 계정의 연결 해제는 일반 쓰기 예산 안에서 처리한다. */
+    @Test
+    fun notificationDeviceLimitsRegistrationAndPreservesRelease() {
+        val account = member()
+        val other = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val input = deviceRegister(1, syntheticDeviceToken())
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(120)
+        val signed = token(account.first, expiresAt = at.plusSeconds(600))
+        try {
+            clock.fixed.set(at)
+            deviceBody(deviceHttp(account.first, id, proof, "PUT", input, signed = signed), 202)
+            repeat(9) {
+                assertTrue(deviceBody(deviceHttp(account.first, id, proof, "PUT", input, signed = signed), 202)["replayed"].booleanValue())
+            }
+            error(deviceHttp(account.first, id, proof, "PUT", input, signed = signed), 429, "RATE_LIMITED", "60")
+            body(deviceHttp(other.first, UUID.randomUUID(), installationSecret(), "PUT", deviceRegister(1, null, permission = "denied")))
+            val removed = body(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2), signed = signed))
+            assertEquals("unbound", removed["current"]["state"].asText())
+            clock.fixed.set(at.plusSeconds(60))
+            body(deviceHttp(account.first, id, proof, "PUT", deviceRegister(3, null, permission = "denied"), signed = signed))
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 만료 GET의 무변경과 실패한 전송의 재시도 및 기간 종료를 확인한다. */
+    @Test
+    fun notificationDeviceExpiresChallengeWithoutActivatingIt() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val registration = deviceBody(deviceHttp(account.first, id, proof, "PUT", deviceRegister(1, syntheticDeviceToken())), 202)
+        val challenge = UUID.fromString(registration["current"]["challenge"]["id"].asText())
+        devicePushFailures.add(challenge.toString())
+        val packet = deliveredDeviceChallenge(challenge)
+        assertEquals("pending", sql.queryForObject("SELECT state FROM app.outbox_event WHERE source_id=?", String::class.java, challenge))
+        val nonce = packet["data"]["nonce"].asText()
+        sql.update("UPDATE app.device_binding_challenge SET created_at=CURRENT_TIMESTAMP(3)-interval '11 minutes', expires_at=CURRENT_TIMESTAMP(3)-interval '1 minute' WHERE id=?", challenge)
+        val status = body(deviceHttp(account.first, id, proof))
+        assertEquals("pending", status["state"].asText())
+        assertTrue(status["challenge"].isNull)
+        assertFalse(status["canDispatch"].booleanValue())
+        assertEquals("pending", sql.queryForObject("SELECT state FROM app.device_binding_challenge WHERE id=?", String::class.java, challenge))
+        error(deviceHttp(account.first, id, proof, "PUT", deviceConfirm(1, challenge, nonce)), 409, "CHALLENGE_INVALID")
+        context.getBean(com.kostolany.server.notification.application.DeviceChallengeDelivery::class.java).dispatchNext()
+        assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.device_binding_challenge WHERE id=? AND state='expired' AND token_ciphertext IS NULL AND nonce_ciphertext IS NULL", Int::class.java, challenge))
+        assertEquals("suppressed", sql.queryForObject("SELECT state FROM app.outbox_event WHERE source_id=?", String::class.java, challenge))
+    }
+
+    /** 외부 대역에서 늦게 온 ticket이 새 세대로 취소한 작업을 다시 완료하지 못한다. */
+    @Test
+    fun notificationDeviceFencesLateChallengeDelivery() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val pending = deviceBody(deviceHttp(account.first, id, proof, "PUT", deviceRegister(1, syntheticDeviceToken())), 202)
+        val challenge = UUID.fromString(pending["current"]["challenge"]["id"].asText())
+        val sent = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        devicePushGate.set(Triple(challenge.toString(), sent, release))
+        try {
+            val inFlight = executor.submit<JsonNode> { deliveredDeviceChallenge(challenge) }
+            assertTrue(sent.await(6, TimeUnit.SECONDS))
+            assertEquals("processing", sql.queryForObject("SELECT state FROM app.outbox_event WHERE source_id=?", String::class.java, challenge))
+            body(deviceHttp(account.first, id, proof, "PUT", deviceRegister(2, null, permission = "denied")))
+            release.countDown()
+            val nonce = inFlight.get(8, TimeUnit.SECONDS)["data"]["nonce"].asText()
+            assertEquals("suppressed", sql.queryForObject("SELECT state FROM app.outbox_event WHERE source_id=?", String::class.java, challenge))
+            assertEquals("superseded", sql.queryForObject("SELECT state FROM app.device_binding_challenge WHERE id=?", String::class.java, challenge))
+            error(deviceHttp(account.first, id, proof, "PUT", deviceConfirm(1, challenge, nonce)), 409, "REGISTRATION_STALE")
+        } finally {
+            devicePushGate.set(null)
+            release.countDown()
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 큰 오류 본문보다 공급자가 지정한 재전송 시각을 우선한다. */
+    @Test
+    fun notificationDevicePreservesThrottledRetryAfter() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val pending = deviceBody(deviceHttp(account.first, id, proof, "PUT", deviceRegister(1, syntheticDeviceToken())), 202)
+        val challenge = UUID.fromString(pending["current"]["challenge"]["id"].asText())
+        devicePushThrottled.add(challenge.toString())
+        try {
+            deliveredDeviceChallenge(challenge)
+            assertEquals(
+                1,
+                sql.queryForObject(
+                    """SELECT count(*) FROM app.outbox_event WHERE source_id=? AND state='pending'
+                        AND last_error_code='CHALLENGE_HTTP_429' AND attempts=1 AND next_attempt_at>clock_timestamp()+interval '45 seconds'""",
+                    Int::class.java,
+                    challenge,
+                ),
+            )
+        } finally {
+            devicePushThrottled.remove(challenge.toString())
+            body(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+        }
+    }
+
+    /** 한 계정의 만료 정리가 잠겨도 다른 계정의 대기 작업은 통제 대역에 도달한다. */
+    @Test
+    fun notificationDeviceDispatchesWhileAnotherAccountExpiryIsLocked() {
+        val expiredOwner = member()
+        val expiredInstallation = UUID.randomUUID()
+        val expiredProof = installationSecret()
+        val expired = deviceBody(deviceHttp(expiredOwner.first, expiredInstallation, expiredProof, "PUT", deviceRegister(1, syntheticDeviceToken())), 202)
+        val expiredId = UUID.fromString(expired["current"]["challenge"]["id"].asText())
+        deliveredDeviceChallenge(expiredId)
+        sql.update("UPDATE app.device_binding_challenge SET created_at=CURRENT_TIMESTAMP(3)-interval '11 minutes', expires_at=CURRENT_TIMESTAMP(3)-interval '1 minute' WHERE id=?", expiredId)
+        val nextOwner = member()
+        val nextInstallation = UUID.randomUUID()
+        val nextProof = installationSecret()
+        val next = deviceBody(deviceHttp(nextOwner.first, nextInstallation, nextProof, "PUT", deviceRegister(1, syntheticDeviceToken())), 202)
+        val nextId = UUID.fromString(next["current"]["challenge"]["id"].asText())
+        val worker = context.getBean(com.kostolany.server.notification.application.DeviceChallengeDelivery::class.java)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            db.admin().use { holder ->
+                holder.autoCommit = false
+                try {
+                    val pid = lockPurchaseFixture(holder, "app.app_user", expiredOwner.second)
+                    val pending = executor.submit<JsonNode> { deliveredDeviceChallenge(nextId) }
+                    awaitPurchaseBlock(pid)
+                    assertEquals(nextId.toString(), pending.get(8, TimeUnit.SECONDS)["data"]["challengeId"].asText())
+                    assertEquals("pending", sql.queryForObject("SELECT state FROM app.device_binding_challenge WHERE id=?", String::class.java, expiredId))
+                } finally {
+                    holder.rollback()
+                }
+            }
+            worker.dispatchNext()
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.device_binding_challenge WHERE id=? AND state='expired' AND token_ciphertext IS NULL AND nonce_ciphertext IS NULL", Int::class.java, expiredId))
+        } finally {
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+            body(deviceHttp(nextOwner.first, nextInstallation, nextProof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+            body(deviceHttp(expiredOwner.first, expiredInstallation, expiredProof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+        }
+    }
+
+    /** 결과 행에서 실제로 대기하다가 임대가 끝난 전송 응답을 거절한다. */
+    @Test
+    fun notificationDeviceFencesLeaseExpiringWhileResultWaits() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val pending = deviceBody(deviceHttp(account.first, id, proof, "PUT", deviceRegister(1, syntheticDeviceToken())), 202)
+        val challenge = UUID.fromString(pending["current"]["challenge"]["id"].asText())
+        val sent = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        devicePushGate.set(Triple(challenge.toString(), sent, release))
+        try {
+            val inFlight = executor.submit<JsonNode> { deliveredDeviceChallenge(challenge) }
+            assertTrue(sent.await(6, TimeUnit.SECONDS))
+            val event = checkNotNull(sql.queryForObject("SELECT id FROM app.outbox_event WHERE source_id=?", UUID::class.java, challenge))
+            assertEquals(1, sql.update("UPDATE app.outbox_event SET lease_until=clock_timestamp()+interval '1300 milliseconds' WHERE id=?", event))
+            db.admin().use { holder ->
+                holder.autoCommit = false
+                try {
+                    val pid = lockPurchaseFixture(holder, "app.outbox_event", event)
+                    release.countDown()
+                    awaitPurchaseBlock(pid)
+                    waitForSharingState("outbox lease ends while its row is locked") {
+                        sql.queryForObject("SELECT lease_until<=clock_timestamp() FROM app.outbox_event WHERE id=?", Boolean::class.java, event) == true
+                    }
+                } finally {
+                    holder.rollback()
+                }
+            }
+            inFlight.get(8, TimeUnit.SECONDS)
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.outbox_event WHERE id=? AND state='processing' AND completed_at IS NULL", Int::class.java, event))
+        } finally {
+            devicePushGate.set(null)
+            release.countDown()
+            executor.shutdownNow()
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS))
+            body(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+        }
+    }
+
+    /** receipt 제약으로 동시 적재를 롤백하고 연결 유실 뒤 동일 등록을 재생한다. */
+    @Test
+    fun notificationDeviceRollsBackAndRecoversLostRegistration() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val operation = UUID.randomUUID()
+        val input = deviceRegister(1, syntheticDeviceToken(), operation)
+        admin(
+            """
+            CREATE FUNCTION app.fail_device_commit() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN IF NEW.operation_id='$operation' THEN RAISE EXCEPTION 'synthetic commit fault' USING ERRCODE='XX000'; END IF; RETURN NEW; END;
+            ${'$'}${'$'};
+            CREATE CONSTRAINT TRIGGER fail_device_commit AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION app.fail_device_commit();
+            """.trimIndent(),
+        )
+        try {
+            error(deviceHttp(account.first, id, proof, "PUT", input), 503, "WRITE_RETRY_REQUIRED")
+            assertEquals(0, count("app.device_registration", "installation_id", id))
+            assertEquals(0, count("app.device_binding_challenge", "installation_id", id))
+            assertEquals(0, count("app.outbox_event", "scope_id", id))
+            assertEquals(0, count("app.command_receipt", "operation_id", operation))
+        } finally {
+            admin("DROP TRIGGER fail_device_commit ON app.command_receipt; DROP FUNCTION app.fail_device_commit()")
+        }
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            try {
+                val pid = lockPurchaseFixture(holder, "app.app_user", account.second)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val bytes = input.encodeToByteArray()
+                    val head = "PUT $devicePath/$id HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(account.first)}\r\n" +
+                        "X-Installation-Proof: $proof\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(bytes)
+                        flush()
+                    }
+                    awaitPurchaseBlock(pid)
+                }
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+        }
+        waitForSharingState("device register receipt survives socket disconnect") { count("app.command_receipt", "operation_id", operation) == 1 }
+        val recovered = deviceBody(deviceHttp(account.first, id, proof, "PUT", input), 202)
+        assertTrue(recovered["replayed"].booleanValue())
+        assertEquals(recovered["current"], body(deviceHttp(account.first, id, proof)))
+        assertEquals(1, count("app.device_binding_challenge", "installation_id", id))
+        assertEquals(1, count("app.outbox_event", "scope_id", id))
+        body(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+    }
+
+    /** 대표 등록·복구·조회 비용과 기존 인덱스의 실제 계획을 측정한다. */
+    @Test
+    fun notificationDeviceMeasuresLookupPaths() {
+        val account = member()
+        val id = UUID.randomUUID()
+        val proof = installationSecret()
+        val input = deviceRegister(1, syntheticDeviceToken())
+        val captures = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if ((statement.startsWith("SELECT installation_id,proof_digest") && !statement.endsWith("FOR NO KEY UPDATE")) ||
+                statement.startsWith("SELECT id,expires_at FROM app.device_binding_challenge")
+            ) {
+                captures[statement] = statement to (args.last() as Array<*>)
+            }
+        }
+        try {
+            measureDevice("register", 202, 4) { deviceHttp(account.first, id, proof, "PUT", input) }
+            measureDevice("get", 200, 0) { deviceHttp(account.first, id, proof) }
+            measureDevice("replay", 202, 0) { deviceHttp(account.first, id, proof, "PUT", input) }
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        assertEquals(2, captures.size)
+        for ((statement, captured) in captures.toSortedMap()) {
+            val name = if (statement.contains("app.device_registration")) "installation" else "challenge"
+            val plan = membershipPlan(captured, readOnly = true)
+            assertEquals(1, plan["Actual Rows"].asInt())
+            println("Notification device $name plan $plan")
+        }
+        body(deviceHttp(account.first, id, proof, "DELETE", headers = deviceRemoveHeaders(1, 2)))
+    }
+
+    /** 제품 연결의 JDBC 호출 수와 실제 HTTP 응답 크기를 함께 출력한다. */
+    private fun measureDevice(label: String, status: Int, writes: Int, request: () -> HttpResponse<String>) {
+        val initial = ReadingJdbcObservation.queries.get()
+        val updates = ReadingJdbcObservation.updates.get()
+        val response = request()
+        deviceBody(response, status)
+        val reads = ReadingJdbcObservation.queries.get() - initial
+        val actual = ReadingJdbcObservation.updates.get() - updates
+        assertTrue(reads in 3..12)
+        assertEquals(writes, actual)
+        println("Notification device JDBC phase=$label queries=$reads writes=$actual bytes=${response.body().encodeToByteArray().size}")
+    }
+
+    /** 격리 작업자를 호출하고 대역이 실제로 받은 challenge의 내용만 반환한다. */
+    private fun deliveredDeviceChallenge(challenge: UUID): JsonNode {
+        val worker = context.getBean(com.kostolany.server.notification.application.DeviceChallengeDelivery::class.java)
+        repeat(30) {
+            devicePushes[challenge.toString()]?.let { return it }
+            if (!worker.dispatchNext()) error("No due local challenge")
+        }
+        error("Expected local challenge was not transmitted")
+    }
+
+    /** 실제 응답의 요청 ID와 캐시를 확인하고 성공 JSON을 반환한다. */
+    private fun deviceBody(response: HttpResponse<String>, status: Int): JsonNode {
+        assertEquals(status, response.statusCode(), response.body())
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        assertTrue(response.headers().firstValue("X-Request-Id").isPresent)
+        return mapper.readTree(response.body())
+    }
+
+    /** 설치 등록의 JSON 입력을 만들어 합성 토큰만 전송한다. */
+    private fun deviceRegister(generation: Long, target: String?, operation: UUID = UUID.randomUUID(), permission: String = "granted", environment: String = "production"): String = mapper.writeValueAsString(mapOf("action" to "register", "operationId" to operation, "registrationGeneration" to generation, "platform" to "ios", "environment" to environment, "permission" to permission, "providerToken" to target))
+
+    /** 기기 대역에서 받은 도전 비밀을 현재 세대와 함께 올린다. */
+    private fun deviceConfirm(generation: Long, challenge: UUID, nonce: String): String = mapper.writeValueAsString(mapOf("action" to "confirm", "operationId" to UUID.randomUUID(), "registrationGeneration" to generation, "challengeId" to challenge, "nonce" to nonce))
+
+    /** 명시 해제의 세 헤더를 전송하며 본문을 만들지 않는다. */
+    private fun deviceRemoveHeaders(expected: Long, next: Long): List<Pair<String, String>> = listOf("Idempotency-Key" to UUID.randomUUID().toString(), "X-Expected-Registration-Generation" to expected.toString(), "X-Registration-Generation" to next.toString())
+
+    /** 설치 proof나 nonce의 검증 길이와 동일한 합성 난수를 만든다. */
+    private fun installationSecret(): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.SecureRandom().generateSeed(32))
+
+    /** 실제 공급자가 발급한 값과 연결될 수 없는 합성 토큰이다. */
+    private fun syntheticDeviceToken(): String = "ExponentPushToken[synthetic-${UUID.randomUUID()}]"
+
+    /** 실제 설치 HTTP를 호출하고 OpenAPI 표본에는 원문 대신 같은 스키마의 고정값을 남긴다. */
+    private fun deviceHttp(
+        subject: UUID,
+        id: UUID,
+        proof: String?,
+        method: String = "GET",
+        input: String? = null,
+        headers: List<Pair<String, String>> = emptyList(),
+        signed: String = token(subject),
+        query: String = "",
+        mime: String = "application/json",
+    ): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$devicePath/$id$query")).timeout(java.time.Duration.ofSeconds(15))
+        if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
+        if (proof != null) request.header("X-Installation-Proof", proof)
+        headers.forEach { (name, value) -> request.header(name, value) }
+        if (input != null) request.header("Content-Type", mime)
+        request.method(method, input?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody())
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        val sample = input?.takeIf { response.statusCode() in listOf(200, 202) }?.let {
+            (mapper.readTree(it) as ObjectNode).apply {
+                if (path("providerToken").isTextual) put("providerToken", "ExpoPushToken[synthetic-schema]")
+                if (has("nonce")) put("nonce", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+            }
+        }
+        val envelope = mapper.readTree(response.body())
+        val arguments = mapOf("path" to "$devicePath/{installationId}", "method" to method.lowercase(), "status" to response.statusCode(), "request" to sample, "response" to envelope)
+        observations.add(arguments)
+        return response
+    }
+
     /** 새 GET의 전송 정책과 제품 등록 경로를 실제 Spring에 연결한다. */
     @Test
     fun gGetBodyAndProductMappings() {
@@ -6612,10 +7204,11 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(107, mappings.size)
-        assertEquals(107, mappings.toSet().size)
+        assertEquals(110, mappings.size)
+        assertEquals(110, mappings.toSet().size)
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/notifications", "GET" to "/v1/me/notifications/{notificationId}/destination", "PUT" to "/v1/me/notifications/{notificationId}/read")))
         assertTrue(mappings.containsAll(listOf("GET" to preferencesPath, "PUT" to "$preferencesPath/{field}")))
+        assertTrue(listOf("GET", "PUT", "DELETE").all { it to "$devicePath/{installationId}" in mappings })
         assertTrue(mappings.containsAll(listOf("GET" to offlineManifestPath, "GET" to offlinePackagePath)))
         assertTrue(mappings.contains("GET" to voicePath))
         assertTrue(mappings.containsAll(listOf("POST" to audioPath, "GET" to "$audioPath/{preparationId}")))
@@ -6717,6 +7310,10 @@ class ReadingApiIntegrationTest {
                 "app.database.url" to properties.url, "app.database.username" to properties.username, "app.database.password" to properties.password,
                 "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
+                "app.notification-device.environment" to "production",
+                "app.notification-device.keys.1" to deviceKey,
+                "app.notification-device.token-lookup-key" to deviceLookupKey,
+                "app.notification-device.local-challenge-endpoint" to "http://127.0.0.1:${authServer.address.port}/--/api/v2/push/send",
                 "app.reading.bundle-keys" to "synthetic/cover,synthetic/avatar",
                 "app.membership.store.google-app-identifier" to "synthetic.google",
                 "app.membership.google-push.local-origin" to "http://127.0.0.1:${authServer.address.port}",

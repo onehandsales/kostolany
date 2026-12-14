@@ -15,6 +15,10 @@ import java.util.UUID
 internal enum class NotificationCommand(val key: String, val resultKind: String) {
     READ("notification.read", "notification"),
     PREFERENCE_SET("notification.preference.set", "preference"),
+    DEVICE_SET("notification.device.set", "device"),
+    DEVICE_PENDING("notification.device.set", "challenge"),
+    DEVICE_CONFIRM("notification.device.confirm", "device"),
+    DEVICE_REMOVE("notification.device.remove", "device"),
 }
 
 /** 완료 결과 재확인에 필요한 최소 명령 기록이다. */
@@ -94,7 +98,7 @@ internal class NotificationRepository(private val jdbc: JdbcTemplate) {
     ).singleOrNull()
 
     /** proof나 응답 본문을 복제하지 않고 기존 명령 원본을 사용한다. */
-    fun recordReceipt(actor: UUID, command: NotificationCommand, operation: UUID, target: UUID, fingerprint: ByteArray, version: Long, time: Instant) {
+    fun recordReceipt(actor: UUID, command: NotificationCommand, operation: UUID, target: UUID, fingerprint: ByteArray, version: Long, time: Instant, result: UUID = target) {
         check(
             jdbc.update(
                 "INSERT INTO app.command_receipt(actor_id,command_kind,operation_id,target_id,request_fingerprint,applied_version,completed_at,result_id,result_kind) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -105,7 +109,7 @@ internal class NotificationRepository(private val jdbc: JdbcTemplate) {
                 fingerprint,
                 version,
                 Timestamp.from(time),
-                target,
+                result,
                 command.resultKind,
             ) == 1,
         )
