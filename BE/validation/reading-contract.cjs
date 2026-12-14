@@ -117,4 +117,14 @@ for (const id of ['API-MEM-008', 'API-MEM-009']) {
   if (id === 'API-MEM-008') reject(receipt, value => { delete value.signedPayload; }, true);
   else reject(receipt, value => { value.message.data = '#invalid'; }, true);
 }
+const voices = successful('API-MED-001', value => value.items.some(item => item.availability === 'unconfigured'));
+const readyVoice = successful('API-MED-001', value => value.items[0]?.availability === 'ready');
+if (!successful('API-MED-001', value => value.items.length === 0)) throw new Error('Missing empty voice search');
+reject(voices, value => { delete value.defaultVoiceId; });
+reject(voices, value => { delete value.items[0].bindingVersion; });
+reject(voices, value => { value.items[0].availability = 'unknown'; });
+reject(voices, value => { value.items[0].bindingVersion = 'synthetic'; });
+reject(readyVoice, value => { value.items[0].bindingVersion = null; });
+reject(readyVoice, value => { value.items[0].supportedLanguages = [42]; });
+reject(readyVoice, value => { value.items[0].providerVoiceId = 'synthetic'; });
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

@@ -4,13 +4,11 @@ import com.kostolany.server.membership.application.Membership
 import com.kostolany.server.membership.application.MembershipOffers
 import com.kostolany.server.membership.application.MembershipReads
 import com.kostolany.server.membership.application.MembershipStoreProperties
-import com.kostolany.server.membership.application.unavailable
-import com.kostolany.server.shared.api.ApiFailure
+import com.kostolany.server.membership.application.membershipDatabase
 import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.api.queryInvalid
 import com.kostolany.server.shared.application.VerifiedIdentity
-import com.kostolany.server.shared.application.database
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -41,14 +39,6 @@ class MembershipReadController(private val memberships: MembershipReads) {
         PageParameters(request, emptySet())
         return membershipDatabase { memberships.current(identity.authSubject) }
     }
-}
-
-/** 읽기 거래의 획득과 종료를 포함한 DB 장애는 멤버십 계약의 오류를 사용한다. */
-internal fun <T> membershipDatabase(action: () -> T): T = try {
-    database(false, action)
-} catch (failure: ApiFailure) {
-    if (failure.code == "WRITE_RETRY_REQUIRED") unavailable(failure)
-    throw failure
 }
 
 /** 읽기 경로에 공통 인증과 본문 금지 규칙을 등록한다. */

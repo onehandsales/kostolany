@@ -89,6 +89,7 @@
 - Apple은 허용 앱·환경·Apple root·공식 자격 증명으로 운영/샌드박스의 통지 URL을 설정하고 환경별 TEST, 재전달·서명 키/신뢰 루트 전환, Get Notification History의 누락 페이지와 현재 상태를 비교한다. Google은 올바른 push audience 및 서비스 계정 IAM, RTDN topic/subscription 식별자, Publisher 권한, 양쪽 환경의 주문·linked token·ack 응답 유실을 실제 sandbox에서 확인한다.
 - Google push 설정은 `app.membership.google-push.audience`, `email`, `subscription`을 사용한다. `local-origin`은 로컬/시험 루프백 전용이다. 실제 프로젝트·통지 URL·운영 비밀값의 발급과 등록은 후속이다. 구매 증거의 암호화 키와 검색 digest 키는 회전·기존 원장 조회의 이행을 각각 확인한다.
 - FE는 서버 간 통지 API를 호출하지 않는다. 기존 MEM-002·005·007로 현재 자격과 확인된 결과를 읽고, 계정/화면 세대가 종료된 요청의 응답을 폐기한다. 위기 복구에서 Apple 이력, Google 현재 조회 및 MEM-006을 사용한 운영 대조와 기기 재설치·StoreKit finish 시험이 남아 있다.
+- 후속 [MED-001 듣기 음성 후보 조회](BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-20261214)는 이 묶음의 멤버십 원장과 QRY-03에서 현재 듣기 자격을 읽는다.
 - 조건부 9행·6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03과 서비스8~10 판정은 [기존 실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md)에 남아 있다.
 
 

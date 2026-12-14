@@ -34,6 +34,7 @@ import org.springframework.context.annotation.ComponentScan
 import org.springframework.jdbc.core.JdbcTemplate
 import java.net.InetSocketAddress
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -54,6 +55,7 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    private val voicePath = "/v1/audio/voices"
     private val appleEvents = "/v1/provider-events/apple/subscriptions"
     private val googleEvents = "/v1/provider-events/google/subscriptions"
     private val pushAudience = "https://events.example.test/google"
@@ -2598,6 +2600,229 @@ class ReadingApiIntegrationTest {
         return mapper.readTree(response.body())
     }
 
+    /** 전체 음성의 순서와 기본값을 보존하고 원시 입력 및 공통 인증 경계를 적용한다. */
+    @Test
+    fun audioVoicesSearchUsesOrderedLiteralDisplayFields() {
+        val standard = member()
+        val friend = member()
+        val free = member()
+        shareEntitlement(standard.second, "member")
+        shareEntitlement(friend.second, "friend")
+        val response = call(standard.first, voicePath)
+        UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow())
+        val catalog = body(response)
+        assertTrue(catalog["catalogVersion"].asText().matches(Regex("[0-9a-f]{64}")))
+        assertEquals("emma", catalog["defaultVoiceId"].asText())
+        assertEquals("emma matthew salli simon lupe miguel diego stephanie vicki hans carla giorgio seoyeon camila ricardo".split(' '), catalog["items"].map { it["id"].asText() })
+        assertTrue(catalog["items"].all { it["availability"].asText() == "unconfigured" && it["supportedLanguages"].isEmpty && it["bindingVersion"].isNull })
+        assertEquals("FEATURED", catalog["items"][0]["section"].asText())
+        assertEquals("DE", catalog["items"][9]["countryCode"].asText())
+        assertEquals(catalog, body(call(friend.first, voicePath)))
+        for (q in listOf("", " \u00a0\ufeff\t ")) assertEquals(catalog, body(searchVoices(standard.first, q)))
+        for ((q, expected) in listOf(
+            "  iTaLiAn " to listOf("carla", "giorgio"),
+            "salli english" to listOf("salli"),
+            "South Korea" to listOf("seoyeon"),
+            "ENGLISH UNITED KINGDOM" to listOf("stephanie"),
+            "%" to emptyList(),
+            "_" to emptyList(),
+            "한국" to emptyList(),
+            "a\u0301" to emptyList(),
+            "á" to emptyList(),
+            "🎧".repeat(50) to emptyList(),
+        )) {
+            val result = body(searchVoices(standard.first, q))
+            assertEquals(expected, result["items"].map { it["id"].asText() })
+            assertEquals(catalog["catalogVersion"], result["catalogVersion"])
+            assertEquals(catalog["defaultVoiceId"], result["defaultVoiceId"])
+        }
+        assertEquals(catalog, body(searchVoices(standard.first, " ".repeat(100))))
+        for (q in listOf(" ".repeat(101), "🎧".repeat(50) + "a", "\u0000")) {
+            error(searchVoices(standard.first, q), 400, "VALIDATION_FAILED")
+        }
+        error(call(standard.first, "$voicePath?q=x&q="), 400, "VALIDATION_FAILED")
+        error(call(standard.first, "$voicePath?limit=1"), 400, "VALIDATION_FAILED")
+        val getWithBody = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$voicePath"))
+            .header("Authorization", "Bearer ${token(standard.first)}")
+            .header("Content-Type", "application/json")
+            .method("GET", HttpRequest.BodyPublishers.ofString("{}")).build()
+        error(client.send(getWithBody, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+        error(call(standard.first, voicePath, signed = ""), 401, "AUTH_REQUIRED")
+        error(call(standard.first, voicePath, signed = "broken"), 401, "AUTH_INVALID")
+        error(call(authUser(), voicePath), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(free.first, voicePath), 403, "MEMBERSHIP_REQUIRED")
+        assertEquals(0, count("app.membership_account", "user_id", free.second))
+    }
+
+    /** 시각에 따른 자격·검증된 유예·다른 스토어의 자격·미확정 원본을 구분한다. */
+    @Test
+    fun audioVoicesRecheckCurrentVerifiedBenefit() {
+        val owner = member()
+        val apple = shareEntitlement(owner.second, "friend")
+        val google = shareEntitlement(owner.second, "member", provider = "google")
+        val boundary = Instant.now().truncatedTo(ChronoUnit.MILLIS).plusSeconds(5)
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val expires = java.sql.Timestamp.from(boundary)
+        sql.update("UPDATE app.subscription SET normalized_state='grace' WHERE id=?", apple)
+        sql.update("UPDATE app.subscription_item SET access_until=?,grace_until=? WHERE subscription_id=?", java.sql.Timestamp.from(boundary.minusSeconds(2)), expires, apple)
+        sql.update("UPDATE app.verified_transaction SET period_end=? WHERE subscription_id=?", java.sql.Timestamp.from(boundary.minusSeconds(2)), apple)
+        sql.update("UPDATE app.subscription_item SET access_until=?,auto_renew=false WHERE subscription_id=?", java.sql.Timestamp.from(boundary.plusSeconds(1)), google)
+        try {
+            clock.fixed.set(boundary.minusMillis(1))
+            val before = body(call(owner.first, "/v1/me/membership"))
+            assertEquals("friend", before["tier"].asText())
+            assertTrue(before["capabilities"]["audio"].asBoolean())
+            body(call(owner.first, voicePath))
+            clock.fixed.set(boundary)
+            assertEquals("member", body(call(owner.first, "/v1/me/membership"))["tier"].asText())
+            body(call(owner.first, voicePath))
+            clock.fixed.set(boundary.plusSeconds(1))
+            val ended = body(call(owner.first, "/v1/me/membership"))
+            assertEquals(before["entitlementVersion"], ended["entitlementVersion"])
+            assertEquals("free", ended["tier"].asText())
+            error(call(owner.first, voicePath), 403, "MEMBERSHIP_REQUIRED")
+            sql.update("UPDATE app.subscription SET normalized_state='pending' WHERE id=?", google)
+            error(call(owner.first, voicePath), 403, "MEMBERSHIP_REQUIRED")
+            sql.update("UPDATE app.subscription SET normalized_state='unknown' WHERE id=?", google)
+            error(call(owner.first, voicePath), 503, "MEMBERSHIP_UNAVAILABLE")
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 읽기 도중 다른 연결의 철회를 커밋해도 한 응답에 두 자격 스냅샷을 섞지 않는다. */
+    @Test
+    fun audioVoicesUseOneReadSnapshotAndDistinguishSourceFailure() {
+        val owner = member()
+        val subscription = shareEntitlement(owner.second, "member")
+        val before = withMembershipReadPaused("AS processing", { call(owner.first, voicePath) }) {
+            assertEquals(1, sql.update("UPDATE app.verified_transaction SET revoked_at=now() WHERE subscription_id=?", subscription))
+        }
+        body(before)
+        error(call(owner.first, voicePath), 403, "MEMBERSHIP_REQUIRED")
+        assertTrue(sql.queryForObject("SELECT revoked_at IS NOT NULL FROM app.verified_transaction WHERE subscription_id=?", Boolean::class.java, subscription) == true)
+        admin("REVOKE SELECT ON app.product_offer FROM foundation_runtime")
+        try {
+            error(call(owner.first, voicePath), 503, "MEMBERSHIP_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.product_offer TO foundation_runtime")
+        }
+    }
+
+    /** 배포별 카탈로그 버전·언어 태그·공개 필드와 잘못된 설정의 응답을 확인한다. */
+    @Test
+    fun audioVoiceBindingsControlCatalogVersionWithoutExposingProvider() {
+        val owner = member()
+        shareEntitlement(owner.second, "member")
+        val unconfigured = body(call(owner.first, voicePath))
+        val key = "app.media.voice-bindings[0]"
+        val properties = mapOf(
+            "$key.voice-id" to "emma",
+            "$key.binding-id" to "synthetic-private-binding",
+            "$key.binding-version" to "test-v1",
+            "$key.supported-languages[0]" to "EN-us",
+            "$key.supported-languages[1]" to "en-GB",
+        )
+        try {
+            context.close()
+            launch(voiceProperties = properties)
+            val response = call(owner.first, voicePath)
+            assertFalse(response.body().contains("synthetic-private-binding"))
+            val configured = body(response)
+            val ready = configured["items"].first()
+            assertEquals("ready", ready["availability"].asText())
+            assertEquals("test-v1", ready["bindingVersion"].asText())
+            assertEquals(listOf("en-GB", "en-US"), ready["supportedLanguages"].map { it.asText() })
+            assertTrue(configured["items"].drop(1).all { it["availability"].asText() == "unconfigured" })
+            assertNotEquals(unconfigured["catalogVersion"], configured["catalogVersion"])
+            assertEquals(configured["catalogVersion"], body(searchVoices(owner.first, "missing"))["catalogVersion"])
+            assertEquals(configured, body(call(owner.first, voicePath)))
+            context.close()
+            launch(voiceProperties = properties + mapOf("$key.binding-version" to "\${test.voice-binding-version}", "test.voice-binding-version" to "test-v2"))
+            val updated = body(call(owner.first, voicePath))
+            assertEquals("test-v2", updated["items"].first()["bindingVersion"].asText())
+            assertNotEquals(configured["catalogVersion"], updated["catalogVersion"])
+            context.close()
+            launch(voiceProperties = properties + ("$key.supported-languages[0]" to "en_US"))
+            val unavailable = call(owner.first, voicePath)
+            error(unavailable, 503, "VOICE_CATALOG_UNAVAILABLE")
+            assertFalse(unavailable.body().contains("en_US"))
+            assertEquals("member", body(call(owner.first, "/v1/me/membership"))["tier"].asText())
+            context.close()
+            launch(voiceProperties = properties + ("$key.binding-version" to "\${test.missing-voice-binding-version}"))
+            val unresolved = call(owner.first, voicePath)
+            error(unresolved, 503, "VOICE_CATALOG_UNAVAILABLE")
+            assertFalse(unresolved.body().contains("missing-voice-binding-version"))
+            assertEquals("member", body(call(owner.first, "/v1/me/membership"))["tier"].asText())
+        } finally {
+            context.close()
+            launch()
+        }
+    }
+
+    /** 한 계정의 분당 음성 조회 예산과 새 구간의 복구를 실제 HTTP에서 확인한다. */
+    @Test
+    fun audioVoiceQuotaSeparatesAccountsAndResetsAtNextMinute() {
+        val owner = member()
+        val other = member()
+        shareEntitlement(owner.second, "member")
+        shareEntitlement(other.second, "member")
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(60)
+        val auth = token(owner.first)
+        val path = "$voicePath?q=emma"
+        try {
+            clock.fixed.set(at)
+            repeat(120) { body(call(owner.first, path, signed = auth)) }
+            error(call(owner.first, path, signed = auth), 429, "RATE_LIMITED", "60")
+            body(call(other.first, path))
+            clock.fixed.set(at.plusSeconds(59))
+            error(call(owner.first, path, signed = auth), 429, "RATE_LIMITED", "1")
+            clock.fixed.set(at.plusSeconds(60))
+            body(call(owner.first, path, signed = auth))
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 대표 조회의 JDBC와 외부 호출을 세고 기존 자격 조회 계획과 쓰기 없는 경계를 확인한다. */
+    @Test
+    fun audioVoicesKeepBoundedReadCost() {
+        val owner = member()
+        val free = member()
+        shareEntitlement(owner.second, "member")
+        val tables = listOf("membership_account", "subscription", "subscription_item", "verified_transaction", "audio_preparation", "audio_resource", "audio_segment")
+        val before = tables.map { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) }
+        val supplierCalls = storeFixture.requests.get()
+        val writes = ReadingJdbcObservation.updates.get() to ReadingJdbcObservation.batches.get()
+        val terms = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        for ((stage, path) in listOf("all" to voicePath, "one" to "$voicePath?q=emma", "empty" to "$voicePath?q=absent", "denied" to voicePath)) {
+            val queries = java.util.concurrent.atomic.AtomicInteger()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { statement, arguments ->
+                queries.incrementAndGet()
+                if (statement.contains("AS starts_at")) terms.compareAndSet(null, statement to (arguments.last() as Array<*>))
+            }
+            val attempts = ReadingJdbcObservation.queries.get()
+            val response = try {
+                call(if (stage == "denied") free.first else owner.first, path)
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            if (stage == "denied") error(response, 403, "MEMBERSHIP_REQUIRED") else body(response)
+            val attempted = ReadingJdbcObservation.queries.get() - attempts
+            assertEquals(if (stage == "denied") 4 else 3, queries.get())
+            assertEquals(queries.get(), attempted)
+            println("Audio voices JDBC phase=$stage attempted=$attempted successful=${queries.get()} bytes=${response.body().toByteArray(Charsets.UTF_8).size} providerCalls=${storeFixture.requests.get() - supplierCalls}")
+        }
+        println("Audio voices existing entitlement plan ${membershipPlan(checkNotNull(terms.get()), readOnly = true)}")
+        assertEquals(supplierCalls, storeFixture.requests.get())
+        assertEquals(writes, ReadingJdbcObservation.updates.get() to ReadingJdbcObservation.batches.get())
+        assertEquals(before, tables.map { sql.queryForObject("SELECT count(*) FROM app.$it", Long::class.java) })
+    }
+
+    /** 검색어를 UTF-8로 보내되 서버가 원시 UTF-16 길이를 검사하게 한다. */
+    private fun searchVoices(subject: UUID, query: String): HttpResponse<String> = call(subject, "$voicePath?q=${URLEncoder.encode(query, Charsets.UTF_8)}")
+
     /** 현재 상품은 플랫폼과 배포 앱으로 필터링하고 계정 제한과 매핑 지문을 독립적으로 계산한다. */
     @Test
     fun membershipOffersFilterAndClassifyVerifiedPlans() {
@@ -4330,8 +4555,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(97, mappings.size)
-        assertEquals(97, mappings.toSet().size)
+        assertEquals(98, mappings.size)
+        assertEquals(98, mappings.toSet().size)
+        assertTrue(mappings.contains("GET" to voicePath))
         assertTrue(mappings.containsAll(listOf("POST" to appleEvents, "POST" to googleEvents)))
         assertTrue(mappings.contains("POST" to purchasePath))
         assertTrue(mappings.containsAll(listOf("POST" to reconcilePath, "GET" to "$reconcilePath/{reconciliationId}")))
@@ -4422,7 +4648,7 @@ class ReadingApiIntegrationTest {
     }
 
     /** 동일 격리 DB에 서버 표시 설정만 바꾸어 제품 HTTP 분기를 시험한다. */
-    private fun launch(withFriendKeys: Boolean = true, origin: String? = "https://share.example.test", issuingKey: String = "test", allowedOrigin: String? = null, membershipAppleApp: String? = "synthetic.app") {
+    private fun launch(withFriendKeys: Boolean = true, origin: String? = "https://share.example.test", issuingKey: String = "test", allowedOrigin: String? = null, membershipAppleApp: String? = "synthetic.app", voiceProperties: Map<String, String> = emptyMap()) {
         val properties = db.runtimeProperties()
         context = SpringApplicationBuilder(ReadingTestApplication::class.java, ReadingMembershipTimeConfiguration::class.java).profiles("test").properties(
             mapOf(
@@ -4437,7 +4663,7 @@ class ReadingApiIntegrationTest {
                 "app.membership.google-push.email" to pushAccount,
                 "app.membership.google-push.subscription" to pushSubscription,
                 "app.auth.read-timeout-millis" to "1000", "app.auth-user.publishable-key" to "sb_publishable_synthetic",
-            ).plus(storeFixture.properties()).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
+            ).plus(storeFixture.properties()).plus(voiceProperties).let { if (origin == null) it else it + ("app.sharing.origin" to origin) }
                 .let { if (allowedOrigin == null) it else it + ("app.sharing.allowed-origins" to allowedOrigin) }
                 .let { if (membershipAppleApp == null) it else it + ("app.membership.store.apple-app-identifier" to membershipAppleApp) }
                 .let { if (withFriendKeys) it + mapOf("app.friend-links.issuing-key-id" to issuingKey, "app.friend-links.keys.test" to java.util.Base64.getEncoder().encodeToString(friendKey), "app.friend-links.keys.rotated" to java.util.Base64.getEncoder().encodeToString(rotatedKey)) else it },
@@ -4618,7 +4844,7 @@ class ReadingApiIntegrationTest {
 @SpringBootConfiguration
 @EnableAutoConfiguration
 @org.springframework.context.annotation.Import(ReadingJdbcObservation::class)
-@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding")
+@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding", "com.kostolany.server.media")
 @ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
 class ReadingTestApplication
 

@@ -5,9 +5,11 @@ import com.kostolany.server.account.application.AccountAccess
 import com.kostolany.server.membership.infrastructure.PublicMembershipRepository
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.application.AccountMinuteQuota
+import com.kostolany.server.shared.application.database
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.security.MessageDigest
 import java.time.Clock
@@ -79,6 +81,14 @@ class MembershipReads(
         return bounded(MembershipOffers(version, offers))
     }
 
+    /** 호출자와 같은 읽기 거래에서 정해진 시각의 듣기 혜택만 확인한다. */
+    @Transactional(readOnly = true, propagation = Propagation.MANDATORY)
+    fun requireAudioBenefit(actor: UUID, asOf: Instant) {
+        if (!hasAudioBenefit(facts(actor, asOf))) {
+            throw ApiFailure(HttpStatus.FORBIDDEN, "MEMBERSHIP_REQUIRED", "글을 들으려면 멤버십이 필요해요.")
+        }
+    }
+
     /** 하나의 읽기 시점에서 현재 권한과 과거 확정 거래 및 검증된 예약을 조합한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     fun current(subject: UUID): Membership {
@@ -106,11 +116,14 @@ class MembershipReads(
         return Membership(
             actor, facts.account?.version ?: 0L, instant,
             plan?.verifiedAt ?: facts.account?.verifiedAt?.takeIf { it <= instant }, validUntil,
-            current?.tier ?: "free", current, Capabilities(current != null, current != null, friend, friend),
+            current?.tier ?: "free", current, Capabilities(hasAudioBenefit(facts), current != null, friend, friend),
             active.map { it.provider }.distinct().sorted(), active.map { it.subscriptionId }.distinct().size > 1,
             scheduled.firstOrNull(), refreshStatus(facts.account),
         )
     }
+
+    /** 현재 검증 구간이 있는 경우에만 듣기 혜택을 인정한다. */
+    private fun hasAudioBenefit(facts: MembershipFacts): Boolean = facts.active.isNotEmpty()
 
     /** Friend를 우선하고 유효 종료와 구독 및 거래 식별자로 대표값을 안정적으로 선택한다. */
     private val representative = compareByDescending<MembershipTerm> { it.period.tier == "friend" }
@@ -175,4 +188,12 @@ class MembershipReads(
         }
         return value
     }
+}
+
+/** 읽기 거래의 획득과 종료를 포함한 DB 장애는 멤버십 계약의 오류를 사용한다. */
+fun <T> membershipDatabase(action: () -> T): T = try {
+    database(false, action)
+} catch (failure: ApiFailure) {
+    if (failure.code == "WRITE_RETRY_REQUIRED") unavailable(failure)
+    throw failure
 }

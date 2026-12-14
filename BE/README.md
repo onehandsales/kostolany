@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 서른일곱 번째 묶음 — 2026-12-14.** [MED-001 듣기 음성 후보 조회](../TODO/BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-20261214)에 QRY-03의 현재 듣기 자격, 고정 사전의 검색·버전 및 실제 음성 매핑 인계를 기록한다. 검증된 배포 매핑은 `app.media.voice-bindings`로 주입한다. 미설정 배포는 15개 논리 음성을 `unconfigured`로 표시한다. [커밋 전 재검토](../TODO/BACKEND_AUDIO_VOICES_RESULT.md#audio-voices-precommit-20261214)에 환경 변수 치환 실패와 계정별 호출 제한 검증을 기록한다.
+
 **서비스7 서른여섯 번째 묶음 — 2026-12-14.** [MEM-008·009 공급자 통지 수신과 현재 자격 재검증](../TODO/BACKEND_MEMBERSHIP_PROVIDER_EVENTS_RESULT.md#membership-provider-events-20261214)에 별도 인증·커밋 후 ACK·검증 거래·재처리·실제 스토어 설정 인계를 기록한다. [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_PROVIDER_EVENTS_RESULT.md#membership-provider-events-precommit-20261214)에 결제 취소·수신 세대·미디어 유형 보완 근거를 기록한다.
 
 **서비스7 서른다섯 번째 묶음 — 2026-12-14.** [MEM-006·007 구매 복원과 본인 조정 결과](../TODO/BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-20261214)에 계정 결속·부분 성공·공유 검증 임대·버전 결속 페이지의 구현과 격리 검증 근거를 기록한다. [커밋 전 재검토](../TODO/BACKEND_MEMBERSHIP_RECONCILIATION_RESULT.md#membership-reconciliation-precommit-20261214)에 조회 장애·버전 상한·장기 미확정 경보 보완을 기록한다.
