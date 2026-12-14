@@ -5656,6 +5656,7 @@ class ReadingApiIntegrationTest {
     }
 
     private val notificationsPath = "/v1/me/notifications"
+    private val preferencesPath = "/v1/me/notification-preferences"
 
     /** 인증과 입력 오류를 기존 빈 알림함의 정상 결과와 구별한다. */
     @Test
@@ -5826,7 +5827,8 @@ class ReadingApiIntegrationTest {
         val jdbc = context.getBean(JdbcTemplate::class.java)
         try {
             clock.fixed.set(at)
-            repeat(118) { body(noticeHttp(recipient.first, signed = signed)) }
+            repeat(117) { body(noticeHttp(recipient.first, signed = signed)) }
+            body(call(recipient.first, preferencesPath, signed = signed))
             body(noticeHttp(recipient.first, "/$id/destination", signed = signed))
             ReadingJdbcObservation.beforeNextQuery.set(
                 "SELECT count(*) FROM app.notification" to {
@@ -5837,6 +5839,7 @@ class ReadingApiIntegrationTest {
             assertEquals(null, ReadingJdbcObservation.beforeNextQuery.get())
             assertEquals(1, body(recovered)["unreadCount"].asInt())
             error(noticeHttp(recipient.first, "/$id/destination", signed = signed), 429, "RATE_LIMITED", "60")
+            error(call(recipient.first, preferencesPath, signed = signed), 429, "RATE_LIMITED", "60")
             body(noticeHttp(other.first, signed = otherToken))
             clock.fixed.set(at.plusSeconds(60))
             body(noticeHttp(recipient.first, signed = signed))
@@ -6151,6 +6154,454 @@ class ReadingApiIntegrationTest {
         return response
     }
 
+    /** 저장하지 않은 열일곱 필드는 정확한 타입과 가상 버전을 반환한다. */
+    @Test
+    fun notificationPreferencesReadsDefaultsWithoutMaterializingRows() {
+        val account = member()
+        val other = member()
+        val original = body(call(account.first, preferencesPath))
+        val toggles = listOf("digestPush", "topStory", "editors", "featured", "applause", "saves", "emailEnabled", "emailDigest", "emailWriters", "emailSocial")
+        val activities = listOf("writers", "claps", "highlights", "responses", "mentions")
+        val frequencies = listOf("digestFrequency", "emailFrequency")
+        val keys = (toggles + activities + frequencies).toSet()
+        assertEquals(setOf("userId", "preferences", "fieldVersions"), original.fieldNames().asSequence().toSet())
+        assertEquals(account.second.toString(), original["userId"].asText())
+        assertEquals(keys, original["preferences"].fieldNames().asSequence().toSet())
+        assertEquals(keys, original["fieldVersions"].fieldNames().asSequence().toSet())
+        toggles.forEach { assertEquals(mapper.valueToTree<JsonNode>(true), original["preferences"][it]) }
+        activities.forEach { assertEquals("tailored", original["preferences"][it].textValue()) }
+        frequencies.forEach { assertEquals("daily", original["preferences"][it].textValue()) }
+        keys.forEach { assertEquals(0, original["fieldVersions"][it].intValue()) }
+        assertEquals(0, count("app.notification_preference", "user_id", account.second))
+        assertEquals(0, count("app.command_receipt", "actor_id", account.second))
+        assertEquals(0, count("app.notification_account_state", "user_id", account.second))
+        val command = preferenceInput("all")
+        body(call(account.first, "$preferencesPath/writers", command))
+        val mixed = original.deepCopy<ObjectNode>()
+        (mixed["preferences"] as ObjectNode).put("writers", "all")
+        (mixed["fieldVersions"] as ObjectNode).put("writers", 1)
+        assertEquals(mixed, body(call(account.first, preferencesPath)))
+        (mixed["preferences"] as ObjectNode).put("writers", "tailored")
+        (mixed["fieldVersions"] as ObjectNode).put("writers", 0)
+        mixed.put("userId", other.second.toString())
+        assertEquals(mixed, body(call(other.first, preferencesPath)))
+        val otherWrite = body(call(other.first, "$preferencesPath/writers", command))
+        assertFalse(otherWrite["replayed"].asBoolean())
+        assertEquals(other.second.toString(), otherWrite["current"]["userId"].asText())
+        assertEquals(1, count("app.notification_preference", "user_id", other.second))
+    }
+
+    /** 인증·본문·쿼리·허용 필드와 키별 JSON 형식 오류를 공개 입력 경계에서 거절한다. */
+    @Test
+    fun notificationPreferencesRejectsInvalidIdentityAndFieldInput() {
+        val account = member()
+        val operation = UUID.randomUUID()
+        val endpoint = "$preferencesPath/topStory"
+        val valid = preferenceInput(false, operation)
+        error(call(account.first, preferencesPath, signed = ""), 401, "AUTH_REQUIRED")
+        error(call(account.first, endpoint, valid, signed = "invalid"), 401, "AUTH_INVALID")
+        error(call(authUser(), preferencesPath), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(authUser(), endpoint, valid), 409, "ACCOUNT_NOT_INITIALIZED")
+        error(call(account.first, "$preferencesPath?userId=${UUID.randomUUID()}"), 400, "VALIDATION_FAILED")
+        error(call(account.first, "$endpoint?field=x&field=y", valid), 400, "VALIDATION_FAILED")
+        error(call(account.first, "$preferencesPath/TopStory", valid), 400, "VALIDATION_FAILED")
+        val getWithBody = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$preferencesPath"))
+            .header("Authorization", "Bearer ${token(account.first)}").header("Content-Type", "application/json")
+            .method("GET", HttpRequest.BodyPublishers.ofString("{}")).build()
+        error(client.send(getWithBody, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
+        for ((key, value) in listOf("writers" to true, "digestFrequency" to "all", "mentions" to "weekly", "topStory" to "true", "saves" to 1, "emailSocial" to null, "claps" to listOf("all"))) {
+            val response = call(account.first, "$preferencesPath/$key", preferenceInput(value))
+            error(response, 400, "VALIDATION_FAILED")
+            assertEquals("/value", mapper.readTree(response.body())["fieldErrors"].single()["path"].asText())
+        }
+        val invalid = listOf(
+            """{"operationId":"$operation","value":false}""",
+            """{"operationId":"$operation","expectedFieldVersion":0}""",
+            """{"expectedFieldVersion":0,"value":false}""",
+            """{"operationId":null,"expectedFieldVersion":0,"value":false}""",
+            """{"operationId":"$operation","expectedFieldVersion":null,"value":false}""",
+            valid.replace(operation.toString(), "00000000-0000-0000-8000-000000000000"),
+            valid.replace("\"expectedFieldVersion\":0", "\"expectedFieldVersion\":-1"),
+            valid.replace("\"expectedFieldVersion\":0", "\"expectedFieldVersion\":0.0"),
+            valid.replace("\"expectedFieldVersion\":0", "\"expectedFieldVersion\":\"0\""),
+            valid.replace("\"expectedFieldVersion\":0", "\"expectedFieldVersion\":9007199254740992"),
+            valid.dropLast(1) + ""","value":true}""",
+            valid.dropLast(1) + ""","userId":"${account.second}"}""",
+            valid + "{}",
+        )
+        invalid.forEach { error(call(account.first, endpoint, it), 400, "VALIDATION_FAILED") }
+        error(call(account.first, endpoint, valid + " ".repeat(64 * 1024 - valid.length + 1)), 413, "PAYLOAD_TOO_LARGE")
+        val wrongType = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$endpoint"))
+            .header("Authorization", "Bearer ${token(account.first)}").header("Content-Type", "text/plain")
+            .PUT(HttpRequest.BodyPublishers.ofString(valid)).build()
+        error(client.send(wrongType, HttpResponse.BodyHandlers.ofString()), 415, "UNSUPPORTED_MEDIA_TYPE")
+        assertEquals(0, count("app.notification_preference", "user_id", account.second))
+        assertEquals(0, count("app.command_receipt", "actor_id", account.second))
+    }
+
+    /** 다른 필드·작가 Follow·개별 이메일을 보존하고 과거 명령은 현재 값과 함께 복구한다. */
+    @Test
+    fun notificationPreferencesKeepsIndependentFieldsAndRecoversOriginalCommand() {
+        val account = member()
+        val writer = member()
+        body(call(account.first, "/v1/me/follows/writer/${writer.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"following":true}"""))
+        body(call(account.first, "/v1/me/writer-email-subscriptions/${writer.second}", """{"operationId":"${UUID.randomUUID()}","expectedRelationshipVersion":1,"enabled":true}"""))
+        val followSql = "SELECT active,writer_email_enabled,version,updated_at FROM app.follow WHERE actor_id=? AND writer_id=?"
+        val follow = sql.queryForMap(followSql, account.second, writer.second)
+        assertEquals(true, follow["active"])
+        assertEquals(true, follow["writer_email_enabled"])
+        val operation = UUID.randomUUID()
+        val first = preferenceInput(false, operation)
+        val approved = body(call(account.first, "$preferencesPath/emailEnabled", first))
+        assertEquals(1, approved["appliedVersion"].intValue())
+        assertFalse(approved["replayed"].asBoolean())
+        assertFalse(approved["current"]["value"].booleanValue())
+        body(call(account.first, "$preferencesPath/emailDigest", preferenceInput(false)))
+        body(call(account.first, "$preferencesPath/digestFrequency", preferenceInput("weekly")))
+        body(call(account.first, "$preferencesPath/emailFrequency", preferenceInput("off")))
+        val disabled = body(call(account.first, preferencesPath))
+        assertFalse(disabled["preferences"]["emailEnabled"].booleanValue())
+        assertFalse(disabled["preferences"]["emailDigest"].booleanValue())
+        assertTrue(disabled["preferences"]["emailWriters"].booleanValue())
+        assertEquals("weekly", disabled["preferences"]["digestFrequency"].textValue())
+        assertEquals("off", disabled["preferences"]["emailFrequency"].textValue())
+        for (key in listOf("emailEnabled", "emailDigest", "digestFrequency", "emailFrequency")) assertEquals(1, disabled["fieldVersions"][key].intValue())
+        assertEquals(0, disabled["fieldVersions"]["emailWriters"].intValue())
+        error(call(account.first, "$preferencesPath/emailEnabled", preferenceInput(true)), 409, "VERSION_CONFLICT")
+        body(call(account.first, "$preferencesPath/emailEnabled", preferenceInput(true, expected = 1)))
+        val replay = body(call(account.first, "$preferencesPath/emailEnabled", first))
+        assertEquals(operation.toString(), replay["operationId"].textValue())
+        assertTrue(replay["replayed"].booleanValue())
+        assertEquals(1, replay["appliedVersion"].intValue())
+        assertEquals(2, replay["current"]["version"].intValue())
+        assertTrue(replay["current"]["value"].booleanValue())
+        error(call(account.first, "$preferencesPath/topStory", first), 409, "OPERATION_CONFLICT")
+        error(call(account.first, "$preferencesPath/emailEnabled", preferenceInput(true, operation)), 409, "OPERATION_CONFLICT")
+        error(call(account.first, "$preferencesPath/emailEnabled", preferenceInput(false, operation, 2)), 409, "OPERATION_CONFLICT")
+        val receipt = sql.queryForMap("SELECT command_kind,target_id,result_id,result_kind,applied_version,octet_length(request_fingerprint) AS bytes FROM app.command_receipt WHERE actor_id=? AND operation_id=?", account.second, operation)
+        assertEquals(mapOf("command_kind" to "notification.preference.set", "target_id" to account.second, "result_id" to account.second, "result_kind" to "preference", "applied_version" to 1L, "bytes" to 32), receipt)
+        assertEquals(5, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE actor_id=? AND command_kind='notification.preference.set'", Int::class.java, account.second))
+        assertEquals(0, count("app.notification_account_state", "user_id", account.second))
+        assertEquals(follow, sql.queryForMap(followSql, account.second, writer.second))
+        assertEquals(disabled["preferences"]["emailDigest"], body(call(account.first, preferencesPath))["preferences"]["emailDigest"])
+    }
+
+    /** 가상 버전 0의 같은 필드 경쟁과 다른 필드 명령이 모두 DB 잠금을 거치는지 확인한다. */
+    @Test
+    fun notificationPreferencesSerializesFirstWriteAtDatabaseLock() {
+        val account = member()
+        val first = preferenceInput(false)
+        val second = preferenceInput(true)
+        val independent = preferenceInput("weekly")
+        val inputs = listOf("topStory" to first, "topStory" to first, "topStory" to second, "emailFrequency" to independent)
+        val workers = Executors.newFixedThreadPool(inputs.size)
+        val start = CountDownLatch(1)
+        try {
+            val futures = db.admin().use { holder ->
+                holder.autoCommit = false
+                try {
+                    val pid = lockPurchaseFixture(holder, "app.app_user", account.second)
+                    val requests = inputs.map { (key, input) ->
+                        workers.submit<HttpResponse<String>> {
+                            check(start.await(5, TimeUnit.SECONDS))
+                            call(account.first, "$preferencesPath/$key", input)
+                        }
+                    }
+                    start.countDown()
+                    waitForSharingState("preference writes reach the AppUser lock") {
+                        sql.queryForObject(
+                            "WITH RECURSIVE waiting(pid) AS (VALUES (?::integer) UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid=ANY(pg_blocking_pids(a.pid))) SELECT count(*) FROM waiting",
+                            Int::class.java,
+                            pid,
+                        )!! == inputs.size + 1
+                    }
+                    holder.commit()
+                    requests
+                } finally {
+                    holder.rollback()
+                }
+            }
+            val results = futures.map { it.get(10, TimeUnit.SECONDS) }
+            assertEquals(200, results.last().statusCode())
+            val writes = results.take(3).filter { it.statusCode() == 200 }.map(::body)
+            assertEquals(1, writes.count { !it["replayed"].asBoolean() })
+            assertTrue(writes.all { it["appliedVersion"].intValue() == 1 && it["current"] == writes.first()["current"] })
+            results.take(3).filter { it.statusCode() != 200 }.forEach { error(it, 409, "VERSION_CONFLICT") }
+            val observed = body(call(account.first, preferencesPath))
+            assertEquals(writes.first()["current"]["value"], observed["preferences"]["topStory"])
+            assertEquals(1, observed["fieldVersions"]["topStory"].intValue())
+            assertEquals(1, observed["fieldVersions"]["emailFrequency"].intValue())
+            assertEquals(2, count("app.notification_preference", "user_id", account.second))
+            assertEquals(2, count("app.command_receipt", "actor_id", account.second))
+        } finally {
+            start.countDown()
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+        }
+    }
+
+    /** 필드 삽입 후 receipt 커밋 실패를 롤백하고 TCP 단절 뒤 동일 명령을 복구한다. */
+    @Test
+    fun notificationPreferencesRollsBackAndRecoversAfterLostResponse() {
+        val account = member()
+        val operation = UUID.randomUUID()
+        val input = preferenceInput(false, operation)
+        val endpoint = "$preferencesPath/digestPush"
+        admin(
+            """
+            CREATE FUNCTION app.fail_preference_commit() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN IF NEW.operation_id='$operation' THEN RAISE EXCEPTION 'synthetic commit fault' USING ERRCODE='XX000'; END IF; RETURN NEW; END;
+            ${'$'}${'$'};
+            CREATE CONSTRAINT TRIGGER fail_preference_commit AFTER INSERT ON app.command_receipt DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION app.fail_preference_commit();
+            """.trimIndent(),
+        )
+        try {
+            val failed = call(account.first, endpoint, input)
+            error(failed, 503, "WRITE_RETRY_REQUIRED")
+            assertEquals("sameOperation", mapper.readTree(failed.body())["retry"].asText())
+            assertFalse(failed.body().contains("synthetic commit fault"))
+            assertEquals(0, count("app.command_receipt", "operation_id", operation))
+            assertEquals(0, count("app.notification_preference", "user_id", account.second))
+            assertTrue(body(call(account.first, preferencesPath))["preferences"]["digestPush"].booleanValue())
+        } finally {
+            admin("DROP TRIGGER fail_preference_commit ON app.command_receipt; DROP FUNCTION app.fail_preference_commit()")
+        }
+        val payload = input.encodeToByteArray()
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            try {
+                val pid = lockPurchaseFixture(holder, "app.app_user", account.second)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val head = "PUT $endpoint HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(account.first)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(head.toByteArray(Charsets.US_ASCII))
+                        write(payload)
+                        flush()
+                    }
+                    awaitPurchaseBlock(pid)
+                }
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+        }
+        waitForSharingState("preference receipt committed after socket disconnect") { count("app.command_receipt", "operation_id", operation) == 1 }
+        val recovered = body(call(account.first, endpoint, input))
+        assertTrue(recovered["replayed"].booleanValue())
+        assertEquals(1, recovered["appliedVersion"].intValue())
+        assertEquals(1, recovered["current"]["version"].intValue())
+        assertFalse(recovered["current"]["value"].booleanValue())
+        assertEquals(1, count("app.notification_preference", "user_id", account.second))
+    }
+
+    /** 한 읽기 스냅샷의 값과 버전을 보존하고 DB 실패와 저장 버전 상한을 구분한다. */
+    @Test
+    fun notificationPreferencesReadsConsistentPairsAndFailsClosed() {
+        val account = member()
+        val initial = preferenceInput(true)
+        val endpoint = "$preferencesPath/editors"
+        assertEquals(1, body(call(account.first, endpoint, initial))["appliedVersion"].intValue())
+        val snapshot = withMembershipReadPaused("SELECT id, account_kind FROM app.app_user WHERE auth_subject=", { call(account.first, preferencesPath) }) {
+            body(call(account.first, endpoint, preferenceInput(false, expected = 1)))
+        }
+        val previous = body(snapshot)
+        assertTrue(previous["preferences"]["editors"].booleanValue())
+        assertEquals(1, previous["fieldVersions"]["editors"].intValue())
+        val current = body(call(account.first, preferencesPath))
+        assertFalse(current["preferences"]["editors"].booleanValue())
+        assertEquals(2, current["fieldVersions"]["editors"].intValue())
+        admin("REVOKE SELECT ON app.notification_preference FROM foundation_runtime")
+        try {
+            val failure = call(account.first, preferencesPath)
+            error(failure, 503, "READ_UNAVAILABLE")
+            assertEquals("later", mapper.readTree(failure.body())["retry"].asText())
+            assertFalse(failure.body().contains("notification_preference"))
+            error(call(account.first, endpoint, preferenceInput(true, expected = 2)), 503, "WRITE_RETRY_REQUIRED")
+        } finally {
+            admin("GRANT SELECT ON app.notification_preference TO foundation_runtime")
+        }
+        assertEquals(current, body(call(account.first, preferencesPath)))
+        sql.update("UPDATE app.notification_preference SET version=9007199254740991 WHERE user_id=? AND preference_key='editors'", account.second)
+        val overflow = call(account.first, endpoint, preferenceInput(true, expected = 9007199254740991))
+        error(overflow, 409, "VERSION_EXHAUSTED")
+        val replay = body(call(account.first, endpoint, initial))
+        assertEquals(1, replay["appliedVersion"].intValue())
+        assertEquals(9007199254740991, replay["current"]["version"].longValue())
+        assertFalse(replay["current"]["value"].booleanValue())
+        assertEquals(2, count("app.command_receipt", "actor_id", account.second))
+    }
+
+    /** 읽음과 선호 변경이 같은 쓰기 예산을 쓰되 같은 ID의 명령 종류는 각각 복구한다. */
+    @Test
+    fun notificationPreferencesSharesAccountWriteBudgetWithInbox() {
+        val account = member()
+        val writer = member()
+        val other = member()
+        val id = seedNotice(account.second, writer.second)
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(120)
+        val signed = token(account.first, expiresAt = at.plusSeconds(240))
+        val operation = UUID.randomUUID()
+        val input = preferenceInput(false, operation)
+        val path = "$preferencesPath/editors"
+        try {
+            clock.fixed.set(at)
+            val proof = body(noticeHttp(account.first, "/$id/destination", signed = signed))["readProof"].asText()
+            val readInput = noticeInput(proof, operation)
+            body(noticeHttp(account.first, "/$id/read", readInput, signed = signed))
+            assertFalse(body(call(account.first, path, input, signed = signed))["replayed"].asBoolean())
+            repeat(58) { assertTrue(body(call(account.first, path, input, signed = signed))["replayed"].asBoolean()) }
+            error(noticeHttp(account.first, "/$id/read", readInput, signed = signed), 429, "RATE_LIMITED", "60")
+            error(call(account.first, path, input, signed = signed), 429, "RATE_LIMITED", "60")
+            body(call(other.first, path, input))
+            clock.fixed.set(at.plusSeconds(60))
+            assertTrue(body(call(account.first, path, input, signed = signed))["replayed"].asBoolean())
+            assertEquals(2, count("app.command_receipt", "actor_id", account.second))
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** DB 시계가 뒤로 가도 필드와 명령의 처리 시각은 이전 시각을 하한으로 공유한다. */
+    @Test
+    fun notificationPreferencesPreservesStoredTimeFloor() {
+        val account = member()
+        val field = "topStory"
+        val endpoint = "$preferencesPath/$field"
+        body(call(account.first, endpoint, preferenceInput(false)))
+        val stored = java.sql.Timestamp.from(Instant.parse("2099-04-03T02:01:00.789Z"))
+        sql.update("UPDATE app.notification_preference SET updated_at=? WHERE user_id=? AND preference_key=?", stored, account.second, field)
+        val operation = UUID.randomUUID()
+        val accepted = body(call(account.first, endpoint, preferenceInput(true, operation, 1)))
+        assertEquals(2L, accepted["appliedVersion"].longValue())
+        val times = sql.queryForMap(
+            "SELECT p.updated_at,r.completed_at FROM app.notification_preference p JOIN app.command_receipt r ON r.actor_id=p.user_id WHERE p.user_id=? AND p.preference_key=? AND r.operation_id=?",
+            account.second,
+            field,
+            operation,
+        )
+        assertEquals(mapOf("updated_at" to stored, "completed_at" to stored), times)
+    }
+
+    /** 정렬된 JSON으로 계산한 지문을 저장하고 값 정규화가 같은 요청은 복구한다. */
+    @Test
+    fun notificationPreferencesUsesCanonicalCommandFingerprint() {
+        val account = member()
+        val operation = UUID.randomUUID()
+        val endpoint = "$preferencesPath/emailFrequency"
+        val input = """{"value":"weekly","expectedFieldVersion":0,"operationId":"${operation.toString().uppercase(java.util.Locale.ROOT)}"}"""
+        val accepted = body(call(account.first, endpoint, input))
+        assertFalse(accepted["replayed"].booleanValue())
+        val canonical = """{"commandKind":"notification.preference.set","expectedFieldVersion":0,"field":"emailFrequency","targetId":"${account.second}","value":"weekly"}"""
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest(canonical.encodeToByteArray())
+        val actual = sql.queryForObject(
+            "SELECT request_fingerprint FROM app.command_receipt WHERE actor_id=? AND command_kind='notification.preference.set' AND operation_id=?",
+            ByteArray::class.java,
+            account.second,
+            operation,
+        )
+        assertTrue(expected.contentEquals(actual))
+        assertTrue(body(call(account.first, endpoint, preferenceInput("weekly", operation)))["replayed"].booleanValue())
+    }
+
+    /** 새 쓰기가 계정과 필드를 잠가도 확정 명령은 최신 커밋값과 함께 복구한다. */
+    @Test
+    fun notificationPreferencesReplaysWithoutTakingWriteLocks() {
+        val account = member()
+        val operation = UUID.randomUUID()
+        val endpoint = "$preferencesPath/digestPush"
+        val input = preferenceInput(false, operation)
+        body(call(account.first, endpoint, input))
+        body(call(account.first, endpoint, preferenceInput(true, expected = 1)))
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            try {
+                lockPurchaseFixture(holder, "app.app_user", account.second)
+                holder.prepareStatement("SELECT version FROM app.notification_preference WHERE user_id=? AND preference_key='digestPush' FOR NO KEY UPDATE").use { lock ->
+                    lock.setObject(1, account.second)
+                    lock.executeQuery().use { assertTrue(it.next()) }
+                }
+                val replay = body(call(account.first, endpoint, input))
+                assertTrue(replay["replayed"].booleanValue())
+                assertEquals(1L, replay["appliedVersion"].longValue())
+                assertEquals(2L, replay["current"]["version"].longValue())
+                assertTrue(replay["current"]["value"].booleanValue())
+                error(call(account.first, endpoint, preferenceInput(true, operation)), 409, "OPERATION_CONFLICT")
+            } finally {
+                holder.rollback()
+            }
+        }
+        assertEquals(2, count("app.command_receipt", "actor_id", account.second))
+        assertEquals(1, count("app.notification_preference", "user_id", account.second))
+    }
+
+    /** 기본값·전체 저장값·접수·복구의 실제 HTTP/JDBC 비용과 기존 복합 키 사용을 기록한다. */
+    @Test
+    fun notificationPreferencesMeasuresBoundedSqlAndPlans() {
+        val account = member()
+        val path = "$preferencesPath/saves"
+        val observed = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if (statement.contains("FROM app.notification_preference") || statement.contains("FROM app.command_receipt")) {
+                observed[statement] = statement to (args.last() as Array<*>)
+            }
+        }
+        try {
+            val defaults = measurePreferences("defaults") { call(account.first, preferencesPath) }
+            val command = preferenceInput(false)
+            measurePreferences("create") { call(account.first, path, command) }
+            measurePreferences("update") { call(account.first, path, preferenceInput(true, expected = 1)) }
+            measurePreferences("replay") { call(account.first, path, command) }
+            for ((key, value) in defaults.first["preferences"].properties().filter { it.key != "saves" }) {
+                body(call(account.first, "$preferencesPath/$key", preferenceInput(value)))
+            }
+            val full = measurePreferences("full") { call(account.first, preferencesPath) }
+            assertTrue(full.first["fieldVersions"].all { it.longValue() > 0 })
+            assertEquals(defaults.second, full.second)
+            assertEquals(2, full.second)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        assertEquals(4, observed.size)
+        for ((statement, query) in observed.toSortedMap()) {
+            val label = when {
+                statement.contains("command_receipt") -> "receipt"
+                statement.contains("FOR NO KEY UPDATE") -> "field"
+                statement.contains("AND preference_key=?") -> "current"
+                else -> "all"
+            }
+            val plan = membershipPlan(query, readOnly = label != "field")
+            assertTrue(plan.has("Actual Rows"))
+            println("Notification preferences $label plan $plan")
+        }
+    }
+
+    /** 루프백 응답 크기와 제품 연결의 조회·갱신 호출 수를 함께 측정한다. */
+    private fun measurePreferences(label: String, request: () -> HttpResponse<String>): Pair<JsonNode, Int> {
+        val queries = ReadingJdbcObservation.queries.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val response = request()
+        val value = body(response)
+        val reads = ReadingJdbcObservation.queries.get() - queries
+        val changes = ReadingJdbcObservation.updates.get() - writes
+        val expectedReads = when (label) {
+            "create", "update" -> 6
+            "replay" -> 3
+            else -> 2
+        }
+        assertEquals(expectedReads, reads)
+        assertEquals(if (label in setOf("create", "update")) 2 else 0, changes)
+        println("Notification preferences JDBC phase=$label queries=$reads writes=$changes bytes=${response.body().encodeToByteArray().size}")
+        return value to reads
+    }
+
+    /** 같은 명령의 식별자와 기대 버전을 정규 JSON으로 전달한다. */
+    private fun preferenceInput(value: Any?, operation: UUID = UUID.randomUUID(), expected: Long = 0): String = mapper.writeValueAsString(mapOf("operationId" to operation, "expectedFieldVersion" to expected, "value" to value))
+
     /** 새 GET의 전송 정책과 제품 등록 경로를 실제 Spring에 연결한다. */
     @Test
     fun gGetBodyAndProductMappings() {
@@ -6161,9 +6612,10 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(105, mappings.size)
-        assertEquals(105, mappings.toSet().size)
+        assertEquals(107, mappings.size)
+        assertEquals(107, mappings.toSet().size)
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/notifications", "GET" to "/v1/me/notifications/{notificationId}/destination", "PUT" to "/v1/me/notifications/{notificationId}/read")))
+        assertTrue(mappings.containsAll(listOf("GET" to preferencesPath, "PUT" to "$preferencesPath/{field}")))
         assertTrue(mappings.containsAll(listOf("GET" to offlineManifestPath, "GET" to offlinePackagePath)))
         assertTrue(mappings.contains("GET" to voicePath))
         assertTrue(mappings.containsAll(listOf("POST" to audioPath, "GET" to "$audioPath/{preparationId}")))
@@ -6344,6 +6796,7 @@ class ReadingApiIntegrationTest {
                     path.startsWith("$purchasePath/") && path.substringBefore('?').endsWith("/verification") -> "$purchasePath/{purchaseOperationId}/verification"
                     path.startsWith("$purchasePath/") -> "$purchasePath/{purchaseOperationId}"
                     path.startsWith("$reconcilePath/") -> "$reconcilePath/{reconciliationId}"
+                    path.startsWith("$preferencesPath/") -> "$preferencesPath/{field}"
                     path.startsWith("$audioPath/") -> "$audioPath/{preparationId}"
                     path.endsWith("/friend-links") -> "/v1/stories/{storyId}/friend-links"
                     path.substringBefore('?').endsWith("/related-stories") -> "/v1/stories/{storyId}/related-stories"

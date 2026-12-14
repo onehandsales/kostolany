@@ -54,6 +54,8 @@ JDBC 비교는 소량과 최대 페이지에 같은 종류의 목적지를 넣�
 
 ## D. 후속 연결
 
+수신 선호 조회·필드별 저장과 동일 명령 복구는 마흔한 번째 묶음에 기록한다. [NOT-004·005 인계](BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-20261214)
+
 FE adapter는 `story`와 `response.storyId`를 현재 UI 표현에 연결하고, 목록 소유자의 writer/publication 종류를 유지한다. 마스킹된 행은 `actor/subject/target=null`인 상태로 표시한다. 성공적으로 이동한 뒤 같은 세션에서 받은 `readProof`와 새 UUID `operationId`를 묶어 제출한다. 저장 실패나 응답 유실은 이동을 반복하지 않고 같은 요청으로 복구한다. `appliedVersion`과 현재 `inboxVersion`·미읽음 수를 구별하고 최신 세대의 결과만 반영한다. `INBOX_CHANGED`는 첫 페이지부터 다시 읽고 계정 변경·취소·늦은 응답은 기존 요청 세대로 폐기한다. 실제 Auth·FE·기기 연결은 후속이다.
 
 알림 생성·수신자 선정·발송, 수신 설정, 설치 등록, Digest, 통계는 다음 범위에 남긴다. CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03의 조건부 9행과 서비스8~10의 상태를 유지한다.

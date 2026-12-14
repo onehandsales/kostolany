@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 마흔한 번째 묶음 — 2026-12-14.** NOT-004·005의 수신 선호 17개와 필드별 버전, 같은 명령의 결과 복구를 기록한다. [알림 수신 선호 구현과 격리 검증](../TODO/BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-20261214) · [커밋 전 재검토](../TODO/BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-precommit-20261214)
+
 **서비스7 마흔 번째 묶음 — 2026-12-14.** 알림함·미읽음 조회, 현재 목적지 검증, 같은 세션의 읽음 확정과 명령 복구를 기록한다. [NOT-001~003 구현과 격리 검증](../TODO/BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-20261214), [커밋 전 재검토](../TODO/BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-precommit-20261214)
 
 **서비스7 서른아홉 번째 묶음 — 2026-12-14.** 목록 전체 지문, 현재 자격과 ES256 grant, 파일 완전성 및 늦은 서명 재검증을 기록한다. 검증한 키와 배포 파일 자료는 `app.offline-grants`와 `app.offline-bundles`에서 연결한다. [MED-004·005 구현](../TODO/BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-20261214), [커밋 전 재검토](../TODO/BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)

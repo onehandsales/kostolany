@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 마흔한 번째 묶음 — 2026-12-14.** 알림 수신 선호 17개 조회, 필드별 저장과 동일 명령 복구를 기록한다. 기기 등록·Digest·실제 발송과 FE 연결은 후속이다. [NOT-004·005 구현과 격리 검증](../BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-20261214)
+
 **서비스7 마흔 번째 묶음 — 2026-12-14.** 알림함·미읽음, 현재 목적지와 읽음 증거, 동일 읽음 명령 복구를 기록한다. 알림 생성·실제 발송·FE 및 기기 연결은 별도 범위다. [NOT-001~003 구현과 격리 검증](../BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-20261214)
 
 **서비스7 서른아홉 번째 묶음 — 2026-12-14.** 스냅샷·서명된 자격·완전한 자료 전달의 구현과 격리 검증을 기록한다. 실제 키·Storage·FE·기기 저장 연결과 CA-P03 확인은 후속 범위다. [MED-004·005 구현](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-20261214), [커밋 전 재검토](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
@@ -193,7 +195,7 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 ### 현재 서비스 10단계 — 2026-12-04
 
-**최신 판정 — 2026-12-14.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 NOT-001~003까지 제품 105/115개 경로와 커밋 전 전체 검사 848개를 격리 검증했다. 실제 스토어·TTS·알림 공급자, 공개 origin과 키 운영, 카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이다. 서비스8~10은 미착수다. [NOT-001~003 커밋 전 재검토](../BACKEND_NOTIFICATION_INBOX_RESULT.md#notification-inbox-precommit-20261214)
+**최신 판정 — 2026-12-14.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 NOT-004·005를 포함해 제품 107/115개 경로와 커밋 전 전체 검사 859개를 격리 검증했다. 실제 스토어·TTS·알림 공급자, 공개 origin과 키 운영, 카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이다. 서비스8~10은 미착수다. [NOT-004·005 커밋 전 재검토](../BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-precommit-20261214)
 
 **직전 판정 — 2026-12-14.** MED-004·005까지 제품 102/115개 경로를 구현하고 커밋 전 전체 검사 837개를 격리 검증했다. [MED-004·005 커밋 전 재검토](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
 

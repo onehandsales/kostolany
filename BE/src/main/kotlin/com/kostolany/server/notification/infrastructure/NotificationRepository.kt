@@ -11,10 +11,16 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.util.UUID
 
-/** 읽음 결과 재확인에 필요한 최소 명령 기록이다. */
-internal data class ReadReceipt(val target: UUID, val fingerprint: ByteArray, val version: Long)
+/** 알림의 명령 종류와 공통 receipt의 결과 종류를 결속한다. */
+internal enum class NotificationCommand(val key: String, val resultKind: String) {
+    READ("notification.read", "notification"),
+    PREFERENCE_SET("notification.preference.set", "preference"),
+}
 
-/** 알림 원본과 읽음 명령의 저장 경계를 소유한다. */
+/** 완료 결과 재확인에 필요한 최소 명령 기록이다. */
+internal data class NotificationReceipt(val target: UUID, val fingerprint: ByteArray, val version: Long)
+
+/** 알림 원본과 알림 명령의 최소 결과 표식을 저장한다. */
 @Repository
 internal class NotificationRepository(private val jdbc: JdbcTemplate) {
     private val columns = "id,actor_id,event_id,kind,target_kind,writer_id,story_id,list_id,list_owner_id,list_owner_kind,response_id,occurred_at,read_at,version"
@@ -79,25 +85,28 @@ internal class NotificationRepository(private val jdbc: JdbcTemplate) {
     fun time(): Instant = checkNotNull(jdbc.queryForObject("SELECT date_trunc('milliseconds',clock_timestamp())", Timestamp::class.java)).toInstant()
 
     /** 같은 수신자와 명령 종류가 남긴 확정 결과만 읽는다. */
-    fun receipt(actor: UUID, operation: UUID): ReadReceipt? = jdbc.query(
-        "SELECT target_id,request_fingerprint,applied_version FROM app.command_receipt WHERE actor_id=? AND command_kind='notification.read' AND operation_id=?",
-        { r, _ -> ReadReceipt(r.getObject(1, UUID::class.java), r.getBytes(2), r.getLong(3)) },
+    fun receipt(actor: UUID, command: NotificationCommand, operation: UUID): NotificationReceipt? = jdbc.query(
+        "SELECT target_id,request_fingerprint,applied_version FROM app.command_receipt WHERE actor_id=? AND command_kind=? AND operation_id=?",
+        { r, _ -> NotificationReceipt(r.getObject(1, UUID::class.java), r.getBytes(2), r.getLong(3)) },
         actor,
+        command.key,
         operation,
     ).singleOrNull()
 
     /** proof나 응답 본문을 복제하지 않고 기존 명령 원본을 사용한다. */
-    fun recordReceipt(actor: UUID, operation: UUID, row: NotificationRecord, fingerprint: ByteArray, time: Instant) {
+    fun recordReceipt(actor: UUID, command: NotificationCommand, operation: UUID, target: UUID, fingerprint: ByteArray, version: Long, time: Instant) {
         check(
             jdbc.update(
-                "INSERT INTO app.command_receipt(actor_id,command_kind,operation_id,target_id,request_fingerprint,applied_version,completed_at,result_id,result_kind) VALUES(?,'notification.read',?,?,?,?,?,?,'notification')",
+                "INSERT INTO app.command_receipt(actor_id,command_kind,operation_id,target_id,request_fingerprint,applied_version,completed_at,result_id,result_kind) VALUES(?,?,?,?,?,?,?,?,?)",
                 actor,
+                command.key,
                 operation,
-                row.id,
+                target,
                 fingerprint,
-                row.version,
+                version,
                 Timestamp.from(time),
-                row.id,
+                target,
+                command.resultKind,
             ) == 1,
         )
     }
