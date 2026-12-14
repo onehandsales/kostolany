@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 마흔세 번째 묶음 — 2026-12-14.** Digest 최근 발행분·선택 호 조회와 페이지별 현재 접근을 기록한다. [NOT-008·009 검증](../TODO/BACKEND_DIGEST_RESULT.md#digest-reads-20261214) · [커밋 전 재검토](../TODO/BACKEND_DIGEST_RESULT.md#digest-reads-precommit-20261215)
+
 **서비스7 마흔두 번째 묶음 — 2026-12-14.** 알림 기기 등록·소유 확인, 해제 및 현재 세대 복구를 기록한다. [NOT-006·007·010 구현과 격리 검증](../TODO/BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-20261214) · [커밋 전 재검토](../TODO/BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-precommit-20261214)
 
 **서비스7 마흔한 번째 묶음 — 2026-12-14.** NOT-004·005의 수신 선호 17개와 필드별 버전, 같은 명령의 결과 복구를 기록한다. [알림 수신 선호 구현과 격리 검증](../TODO/BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-20261214) · [커밋 전 재검토](../TODO/BACKEND_NOTIFICATION_PREFERENCES_RESULT.md#notification-preferences-precommit-20261214)

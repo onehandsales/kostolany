@@ -5,6 +5,8 @@ const root = path.resolve(__dirname, '../..');
 const Ajv = require(path.join(root, 'FE/node_modules/ajv'));
 const document = JSON.parse(fs.readFileSync(path.join(root, 'AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json'), 'utf8'));
 const ajv = new Ajv({allErrors: true, nullable: true, jsonPointers: true, logger: false});
+// Digest의 표시 날짜는 자릿수뿐 아니라 달력상 가능한 날인지도 검사한다.
+ajv.addFormat('date', new Ajv({format: 'full', logger: false}).compile({type: 'string', format: 'date'}));
 require(path.join(root, 'AGENT/DESIGN/DB_API_INTEGRATION/validation/account-profile-keyword.cjs'))(ajv);
 ajv.addKeyword('x-length-unit', {
   type: 'string', errors: false,
@@ -185,4 +187,20 @@ reject(activeDevice, value => { value.current.providerToken = 'synthetic'; });
 reject(removedDevice, value => { delete value.current.registrationGeneration; });
 reject(maskedDevice, value => { value.challenge = pendingDevice.response.current.challenge; });
 reject(maskedDevice, value => { value.userId = maskedDevice.response.installationId; });
+const recentDigest = successful('API-NOT-008', value => value.issues.length === 10);
+const digestPage = successful('API-NOT-009', value => value.digest.articleIds.length > 0 && value.nextCursor !== null);
+if (!successful('API-NOT-008', value => value.issues.length === 0) ||
+    !successful('API-NOT-009', value => value.digest.articleIds.length === 0 && value.nextCursor === null)) {
+  throw new Error('Missing empty Digest HTTP sample');
+}
+reject(recentDigest, value => { delete value.issues[0].publishedAt; });
+reject(recentDigest, value => { value.issues.push(value.issues[0]); });
+reject(recentDigest, value => { value.issues[0].date = null; });
+reject(recentDigest, value => { value.issues[0].date = '2026-02-30'; });
+reject(digestPage, value => { delete value.nextCursor; });
+reject(digestPage, value => { value.nextCursor = 1; });
+reject(digestPage, value => { value.digest.version = 0; });
+reject(digestPage, value => { value.digest.articleIds.push(value.digest.articleIds[0]); });
+reject(digestPage, value => { value.digest.position = 1; });
+reject(digestPage, value => { value.digest.date = '1900-02-29'; });
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

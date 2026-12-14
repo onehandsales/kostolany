@@ -5848,6 +5848,7 @@ class ReadingApiIntegrationTest {
         val writer = member()
         val other = member()
         val id = seedNotice(recipient.second, writer.second)
+        val digest = seedDigest(recipient.second)
         val clock = context.getBean(ReadingMembershipClock::class.java)
         val at = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(120)
         val signed = token(recipient.first, expiresAt = at.plusSeconds(240))
@@ -5855,9 +5856,11 @@ class ReadingApiIntegrationTest {
         val jdbc = context.getBean(JdbcTemplate::class.java)
         try {
             clock.fixed.set(at)
-            repeat(117) { body(noticeHttp(recipient.first, signed = signed)) }
+            repeat(115) { body(noticeHttp(recipient.first, signed = signed)) }
             body(call(recipient.first, preferencesPath, signed = signed))
             body(noticeHttp(recipient.first, "/$id/destination", signed = signed))
+            body(digestHttp(recipient.first, signed = signed))
+            body(digestHttp(recipient.first, "/$digest", signed))
             ReadingJdbcObservation.beforeNextQuery.set(
                 "SELECT count(*) FROM app.notification" to {
                     jdbc.execute("DO ${'$'}${'$'} BEGIN RAISE EXCEPTION 'synthetic read serialization conflict' USING ERRCODE='40001'; END ${'$'}${'$'}")
@@ -5868,7 +5871,10 @@ class ReadingApiIntegrationTest {
             assertEquals(1, body(recovered)["unreadCount"].asInt())
             error(noticeHttp(recipient.first, "/$id/destination", signed = signed), 429, "RATE_LIMITED", "60")
             error(call(recipient.first, preferencesPath, signed = signed), 429, "RATE_LIMITED", "60")
+            error(digestHttp(recipient.first, signed = signed), 429, "RATE_LIMITED", "60")
+            error(digestHttp(recipient.first, "/$digest", signed), 429, "RATE_LIMITED", "60")
             body(noticeHttp(other.first, signed = otherToken))
+            assertTrue(body(digestHttp(other.first, signed = otherToken))["issues"].isEmpty)
             clock.fixed.set(at.plusSeconds(60))
             body(noticeHttp(recipient.first, signed = signed))
         } finally {
@@ -7194,6 +7200,330 @@ class ReadingApiIntegrationTest {
         return response
     }
 
+    private val digestPath = "/v1/me/digest-issues"
+
+    /** 발행 시각 동률과 같은 표시 날짜를 분리하며 열한 번째 호도 본인에게 조회된다. */
+    @Test
+    fun digestShowsRecentTenAndKeepsOwnedOlderIssue() {
+        val owner = member()
+        val other = member()
+        val at = Instant.parse("2026-12-03T01:00:00Z")
+        val date = java.time.LocalDate.parse("2026-12-08")
+        assertTrue(body(digestHttp(owner.first))["issues"].isEmpty)
+        val older = seedDigest(owner.second, published = at.minusSeconds(1), date = date)
+        val middle = List(7) { seedDigest(owner.second, published = at.plusSeconds(it.toLong() + 1), date = date.minusDays(it * 3L)) }.reversed()
+        val firstTie = UUID.fromString("60000000-0000-4000-8000-000000000001")
+        val secondTie = UUID.fromString("80000000-0000-4000-8000-000000000001")
+        seedDigest(owner.second, published = at, date = date, id = secondTie)
+        seedDigest(owner.second, published = at, date = date, id = firstTie)
+        seedDigest(other.second, published = at.plusSeconds(30))
+        val initial = body(digestHttp(owner.first))
+        assertEquals((middle + listOf(firstTie, secondTie, older)).map(UUID::toString), initial["issues"].map { it["id"].asText() })
+        val latest = seedDigest(owner.second, published = at.plusSeconds(8))
+        val next = body(digestHttp(owner.first))
+        assertEquals(owner.second.toString(), next["userId"].asText())
+        assertEquals((listOf(latest) + middle + listOf(firstTie, secondTie)).map(UUID::toString), next["issues"].map { it["id"].asText() })
+        assertEquals(listOf(date.toString(), date.toString()), next["issues"].map { it["date"].asText() }.takeLast(2))
+        val previous = body(digestHttp(owner.first, "/$older"))
+        assertEquals(older.toString(), previous["digest"]["id"].asText())
+        assertEquals(date.toString(), previous["digest"]["date"].asText())
+        assertTrue(previous["digest"]["articleIds"].isEmpty && previous["nextCursor"].isNull)
+        val foreign = digestHttp(other.first, "/$older")
+        val missing = digestHttp(other.first, "/${UUID.randomUUID()}")
+        error(foreign, 404, "RESOURCE_NOT_FOUND")
+        error(missing, 404, "RESOURCE_NOT_FOUND")
+        assertEquals(mapper.readTree(foreign.body())["message"], mapper.readTree(missing.body())["message"])
+        assertEquals(11, count("app.digest_issue", "recipient_id", owner.second))
+    }
+
+    /** 명시한 인증과 입력 형식만 받아들이고 본문이나 다른 사용자 키를 거절한다. */
+    @Test
+    fun digestRejectsInvalidIdentityAndInput() {
+        val owner = member()
+        val issue = seedDigest(owner.second)
+        for (suffix in listOf("", "/$issue")) {
+            error(digestHttp(owner.first, suffix, signed = ""), 401, "AUTH_REQUIRED")
+            error(digestHttp(owner.first, suffix, signed = token(owner.first, kind = "badSession")), 401, "AUTH_INVALID")
+            error(digestHttp(authUser(), suffix), 409, "ACCOUNT_NOT_INITIALIZED")
+            error(digestHttp(owner.first, suffix, withBody = true), 400, "VALIDATION_FAILED")
+        }
+        for (suffix in listOf("?limit=1", "?userId=${owner.second}", "/$issue?limit=0", "/$issue?limit=101", "/$issue?limit=1&limit=2", "/$issue?userId=${owner.second}", "/$issue?cursor=x&cursor=y", "/1-1-4-8-1", "/00000000-0000-0000-0000-000000000000")) {
+            error(digestHttp(owner.first, suffix), 400, "VALIDATION_FAILED")
+        }
+        for (cursor in listOf("", "null", "%00", "%EB%AC%B8", "x".repeat(4097))) {
+            error(digestHttp(owner.first, "/$issue?cursor=$cursor"), 400, "CURSOR_INVALID")
+        }
+    }
+
+    /** 현재 접근으로 필터한 뒤 편성 위치를 전진시키고 이전 페이지를 자동으로 보충하지 않는다. */
+    @Test
+    fun digestRechecksCurrentAccessAndExcludesOnlyDigestFilters() {
+        val owner = member()
+        val writer = member()
+        val otherWriter = member()
+        val publication = UUID.randomUUID()
+        sql.update("INSERT INTO app.publication(id,name,handle) VALUES(?,'합성 매체',?)", publication, "digest-${publication.toString().take(8)}")
+        val first = story(owner.second).first
+        val revoked = story(writer.second).first
+        val writerMuted = story(otherWriter.second).first
+        val publicationMuted = story(writer.second).first
+        val blockedWriter = member()
+        val blocked = story(blockedWriter.second).first
+        val ownUnlisted = story(owner.second, visibility = "unlisted").first
+        val otherUnlisted = story(writer.second, visibility = "unlisted").first
+        val hidden = story(writer.second, memberOnly = true).first
+        sql.update("UPDATE app.story SET publication_id=? WHERE id=?", publication, publicationMuted)
+        val issue = seedDigest(owner.second, listOf(first, revoked, writerMuted, publicationMuted, blocked, otherUnlisted, ownUnlisted, hidden))
+        val initial = body(digestHttp(owner.first, "/$issue?limit=1"))
+        assertEquals(listOf(first.toString()), initial["digest"]["articleIds"].map(JsonNode::asText))
+        sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", revoked)
+        body(call(owner.first, "/v1/me/blocks/${blockedWriter.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"blocked":true}"""))
+        body(call(owner.first, "/v1/me/mutes/writer/${otherWriter.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        body(call(owner.first, "/v1/me/mutes/publication/$publication", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"muted":true}"""))
+        val scope = UUID.randomUUID()
+        body(call(owner.first, "/v1/me/library-scopes/$scope", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"state":"active"}"""))
+        body(call(owner.first, "/v1/me/hidden-stories/$hidden", """{"operationId":"${UUID.randomUUID()}","expectedVersion":0,"hidden":true,"scopeId":"$scope"}"""))
+        val second = body(digestHttp(owner.first, "/$issue?limit=1&cursor=${initial["nextCursor"].asText()}"))
+        assertEquals(listOf(ownUnlisted.toString()), second["digest"]["articleIds"].map(JsonNode::asText))
+        body(call(owner.first, "/v1/me/mutes/writer/${otherWriter.second}", """{"operationId":"${UUID.randomUUID()}","expectedVersion":1,"muted":false}"""))
+        val tail = body(digestHttp(owner.first, "/$issue?cursor=${second["nextCursor"].asText()}"))
+        assertEquals(listOf(hidden.toString()), tail["digest"]["articleIds"].map(JsonNode::asText))
+        assertTrue(tail["nextCursor"].isNull)
+        val fresh = body(digestHttp(owner.first, "/$issue"))
+        assertEquals(listOf(first, writerMuted, ownUnlisted, hidden).map(UUID::toString), fresh["digest"]["articleIds"].map(JsonNode::asText))
+        assertTrue(body(digestHttp(owner.first, "/${seedDigest(owner.second, listOf(revoked, blocked, publicationMuted))}"))["digest"]["articleIds"].isEmpty)
+        error(get(blocked, owner.first), 403, "STORY_ACCESS_DENIED")
+        body(get(otherUnlisted, owner.first))
+        body(get(publicationMuted, owner.first))
+        assertEquals(8, count("app.digest_entry", "issue_id", issue))
+    }
+
+    /** 서명·수신자·호·버전과 첫 페이지부터 계산한 조회 창을 검사한다. */
+    @Test
+    fun digestRejectsForgedOrStaleCursorAndKeepsOriginalExpiry() {
+        val owner = member()
+        val other = member()
+        val entries = List(3) { story(owner.second).first }
+        val issue = seedDigest(owner.second, entries)
+        val alternative = seedDigest(owner.second, entries)
+        val otherIssue = seedDigest(other.second, entries)
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val at = Instant.now()
+        val signed = token(owner.first, expiresAt = at.plusSeconds(2000))
+        try {
+            clock.fixed.set(at)
+            val first = body(digestHttp(owner.first, "/$issue?limit=1", signed))
+            val cursor = first["nextCursor"].asText()
+            val modified = (if (cursor.first() == 'A') 'B' else 'A') + cursor.drop(1)
+            error(digestHttp(owner.first, "/$issue?cursor=$modified", signed), 400, "CURSOR_INVALID")
+            error(digestHttp(owner.first, "/$alternative?cursor=$cursor", signed), 400, "CURSOR_INVALID")
+            error(digestHttp(other.first, "/$otherIssue?cursor=$cursor"), 400, "CURSOR_INVALID")
+            error(digestHttp(other.first, "/$issue?cursor=$cursor"), 404, "RESOURCE_NOT_FOUND")
+            val codec = context.getBean(com.kostolany.server.notification.infrastructure.DigestCursors::class.java)
+            val oldVersion = codec.seal(owner.second, issue, 2, 0, at)
+            error(digestHttp(owner.first, "/$issue?cursor=$oldVersion", signed), 409, "DIGEST_SELECTION_CHANGED")
+            clock.fixed.set(at.plusSeconds(900).minusNanos(1))
+            val second = body(digestHttp(owner.first, "/$issue?limit=1&cursor=$cursor", signed))
+            val expired = withMembershipReadPaused("SELECT e.story_id,e.position", {
+                digestHttp(owner.first, "/$issue?cursor=${second["nextCursor"].asText()}", signed)
+            }) {
+                clock.fixed.set(at.plusSeconds(900))
+            }
+            error(expired, 409, "DIGEST_SELECTION_CHANGED")
+            error(digestHttp(owner.first, "/$issue?cursor=$cursor", signed), 409, "DIGEST_SELECTION_CHANGED")
+            assertEquals(3, body(digestHttp(owner.first, "/$issue", signed))["digest"]["articleIds"].size())
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 진행 중인 요청과 다음 요청이 각각 같은 스냅샷을 사용하고 저장 장애를 빈 성공으로 바꾸지 않는다. */
+    @Test
+    fun digestKeepsReadSnapshotAndReportsDatabaseFailure() {
+        val owner = member()
+        val writer = member()
+        val a = story(owner.second).first
+        val b = story(writer.second).first
+        val issue = seedDigest(owner.second, listOf(a, b))
+        val before = withMembershipReadPaused("SELECT id,published_at,issue_date,version FROM app.digest_issue", { digestHttp(owner.first, "/$issue") }) {
+            sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", b)
+        }
+        assertEquals(listOf(a, b).map(UUID::toString), body(before)["digest"]["articleIds"].map(JsonNode::asText))
+        assertEquals(listOf(a.toString()), body(digestHttp(owner.first, "/$issue"))["digest"]["articleIds"].map(JsonNode::asText))
+        admin("REVOKE SELECT ON app.digest_issue FROM foundation_runtime")
+        try {
+            val failed = digestHttp(owner.first)
+            error(failed, 503, "READ_UNAVAILABLE")
+            assertEquals("later", mapper.readTree(failed.body())["retry"].asText())
+            error(digestHttp(owner.first, "/$issue"), 503, "READ_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.digest_issue TO foundation_runtime")
+        }
+        admin("REVOKE SELECT ON app.mute FROM foundation_runtime")
+        try {
+            error(digestHttp(owner.first, "/$issue"), 503, "READ_UNAVAILABLE")
+            assertEquals(1, body(digestHttp(owner.first))["issues"].size())
+        } finally {
+            admin("GRANT SELECT ON app.mute TO foundation_runtime")
+        }
+        assertEquals(2, count("app.digest_entry", "issue_id", issue))
+    }
+
+    /** 공개 형식으로 표현할 수 없는 DB 날짜와 발행 시각을 정상 응답에서 제외한다. */
+    @Test
+    fun digestRejectsInvalidStoredPublicationTimes() {
+        val owner = member()
+        val other = member()
+        val issue = seedDigest(owner.second)
+        assertEquals("2026-12-04", body(digestHttp(owner.first, "/$issue"))["digest"]["date"].asText())
+        try {
+            sql.update("UPDATE app.digest_issue SET issue_date=DATE '10000-01-01' WHERE id=?", issue)
+            val invalidDates = listOf(digestHttp(owner.first), digestHttp(owner.first, "/$issue"))
+            sql.update("UPDATE app.digest_issue SET issue_date=DATE '2026-12-04', published_at='infinity'::timestamptz WHERE id=?", issue)
+            val invalidTimes = listOf(digestHttp(owner.first), digestHttp(owner.first, "/$issue"))
+            val failed = invalidDates + invalidTimes
+            assertEquals(listOf(503, 503, 503, 503), failed.map(HttpResponse<String>::statusCode))
+            failed.forEach { error(it, 503, "READ_UNAVAILABLE") }
+            error(digestHttp(other.first, "/$issue"), 404, "RESOURCE_NOT_FOUND")
+            assertTrue(body(digestHttp(other.first))["issues"].isEmpty)
+        } finally {
+            sql.update("UPDATE app.digest_issue SET issue_date=DATE '2026-12-04', published_at=TIMESTAMPTZ '2026-12-04 01:00:00Z' WHERE id=?", issue)
+        }
+        assertEquals(issue.toString(), body(digestHttp(owner.first))["issues"].single()["id"].asText())
+    }
+
+    /** 접근 가능한 글의 현재 본문이 손상되면 페이지를 빈 성공으로 확정하지 않는다. */
+    @Test
+    fun digestReportsBrokenCurrentRevisionOnlyForVisibleEntry() {
+        val owner = member()
+        val writer = member()
+        val first = story(owner.second).first
+        val (next, revision) = story(writer.second)
+        val issue = seedDigest(owner.second, listOf(first, next))
+        val head = body(digestHttp(owner.first, "/$issue?limit=1"))
+        val tail = "/$issue?limit=1&cursor=${head["nextCursor"].asText()}"
+        assertEquals(next.toString(), body(digestHttp(owner.first, tail))["digest"]["articleIds"].single().asText())
+        sql.update("UPDATE app.published_revision SET kind='leveled' WHERE id=?", revision)
+        try {
+            error(get(next, owner.first), 500, "INTERNAL_ERROR")
+            error(digestHttp(owner.first, tail), 503, "READ_UNAVAILABLE")
+            sql.update("UPDATE app.story SET visibility='unlisted' WHERE id=?", next)
+            val filtered = body(digestHttp(owner.first, tail))
+            assertTrue(filtered["digest"]["articleIds"].isEmpty && filtered["nextCursor"].isNull)
+        } finally {
+            sql.update("UPDATE app.published_revision SET kind='reference' WHERE id=?", revision)
+            sql.update("UPDATE app.story SET visibility='public' WHERE id=?", next)
+        }
+        assertEquals(next.toString(), body(digestHttp(owner.first, tail))["digest"]["articleIds"].single().asText())
+    }
+
+    /** 대표 페이지를 실제로 읽어 쿼리 수와 실행 계획을 기록하고 업무 무변경을 확인한다. */
+    @Test
+    fun digestMeasuresBoundedPageQueriesAndWritesNothing() {
+        val owner = member()
+        val writer = member()
+        val entries = List(106) { story(writer.second, visibility = if (it < 5) "unlisted" else "public").first }
+        val issue = seedDigest(owner.second, entries)
+        val statements = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Array<*>>>()
+        val probes = listOf(
+            DigestProbe("recent", "", 1, 2),
+            DigestProbe("default", "/$issue", 20, 3),
+            DigestProbe("maximum", "/$issue?limit=100", 100, 3),
+        )
+        for ((label, path, expectedSize, expectedQueries) in probes) {
+            val queries = ReadingJdbcObservation.queries.get()
+            val updates = ReadingJdbcObservation.updates.get()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+                if (statement.contains("ORDER BY published_at DESC,id ASC") || label == "maximum" && statement.startsWith("SELECT e.story_id,e.position")) {
+                    statements[statement] = statement to (args.last() as Array<*>)
+                }
+            }
+            val response = try {
+                digestHttp(owner.first, path)
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            val result = body(response)
+            val rows = if (label == "recent") result["issues"] else result["digest"]["articleIds"]
+            assertEquals(expectedSize, rows.size())
+            if (label != "recent") assertEquals(entries.drop(5).take(expectedSize).map(UUID::toString), rows.map(JsonNode::asText))
+            assertEquals(expectedQueries, ReadingJdbcObservation.queries.get() - queries)
+            assertEquals(0, ReadingJdbcObservation.updates.get() - updates)
+            if (label == "maximum") {
+                val tail = body(digestHttp(owner.first, "/$issue?limit=100&cursor=${result["nextCursor"].asText()}"))
+                assertEquals(listOf(entries.last().toString()), tail["digest"]["articleIds"].map(JsonNode::asText))
+                assertTrue(tail["nextCursor"].isNull)
+            }
+            println("Digest JDBC phase=$label queries=$expectedQueries writes=0 bytes=${response.body().encodeToByteArray().size}")
+        }
+        assertEquals(2, statements.size)
+        for ((statement, capture) in statements) {
+            val label = if (statement.startsWith("SELECT e.story_id,e.position")) "entries" else "recent"
+            val plan = membershipPlan(capture, readOnly = true)
+            assertEquals(if (label == "entries") 101 else 1, plan["Actual Rows"].asInt())
+            println("Digest $label plan $plan")
+        }
+        assertEquals(106, count("app.digest_entry", "issue_id", issue))
+        assertEquals(1, count("app.outbox_event", "source_id", issue))
+        assertEquals(0, count("app.notification_account_state", "user_id", owner.second))
+    }
+
+    /** 대표 HTTP 입력과 기대하는 조회 비용을 같은 관측 구간에 묶는다. */
+    private data class DigestProbe(val label: String, val path: String, val expectedSize: Int, val expectedQueries: Int)
+
+    /** 확정된 합성 발행분만 기존 DDL에 맞춰 원자적으로 적재한다. */
+    private fun seedDigest(
+        recipient: UUID,
+        articles: List<UUID> = emptyList(),
+        published: Instant = Instant.parse("2026-12-04T01:00:00Z"),
+        date: java.time.LocalDate = java.time.LocalDate.parse("2026-12-04"),
+        id: UUID = UUID.randomUUID(),
+    ): UUID {
+        val task = UUID.randomUUID()
+        val time = java.sql.Timestamp.from(published)
+        db.runtime.connection.use { connection ->
+            connection.autoCommit = false
+            connection.prepareStatement(
+                """INSERT INTO app.outbox_event(id,producer,event_id,consumer,scope_id,source_id,source_version,occurred_at,payload_hash,state,next_attempt_at,completed_at)
+                    VALUES(?,'notification',?,'digest.publish',?,?,1,?,decode(repeat('00',32),'hex'),'done',NULL,?)""",
+            ).use { statement ->
+                listOf(task, UUID.randomUUID(), recipient, id, time, time).forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+                check(statement.executeUpdate() == 1)
+            }
+            connection.prepareStatement(
+                "INSERT INTO app.digest_issue(id,recipient_id,source_task_id,issue_date,published_at,policy_version) VALUES(?,?,?,?,?,'fixture')",
+            ).use { statement ->
+                listOf(id, recipient, task, date, time).forEachIndexed { index, value -> statement.setObject(index + 1, value) }
+                check(statement.executeUpdate() == 1)
+            }
+            connection.prepareStatement("INSERT INTO app.digest_entry(issue_id,story_id,position) VALUES(?,?,?)").use { statement ->
+                articles.forEachIndexed { index, article ->
+                    statement.setObject(1, id)
+                    statement.setObject(2, article)
+                    statement.setInt(3, index)
+                    statement.addBatch()
+                }
+                statement.executeBatch()
+            }
+            connection.commit()
+        }
+        return id
+    }
+
+    /** 실제 HTTP의 보호 헤더를 확인하고 서명 커서를 제거한 계약 표본을 남긴다. */
+    private fun digestHttp(subject: UUID, suffix: String = "", signed: String = token(subject), withBody: Boolean = false): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$digestPath$suffix")).timeout(java.time.Duration.ofSeconds(15))
+        if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
+        if (withBody) request.header("Content-Type", "application/json").method("GET", HttpRequest.BodyPublishers.ofString("{}")) else request.GET()
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        assertTrue(response.headers().firstValue("X-Request-Id").isPresent)
+        val sample = mapper.readTree(response.body()) as ObjectNode
+        if (sample["nextCursor"]?.isTextual == true) sample.put("nextCursor", "synthetic")
+        observations.add(mapOf("path" to if (suffix.startsWith('/')) "$digestPath/{issueId}" else digestPath, "method" to "get", "status" to response.statusCode(), "request" to null, "response" to sample))
+        return response
+    }
+
     /** 새 GET의 전송 정책과 제품 등록 경로를 실제 Spring에 연결한다. */
     @Test
     fun gGetBodyAndProductMappings() {
@@ -7204,8 +7534,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(110, mappings.size)
-        assertEquals(110, mappings.toSet().size)
+        assertEquals(112, mappings.size)
+        assertEquals(112, mappings.toSet().size)
+        assertTrue(mappings.containsAll(listOf("GET" to digestPath, "GET" to "$digestPath/{issueId}")))
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/notifications", "GET" to "/v1/me/notifications/{notificationId}/destination", "PUT" to "/v1/me/notifications/{notificationId}/read")))
         assertTrue(mappings.containsAll(listOf("GET" to preferencesPath, "PUT" to "$preferencesPath/{field}")))
         assertTrue(listOf("GET", "PUT", "DELETE").all { it to "$devicePath/{installationId}" in mappings })
@@ -7476,7 +7807,7 @@ class ReadingApiIntegrationTest {
         assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
         assertTrue(value["fieldErrors"].isArray)
         assertFalse(response.body().contains("current@example.test"))
-        assertFalse(response.body().contains("SELECT"))
+        assertFalse(Regex("""\bSELECT\s+""", RegexOption.IGNORE_CASE).containsMatchIn(response.body()))
         assertEquals(retryAfter, response.headers().firstValue("Retry-After").orElse(null))
     }
 

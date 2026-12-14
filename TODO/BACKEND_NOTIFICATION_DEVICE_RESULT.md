@@ -66,6 +66,8 @@ Corretto 21.0.5, Gradle Wrapper 8.14.3, Docker 28.5.1을 사용했다. 확인한
 
 FE는 설치 ID와 proof를 함께 보안 저장하고 등록 세대를 요청 전에 영속 증가시킨다. 로그인 전환에서는 현재 세션의 새 의도만 다음 세대로 보낸다. 응답 유실은 같은 operationId와 입력 또는 NOT-010으로 복구한다. proof를 잃은 경우 새 설치로 진행한다. 권한 관찰과 기기 활성 상태, push 실제 수신을 각각 표시하고 계정·세션·세대가 달라진 응답을 폐기한다. 실제 로그아웃 및 Auth 폐기와 발송 당시 세션의 활성 검사 연결은 후속이다.
 
+마흔세 번째 묶음에서는 기존에 발행된 Digest의 목록과 본인 호 상세 조회를 다룬다. [NOT-008·009 인계](BACKEND_DIGEST_RESULT.md#digest-reads-20261214)
+
 실제 Expo/APNs/FCM 자격 증명·전송·receipt 검증, 기기와 FE·Supabase 연결, 일반 알림 생성·발송과 Digest·통계는 후속이다. 조건부 9행·6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03과 서비스8~10 미착수 상태를 유지한다. [기술 계약](../AGENT/DESIGN/DB_API_DETAIL/CONDITIONAL_CONTRACTS.md)
 
 <a id="notification-device-precommit-20261214"></a>
