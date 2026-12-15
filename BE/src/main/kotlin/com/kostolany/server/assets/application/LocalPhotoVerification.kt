@@ -70,6 +70,7 @@ internal class LocalPhotoVerification(
     manager: PlatformTransactionManager,
 ) {
     private val transactions = TransactionTemplate(manager)
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     /** 실행 후보는 잠금 없이 읽고 개별 거래에서 조건을 재검사한다. */
     fun due(): List<LocalPhotoWorkKey> = database(false, work::due)
@@ -80,7 +81,7 @@ internal class LocalPhotoVerification(
         val lease = row.leaseUntil
         if (next == null || now.isBefore(next) || (lease != null && now.isBefore(lease))) return@locked null
         if (row.attempts >= MAX_ATTEMPTS) {
-            work.retry(key.id, now, null, "PREPARATION_STALLED")
+            stall(row, now)
             return@locked null
         }
         val token = UUID.randomUUID()
@@ -129,10 +130,16 @@ internal class LocalPhotoVerification(
         locked(claim.key, claim.token) { row, now ->
             when {
                 !failure.retry -> finish(row, error = failure.code)
-                row.attempts == MAX_ATTEMPTS -> work.retry(row.key.id, now, null, "PREPARATION_STALLED")
+                row.attempts == MAX_ATTEMPTS -> stall(row, now)
                 else -> work.retry(row.key.id, now, minOf(now.plusSeconds(retrySeconds[row.attempts - 1]), row.deadline), failure.code)
             }
         }
+    }
+
+    /** 소진된 준비는 보호와 원본을 유지하고 재처리 대상을 비밀 없는 경보로 남긴다. */
+    private fun stall(row: LocalPhotoWork, now: Instant) {
+        work.retry(row.key.id, now, null, "PREPARATION_STALLED")
+        logger.warn("Local photo preparation={} attempts={} code=PREPARATION_STALLED", row.key.id, row.attempts)
     }
 
     /** 원본 자산까지 잠근 뒤 기준 시각과 현재 임대의 유효성을 확인한다. */
@@ -176,7 +183,7 @@ internal class LocalPhotoVerificationWorker(
     /** 사용 가능한 한 작업을 실행하고 지연 중에도 현재 임대의 소유권을 확인한다. */
     fun runOnce(): Boolean {
         if (!storage.configured) return false
-        val claim = verification.due().firstNotNullOfOrNull(verification::claim) ?: return false
+        val claim = verification.due().firstNotNullOfOrNull(::claim) ?: return false
         val ticker = heartbeat.scheduleWithFixedDelay({ renew(claim) }, HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, TimeUnit.SECONDS)
         try {
             process(claim)
@@ -186,6 +193,14 @@ internal class LocalPhotoVerificationWorker(
             ticker.cancel(false)
         }
         return true
+    }
+
+    /** 한 후보의 거래가 실패하면 rollback 뒤 다음 후보를 별도 거래에서 검사한다. */
+    private fun claim(key: LocalPhotoWorkKey): LocalPhotoWork? = try {
+        verification.claim(key)
+    } catch (failure: ApiFailure) {
+        logger.warn("Local photo claim preparation={} code={}", key.id, failure.code)
+        null
     }
 
     /** 최종 객체 재확인이나 신규 변환을 수행하고 현재 임대의 결과만 확정한다. */

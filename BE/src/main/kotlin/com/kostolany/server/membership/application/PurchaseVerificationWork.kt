@@ -3,6 +3,7 @@ package com.kostolany.server.membership.application
 import com.kostolany.server.account.application.AccountTransactions
 import com.kostolany.server.membership.infrastructure.AcknowledgementWork
 import com.kostolany.server.membership.infrastructure.LedgerSubscription
+import com.kostolany.server.membership.infrastructure.MAX_MEMBERSHIP_VERSION
 import com.kostolany.server.membership.infrastructure.PurchaseEvidenceVault
 import com.kostolany.server.membership.infrastructure.PurchaseRepository
 import com.kostolany.server.membership.infrastructure.PurchaseWork
@@ -11,7 +12,6 @@ import com.kostolany.server.membership.infrastructure.PurchaseWorkRepository
 import com.kostolany.server.membership.infrastructure.VerificationAccount
 import com.kostolany.server.membership.infrastructure.VerificationLease
 import com.kostolany.server.membership.infrastructure.VerifiedPurchaseRepository
-import com.kostolany.server.membership.infrastructure.increment
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
 import com.kostolany.server.shared.application.database
@@ -22,6 +22,7 @@ import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -41,6 +42,8 @@ internal class PurchaseVerificationTransactions(
     private val vault: PurchaseEvidenceVault,
     private val verifiedLedger: VerifiedSubscriptionLedger,
 ) {
+    private val logger = LoggerFactory.getLogger(javaClass)
+
     /** 기존 의도의 증거를 읽을 작업 하나를 임대하고 거래를 닫는다. */
     @Transactional(rollbackFor = [Exception::class])
     fun claim(key: PurchaseWorkKey): ClaimedVerification? {
@@ -48,7 +51,11 @@ internal class PurchaseVerificationTransactions(
         val job = work.work(key, true) ?: return null
         val now = purchases.now()
         if (account.until?.isAfter(now) == true || job.due == null || job.due > now || job.encrypted == null || job.state !in setOf("verifying", "pending", "unknown", "scheduled")) return null
-        increment(job.version)
+        if (job.version >= MAX_MEMBERSHIP_VERSION) {
+            work.parkVersionExhausted(job, now)
+            logger.warn("Purchase verification operation={} code=VERSION_EXHAUSTED", key.id)
+            return null
+        }
         val lease = work.claim(key, account, now)
         work.markPurchaseClaim(job, lease, now)
         return ClaimedVerification(job, lease)
@@ -84,6 +91,7 @@ internal class PurchaseVerificationTransactions(
                 now,
             )
             work.release(key.actor, claim.lease, now, advance = true)
+            if (!canceled) reportUnresolved(job, 0, "PURCHASE_PENDING", now)
             return
         }
         applyVerified(claim, job, verified, existing, predecessor?.id, providerKey, now)
@@ -106,7 +114,8 @@ internal class PurchaseVerificationTransactions(
         val now = purchases.now()
         if (!acceptLease(claim, account, job, now)) return
         if (subscription != null) ledger.markLookupUnavailable(subscription.id, job.key.actor, now)
-        val next = if (failure.definitive || lookupUnavailable) null else retryTime(job.attempts, now, failure.retryAt)
+        val failedAttempts = if (job.lastError == null) 1 else job.attempts
+        val next = if (failure.definitive || lookupUnavailable) null else retryTime(failedAttempts, now, failure.retryAt)
         val preserveSchedule = job.state == "scheduled" && !failure.definitive
         work.finishPurchase(
             job,
@@ -123,8 +132,18 @@ internal class PurchaseVerificationTransactions(
             failure.code,
             next,
             now,
+            attempts = failedAttempts.takeIf { next != null },
         )
         work.release(job.key.actor, claim.lease, now, advance = true)
+        if (next != null) reportUnresolved(job, failedAttempts, failure.code, now)
+    }
+
+    /** 연속 실패와 장기 미확정은 상태를 종결하지 않고 비밀 없는 운영 경보로 기록한다. */
+    private fun reportUnresolved(job: PurchaseWork, failures: Int, code: String, now: Instant) {
+        val age = Duration.between(job.createdAt, now)
+        if (failures >= 10 || age >= Duration.ofHours(1)) {
+            logger.warn("Purchase verification operation={} consecutiveFailures={} ageSeconds={} code={}", job.key.id, failures, age.seconds, code)
+        }
     }
 
     /** 커밋된 Google 구독에 대해서만 별도의 영속 확인 작업을 확보한다. */
@@ -134,6 +153,10 @@ internal class PurchaseVerificationTransactions(
         val job = work.acknowledgement(key) ?: return null
         val now = purchases.now()
         if (account.until?.isAfter(now) == true || job.due > now) return null
+        when {
+            job.deadline == null -> logger.warn("Purchase acknowledgement subscription={} code=ACK_DEADLINE_UNKNOWN", key.id)
+            !job.deadline.isAfter(now) -> logger.warn("Purchase acknowledgement subscription={} code=ACK_DEADLINE_ELAPSED", key.id)
+        }
         val lease = work.claim(key, account, now)
         work.markAckClaim(key, lease, now)
         return ClaimedAcknowledgement(job, lease, account.google)
@@ -252,6 +275,7 @@ internal class PurchaseVerificationTransactions(
             scheduledAt = scheduled?.effective,
         )
         work.release(actor, claim.lease, now, advance = true, changed = changed || retired, observed = true)
+        if (state in setOf("pending", "scheduled")) reportUnresolved(job, 0, "PURCHASE_NOT_EFFECTIVE", now)
     }
 }
 
@@ -305,7 +329,7 @@ internal class PurchaseVerificationWorker(
                     }
                     null
                 } catch (error: StoreVerificationFailure) {
-                    logger.info("Purchase acknowledgement subscription={} code={}", candidate.id, error.code)
+                    logger.warn("Purchase acknowledgement subscription={} code={}", candidate.id, error.code)
                     error
                 }
                 database(RetryHint.CHECK_OPERATION) { transactions.completeAcknowledgement(claim, failure) }

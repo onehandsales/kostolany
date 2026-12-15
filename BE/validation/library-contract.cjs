@@ -347,4 +347,4 @@ for (const change of [
   try { validateReportRequest(operation(report), value); } catch (_) { failed = true; rejected++; }
   if (!failed) throw new Error('Report request counterexample accepted');
 }
-console.log(JSON.stringify({operations:ids,samples:samples.length,counterexamples:rejected,result:'passed'}));
+console.log(JSON.stringify({operations:[...observed].sort(),samples:samples.length,counterexamples:rejected,result:'passed'}));

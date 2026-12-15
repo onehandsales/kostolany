@@ -23,6 +23,7 @@ function validate(schema, value) {
 const samples = JSON.parse(fs.readFileSync(0, 'utf8'));
 let counterexamples = 0;
 const operations = new Set();
+const operationIds = new Set();
 const branches = new Set();
 for (const sample of samples) {
   const base = '/v1/me/drafts';
@@ -42,6 +43,7 @@ for (const sample of samples) {
   }
   if (![200, 201, 202].includes(sample.status)) continue;
   operations.add(template + ':' + sample.method);
+  operationIds.add(operation['x-api-id']);
   if (actualId !== undefined) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'draftId').schema, actualId);
   if (checkedOperation) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'operationId').schema, checkedOperation);
   if (preparationId !== undefined) validate(operation.parameters.find(p => p.in === 'path' && p.name === 'preparationId').schema, preparationId);
@@ -236,3 +238,6 @@ function rejectsVerdict(accepted) {
 
 if (counterexamples === 0) throw new Error('Draft counterexamples missing');
 console.log('Draft HTTP=' + samples.length + ' operations=' + operations.size + ' variants=' + [...branches].sort().join(',') + ' rejected=' + counterexamples);
+
+// 성공 표본에서 관측한 API 식별자만 전수 추적에 남긴다.
+console.log(JSON.stringify({operationIds:[...operationIds].sort(),samples:samples.length,counterexamples,result:'passed'}));

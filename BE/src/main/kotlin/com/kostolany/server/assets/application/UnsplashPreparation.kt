@@ -40,6 +40,7 @@ internal class UnsplashPreparation(
     manager: PlatformTransactionManager,
 ) {
     private val transactions = TransactionTemplate(manager)
+    private val logger = LoggerFactory.getLogger(javaClass)
 
     /** 로컬 업로드를 제외한 외부 사진 준비 후보를 조회한다. */
     fun due(configured: Boolean): List<UnsplashWorkKey> = database(false) {
@@ -54,7 +55,7 @@ internal class UnsplashPreparation(
         }
         if (!configured || row.next?.isAfter(now) != false || row.until?.isAfter(now) == true) return@locked null
         if (row.attempts >= UNSPLASH_MAX_ATTEMPTS) {
-            rows.retry(key.id, "PREPARATION_STALLED", now, null)
+            stall(row, now)
             return@locked null
         }
         val token = UUID.randomUUID()
@@ -74,7 +75,7 @@ internal class UnsplashPreparation(
             when {
                 !now.isBefore(row.deadline) -> finish(row, null, "PREPARATION_EXPIRED")
                 failure.status.value() !in setOf(429, 503) -> finish(row, null, failure.code)
-                row.attempts >= UNSPLASH_MAX_ATTEMPTS -> rows.retry(row.key.id, "PREPARATION_STALLED", now, null)
+                row.attempts >= UNSPLASH_MAX_ATTEMPTS -> stall(row, now)
                 else -> {
                     val delay = maxOf(unsplashRetrySeconds[row.attempts - 1], failure.retryAfterSeconds ?: 0)
                     val remaining = Duration.between(now, row.deadline).seconds
@@ -83,6 +84,12 @@ internal class UnsplashPreparation(
                 }
             }
         }
+    }
+
+    /** 시도 소진은 선택 기록을 보존하고 자동 재전송 없이 안전하게 경보한다. */
+    private fun stall(row: UnsplashPreparationWork, now: Instant) {
+        rows.retry(row.key.id, "PREPARATION_STALLED", now, null)
+        logger.warn("Unsplash preparation={} attempts={} code=PREPARATION_STALLED", row.key.id, row.attempts)
     }
 
     /** 자산 잠금 뒤 다시 읽은 DB 시각으로 기한과 임대를 판정한다. */

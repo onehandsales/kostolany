@@ -15,6 +15,21 @@ import kotlin.io.path.readText
 
 /** 기존 통합 계약의 변경을 제한하고 기존 정적 검사 결과는 별도 build 경로에 보존한다. */
 class FoundationContractTest {
+    /** 실제 실행하는 모든 로컬 계약 검사기가 재실행 판단과 검증 입력 해시에 포함되어야 한다. */
+    @Test
+    fun executedContractScriptsAreRecordedInputs() {
+        val root = Path.of(System.getProperty("project.root"))
+        val required = Files.list(root.resolve("validation")).use { files ->
+            files.filter { it.fileName.toString().endsWith(".cjs") }.map { root.relativize(it).toString() }.toList().toSet()
+        }
+        val recorded = root.resolve("build/reports/verification/test-inputs.sha256").readText().lineSequence()
+            .filter { it.isNotBlank() }.map { it.substringAfter("  ") }.toSet()
+        assertTrue("validation/public-identity-contract.cjs" in required)
+        assertEquals(emptySet<String>(), required - recorded)
+        val omitted = "validation/public-identity-contract.cjs"
+        assertEquals(setOf(omitted), required - (recorded - omitted))
+    }
+
     /** 검토한 입력과 사진 응답 수정만 허용하고 인계 OpenAPI의 나머지 계약을 보존한다. */
     @Test
     fun onlyReviewedCorrectionsChangeTheSpecification() {

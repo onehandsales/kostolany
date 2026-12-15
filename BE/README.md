@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 백엔드·DB 전체 재검수 — 2026-12-15.** [전수 목록·규칙 추적·결함 재현과 수정·이번 실행](../TODO/BACKEND_DB_FULL_REVIEW_RESULT.md#backend-db-full-review-20261215)을 현재 검수 원본으로 사용한다. 아래 기능별 수치는 각 실행 당시의 이력이며, API 등록·격리 검증과 조건부 정책·실제 운영 연결의 완료 여부를 구분한다. 멤버십 주기 재조회·Apple 누락 이력 보충의 구현 누락 R01은 별도 설계/구현 잔여로 추적한다. 사진 준비 소진 경보의 추가 재검토는 같은 결과 문서 K절에 보존한다.
+
 **서비스7 마흔다섯 번째 묶음 — 2026-12-15.** 읽기 관찰 후보의 조건부 접수·중복 복구와 정책 미설정 차단을 기록한다. [STA-003 구현과 격리 검증](../TODO/BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-20261215) · [커밋 전 재검토](../TODO/BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-precommit-20261215)
 
 **서비스7 마흔네 번째 묶음 — 2026-12-15.** 작성자 월간 완료일, 고정 누적 집계 세대와 소유권 재확인을 기록한다. [STA-001·002 구현과 격리 검증](../TODO/BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-20261215) · [커밋 전 재검토](../TODO/BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-precommit-20261215)
@@ -126,12 +128,12 @@
 
 ## 구조와 실행 경계
 
-`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared/api`는 전송 계약, `shared/application`은 검증된 Auth 신원 값, `shared/infrastructure`는 설정·JWT/JDBC·migration을 소유한다. `account`는 신원 매핑·프로필·기본 설정을, `assets`는 사진 참조의 준비 보호 이전을 소유한다. `library`는 기본 Reading list·목록/항목/removal·작업 scope·개인 강조/이력·집합/삭제 경계와 최소 receipt 원본을 소유한다. `collections` API/application은 공개 신원·현재 Story 접근·카드와 library 공개 계약을 조율하며 infrastructure는 독립 방문 문맥 서명을 담당한다. `content`는 Story/revision/설명 원본을 제공하고 `reading`은 본문 표현·관련 글·재사용 StoryCards를 조율한다. catalog는 토픽/Publication/추천 배치, community는 관계·개인 필터, membership은 검증된 회원 자격의 공개 표시를 담당한다. discovery는 공개 신원 조회와 카탈로그를, onboarding은 공개 계약을 통한 진행을 조율한다. account→library·reading→library의 방향을 유지하며 library→account/reading 역방향이나 shared 업무 권한은 없다. application service가 transaction을 소유하며 별도 업로드 API나 범용 멱등 엔진은 없다.
+`com.kostolany.server` 한 애플리케이션의 모듈형 모놀리스다. `shared`는 전송·인증 신원·설정·JDBC/migration을 소유하고 업무 권한 판정은 소유 모듈에 둔다. `account`는 계정·프로필·설정, `library`는 목록·항목·강조·방문 이력·scope 원본을 소유한다. `collections`는 현재 접근과 library/community 공개 계약을 조율한다. `content`는 초안·불변 발행 revision·문서 참조, `reading`은 현재 본문 표현·관련 글·참조 문맥의 사진 접근을 담당한다. `assets`는 사진 후보·준비·검증·hold·Storage 및 Unsplash 경계, `membership`은 구매·복원·공급자 수신함과 단일 검증 자격 원본, `media`는 음성·음원·오프라인 조합을 담당한다. `notification`은 알림함·선호·설치 세대·Digest 조회, `analytics`는 집계 조회와 조건부 관찰 접수를 담당한다. `catalog`·`community`·`discovery`·`onboarding`·`sharing`은 각 원본과 공개 application/query 계약을 사용한다. application service가 거래를 소유하고 다른 모듈 repository 직접 접근이나 순환 의존은 추가하지 않는다.
 
-- 제품 Controller는 account 3개, community 4개, library·onboarding 각 1개, discovery 4개, reading 2개, collections 10개다. 제품 Controller는 25개, HTTP 연산은 **70개**다. 업무 저장은 JDBC이며 제품 JPA Entity는 0개다. 등록된 `AppEndpointPolicy`가 제품 경로를 허용한다. 시험 경로 `/_test/*`와 시험 Entity/service는 `src/test`에 있다.
-- FE → Spring MVC → JPA/JDBC → Supabase PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기, 실제 외부 효과는 구현하지 않았다.
+- 제품 Controller는 **48개**, HTTP 연산은 **115개**다. `RestControllerAdvice`는 Controller 수에서 제외한다. 업무 저장은 blocking JDBC이며 제품 JPA Entity는 0개다. 실제 Spring의 메서드·경로 전체를 OpenAPI와 대조하고 `AppEndpointPolicy`가 제품 경로를 허용한다. 시험 경로 `/_test/*`와 시험 Entity/service는 `src/test`에 있다.
+- FE → Spring MVC → JDBC → PostgreSQL 방향이다. 직접 업무 Data API, 앱 자체 JWT 발급, Auth 테이블 JPA 쓰기는 사용하지 않는다. 공급자 adapter의 실제 네트워크 경계는 통제 대역으로 검증했고 운영 공급자 접속은 별도다.
 - `VerifiedIdentity.authSubject/sessionId`는 검증된 Auth 문맥이다. AppUser ID, 계정 활성, 소유권·관리자·현재 혜택으로 해석하지 않는다. 원문 JWT·수정 가능한 metadata는 검증 후 Authentication 객체에 보존하지 않는다.
-- 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 실제 worker/outbox 소비도 다음 기능 범위다.
+- 외부 Auth/Storage/결제/발송은 JDBC rollback 대상이 아니다. 사진·Unsplash·구매/복원/공급자 통지·음원·설치 challenge의 구현된 작업은 거래 밖 외부 호출과 lease/generation을 격리 대역에서 검증한다. 실제 공급자 연결, 주기 구독 재검증/누락 이력 보충, 일반 알림 발송·Digest 발행·통계 인정/집계·운영 GC는 [전체 검수 잔여](../TODO/BACKEND_DB_FULL_REVIEW_RESULT.md#f-운영-잔여와-다음-연결-조건)를 따른다.
 
 ## 빌드와 검사
 

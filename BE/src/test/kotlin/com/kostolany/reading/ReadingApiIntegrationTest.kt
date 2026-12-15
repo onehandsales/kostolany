@@ -1372,6 +1372,98 @@ class ReadingApiIntegrationTest {
         }
     }
 
+    /** 구매 재조회 실패의 연속 횟수와 장기 미확정 경보는 증거와 종결 상태를 노출하거나 바꾸지 않는다. */
+    @Test
+    fun purchaseVerificationReportsRetryAgeAndAttemptsWithoutLeakingEvidence() {
+        val (subject, actor) = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val proof = UUID.randomUUID().toString()
+        val events = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+        val logger = org.slf4j.LoggerFactory.getLogger("com.kostolany.server.membership.application.PurchaseVerificationTransactions") as ch.qos.logback.classic.Logger
+        events.start()
+        logger.addAppender(events)
+        try {
+            purchaseBody(purchaseCall(subject, purchaseInput(offer, operation)), 201)
+            purchaseBody(submitProof(subject, operation, "google", proof), 202)
+            storeFixture.googleFailure(proof, 503)
+            sql.update("UPDATE app.purchase_operation SET attempts=9 WHERE id=?", operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals(1, sql.queryForObject("SELECT attempts FROM app.purchase_operation WHERE id=?", Int::class.java, operation))
+            assertTrue(events.list.none { it.level == ch.qos.logback.classic.Level.WARN })
+            sql.update("UPDATE app.purchase_operation SET attempts=9,next_attempt_at=clock_timestamp() WHERE id=?", operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals(1, events.list.count { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("consecutiveFailures=10") })
+            sql.update("UPDATE app.purchase_operation SET attempts=0,created_at=clock_timestamp()-interval '61 minutes',next_attempt_at=clock_timestamp() WHERE id=?", operation)
+            assertTrue(purchaseWorker().verifyOnce())
+            assertEquals(1, events.list.count { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("consecutiveFailures=1 ") })
+            assertTrue(events.list.none { it.formattedMessage.contains(proof) })
+            val view = purchaseBody(call(subject, "$purchasePath/$operation"), 200)
+            assertEquals("unknown", view["state"].asText())
+            assertTrue(view["nextPollAfterSeconds"].isInt)
+            assertEquals(0, count("app.verified_transaction", "user_id", actor))
+        } finally {
+            logger.detachAppender(events)
+            events.stop()
+            silencePurchaseWork(actor, offer)
+        }
+    }
+
+    /** 상한 구매 의도가 후보 창을 독점하지 않고 원문과 현재 결과를 보존한 채 다른 계정을 진행시킨다. */
+    @Test
+    fun purchaseVerificationParksExhaustedVersionsWithoutStarvingOtherAccounts() {
+        val blocked = member()
+        val ready = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val blockedOperation = UUID.randomUUID()
+        val readyOperation = UUID.randomUUID()
+        val token = UUID.randomUUID().toString()
+        try {
+            purchaseBody(purchaseCall(blocked.first, purchaseInput(offer, blockedOperation)), 201)
+            purchaseBody(submitProof(blocked.first, blockedOperation, "google", UUID.randomUUID().toString()), 202)
+            // 복제 암호문은 해독 성공의 fixture가 아니며 상한 작업이 외부 검증 전에 멈추는지만 확인한다.
+            sql.update(
+                """
+                INSERT INTO app.purchase_operation(id,user_id,offer_id,request_fingerprint,expected_entitlement_version,
+                  state,displayed_currency,displayed_amount,display_locale,storefront,proof_digest,proof_ciphertext,version,next_attempt_at)
+                SELECT gen_random_uuid(),user_id,offer_id,request_fingerprint,expected_entitlement_version,
+                  state,displayed_currency,displayed_amount,display_locale,storefront,proof_digest,proof_ciphertext,9007199254740991,
+                  clock_timestamp()-interval '1 minute' FROM app.purchase_operation CROSS JOIN generate_series(1,23) WHERE id=?
+                """.trimIndent(),
+                blockedOperation,
+            )
+            sql.update("UPDATE app.purchase_operation SET version=9007199254740991,next_attempt_at=clock_timestamp()-interval '1 minute' WHERE user_id=?", blocked.second)
+            val prepared = purchaseBody(purchaseCall(ready.first, purchaseInput(offer, readyOperation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            purchaseBody(submitProof(ready.first, readyOperation, "google", token), 202)
+            storeFixture.google(token, buyer, "synthetic.$offer", "GPA.${UUID.randomUUID()}", Instant.now(), acknowledged = true)
+            val before = storeFixture.requests.get()
+            assertFalse(purchaseWorker().verifyOnce())
+            assertEquals(before, storeFixture.requests.get())
+            assertTrue(purchaseWorker().verifyOnce(), "Exhausted purchase versions must not starve the next account")
+            assertEquals(
+                24,
+                sql.queryForObject(
+                    """
+                    SELECT count(*) FROM app.purchase_operation WHERE user_id=? AND state='verifying' AND version=9007199254740991
+                      AND next_attempt_at IS NULL AND lease_token IS NULL AND lease_until IS NULL AND proof_ciphertext IS NOT NULL
+                      AND last_error_code='VERSION_EXHAUSTED'
+                    """.trimIndent(),
+                    Int::class.java,
+                    blocked.second,
+                ),
+            )
+            assertEquals(0, count("app.verified_transaction", "user_id", blocked.second))
+            assertEquals(1, sql.queryForObject("SELECT entitlement_version FROM app.membership_account WHERE user_id=?", Int::class.java, blocked.second))
+            assertEquals("verifying", purchaseBody(call(blocked.first, "$purchasePath/$blockedOperation"), 200)["state"].asText())
+            assertEquals("confirmed", purchaseBody(call(ready.first, "$purchasePath/$readyOperation"), 200)["state"].asText())
+            assertEquals(1, count("app.verified_transaction", "user_id", ready.second))
+        } finally {
+            silencePurchaseWork(blocked.second, offer)
+            silencePurchaseWork(ready.second, offer)
+        }
+    }
+
     /** Apple의 검증된 원래 주문을 같은 서명 재제출 및 별도 의도에도 한 번만 확정한다. */
     @Test
     fun purchaseVerificationRecoversAppleOrderAndHistoricalResult() {
@@ -1438,6 +1530,47 @@ class ReadingApiIntegrationTest {
             assertEquals(before, storeFixture.requests.get())
         } finally {
             silencePurchaseWork(owner.second, offer)
+        }
+    }
+
+    /** 확인 통지의 불명·경과 기한과 공급자 실패를 경보하되 원래 제공 결과를 되돌리지 않는다. */
+    @Test
+    fun purchaseAcknowledgementReportsUnknownDeadlineAndProviderFailure() {
+        val (subject, actor) = member()
+        val offer = offerFixture("google", "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val proof = UUID.randomUUID().toString()
+        val order = "GPA.${UUID.randomUUID()}"
+        val now = Instant.now()
+        val events = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+        val logger = org.slf4j.LoggerFactory.getLogger("com.kostolany.server.membership") as ch.qos.logback.classic.Logger
+        events.start()
+        logger.addAppender(events)
+        try {
+            val prepared = purchaseBody(purchaseCall(subject, purchaseInput(offer, operation)), 201)
+            val buyer = prepared["binding"]["obfuscatedAccountId"].asText()
+            storeFixture.google(proof, buyer, "synthetic.$offer", order, now)
+            purchaseBody(submitProof(subject, operation, "google", proof), 202)
+            assertTrue(purchaseWorker().verifyOnce())
+            sql.update("UPDATE app.subscription SET ack_due_at=NULL WHERE user_id=?", actor)
+            storeFixture.googleFailure(proof, 503)
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertTrue(events.list.any { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("ACK_DEADLINE_UNKNOWN") })
+            assertTrue(events.list.any { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("code=PROVIDER_UNAVAILABLE") })
+            assertEquals("unknown", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=?", String::class.java, actor))
+            assertEquals(0, storeFixture.acknowledgements(proof))
+            storeFixture.google(proof, buyer, "synthetic.$offer", order, now, acknowledged = true)
+            sql.update("UPDATE app.subscription SET ack_due_at=clock_timestamp()-interval '1 second',ack_next_at=clock_timestamp() WHERE user_id=?", actor)
+            assertTrue(purchaseWorker().acknowledgeOnce())
+            assertTrue(events.list.any { it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains("ACK_DEADLINE_ELAPSED") })
+            assertEquals("acknowledged", sql.queryForObject("SELECT ack_state FROM app.subscription WHERE user_id=?", String::class.java, actor))
+            assertEquals(0, storeFixture.acknowledgements(proof))
+            assertEquals("confirmed", purchaseBody(call(subject, "$purchasePath/$operation"), 200)["state"].asText())
+            assertTrue(events.list.none { it.formattedMessage.contains(proof) || it.formattedMessage.contains(buyer) })
+        } finally {
+            logger.detachAppender(events)
+            events.stop()
+            silencePurchaseWork(actor, offer)
         }
     }
 
@@ -8390,6 +8523,12 @@ class ReadingApiIntegrationTest {
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
         assertEquals(115, mappings.size)
         assertEquals(115, mappings.toSet().size)
+        val specification = mapper.readTree(java.nio.file.Path.of(System.getProperty("project.root")).parent.resolve("AGENT/DESIGN/DB_API_INTEGRATION/openapi/openapi.json").toFile())
+        val methods = setOf("get", "post", "put", "delete", "patch", "head", "options")
+        val contracted = specification["paths"].properties().asSequence().flatMap { (path, item) ->
+            item.fieldNames().asSequence().filter { it in methods }.map { it.uppercase(java.util.Locale.ROOT) to path }
+        }.toSet()
+        assertEquals(contracted, mappings.toSet(), "Every contract method and path must be registered exactly")
         assertTrue("POST" to measurementPath in mappings)
         assertTrue(mappings.containsAll(listOf("GET" to monthlyStatsPath, "GET" to lifetimeStatsPath)))
         assertTrue(mappings.containsAll(listOf("GET" to digestPath, "GET" to "$digestPath/{issueId}")))

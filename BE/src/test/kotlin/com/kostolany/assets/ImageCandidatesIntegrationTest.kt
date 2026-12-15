@@ -1815,6 +1815,96 @@ class ImageCandidatesIntegrationTest {
         Files.writeString(output, plan)
     }
 
+    /** 준비나 자산 버전 상한의 후보 창 뒤에서도 다른 계정의 로컬 사진을 처리한다. */
+    @Test
+    fun localPhotoExhaustedCandidatesDoNotStarveOtherAccounts() {
+        val photo = syntheticPhoto("png")
+        val blocked = (0 until 16).map { index ->
+            val (subject, _) = member()
+            val id = preparePhoto(subject, photo)
+            stage(id, photo)
+            success(assetCall(subject, "$id/confirmation", confirmation(photo).toString()), 202)
+            if (index % 2 == 0) {
+                sql.update("UPDATE app.asset_preparation SET version=9007199254740991 WHERE id=?", id)
+            } else {
+                sql.update("UPDATE app.asset SET version=9007199254740991 WHERE id=(SELECT asset_id FROM app.asset_preparation WHERE id=?)", id)
+            }
+            sql.update("UPDATE app.asset_preparation SET next_attempt_at=clock_timestamp()-interval '1 minute' WHERE id=?", id)
+            id
+        }
+        val (subject, _) = member()
+        val ready = preparePhoto(subject, photo)
+        stage(ready, photo)
+        success(assetCall(subject, "$ready/confirmation", confirmation(photo).toString()), 202)
+        assertTrue(worker().runOnce())
+        assertEquals("ready", success(assetCall(subject, ready.toString()), 200)["state"].asText())
+        assertEquals(1, objectCalls.count { it.first == "POST" })
+        for (id in blocked) {
+            assertEquals(true, sql.queryForObject("SELECT state='verifying' AND protection_state='active' AND attempts=0 AND lease_token IS NULL FROM app.asset_preparation WHERE id=?", Boolean::class.java, id))
+            assertEquals("preparing", sql.queryForObject("SELECT state FROM app.asset WHERE id=(SELECT asset_id FROM app.asset_preparation WHERE id=?)", String::class.java, id))
+        }
+    }
+
+    /** 외부 사진에서도 버전 상한 후보는 선택 기록과 보호를 보존하고 다음 계정의 처리를 막지 않는다. */
+    @Test
+    fun unsplashExhaustedCandidatesDoNotStarveOtherAccounts() {
+        val blocked = (0 until 16).map { index ->
+            val (subject, _) = member()
+            val (_, accepted) = chooseUnsplash(subject, "overflow-$index")
+            val id = UUID.fromString(accepted["preparationId"].asText())
+            if (index % 2 == 0) {
+                sql.update("UPDATE app.asset_preparation SET version=9007199254740991 WHERE id=?", id)
+            } else {
+                sql.update("UPDATE app.asset SET version=9007199254740991 WHERE id=?", UUID.fromString(accepted["assetId"].asText()))
+            }
+            sql.update("UPDATE app.asset_preparation SET next_attempt_at=clock_timestamp()-interval '1 minute' WHERE id=?", id)
+            id
+        }
+        val (subject, _) = member()
+        val (_, accepted) = chooseUnsplash(subject, "after-overflow")
+        val id = accepted["preparationId"].asText()
+        reply.set { exchange -> respond(exchange, 200, photo("after-overflow").toString()) }
+        val before = requests.size
+        assertTrue(app.getBean(UnsplashPreparationWorker::class.java).runOnce())
+        assertEquals("ready", success(assetCall(subject, id), 200)["state"].asText())
+        assertEquals(listOf("/photos/after-overflow"), requests.drop(before))
+        for (blockedId in blocked) {
+            assertEquals(true, sql.queryForObject("SELECT state='verifying' AND protection_state='active' AND attempts=0 AND lease_token IS NULL AND provider_event_state='pending' FROM app.asset_preparation WHERE id=?", Boolean::class.java, blockedId))
+        }
+    }
+
+    /** 로컬 사진의 임대 커밋 실패도 거래를 끝낸 뒤 다음 후보를 처리하고 실패 원본은 복구한다. */
+    @Test
+    fun localPhotoClaimFailureDoesNotBlockOtherPreparations() {
+        val (subject, _) = member()
+        val photo = syntheticPhoto("png")
+        val blocked = preparePhoto(subject, photo)
+        stage(blocked, photo)
+        val ready = preparePhoto(subject, photo)
+        stage(ready, photo)
+        for (id in listOf(blocked, ready)) success(assetCall(subject, "$id/confirmation", confirmation(photo).toString()), 202)
+        sql.update("UPDATE app.asset_preparation SET next_attempt_at=clock_timestamp()-interval '1 minute' WHERE id=?", blocked)
+        admin(
+            """
+            CREATE FUNCTION foundation_fixture.fail_local_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='23514'; END $$;
+            CREATE CONSTRAINT TRIGGER fail_local_claim AFTER UPDATE ON app.asset_preparation
+              DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.id='$blocked' AND NEW.lease_token IS NOT NULL)
+              EXECUTE FUNCTION foundation_fixture.fail_local_claim();
+            """.trimIndent(),
+        )
+        try {
+            assertTrue(worker().runOnce())
+            assertEquals("ready", success(assetCall(subject, ready.toString()), 200)["state"].asText())
+            assertEquals(true, sql.queryForObject("SELECT state='verifying' AND attempts=0 AND lease_token IS NULL FROM app.asset_preparation WHERE id=?", Boolean::class.java, blocked))
+            assertEquals(1, objectCalls.count { it.first == "POST" })
+        } finally {
+            admin("DROP TRIGGER fail_local_claim ON app.asset_preparation; DROP FUNCTION foundation_fixture.fail_local_claim()")
+        }
+        assertTrue(worker().runOnce())
+        assertEquals("ready", success(assetCall(subject, blocked.toString()), 200)["state"].asText())
+    }
+
     /** 인증과 명령 키 충돌 범위를 실제 확인·조회 경로에서 검사한다. */
     @Test
     fun confirmsOnlyOwnedLocalPreparations() {
@@ -2069,6 +2159,82 @@ class ImageCandidatesIntegrationTest {
         assertEquals(1, preparationCount(actor))
         assertEquals(2L, sql.queryForObject("SELECT version FROM app.asset_preparation WHERE id=?", Long::class.javaObjectType, id))
         assertTrue(objectCalls.isEmpty())
+    }
+
+    /** 로컬 사진의 다섯 번째 실패와 소실 작업 회수는 원본을 보존하고 안전한 경보를 남긴다. */
+    @Test
+    fun localPhotoRetryExhaustionEmitsSafeAlert() {
+        assertPhotoRetryExhaustionAlert(unsplash = false)
+    }
+
+    /** 외부 사진의 재시도 소진도 선택 기록을 보존하고 추가 전송 없이 경보한다. */
+    @Test
+    fun unsplashPhotoRetryExhaustionEmitsSafeAlert() {
+        assertPhotoRetryExhaustionAlert(unsplash = true)
+    }
+
+    /** 실제 공급자 대역 호출과 별도 DB 조회로 시도 예산·경보·보호 보존을 함께 검사한다. */
+    private fun assertPhotoRetryExhaustionAlert(unsplash: Boolean) {
+        val events = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>()
+        val logger = org.slf4j.LoggerFactory.getLogger("com.kostolany.server.assets") as ch.qos.logback.classic.Logger
+        events.start()
+        logger.addAppender(events)
+        /** 원래 공급자 경계의 제품 worker를 그대로 실행한다. */
+        val run = { if (unsplash) app.getBean(UnsplashPreparationWorker::class.java).runOnce() else worker().runOnce() }
+
+        /** 실제 대역이 수신한 요청 수만 합산한다. */
+        val calls = { if (unsplash) requests.size else objectCalls.size }
+
+        /** 정상 선택 또는 확인 API로 독립된 준비를 접수한다. */
+        val prepare = {
+            val (subject, _) = member()
+            if (unsplash) {
+                val (_, result) = chooseUnsplash(subject, "retry-budget-${UUID.randomUUID()}")
+                UUID.fromString(result["preparationId"].asText())
+            } else {
+                val bytes = syntheticPhoto("png")
+                preparePhoto(subject, bytes).also { success(assetCall(subject, "$it/confirmation", confirmation(bytes).toString()), 202) }
+            }
+        }
+        try {
+            val id = prepare()
+            val protection = sql.queryForMap("SELECT deadline_at,protection_expires_at,protection_state,provider_event_state FROM app.asset_preparation WHERE id=?", id)
+            if (unsplash) reply.set { respond(it, 503, "{}") }
+            val before = calls()
+            repeat(5) { index ->
+                makeDue(id)
+                assertTrue(run())
+                assertEquals(
+                    if (index == 4) 1 else 0,
+                    events.list.count {
+                        it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains(id.toString()) && it.formattedMessage.contains("PREPARATION_STALLED")
+                    },
+                )
+            }
+            assertEquals(5, calls() - before)
+            assertFalse(run())
+            assertEquals(5, calls() - before)
+            assertEquals(protection, sql.queryForMap("SELECT deadline_at,protection_expires_at,protection_state,provider_event_state FROM app.asset_preparation WHERE id=?", id))
+            assertEquals(true, sql.queryForObject("SELECT state='verifying' AND attempts=5 AND next_attempt_at IS NULL AND lease_token IS NULL AND error_code='PREPARATION_STALLED' FROM app.asset_preparation WHERE id=?", Boolean::class.java, id))
+
+            val lost = prepare()
+            sql.update("UPDATE app.asset_preparation SET attempts=5,lease_token=?,lease_until=clock_timestamp()-interval '1 second',next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=?", UUID.randomUUID(), lost)
+            val beforeRecovery = calls()
+            assertFalse(run())
+            assertEquals(beforeRecovery, calls())
+            assertEquals(true, sql.queryForObject("SELECT state='verifying' AND protection_state='active' AND attempts=5 AND next_attempt_at IS NULL AND lease_token IS NULL AND error_code='PREPARATION_STALLED' FROM app.asset_preparation WHERE id=?", Boolean::class.java, lost))
+            assertEquals(
+                1,
+                events.list.count {
+                    it.level == ch.qos.logback.classic.Level.WARN && it.formattedMessage.contains(lost.toString()) && it.formattedMessage.contains("PREPARATION_STALLED")
+                },
+            )
+            assertTrue(events.list.none { it.formattedMessage.contains(storageKey) || it.formattedMessage.contains("private-staging") || it.formattedMessage.contains("images.unsplash.com") })
+            println("Photo retry budget origin=${if (unsplash) "unsplash" else "local"} providerCalls=5 recoveryCalls=0 alerts=2")
+        } finally {
+            logger.detachAppender(events)
+            events.stop()
+        }
     }
 
     /** 기한과 자동 재시도 소진이 재전송으로 연장되지 않는지 확인한다. */

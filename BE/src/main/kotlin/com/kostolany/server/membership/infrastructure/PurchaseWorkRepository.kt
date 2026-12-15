@@ -31,6 +31,8 @@ internal class PurchaseWork(
     val lease: UUID?,
     val subscription: UUID?,
     val scheduledAt: Instant?,
+    val createdAt: Instant,
+    val lastError: String?,
 )
 
 /** 외부 조회 중에는 잠금을 놓고 같은 세대와 토큰에서만 결과를 반영한다. */
@@ -55,6 +57,7 @@ internal class AcknowledgementWork(
     val product: String,
     val attempts: Int,
     val due: Instant,
+    val deadline: Instant?,
 )
 
 /** 구매 의도와 계정의 처리 세대를 기존 작업 열로 관리한다. */
@@ -79,7 +82,7 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
             PurchaseWork(
                 key, r.uuid("offer_id")!!, r.scope(), r.plan(), r.getString("state"), r.getLong("version"),
                 r.getBytes("proof_digest"), r.getBytes("proof_ciphertext"), r.getInt("attempts"), r.instant("next_attempt_at"), r.uuid("lease_token"),
-                r.uuid("subscription_id"), r.instant("effective_at"),
+                r.uuid("subscription_id"), r.instant("effective_at"), checkNotNull(r.instant("created_at")), r.getString("last_error_code"),
             )
         },
         key.actor,
@@ -133,6 +136,19 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
         settings.googleAppIdentifier,
     )
 
+    /** 버전 상한의 의도는 원문과 공개 상태를 보존하고 후보 창 밖에서 운영 확인을 기다린다. */
+    fun parkVersionExhausted(work: PurchaseWork, now: Instant) {
+        check(
+            jdbc.update(
+                "UPDATE app.purchase_operation SET next_attempt_at=NULL,lease_token=NULL,lease_until=NULL,last_error_code='VERSION_EXHAUSTED',updated_at=? WHERE id=? AND user_id=? AND version=?",
+                now.sql(),
+                work.key.id,
+                work.key.actor,
+                MAX_MEMBERSHIP_VERSION,
+            ) == 1,
+        )
+    }
+
     /** 공급자 호출 전에 기존 계정 세대와 작업 임대를 영속적으로 확보한다. */
     fun claim(key: PurchaseWorkKey, account: VerificationAccount, now: Instant): VerificationLease = VerificationLease(UUID.randomUUID(), account.generation, now.plusSeconds(60)).also { lease ->
         check(
@@ -173,6 +189,7 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
         due: Instant?,
         now: Instant,
         scheduledAt: Instant? = work.scheduledAt,
+        attempts: Int? = null,
     ) {
         val changed = work.state != state || (work.due == null) != (due == null) ||
             (state == "scheduled" && (work.subscription != subscription || work.scheduledAt != scheduledAt))
@@ -181,11 +198,11 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
             jdbc.update(
                 """
             UPDATE app.purchase_operation SET state=?,version=?,subscription_id=?,result_transaction_id=?,confirmed_at=?,rejection_code=?,
-                last_error_code=?,next_attempt_at=?,lease_token=NULL,lease_until=NULL,
+                last_error_code=?,next_attempt_at=?,attempts=coalesce(?,attempts),lease_token=NULL,lease_until=NULL,
                 proof_ciphertext=CASE WHEN ? IN ('confirmed','rejected') THEN NULL ELSE proof_ciphertext END,updated_at=?
             WHERE id=? AND user_id=?
                 """.trimIndent(),
-                state, version, subscription, transaction?.id, transaction?.confirmed?.sql(), rejection, diagnostic, due?.sql(), state, now.sql(), work.key.id, work.key.actor,
+                state, version, subscription, transaction?.id, transaction?.confirmed?.sql(), rejection, diagnostic, due?.sql(), attempts, state, now.sql(), work.key.id, work.key.actor,
             ) == 1,
         )
     }
@@ -234,7 +251,7 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
     /** 외부 확인 요청에 필요한 토큰은 기존 확정 거래가 있는 활성 구독에서만 읽는다. */
     fun acknowledgement(key: PurchaseWorkKey): AcknowledgementWork? = jdbc.query(
         """
-        SELECT s.provider,s.environment,s.app_identifier,s.provider_key_ciphertext,s.ack_attempts,s.ack_next_at,o.product_id
+        SELECT s.provider,s.environment,s.app_identifier,s.provider_key_ciphertext,s.ack_attempts,s.ack_next_at,s.ack_due_at,o.product_id
         FROM app.subscription s
         JOIN LATERAL (
             SELECT current_offer.product_id FROM app.subscription_item i
@@ -250,7 +267,7 @@ internal class PurchaseWorkRepository(private val jdbc: JdbcTemplate, private va
             OR EXISTS (SELECT 1 FROM app.provider_event e WHERE e.user_id=s.user_id AND e.subscription_id=s.id AND e.state='applied'))
         FOR NO KEY UPDATE OF s
         """.trimIndent(),
-        { r, _ -> AcknowledgementWork(key, r.scope(), r.getBytes("provider_key_ciphertext"), r.getString("product_id"), r.getInt("ack_attempts"), r.instant("ack_next_at")!!) },
+        { r, _ -> AcknowledgementWork(key, r.scope(), r.getBytes("provider_key_ciphertext"), r.getString("product_id"), r.getInt("ack_attempts"), r.instant("ack_next_at")!!, r.instant("ack_due_at")) },
         key.id,
         key.actor,
     ).singleOrNull()

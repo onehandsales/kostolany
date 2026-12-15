@@ -169,3 +169,6 @@ try {
   rejected++;
 }
 console.log('Discovery HTTP samples=' + samples.length + ' operations=' + observed.size + ' rejected=' + rejected + ' searchKinds=' + searchObserved.size);
+
+// 실제 정상 응답을 통과한 경로를 계약 식별자로 연결한다.
+console.log(JSON.stringify({operationIds:[...observed.keys()].map(endpoint => document.paths[endpoint].get['x-api-id']).sort(),samples:samples.length,counterexamples:rejected,result:'passed'}));

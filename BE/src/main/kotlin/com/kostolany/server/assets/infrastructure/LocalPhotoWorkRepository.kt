@@ -43,6 +43,8 @@ internal class LocalPhotoWorkRepository(private val jdbc: JdbcTemplate) {
         """
         SELECT actor_id,id FROM app.asset_preparation
         WHERE state='verifying' AND next_attempt_at<=statement_timestamp()
+          AND version<9007199254740991
+          AND EXISTS (SELECT 1 FROM app.asset a WHERE a.id=asset_id AND a.version<9007199254740991)
           AND confirmation_operation_id IS NOT NULL AND (lease_until IS NULL OR lease_until<=statement_timestamp())
         ORDER BY next_attempt_at,id LIMIT 16
         """.trimIndent(),

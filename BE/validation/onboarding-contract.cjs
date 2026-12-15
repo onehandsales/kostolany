@@ -57,4 +57,4 @@ for (const [name,value] of bad) {
   try {validate({$ref:'#/components/schemas/'+name},value,'counterexample');} catch (_) {rejected++;}
 }
 if(rejected!==bad.length) throw new Error('Contract counterexamples accepted');
-console.log(JSON.stringify({operations:observed.size,samples:samples.length,counterexamples:rejected,result:'passed',scope:'synthetic actual HTTP schema only'}));
+console.log(JSON.stringify({operations:observed.size,operationIds:[...observed].sort(),samples:samples.length,counterexamples:rejected,result:'passed',scope:'synthetic actual HTTP schema only'}));

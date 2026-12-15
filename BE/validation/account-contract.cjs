@@ -41,4 +41,4 @@ validate(document.components.schemas.ACC004Request.properties.name, '가'.rep
 rejected = false;
 try { validate(document.components.schemas.ACC004Request.properties.name, '가'.repeat(51), 'length counterexample'); } catch (_) { rejected = true; }
 if (!rejected) throw new Error('Normalized length overflow was accepted');
-console.log(JSON.stringify({operations:observed.size,samples:samples.length,counterexamples:2,result:'passed',scope:'actual synthetic Spring HTTP request/response schema; no provider/device execution'}));
+console.log(JSON.stringify({operations:observed.size,operationIds:[...observed].sort(),samples:samples.length,counterexamples:2,result:'passed',scope:'actual synthetic Spring HTTP request/response schema; no provider/device execution'}));

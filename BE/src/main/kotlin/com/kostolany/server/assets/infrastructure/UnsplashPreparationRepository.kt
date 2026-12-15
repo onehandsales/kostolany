@@ -34,11 +34,15 @@ internal class UnsplashPreparationRepository(private val jdbc: JdbcTemplate, pri
         SELECT actor_id,id FROM (
           (SELECT actor_id,id,next_attempt_at AS due_at FROM app.asset_preparation
            WHERE state='verifying' AND provider_event_state<>'not_required'
+             AND version<9007199254740991
+             AND EXISTS (SELECT 1 FROM app.asset a WHERE a.id=asset_id AND a.version<9007199254740991)
              AND next_attempt_at<=statement_timestamp() AND (lease_until IS NULL OR lease_until<=statement_timestamp())
            ORDER BY next_attempt_at,id LIMIT 16)
           UNION ALL
           (SELECT actor_id,id,deadline_at AS due_at FROM app.asset_preparation
            WHERE state='verifying' AND provider_event_state<>'not_required'
+             AND version<9007199254740991
+             AND EXISTS (SELECT 1 FROM app.asset a WHERE a.id=asset_id AND a.version<9007199254740991)
              AND next_attempt_at IS NULL AND deadline_at<=statement_timestamp()
            ORDER BY deadline_at,id LIMIT 16)
         ) candidates ORDER BY due_at,id LIMIT 16
@@ -50,6 +54,8 @@ internal class UnsplashPreparationRepository(private val jdbc: JdbcTemplate, pri
     fun expired(): List<UnsplashWorkKey> = jdbc.query(
         """
         SELECT actor_id,id FROM app.asset_preparation WHERE state='verifying'
+          AND version<9007199254740991
+          AND EXISTS (SELECT 1 FROM app.asset a WHERE a.id=asset_id AND a.version<9007199254740991)
           AND provider_event_state<>'not_required' AND deadline_at<=statement_timestamp()
         ORDER BY deadline_at,id LIMIT 16
         """.trimIndent(),
