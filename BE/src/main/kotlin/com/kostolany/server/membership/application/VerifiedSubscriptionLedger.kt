@@ -44,6 +44,14 @@ internal class VerifiedSubscriptionLedger(
         return mapped
     }
 
+    /** 과거 여러 주문의 상품은 한 번에 조회하되 현재 항목의 중복 제한과 구별한다. */
+    fun mapHistory(scope: StoreScope, items: List<VerifiedStoreItem>): List<Pair<VerifiedStoreItem, LedgerOffer>> {
+        if (items.isEmpty()) return emptyList()
+        if (items.any { it.scheduled || it.order == null || it.end == null }) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        val mappings = ledger.offers(scope, items.map { it.plan.product }.toSet())
+        return items.map { it to mapping(it, null, mappings) }
+    }
+
     /** 현재 관측의 구독·거래·전체 항목을 한 거래에서 반영하고 변화 여부를 돌려준다. */
     fun persist(
         actor: UUID,
@@ -66,7 +74,10 @@ internal class VerifiedSubscriptionLedger(
             }
         }
         val changed = existing == null || !MessageDigest.isEqual(existing.digest, snapshot)
-        if (existing != null) ledger.observeSubscription(id, actor, observed, snapshot, if (changed) increment(existing.version) else existing.version, now)
+        if (existing != null) {
+            val refreshAt = if (observed.state in setOf("active", "grace", "unknown")) nextRefresh(now, observed.items) else null
+            ledger.observeSubscription(id, actor, observed, snapshot, if (changed) increment(existing.version) else existing.version, now, refreshAt)
+        }
 
         val proofs = mapped.mapNotNull { (item, offer) ->
             val order = item.order

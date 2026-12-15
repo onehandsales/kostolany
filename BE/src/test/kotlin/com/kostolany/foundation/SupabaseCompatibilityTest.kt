@@ -45,9 +45,9 @@ class SupabaseCompatibilityTest {
         )
         val url = "jdbc:postgresql://127.0.0.1:55432/postgres"
         val migration = DatabaseMigration.configured(url, "foundation_migration", migrationPassword, true)
-        assertEquals(4, migration.migrate().migrationsExecuted)
+        assertEquals(5, migration.migrate().migrationsExecuted)
         assertEquals(0, migration.migrate().migrationsExecuted)
-        assertEquals("73|831", database.sql("SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='app'),(SELECT count(*) FROM information_schema.columns WHERE table_schema='app')"))
+        assertEquals("74|854", database.sql("SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='app'),(SELECT count(*) FROM information_schema.columns WHERE table_schema='app')"))
         database.sql(
             """
             GRANT USAGE ON SCHEMA app TO foundation_runtime;
@@ -102,7 +102,7 @@ class SupabaseCompatibilityTest {
         assertEquals(managedBefore, database.sql("SELECT nspname,pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname IN ('auth','storage') ORDER BY nspname"))
         assertEquals(managedTablesBefore, database.sql("SELECT n.nspname,c.relname,pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE (n.nspname,c.relname) IN (('auth','users'),('storage','objects')) ORDER BY n.nspname"))
         assertEquals("0|0", database.sql("SELECT (SELECT count(*) FROM auth.users),(SELECT count(*) FROM storage.objects)"))
-        println("Local Supabase migration=4/replay=0, tables=73/columns=831, runtime grants/denials, Auth FK, Spring commit/rollback verified; managed user fixture removed")
+        println("Local Supabase migration=5/replay=0, tables=74/columns=854, runtime grants/denials, Auth FK, Spring commit/rollback verified; managed user fixture removed")
     }
 }
 

@@ -5,6 +5,10 @@ import com.apple.itunes.storekit.model.JWSTransactionDecodedPayload
 import com.apple.itunes.storekit.verification.SignedDataVerifier
 import com.apple.itunes.storekit.verification.VerificationException
 import com.apple.itunes.storekit.verification.VerificationStatus
+import com.fasterxml.jackson.databind.JsonNode
+import com.kostolany.server.membership.application.AppleHistoricalTransaction
+import com.kostolany.server.membership.application.AppleNotificationPage
+import com.kostolany.server.membership.application.AppleTransactionPage
 import com.kostolany.server.membership.application.ProviderSignal
 import com.kostolany.server.membership.application.ReconciliationIdentity
 import com.kostolany.server.membership.application.StoreEvidence
@@ -57,6 +61,69 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
 
     /** 이미 검증한 구독 계열은 저장된 원래 키로 재동기화한다. */
     override fun verifyKnown(scope: StoreScope, key: String): VerifiedStorePurchase = latest(scope, key, null)
+
+    /** 고정 조회 구간을 모든 페이지에 유지하고 서명 검증을 통과한 통지만 반환한다. */
+    fun notificationHistory(scope: StoreScope, start: Instant, end: Instant, cursor: String?): AppleNotificationPage {
+        if (!start.isBefore(end) || end.isAfter(clock.instant()) ||
+            start.isBefore(clock.instant().minusSeconds((if (scope.environment == "production") 180L else 30L) * 86400))
+        ) {
+            throw StoreVerificationFailure("HISTORY_WINDOW_UNAVAILABLE")
+        }
+        val query = cursor?.let { "?paginationToken=${storeSegment(historyCursor(it))}" }.orEmpty()
+        val body = "{\"startDate\":${start.toEpochMilli()},\"endDate\":${end.toEpochMilli()}}"
+        val page = historyRequest(scope, "/inApps/v1/notifications/history$query", body)
+        val more = historyMore(page)
+        val rawNext = page.path("paginationToken").takeUnless { it.isMissingNode || it.isNull }
+        if (rawNext != null && !rawNext.isTextual) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        val next = rawNext?.textValue()?.let(::historyCursor)
+        if (more && (next == null || next == cursor)) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        val entries = page.path("notificationHistory")
+        if (!entries.isArray || entries.size() > 20 || (more && entries.isEmpty)) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        val signals = entries.map {
+            val signed = it.path("signedPayload").textValue()?.takeIf { value -> value.length in 1..256 * 1024 }
+                ?: throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+            notification(scope, signed)
+        }
+        return AppleNotificationPage(signals, next, more)
+    }
+
+    /** Apple의 고객 이력에서 해당 구독 계열의 서명 거래만 추려 현재 상태와 분리한다. */
+    fun transactionHistory(scope: StoreScope, key: String, cursor: String?): AppleTransactionPage {
+        val query = "?productType=AUTO_RENEWABLE&inAppOwnershipType=PURCHASED&sort=ASCENDING" +
+            cursor?.let { "&revision=${storeSegment(historyCursor(it))}" }.orEmpty()
+        val page = historyRequest(scope, "/inApps/v2/history/${storeSegment(storeIdentifier(key))}$query")
+        if (page.path("bundleId").textValue() != scope.app || !page.path("environment").asText().equals(scope.environment, true) ||
+            (scope.environment == "production" && (!page.path("appAppleId").isIntegralNumber || !page.path("appAppleId").canConvertToLong() || page.path("appAppleId").longValue() != config.appleAppId))
+        ) {
+            throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        }
+        val more = historyMore(page)
+        val next = historyCursor(page.path("revision").textValue())
+        val entries = page.path("signedTransactions")
+        if (!entries.isArray || entries.size() > 20 || (more && (next == cursor || entries.isEmpty))) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+        val items = entries.map { transaction(scope, it.textValue(), submitted = false) }
+            .filter { it.originalTransactionId == key }
+            .map { AppleHistoricalTransaction(it.originalTransactionId, it.appAccountToken?.toString(), item(it), Instant.ofEpochMilli(it.signedDate)) }
+        return AppleTransactionPage(items, next, more)
+    }
+
+    /** 자동 재시도 없이 제한된 JSON 페이지를 조회하고 안전한 장애 분류만 전달한다. */
+    private fun historyRequest(scope: StoreScope, path: String, body: String? = null): JsonNode = try {
+        http.json(origin(scope), path, bearer(scope), jsonBody = body, maxBytes = 6 * 1024 * 1024)
+    } catch (failure: StoreHttpFailure) {
+        throw StoreVerificationFailure(if (failure.status == 400) "HISTORY_CURSOR_INVALID" else "PROVIDER_UNAVAILABLE", retryAt = failure.retryAt)
+    }
+
+    /** 페이지 종료는 실제 boolean 필드로만 판정한다. */
+    private fun historyMore(page: JsonNode): Boolean = page.path("hasMore").takeIf { it.isBoolean }?.booleanValue()
+        ?: throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+
+    /** 불투명 페이지 식별자는 경로가 아닌 제한된 ASCII query 값으로만 사용한다. */
+    private fun historyCursor(value: String?): String = storeIdentifier(value, 4096)
+
+    /** 앱이 지정한 임의 원점 대신 배포 환경의 Apple 호스트 또는 시험용 루프백만 사용한다. */
+    private fun origin(scope: StoreScope): String = config.appleLocalOrigin?.let { localStoreOrigin(it, springEnvironment) }
+        ?: if (scope.environment == "production") "https://api.storekit.apple.com" else "https://api.storekit-sandbox.apple.com"
 
     /** 외부 통지의 Apple 인증과 구독 계열 추출을 같은 공식 검증에서 수행한다. */
     fun notification(scope: StoreScope, signed: String): ProviderSignal {
@@ -113,15 +180,13 @@ internal class ApplePurchaseVerifier(private val config: VerificationProperties,
 
     /** 계열 키·현재 서명·앱 환경을 모두 확인한 최신 구독만 조합한다. */
     private fun latest(scope: StoreScope, key: String, original: JWSTransactionDecodedPayload?): VerifiedStorePurchase {
-        val origin = config.appleLocalOrigin?.let { localStoreOrigin(it, springEnvironment) }
-            ?: if (scope.environment == "production") "https://api.storekit.apple.com" else "https://api.storekit-sandbox.apple.com"
         val result = try {
-            http.json(origin, "/inApps/v1/subscriptions/${storeSegment(key)}", bearer(scope))
+            http.json(origin(scope), "/inApps/v1/subscriptions/${storeSegment(key)}", bearer(scope))
         } catch (failure: StoreHttpFailure) {
             throw StoreVerificationFailure("PROVIDER_UNAVAILABLE", retryAt = failure.retryAt)
         }
         if (result.path("bundleId").textValue() != scope.app || !result.path("environment").asText().equals(scope.environment, true) ||
-            (scope.environment == "production" && (!result.path("appAppleId").isIntegralNumber || result.path("appAppleId").longValue() != config.appleAppId))
+            (scope.environment == "production" && (!result.path("appAppleId").isIntegralNumber || !result.path("appAppleId").canConvertToLong() || result.path("appAppleId").longValue() != config.appleAppId))
         ) {
             throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
         }

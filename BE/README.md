@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**R01 후속 — 2026-12-15.** 승인한 V5 확장으로 멤버십 구독별 주기 재검증과 Apple 통지/거래 이력 복구를 구현했다. [R01 설계·실패 보존·새 검증·운영 잔여](../TODO/BACKEND_MEMBERSHIP_REFRESH_RESULT.md)를 최신 후속으로 사용한다. 최종929개 검사 통과와 제품 API115개 유지를 확인했다. 두 worker는 기본 비활성이며 실제 공급자·운영 적용은 별도다. 아래 전체 검수의 R01 미구현 표기는 수정 전 이력이다.
+
 **서비스7 백엔드·DB 전체 재검수 — 2026-12-15.** [전수 목록·규칙 추적·결함 재현과 수정·이번 실행](../TODO/BACKEND_DB_FULL_REVIEW_RESULT.md#backend-db-full-review-20261215)을 현재 검수 원본으로 사용한다. 아래 기능별 수치는 각 실행 당시의 이력이며, API 등록·격리 검증과 조건부 정책·실제 운영 연결의 완료 여부를 구분한다. 멤버십 주기 재조회·Apple 누락 이력 보충의 구현 누락 R01은 별도 설계/구현 잔여로 추적한다. 사진 준비 소진 경보의 추가 재검토는 같은 결과 문서 K절에 보존한다.
 
 **서비스7 마흔다섯 번째 묶음 — 2026-12-15.** 읽기 관찰 후보의 조건부 접수·중복 복구와 정책 미설정 차단을 기록한다. [STA-003 구현과 격리 검증](../TODO/BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-20261215) · [커밋 전 재검토](../TODO/BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-precommit-20261215)
@@ -227,7 +229,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 ## Migration과 권한
 
-`prepareMigrations`가 기존 통합 원본 SQL을 읽어 **외곽 BEGIN/COMMIT만** 제거하고 `build/generated/migration-resources/db/migration/V1..V4`로 생성한다. 파일 순서는000→010→020→030이다. Flyway가 파일 단위 transaction과 history를 함께 소유한다. 동등성 시험은 나머지 본문·주석이 byte 단위 문자열로 같은지 검사한다.
+`prepareMigrations`가 기존 통합 원본 SQL을 읽어 **외곽 BEGIN/COMMIT만** 제거하고 `build/generated/migration-resources/db/migration/V1..V5`로 생성한다. 파일 순서는000→010→020→030→040이다. 기존 V1~V4 checksum은 보존하고 승인된 R01 확장을 V5로 추가한다. Flyway가 파일 단위 transaction과 history를 함께 소유한다. 동등성 시험은 나머지 본문·주석이 byte 단위 문자열로 같은지 검사한다.
 
 제품 서버의 Flyway 자동 실행은 꺼져 있다. migration은 별도 명령이다.
 
@@ -242,8 +244,8 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 
 - migration owner: `app`과 `app_migrations`를 생성·소유할 권한, 선행 관리 `auth.users`의 USAGE/REFERENCES. Auth·Storage 관리 객체를 생성·변경하는 권한은 요구하지 않는다.
 - runtime: 필요한 app schema USAGE·DML·함수 EXECUTE. 앱/관리 객체 소유·CREATE·고권한 역할을 거절한다. 역할 생성/grant는 일반PG와 전용 로컬Supabase에만 적용했으며 원격 프로젝트에는 적용하지 않았다.
-- DDL은 신규 설치용이다. 기존 `app`이면 실패하며 자동 baseline/repair/clean은 없다. 성공 파일은 남고 실패 파일 transaction은 rollback된다. 미적용 파일의 원인을 고친 뒤 재실행하며 이미 적용한 파일의 checksum은 변경하지 않는다.
-- 최초 실제 환경에 적용한 뒤 원본 SQL을 계속 고쳐 migration 이력을 덮어쓰지 않는다. 이후는 검토한 별도 forward migration이 필요하다. 기존 사용자 데이터 업그레이드는 이번 지원 범위가 아니다.
+- V1~V4는 신규 설치 원본이며 history 없는 기존 `app`이면 실패한다. R01 V5는 유효한 V4 history를 가진 DB의 additive 이행을 격리 검증했다. 자동 baseline/repair/clean은 없다. 성공 파일은 남고 실패 파일 transaction은 rollback된다. 미적용 파일의 원인을 고친 뒤 재실행하며 이미 적용한 파일의 checksum은 변경하지 않는다.
+- 최초 실제 환경에 적용한 뒤 원본 SQL을 계속 고쳐 migration 이력을 덮어쓰지 않는다. 이후는 검토한 별도 forward migration이 필요하다. V4→V5 합성 기존 데이터 이행은 시험했으며 실제 운영 데이터 적용은 별도 승인·부하 검증 대상이다. V5의 `app.apple_history_scan`에는 배포 runtime 역할의 필요한 DML을 별도 권한 절차로 부여하고, worker를 켜기 전에 확인한다. DDL에서 운영 역할명을 추정하거나 새 고권한 역할을 만들지 않는다.
 - 조건부 측정/내부 지원 구조 생성은 기능 활성화가 아니다. 기존 조건부9행·6사안은 유지한다.
 
 ## 계정 API와 다음 기능 묶음

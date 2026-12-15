@@ -2,7 +2,7 @@ package com.kostolany.server.shared.infrastructure
 
 import org.flywaydb.core.Flyway
 
-/** 앱 전용 migration history에서 기존 네 SQL의 신규 설치 순서를 관리한다. */
+/** 앱 전용 이력에서 원본 SQL과 승인된 후속 migration의 적용 순서를 관리한다. */
 object DatabaseMigration {
     /** 명시된 migration 자격만 사용하며 clean·baseline·repair를 자동 수행하지 않는다. */
     fun configured(url: String, username: String, password: String, local: Boolean, locations: Array<String> = arrayOf("classpath:db/migration")): Flyway {

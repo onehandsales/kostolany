@@ -56,10 +56,12 @@ internal class StoreProviderHttp(private val mapper: ObjectMapper, private val c
         .build()
 
     /** 경로는 어댑터의 고정 규약으로 만들고 응답은 크기를 제한한 JSON으로 읽는다. */
-    fun json(origin: String, path: String, bearer: String? = null, form: String? = null, write: Boolean = false): JsonNode {
-        val request = if (form != null || write) {
+    fun json(origin: String, path: String, bearer: String? = null, form: String? = null, write: Boolean = false, jsonBody: String? = null, maxBytes: Int = 1024 * 1024): JsonNode {
+        require(form == null || jsonBody == null)
+        require(maxBytes in 1..6 * 1024 * 1024)
+        val request = if (form != null || jsonBody != null || write) {
             org.apache.hc.client5.http.classic.methods.HttpPost(URI.create(origin + path)).apply {
-                entity = org.apache.hc.core5.http.io.entity.StringEntity(form ?: "{}", if (form == null) org.apache.hc.core5.http.ContentType.APPLICATION_JSON else org.apache.hc.core5.http.ContentType.APPLICATION_FORM_URLENCODED)
+                entity = org.apache.hc.core5.http.io.entity.StringEntity(form ?: jsonBody ?: "{}", if (form == null) org.apache.hc.core5.http.ContentType.APPLICATION_JSON else org.apache.hc.core5.http.ContentType.APPLICATION_FORM_URLENCODED)
             }
         } else {
             org.apache.hc.client5.http.classic.methods.HttpGet(URI.create(origin + path))
@@ -76,8 +78,8 @@ internal class StoreProviderHttp(private val mapper: ObjectMapper, private val c
                 if (write) return@execute mapper.createObjectNode()
                 val entity = response.entity ?: throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
                 if (!entity.contentType.orEmpty().substringBefore(';').trim().equals("application/json", true)) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
-                val bytes = entity.content.use { it.readNBytes(1024 * 1024 + 1) }
-                if (bytes.size > 1024 * 1024) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
+                val bytes = entity.content.use { it.readNBytes(maxBytes + 1) }
+                if (bytes.size > maxBytes) throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
                 mapper.readTree(bytes)?.takeIf { it.isObject } ?: throw StoreVerificationFailure("PROVIDER_RESPONSE_INVALID")
             }
             if (request.isCancelled) throw StoreVerificationFailure("PROVIDER_UNAVAILABLE")

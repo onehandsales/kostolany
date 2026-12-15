@@ -60,7 +60,7 @@ dependencies {
 // 기존 통합 SQL의 외곽 transaction만 제거하고 나머지 내용을 그대로 실행 자원으로 만든다.
 val prepareMigrations by tasks.registering {
     val sourceDirectory = rootDir.resolve("../AGENT/DESIGN/DB_API_INTEGRATION/ddl")
-    val names = listOf("000_prerequisites", "010_confirmed_structure", "020_conditional_measurement", "030_internal_support")
+    val names = listOf("000_prerequisites", "010_confirmed_structure", "020_conditional_measurement", "030_internal_support", "040_membership_refresh")
     val destination = layout.buildDirectory.dir("generated/migration-resources/db/migration")
     inputs.files(names.map { sourceDirectory.resolve("$it.sql") })
     outputs.dir(destination)

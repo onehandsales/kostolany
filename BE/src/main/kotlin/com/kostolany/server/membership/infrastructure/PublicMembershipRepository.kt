@@ -69,9 +69,10 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val set
         """
         SELECT a.entitlement_version,a.last_verified_at,
                a.requested_generation>a.completed_generation OR EXISTS
-                 (SELECT 1 FROM app.subscription s WHERE s.user_id=a.user_id AND $storeScope AND s.normalized_state='pending')
+                 (SELECT 1 FROM app.subscription s WHERE s.user_id=a.user_id AND $storeScope AND (s.normalized_state='pending' OR s.refresh_error_code='REFRESH_IN_PROGRESS'))
                  OR receipts.processing OR reconciliation.processing AS processing,
-               a.last_error_code IS NOT NULL OR receipts.failed OR reconciliation.failed AS failed
+               a.last_error_code IS NOT NULL OR receipts.failed OR reconciliation.failed OR EXISTS
+                 (SELECT 1 FROM app.subscription s WHERE s.user_id=a.user_id AND $storeScope AND s.refresh_first_failed_at IS NOT NULL) AS failed
         FROM app.membership_account a
         CROSS JOIN LATERAL (
             SELECT coalesce(bool_or(p.next_attempt_at IS NOT NULL),false) AS processing,
@@ -90,6 +91,9 @@ class PublicMembershipRepository(private val jdbc: JdbcTemplate, private val set
         """.trimIndent(),
         { r, _ -> MembershipAccountState(r.getLong("entitlement_version"), r.getTimestamp("last_verified_at")?.toInstant(), r.getBoolean("processing"), r.getBoolean("failed")) },
         settings.checked().environment,
+        settings.appleAppIdentifier,
+        settings.googleAppIdentifier,
+        settings.environment,
         settings.appleAppIdentifier,
         settings.googleAppIdentifier,
         settings.environment,

@@ -69,7 +69,7 @@ internal class PurchaseStoreFixture(private val mapper: ObjectMapper) : AutoClos
                         check(jwt.verify(ECDSAVerifier(appleAuth.public as ECPublicKey)))
                         check(jwt.jwtClaimsSet.audience == listOf("appstoreconnect-v1") && jwt.jwtClaimsSet.getStringClaim("bid") == "synthetic.app")
                         val key = exchange.requestURI.path.substringAfterLast('/')
-                        (responses["apple/$key"] ?: error("Missing Apple fixture"))(exchange)
+                        (responses["apple-path/${exchange.requestURI.path}"] ?: responses["apple/$key"] ?: error("Missing Apple fixture"))(exchange)
                     }
                     else -> {
                         check(exchange.requestURI.path.startsWith("/androidpublisher/v3/applications/synthetic.google/"))
@@ -238,6 +238,19 @@ internal class PurchaseStoreFixture(private val mapper: ObjectMapper) : AutoClos
 
     /** 각 토큰의 통지 횟수를 공급자 대역이 관측한 요청으로 계산한다. */
     fun acknowledgements(token: String): Int = posted[token]?.get() ?: 0
+
+    /** 이력·지연·실패를 실제 인증된 HTTP 경로별로 통제한다. */
+    fun appleRoute(path: String, handle: (HttpExchange) -> Unit) {
+        responses["apple-path/$path"] = handle
+    }
+
+    /** 현재 상태 대역도 송신과 DB 잠금 경계를 latch로 관측할 수 있다. */
+    fun googleRoute(token: String, handle: (HttpExchange) -> Unit) {
+        responses["google/$token"] = handle
+    }
+
+    /** 합성 JSON 전송은 서명 검증을 통과한 동일 대역 응답을 사용한다. */
+    fun reply(exchange: HttpExchange, status: Int, value: Any) = respond(exchange, status, value)
 
     /** 제한·장애·조회 불가를 공급자가 정의한 오류 응답으로 합성한다. */
     fun googleFailure(token: String, status: Int, retryAfter: String? = null, reason: String? = null) {

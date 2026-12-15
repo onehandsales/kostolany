@@ -1,5 +1,7 @@
 # 통합 추적표
 
+**서비스7 R01 후속 추적 — 2026-12-15:** REQ-MEM-007/010/011·멤버십 상세 §5 → 기존 MEM-002/004~009 및 공개 자격 → `MembershipRefreshWorker`/`AppleHistoryWorker` → DB-MEM-04 재조회 4열·신규 DB-MEM-10(`apple_history_scan`) → 기존 검증 거래 DB-MEM-03·구독 항목 DB-MEM-08·MEM-07 자격 세대. HTTP 경로 추가는 없다. 신규 040/V5를 포함한 현재 구조는 74테이블·854컬럼이며, 아래 기존 73/831 및 이전 추적표는 당시 원본으로 보존한다. [설계·승인·실제 검증](../../../TODO/BACKEND_MEMBERSHIP_REFRESH_RESULT.md)에 요구/규칙과 실행을 연결한다.
+
 **서비스7 개인 관계 구현 추적 — 2026-12-07:** [COM-003~006→FE/요구/저장/제품/시험](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-implementation)과 [최종 실행](../../../TODO/BACKEND_RELATIONSHIP_RESULT.md#relationship-final-review). COM-004는 mutes/blocks/hiddenStories 전체 읽기이며 변경 API는 이메일·Mute·Block만이다. 기존 요구/API/테이블 ID·DDL/OpenAPI는 불변, 제품 API18/115와 설계 추적 완료를 구분한다. 조건부9행/6사안 유지.
 
 **서비스7 온보딩 묶음 추적 — 2026-12-07:** [이번6개 API→제품/시험](../../../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-implementation)·[최종 실행](../../../TODO/BACKEND_ONBOARDING_RESULT.md#onboarding-final-review). 기존 API/요구/테이블 연결은 유지하고6개 API의 제한된 HTTP/일반PG 판정만 갱신했다. 실제 카탈로그·Supabase 프로젝트·FE/기기·전체115개 실행과 구분한다.

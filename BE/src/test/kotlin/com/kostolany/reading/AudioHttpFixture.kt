@@ -50,6 +50,7 @@ internal class AudioHttpFixture(private val mapper: ObjectMapper) : AutoCloseabl
 
     /** 임시 포트의 시험 서버에 유료 전송과 객체 저장 경로를 등록한다. */
     fun start(executor: Executor) {
+        check(mpeg.isNotEmpty())
         server.executor = executor
         server.createContext("/") { exchange -> exchange.use { respond(exchange) } }
         server.start()

@@ -119,19 +119,21 @@ internal class VerifiedPurchaseRepository(private val jdbc: JdbcTemplate) {
         result.providerState, result.state, snapshot, result.signedAt?.sql(), now.sql(), if (result.ack == "pending") "notApplicable" else result.ack,
     ) == 1
 
-    /** 실제 검증 사실이 바뀔 때만 구독 버전을 늘리고 동일 응답은 관측 시각만 갱신한다. */
-    fun observeSubscription(id: UUID, actor: UUID, result: VerifiedStorePurchase, snapshot: ByteArray, version: Long, now: Instant) {
+    /** 현재 검증은 해당 구독의 실패와 예약만 갱신하고 사실 변경 때만 버전을 늘린다. */
+    fun observeSubscription(id: UUID, actor: UUID, result: VerifiedStorePurchase, snapshot: ByteArray, version: Long, now: Instant, refreshAt: Instant?) {
         check(
             jdbc.update(
                 """
             UPDATE app.subscription SET provider_state=?,normalized_state=?,snapshot_digest=?,
               provider_signed_at=coalesce(?,provider_signed_at),verified_at=?,version=?,updated_at=?,
               ack_state=CASE WHEN ? THEN 'acknowledged' ELSE ack_state END,
-              ack_next_at=CASE WHEN ? THEN NULL ELSE ack_next_at END
+              ack_next_at=CASE WHEN ? THEN NULL ELSE ack_next_at END,
+              refresh_next_at=?,refresh_attempts=0,refresh_first_failed_at=NULL,
+              refresh_error_code=CASE WHEN ? THEN NULL ELSE 'REFRESH_COMPLETE' END
             WHERE id=? AND user_id=?
                 """.trimIndent(),
                 result.providerState, result.state, snapshot, result.signedAt?.sql(), now.sql(), version, now.sql(),
-                result.ack == "acknowledged", result.ack == "acknowledged", id, actor,
+                result.ack == "acknowledged", result.ack == "acknowledged", refreshAt?.sql(), refreshAt != null, id, actor,
             ) == 1,
         )
     }

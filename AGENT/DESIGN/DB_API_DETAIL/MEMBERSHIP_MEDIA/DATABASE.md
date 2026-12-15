@@ -6,7 +6,7 @@
 
 ## 공통 타입·제약·저장 경계
 
-아래 11개 업무 테이블은 `app` schema와 Spring 소유 repository를 사용한다. MEM-01~06을 구체화하고 MEM-07~09를 추가하며 조건부 AUD-01/02는 서버 음원 방식으로 채택한다. SYS-01에 전문 명령을 이중 기록하지 않는다. SYS-02는 영역5 소비가 필요한 확정 사실의 인계 계약이고 이 문서에서 전체 컬럼을 다시 정의하지 않는다.
+초기 11개 업무 테이블과 후속 AUD-03·R01 MEM-10을 포함한 13개는 `app` schema와 Spring 소유 repository를 사용한다. MEM-01~06을 구체화하고 MEM-07~09를 추가하며 조건부 AUD-01/02는 서버 음원 방식으로 채택한다. SYS-01에 전문 명령을 이중 기록하지 않는다. SYS-02는 영역5 소비가 필요한 확정 사실의 인계 계약이고 이 문서에서 전체 컬럼을 다시 정의하지 않는다.
 
 표의 N/Y는 NULL 불가/허용, `—`는 자동 기본값 없음이다. UUID는 v4, V는 bigint CHECK 1..9007199254740991, H는 bytea CHECK octet_length=32, T는 timestamptz(3)다. 모든 PK/FK 식별자는 갱신하지 않으며 **ON UPDATE NO ACTION**, 별도 표기 없으면 **ON DELETE RESTRICT**다. 설명 열은 이후 SQL COMMENT의 한글 원문이다. DB TEXT라도 표의 byte/문자 제한을 application과 CHECK에서 함께 적용한다. 모든 저장 원본의 외부 값은 검증된 adapter만 쓴다.
 
@@ -364,3 +364,22 @@ media 소유 전체 본문 분할 계획과 조각별 불명 결과. 재생 속�
 제약: PRIMARY KEY (resource_id,resource_generation,ordinal); UNIQUE (output_locator); CHECK (resource_generation BETWEEN 1 AND 9007199254740991 AND ordinal>=0 AND start_utf16>=0 AND end_utf16>start_utf16 AND end_utf16<=9007199254740991); CHECK (octet_length(input_hash)=32 AND octet_length(sha256)=32); CHECK (state IN ('pending','sending','ready','failed','unknown')); CHECK (state<>'ready' OR (num_nonnulls(sha256,duration_ms,byte_length)=3 AND duration_ms>0 AND byte_length>0)); CHECK (duration_ms BETWEEN 1 AND 9007199254740991 AND byte_length BETWEEN 1 AND 9007199254740991); CHECK (attempts>=0 AND num_nonnulls(lease_token,lease_until) IN (0,2) AND (state<>'sending' OR lease_token IS NOT NULL)). FK: resource_id → audio_resource(id), DELETE RESTRICT. ID UPDATE는 NO ACTION이다.
 
 [6사안 기술 보완](../CONDITIONAL_CONTRACTS.md)의 잠금·원자 확정·삭제 순서를 함께 적용한다. 선언 제약만으로 교차 행 완료 판정이나 외부 실행을 보장하지 않는다.
+
+
+## R01 확장 — DB-MEM-04 예약 및 DB-MEM-10 이력 진행
+
+2026-12-15 사용자 승인으로 신규 `040_membership_refresh.sql`/Flyway V5를 추가한다. 기존 V1~V4와 자격·거래 원본은 보존한다. 기존 구독에는 nullable 예약/오류/최초 실패와 기본 0의 연속 시도 횟수만 추가하며 최초 데이터 변경은 없다.
+
+| 원본 | 열 | 책임 |
+| --- | --- | --- |
+| subscription | refresh_next_at | 구독별 현재 상태 재조회 예약. null과 오류 분류로 신규 발견·중단을 구분 |
+| subscription | refresh_attempts, refresh_first_failed_at, refresh_error_code | 호출 전 영속 시도와 최초 미확정·안전한 분류. 다른 구독 성공이 이 실패를 지우지 않음 |
+| apple_history_scan | id, app_identifier, environment, kind | 앱/환경과 notifications/transactions 작업 식별 |
+| apple_history_scan | subscription_id, user_id | 거래 이력만 기존 구독·소유 복합 FK를 사용. 통지는 둘 다 null |
+| apple_history_scan | window_start, window_end, completed_through | 통지 고정 구간 및 최종 완결 위치. 거래의 완료 시각은 해당 계열 조회 완료만 의미 |
+| apple_history_scan | cursor_ciphertext | 전용 AAD로 암호화한 paginationToken/revision. API·로그 비노출 |
+| apple_history_scan | version, lease_token, lease_until | 페이지 버전과 60초 작업 소유. 거래 이력은 MEM-07 임대도 결속 |
+| apple_history_scan | attempts, first_failed_at, next_attempt_at, last_error_code | 독립 재시도·장기 미확정·안전한 오류. 오류 시 확정 페이지는 유지 |
+| apple_history_scan | created_at, updated_at | 최초 생성과 마지막 진행 변경 시각 |
+
+소유 모듈은 membership이다. `UNIQUE NULLS NOT DISTINCT(app_identifier,environment,kind,subscription_id)`로 통지 작업과 구독별 거래 작업을 각각 하나로 유지한다. 복합 FK는 `(subscription_id,user_id)`→MEM-04이며 삭제 NO ACTION이다. version 1..안전 정수, 실패 횟수≥0, 임대·구간의 두 열 동시 null, 구간 시작<종료, 암호문 1..16,384바이트, 갱신 시각≥생성 시각을 DB에서 검사한다. 실제 공급자 범위와 소유·계정 세대는 application 잠금 아래 재검사한다. due 신규 인덱스는 apple_history_scan(next_attempt_at,id)의 예약 nonnull 부분 인덱스다. subscription 최초 발견의 OR 조건과 기존 예약을 함께 조회한 대표 실행 계획에서 제안한 단일 예약 인덱스를 사용하지 않아 V5 최종안에서는 제외했다. 구독 규모가 커질 때에는 해당 실제 계획을 근거로 조회 분리와 인덱스를 함께 재검토한다. 운영 데이터 규모/DDL 잠금 예산은 격리 결과와 별도로 확인한다.

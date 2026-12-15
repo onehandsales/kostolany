@@ -446,3 +446,10 @@ caffeinate -di ./gradlew --no-daemon --continue formatCheck
 상세 argv·시각·종료 코드·JUnit·hash·실제 API 표본·비용·자원 종료는 `BE/build/reports/full-review-stage7/review2-final/{execution,evidence,database-environment,cleanup,worktree-final}.json`과 XML에 있다. 전수 inventory는 `executionLabel=review2-final`로 갱신하고 직전 사본은 `review2-start`에 보존했다.
 
 **추가 재검토 판정:** F06과 신규 시험의 문서/형식 위반은 수정·재검증했다. 이번 수정 범위에서 추가 미해결 결함은 확인하지 못했으나, 전체 검수에서 발견한 **R01은 여전히 미해결**이다. 주기 재조회 구현과 Apple 영속 이력 복구를 별도로 추적하며, 실제 공급자·FE·기기·운영 경보/부하·정책 검증도 미실행이다. 115개 API 등록·909개 검사 통과를 전체 업무 완성이나 절대적 무결함으로 표현하지 않는다. F절의 인증·계정 FE 연결 선행 조건과 조건부 9행·6사안을 유지한다.
+
+
+## L. R01 후속 — 2026-12-15
+
+F·K절의 R01 미구현 판단과 기존 검수 근거는 수정 전 이력으로 보존한다. 이후 사용자 승인으로 구독별 재조회 예약 4열과 Apple 이력 진행 원본을 신규 V5에 추가하고, 현재 상태 worker와 통지/거래 페이지 복구를 구현했다. 설계·승인·새 실패 재현·수정·격리 검증 및 실제 연결 잔여는 [R01 결과](BACKEND_MEMBERSHIP_REFRESH_RESULT.md)를 따른다. 신규 schema는 별도 자격 원본이 아니라 진행 상태이며 기존 V1~V4를 변경하지 않는다. R01의 최종 해결 범위와 실제 실행 수치는 연결된 결과의 최종 판정에서 확인한다. 운영 worker 활성화·실제 공급자·Auth/FE·기기 완료로 확대하지 않는다.
+
+R01 최종 후속: 제품 구현과 승인 V5의 격리 검증 범위는 해결했다. 최종929개 통과(실패/오류/JUnit skip0), 제품 API115개 유지. 추가 발견 F01~F05의 재현/수정·운영 미검증 경계는 [R01 최종 판정](BACKEND_MEMBERSHIP_REFRESH_RESULT.md#g-최종-수정본-실행과-판정)을 따른다. 당시 전체 검수 F·K절의 미구현 기록을 삭제하지 않는다.

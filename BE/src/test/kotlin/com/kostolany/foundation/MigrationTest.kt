@@ -15,21 +15,81 @@ import kotlin.io.path.readText
 /** 기존 SQL의 적용 순서·원자성·재실행·주석을 신규 전용 PostgreSQL에서 확인한다. */
 @Tag("migration")
 class MigrationTest {
-    /** 네 migration의 신규 설치와 두 번째 무변경 실행 및 실제 테이블·컬럼 수를 확인한다. */
+    /** 다섯 migration의 신규 설치와 두 번째 무변경 실행 및 실제 테이블·컬럼 수를 확인한다. */
     @Test
     fun installationAndReplayPreserveSourceDdl() {
         IsolatedDatabase().use { database ->
-            assertEquals(4, database.migration.migrate().migrationsExecuted)
-            assertEquals(0, database.migration.migrate().migrationsExecuted)
+            val previous = org.flywaydb.core.Flyway.configure().configuration(database.migration.configuration).target("4").load()
+            assertEquals(4, previous.migrate().migrationsExecuted)
             database.validateExistingSql()
+            assertEquals(1, database.migration.migrate().migrationsExecuted)
+            assertEquals(0, database.migration.migrate().migrationsExecuted)
             database.admin().use { connection ->
-                assertEquals(73, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app'"))
-                assertEquals(831, scalar(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='app'"))
-                assertEquals(4, scalar(connection, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'"))
+                assertEquals(74, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app'"))
+                assertEquals(854, scalar(connection, "SELECT count(*) FROM information_schema.columns WHERE table_schema='app'"))
+                assertEquals(5, scalar(connection, "SELECT count(*) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'"))
                 assertEquals(0, scalar(connection, "SELECT count(*) FROM pg_roles WHERE rolname='foundation_runtime' AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls)"))
             }
             val cleanFailure = assertThrows(FlywayException::class.java) { database.migration.clean() }
             assertTrue(cleanFailure.message.orEmpty().contains("cleanDisabled"))
+        }
+    }
+
+    /** V4 기존 값과 checksum을 보존하는 확장 및 실제 위반 반례를 확인한다. */
+    @Test
+    fun membershipRefreshUpgradePreservesDataAndRejectsInvalidStates() {
+        IsolatedDatabase().use { database ->
+            val previous = org.flywaydb.core.Flyway.configure().configuration(database.migration.configuration).target("4").load()
+            assertEquals(4, previous.migrate().migrationsExecuted)
+            val actor = java.util.UUID.randomUUID()
+            val subscription = java.util.UUID.randomUUID()
+            database.admin().use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.execute("INSERT INTO auth.users(id) VALUES('$actor'); INSERT INTO app.app_user(id,auth_subject) VALUES('$actor','$actor')")
+                    statement.execute("INSERT INTO app.membership_account(user_id,apple_account_token,google_account_id) VALUES('$actor',gen_random_uuid(),repeat('A',43))")
+                    statement.execute("INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at) VALUES('$subscription','$actor','apple','production','synthetic.app',decode(repeat('01',32),'hex'),decode('0102','hex'),'SUBSCRIBED','active',decode(repeat('02',32),'hex'),CURRENT_TIMESTAMP)")
+                }
+            }
+            val checksums = database.admin().use { connection ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT string_agg(version || ':' || checksum,',' ORDER BY version) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL'").use {
+                        it.next()
+                        it.getString(1)
+                    }
+                }
+            }
+            assertEquals(1, database.migration.migrate().migrationsExecuted)
+            database.admin().use { connection ->
+                assertEquals(1, scalar(connection, "SELECT count(*) FROM app.subscription WHERE id='$subscription' AND normalized_state='active' AND version=1 AND refresh_next_at IS NULL AND refresh_attempts=0 AND refresh_first_failed_at IS NULL AND refresh_error_code IS NULL AND provider_key_ciphertext=decode('0102','hex')"))
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT string_agg(version || ':' || checksum,',' ORDER BY version) FROM app_migrations.flyway_schema_history WHERE success AND type='SQL' AND version::int<=4").use {
+                        it.next()
+                        assertEquals(checksums, it.getString(1))
+                    }
+                }
+                val id = java.util.UUID.randomUUID()
+                connection.createStatement().use { it.execute("INSERT INTO app.apple_history_scan(id,app_identifier,environment,kind,subscription_id,user_id) VALUES('$id','synthetic.app','production','transactions','$subscription','$actor')") }
+                val controls = listOf(
+                    "UPDATE app.subscription SET refresh_attempts=-1 WHERE id='$subscription'" to "23514",
+                    "UPDATE app.apple_history_scan SET version=0 WHERE id='$id'" to "23514",
+                    "UPDATE app.apple_history_scan SET version=9007199254740992 WHERE id='$id'" to "23514",
+                    "UPDATE app.apple_history_scan SET lease_token=gen_random_uuid() WHERE id='$id'" to "23514",
+                    "UPDATE app.apple_history_scan SET cursor_ciphertext=decode(repeat('01',16385),'hex') WHERE id='$id'" to "23514",
+                    "UPDATE app.apple_history_scan SET window_start=CURRENT_TIMESTAMP WHERE id='$id'" to "23514",
+                    "UPDATE app.apple_history_scan SET environment='other' WHERE id='$id'" to "23514",
+                    "UPDATE app.apple_history_scan SET user_id=gen_random_uuid() WHERE id='$id'" to "23503",
+                    "UPDATE app.apple_history_scan SET kind='notifications' WHERE id='$id'" to "23514",
+                    "INSERT INTO app.apple_history_scan(id,app_identifier,environment,kind,subscription_id,user_id) SELECT gen_random_uuid(),app_identifier,environment,kind,subscription_id,user_id FROM app.apple_history_scan WHERE id='$id'" to "23505",
+                )
+                for ((sql, expected) in controls) {
+                    val failure = assertThrows(SQLException::class.java) { connection.createStatement().use { it.execute(sql) } }
+                    assertEquals(expected, failure.sqlState)
+                }
+                connection.createStatement().use { it.execute("INSERT INTO app.apple_history_scan(id,app_identifier,environment,kind) VALUES(gen_random_uuid(),'synthetic.app','production','notifications')") }
+                assertEquals("23505", assertThrows(SQLException::class.java) { connection.createStatement().use { it.execute("INSERT INTO app.apple_history_scan(id,app_identifier,environment,kind) VALUES(gen_random_uuid(),'synthetic.app','production','notifications')") } }.sqlState)
+                assertEquals(emptyList<String>(), schemaCommentViolations(connection))
+            }
+            assertEquals(0, database.migration.migrate().migrationsExecuted)
         }
     }
 
@@ -62,7 +122,7 @@ class MigrationTest {
                 assertEquals(1, scalar(connection, "SELECT count(*) FROM pg_tables WHERE schemaname='app' AND tablename='profile'"))
                 connection.createStatement().use { it.execute("DROP TABLE app.profile") }
             }
-            assertEquals(3, database.migration.migrate().migrationsExecuted)
+            assertEquals(4, database.migration.migrate().migrationsExecuted)
         }
     }
 
@@ -96,7 +156,7 @@ class MigrationSourceTest {
     @Test
     fun generatedMigrationsOnlyRemoveOuterTransaction() {
         val root = Path.of(System.getProperty("project.root"))
-        val names = listOf("000_prerequisites", "010_confirmed_structure", "020_conditional_measurement", "030_internal_support")
+        val names = listOf("000_prerequisites", "010_confirmed_structure", "020_conditional_measurement", "030_internal_support", "040_membership_refresh")
         names.forEachIndexed { index, name ->
             val source = root.resolve("../AGENT/DESIGN/DB_API_INTEGRATION/ddl/$name.sql").readText()
             val resource = javaClass.getResourceAsStream("/db/migration/V${index + 1}__${name.substringAfter('_')}.sql")

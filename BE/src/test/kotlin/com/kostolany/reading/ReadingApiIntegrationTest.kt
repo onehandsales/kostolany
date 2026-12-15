@@ -9,10 +9,18 @@ import com.kostolany.server.analytics.application.MeasurementIntakePolicy
 import com.kostolany.server.assets.application.LocalPhotoStorage
 import com.kostolany.server.assets.application.PrivateAudioStorage
 import com.kostolany.server.media.application.AudioWorker
+import com.kostolany.server.membership.application.AppleHistoryTransactions
+import com.kostolany.server.membership.application.AppleHistoryWorker
 import com.kostolany.server.membership.application.MembershipProviderEventWorker
 import com.kostolany.server.membership.application.MembershipReconciliationWorker
+import com.kostolany.server.membership.application.MembershipRefreshWorker
 import com.kostolany.server.membership.application.PurchaseVerificationWorker
+import com.kostolany.server.membership.application.StoreScope
+import com.kostolany.server.membership.application.StoreVerificationFailure
+import com.kostolany.server.membership.application.SubscriptionRefreshTransactions
+import com.kostolany.server.membership.infrastructure.ApplePurchaseVerifier
 import com.kostolany.server.membership.infrastructure.ProviderEventRepository
+import com.kostolany.server.membership.infrastructure.PurchaseWorkKey
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
 import com.nimbusds.jose.crypto.ECDSAVerifier
@@ -76,6 +84,661 @@ class ReadingApiIntegrationTest {
     private val pushAccount = "test-push@example.test"
     private val pushSubscription = "projects/test/subscriptions/test-push"
     private val reconcilePath = "/v1/me/membership-reconciliations"
+
+    /** 실제 구매 HTTP와 서명 검증으로 만든 구독을 주기 재검증의 원본으로 사용한다. */
+    private data class RefreshFixture(val owner: Pair<UUID, UUID>, val offer: UUID, val operation: UUID, val subscription: UUID, val provider: String, val key: String, val order: String, val buyer: String, val now: Instant, val signed: String)
+
+    /** 선행 합성 예약은 격리하고 새로운 구독만 이번 worker 후보로 만든다. */
+    private fun refreshFixture(provider: String = "apple", owner: Pair<UUID, UUID> = member()): RefreshFixture {
+        sql.update("UPDATE app.subscription SET refresh_next_at=NULL,refresh_error_code='TEST_PAUSED'")
+        sql.update("UPDATE app.apple_history_scan SET next_attempt_at=NULL")
+        val offer = offerFixture(provider, if (provider == "apple") "synthetic.app" else "synthetic.google", "member", "monthly")
+        val operation = UUID.randomUUID()
+        val version = sql.queryForList("SELECT entitlement_version FROM app.membership_account WHERE user_id=?", Long::class.java, owner.second).singleOrNull() ?: 0
+        val prepared = purchaseBody(purchaseCall(owner.first, purchaseInput(offer, operation, version = version)), 201)
+        val buyer = prepared["binding"][if (provider == "apple") "appAccountToken" else "obfuscatedAccountId"].asText()
+        val key = UUID.randomUUID().toString()
+        val order = UUID.randomUUID().toString()
+        val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        val signed = if (provider == "apple") storeFixture.apple(key, order, "synthetic.$offer", UUID.fromString(buyer), now) else key
+        if (provider == "apple") storeFixture.appleStatus(key, signed) else storeFixture.google(key, buyer, "synthetic.$offer", order, now, acknowledged = true)
+        purchaseBody(submitProof(owner.first, operation, provider, signed), 202)
+        assertTrue(purchaseWorker().verifyOnce())
+        assertEquals("confirmed", body(call(owner.first, "$purchasePath/$operation"))["state"].asText())
+        val subscription = sql.queryForObject("SELECT subscription_id FROM app.purchase_operation WHERE id=?", UUID::class.java, operation)!!
+        return RefreshFixture(owner, offer, operation, subscription, provider, key, order, buyer, now, signed)
+    }
+
+    /** 시각 이동은 전용 DB 예약에만 적용하고 자격과 작업 세대를 변경하지 않는다. */
+    private fun dueRefresh(f: RefreshFixture) {
+        sql.update("UPDATE app.subscription SET refresh_next_at=clock_timestamp()-interval '1 second' WHERE id=?", f.subscription)
+    }
+
+    /** 테스트 종료 뒤 다른 시나리오가 이 공급자 예약을 소비하지 못하게 한다. */
+    private fun finishRefresh(f: RefreshFixture) {
+        silencePurchaseWork(f.owner.second, f.offer)
+        sql.update("UPDATE app.subscription SET refresh_next_at=NULL,refresh_error_code='TEST_PAUSED' WHERE user_id=?", f.owner.second)
+        sql.update("UPDATE app.apple_history_scan SET next_attempt_at=NULL WHERE user_id=? OR kind='notifications'", f.owner.second)
+    }
+
+    /** 제품의 실제 Spring 프록시를 통해 주기 작업을 실행한다. */
+    private fun refreshWorker() = context.getBean(MembershipRefreshWorker::class.java)
+
+    /** 원래 검증 구독의 현재 효력과 원본 거래를 함께 관측한다. */
+    private fun refreshRow(f: RefreshFixture) = sql.queryForMap("SELECT normalized_state,version,refresh_next_at,refresh_attempts,refresh_first_failed_at,refresh_error_code,query_unavailable_at FROM app.subscription WHERE id=?", f.subscription)
+
+    /** 주기 작업은 동일 관측을 재적용해도 거래·자격을 늘리지 않고 미수신 갱신은 반영한다. */
+    @Test
+    fun membershipRefreshReusesLedgerAndRecoversMissingRenewal() {
+        val f = refreshFixture()
+        try {
+            val initial = body(call(f.owner.first, "/v1/me/membership"))
+            val reads = ReadingJdbcObservation.queries.get()
+            val writes = ReadingJdbcObservation.updates.get()
+            val calls = storeFixture.requests.get()
+            assertTrue(refreshWorker().verifyOnce())
+            println("R01 refresh reads=${ReadingJdbcObservation.queries.get() - reads} writes=${ReadingJdbcObservation.updates.get() - writes} providerCalls=${storeFixture.requests.get() - calls}")
+            assertEquals(1, storeFixture.requests.get() - calls)
+            assertEquals(initial["entitlementVersion"], body(call(f.owner.first, "/v1/me/membership"))["entitlementVersion"])
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+            assertFalse(refreshWorker().verifyOnce())
+            val renewal = storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now.plusMillis(2), signedOffset = 2)
+            storeFixture.appleStatus(f.key, renewal)
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            val result = body(call(f.owner.first, "/v1/me/membership"))
+            assertEquals(initial["entitlementVersion"].asLong() + 1, result["entitlementVersion"].asLong())
+            assertEquals("member", result["tier"].asText())
+            assertEquals(2, count("app.verified_transaction", "user_id", f.owner.second))
+            val expires = sql.queryForObject("SELECT refresh_next_at-verified_at FROM app.subscription WHERE id=?", String::class.java, f.subscription)
+            assertEquals("00:15:00", expires)
+            assertEquals(1, count("app.purchase_operation", "user_id", f.owner.second))
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 일시 장애와 제한은 기존 효력을 보존하고 조회 종료만 자동 재시도를 멈춘다. */
+    @Test
+    fun membershipRefreshClassifiesFailuresAndPreservesVerifiedAccess() {
+        val f = refreshFixture("google")
+        try {
+            storeFixture.googleFailure(f.key, 429, "120")
+            assertTrue(refreshWorker().verifyOnce())
+            val first = refreshRow(f)
+            assertEquals(1, first["refresh_attempts"])
+            assertTrue((first["refresh_next_at"] as java.sql.Timestamp).toInstant() > Instant.now().plusSeconds(110))
+            val membership = body(call(f.owner.first, "/v1/me/membership"))
+            assertEquals("member", membership["tier"].asText())
+            assertEquals("error", membership["refreshStatus"].asText())
+            storeFixture.googleFailure(f.key, 503)
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(first["refresh_first_failed_at"], refreshRow(f)["refresh_first_failed_at"])
+            assertEquals(2, refreshRow(f)["refresh_attempts"])
+            storeFixture.google(f.key, f.buyer, "synthetic.${f.offer}", f.order, f.now, acknowledged = true)
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(0, refreshRow(f)["refresh_attempts"])
+            assertEquals(null, refreshRow(f)["refresh_first_failed_at"])
+            storeFixture.googleFailure(f.key, 410, reason = "subscriptionNoLongerAvailable")
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            assertNotNull(refreshRow(f)["query_unavailable_at"])
+            assertEquals(null, refreshRow(f)["refresh_next_at"])
+            val calls = storeFixture.requests.get()
+            assertFalse(refreshWorker().verifyOnce())
+            assertEquals(calls, storeFixture.requests.get())
+            assertEquals(0, storeFixture.acknowledgements(f.key))
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 동일 구독의 복원이 현재 상태를 확인하면 이전 주기 실패 표시만 해소한다. */
+    @Test
+    fun membershipRefreshRestorationClearsResolvedFailure() {
+        val f = refreshFixture("google")
+        val restoration = UUID.randomUUID()
+        try {
+            storeFixture.googleFailure(f.key, 503)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals("error", body(call(f.owner.first, "/v1/me/membership"))["refreshStatus"].asText())
+            storeFixture.google(f.key, f.buyer, "synthetic.${f.offer}", f.order, f.now, acknowledged = true)
+            assertEquals(202, call(f.owner.first, "/v1/me/membership-reconciliations", reconcileInput(restoration, "android", listOf(f.key))).statusCode())
+            assertTrue(reconcileWorker().verifyOnce())
+            val restored = body(call(f.owner.first, "/v1/me/membership-reconciliations/$restoration"))
+            assertEquals("complete", restored["state"].asText())
+            val membership = body(call(f.owner.first, "/v1/me/membership"))
+            assertEquals("member", membership["tier"].asText())
+            assertEquals("idle", membership["refreshStatus"].asText())
+            assertEquals(0, refreshRow(f)["refresh_attempts"])
+            assertEquals(null, refreshRow(f)["refresh_first_failed_at"])
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+            assertEquals(0, storeFixture.acknowledgements(f.key))
+        } finally {
+            silenceReconciliation(restoration)
+            finishRefresh(f)
+        }
+    }
+
+    /** 두 worker의 최초 경쟁은 실제 계정 행 대기 뒤 한 임대와 한 HTTP만 만든다. */
+    @Test
+    fun membershipRefreshClaimsOnceUnderPostgresContention() {
+        val f = refreshFixture()
+        val workers = Executors.newFixedThreadPool(2)
+        val calls = storeFixture.requests.get()
+        try {
+            db.admin().use { blocker ->
+                blocker.autoCommit = false
+                val pid = lockPurchaseFixture(blocker, "app.app_user", f.owner.second)
+                val barrier = java.util.concurrent.CyclicBarrier(2)
+                val jobs = (1..2).map {
+                    workers.submit<Boolean> {
+                        barrier.await(10, TimeUnit.SECONDS)
+                        refreshWorker().verifyOnce()
+                    }
+                }
+                awaitPurchaseBlock(pid)
+                blocker.commit()
+                val outcomes = jobs.map { it.get(20, TimeUnit.SECONDS) }
+                assertEquals(1, outcomes.count { it })
+            }
+            assertEquals(1, storeFixture.requests.get() - calls)
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+        } finally {
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+            finishRefresh(f)
+        }
+    }
+
+    /** 외부 호출 중 DB 거래는 닫혀 있고 새 검증 세대가 이전 응답의 반영을 막는다. */
+    @Test
+    fun membershipRefreshDiscardsLateGenerationWithoutHoldingDatabase() {
+        val f = refreshFixture("google")
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            storeFixture.google(f.key, f.buyer, "synthetic.${f.offer}", UUID.randomUUID().toString(), f.now, acknowledged = true, before = {
+                entered.countDown()
+                check(release.await(15, TimeUnit.SECONDS))
+            })
+            val job = worker.submit<Boolean> { refreshWorker().verifyOnce() }
+            assertTrue(entered.await(10, TimeUnit.SECONDS))
+            assertEquals(0, sql.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE usename='foundation_runtime' AND state='idle in transaction'", Int::class.java))
+            db.admin().use { connection ->
+                connection.autoCommit = false
+                connection.createStatement().use { it.execute("SET LOCAL lock_timeout='1s'") }
+                lockPurchaseFixture(connection, "app.app_user", f.owner.second)
+                connection.prepareStatement("UPDATE app.membership_account SET requested_generation=requested_generation+1 WHERE user_id=?").use {
+                    it.setObject(1, f.owner.second)
+                    assertEquals(1, it.executeUpdate())
+                }
+                connection.commit()
+            }
+            release.countDown()
+            assertTrue(job.get(20, TimeUnit.SECONDS))
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(2, count("app.verified_transaction", "user_id", f.owner.second))
+        } finally {
+            release.countDown()
+            worker.shutdownNow()
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS))
+            finishRefresh(f)
+        }
+    }
+
+    /** commit 실패는 거래·항목·자격을 함께 롤백하고 동일 현재 조회로 복구한다. */
+    @Test
+    fun membershipRefreshRecoversAfterCommitFailure() {
+        val f = refreshFixture()
+        val next = UUID.randomUUID().toString()
+        try {
+            storeFixture.appleStatus(f.key, storeFixture.apple(f.key, next, "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now, signedOffset = 1))
+            admin("CREATE FUNCTION foundation_fixture.reject_refresh_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.provider_transaction_id='$next' THEN RAISE EXCEPTION 'isolated refresh commit failure'; END IF; RETURN NEW; END $$")
+            admin("CREATE CONSTRAINT TRIGGER reject_refresh_commit AFTER INSERT ON app.verified_transaction DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION foundation_fixture.reject_refresh_commit()")
+            try {
+                assertTrue(refreshWorker().verifyOnce())
+                assertEquals("DB_APPLY_RETRY", refreshRow(f)["refresh_error_code"])
+                assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+                assertEquals(1L, refreshRow(f)["version"])
+            } finally {
+                admin("DROP TRIGGER reject_refresh_commit ON app.verified_transaction; DROP FUNCTION foundation_fixture.reject_refresh_commit()")
+            }
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(2, count("app.verified_transaction", "user_id", f.owner.second))
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 버전 상한과 장기 실패 후보를 지나 다른 계정도 처리하며 경보 근거를 보존한다. */
+    @Test
+    fun membershipRefreshDoesNotStarveBehindExhaustedAccount() {
+        val blocked = refreshFixture()
+        val healthy = refreshFixture("google")
+        try {
+            sql.update("UPDATE app.membership_account SET entitlement_version=9007199254740991 WHERE user_id=?", blocked.owner.second)
+            dueRefresh(blocked)
+            sql.update("UPDATE app.subscription SET refresh_next_at=clock_timestamp()-interval '1 day' WHERE id=?", blocked.subscription)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals("VERSION_EXHAUSTED", refreshRow(blocked)["refresh_error_code"])
+            assertEquals(null, refreshRow(blocked)["refresh_next_at"])
+            assertNotNull(refreshRow(healthy)["refresh_next_at"])
+            sql.update("UPDATE app.subscription SET refresh_attempts=9,refresh_first_failed_at=clock_timestamp()-interval '2 hours' WHERE id=?", healthy.subscription)
+            storeFixture.googleFailure(healthy.key, 503)
+            dueRefresh(healthy)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(10, refreshRow(healthy)["refresh_attempts"])
+            assertEquals("active", refreshRow(healthy)["normalized_state"])
+            assertTrue((refreshRow(healthy)["refresh_next_at"] as java.sql.Timestamp).toInstant() > Instant.now().plusSeconds(890))
+        } finally {
+            finishRefresh(blocked)
+            finishRefresh(healthy)
+        }
+    }
+
+    /** 이력 페이지 대역은 실제 URL과 고정 필터를 확인한 뒤 서명된 합성 원본만 돌려준다. */
+    private fun transactionPage(f: RefreshFixture, proofs: List<String>, revision: String, more: Boolean = false, entered: (() -> Unit)? = null) {
+        storeFixture.appleRoute("/inApps/v2/history/${f.key}") { exchange ->
+            check(exchange.requestMethod == "GET")
+            check(exchange.requestURI.rawQuery.contains("productType=AUTO_RENEWABLE&inAppOwnershipType=PURCHASED&sort=ASCENDING"))
+            entered?.invoke()
+            storeFixture.reply(exchange, 200, mapOf("bundleId" to "synthetic.app", "environment" to "Production", "appAppleId" to 4321L, "hasMore" to more, "revision" to revision, "signedTransactions" to proofs))
+        }
+    }
+
+    /** 본인 구독 이력만 초기화하여 통지 페이지와 독립적으로 시험한다. */
+    private fun historyFor(f: RefreshFixture): UUID {
+        context.getBean(AppleHistoryTransactions::class.java).seedSubscription(PurchaseWorkKey(f.owner.second, f.subscription), StoreScope("apple", "production", "synthetic.app"))
+        return sql.queryForObject("SELECT id FROM app.apple_history_scan WHERE subscription_id=?", UUID::class.java, f.subscription)!!
+    }
+
+    /** 제품 이력 worker는 같은 암호문과 checkpoint를 재시작에 사용한다. */
+    private fun historyWorker() = context.getBean(AppleHistoryWorker::class.java)
+
+    /** 중단된 거래 페이지를 같은 revision으로 재개하고 과거 관측은 현재 자격을 되돌리지 않는다. */
+    @Test
+    fun membershipRefreshHistoryResumesPagesAndPreservesCurrentState() {
+        val f = refreshFixture()
+        try {
+            val id = historyFor(f)
+            val before = refreshRow(f)
+            val old = storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now.minusSeconds(200))
+            transactionPage(f, listOf(old), "page-one", true)
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(2, count("app.verified_transaction", "user_id", f.owner.second))
+            assertEquals(before["version"], refreshRow(f)["version"])
+            assertEquals(before["normalized_state"], refreshRow(f)["normalized_state"])
+            val encrypted = sql.queryForObject("SELECT cursor_ciphertext FROM app.apple_history_scan WHERE id=?", ByteArray::class.java, id)!!
+            assertFalse(encrypted.contentEquals("page-one".toByteArray()))
+            storeFixture.appleRoute("/inApps/v2/history/${f.key}") { exchange ->
+                check(exchange.requestURI.rawQuery.endsWith("revision=page-one"))
+                storeFixture.reply(exchange, 503, emptyMap<String, String>())
+            }
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(null, sql.queryForObject("SELECT completed_through FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            assertTrue(encrypted.contentEquals(sql.queryForObject("SELECT cursor_ciphertext FROM app.apple_history_scan WHERE id=?", ByteArray::class.java, id)!!))
+            val last = storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now.minusSeconds(100))
+            transactionPage(f, listOf(old, last), "page-two")
+            sql.update("UPDATE app.apple_history_scan SET next_attempt_at=clock_timestamp() WHERE id=?", id)
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(3, count("app.verified_transaction", "user_id", f.owner.second))
+            assertNotNull(sql.queryForObject("SELECT completed_through FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            assertEquals(before["version"], refreshRow(f)["version"])
+            assertEquals("member", body(call(f.owner.first, "/v1/me/membership"))["tier"].asText())
+            assertFalse(historyWorker().verifyOnce())
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 누락 통지의 접수 커밋 뒤 checkpoint 실패는 중복 inbox를 만들지 않고 복구한다. */
+    @Test
+    fun membershipRefreshNotificationHistoryRecoversPageCommitLoss() {
+        val f = refreshFixture()
+        val eventId = UUID.randomUUID()
+        try {
+            val scope = StoreScope("apple", "production", "synthetic.app")
+            context.getBean(AppleHistoryTransactions::class.java).seed(scope, f.now.minusSeconds(300))
+            val id = sql.queryForObject("SELECT id FROM app.apple_history_scan WHERE kind='notifications'", UUID::class.java)!!
+            sql.update("UPDATE app.apple_history_scan SET next_attempt_at=clock_timestamp() WHERE id=?", id)
+            sql.update("UPDATE app.apple_history_scan SET window_start=?,window_end=?,completed_through=NULL,cursor_ciphertext=NULL WHERE id=?", java.sql.Timestamp.from(f.now.minusSeconds(300)), java.sql.Timestamp.from(f.now), id)
+            val requestBody = java.util.concurrent.atomic.AtomicReference<String>()
+            val notice = storeFixture.appleNotification(eventId, "DID_RENEW", f.signed)
+            storeFixture.appleRoute("/inApps/v1/notifications/history") { exchange ->
+                check(exchange.requestMethod == "POST")
+                val actual = exchange.requestBody.readAllBytes().decodeToString()
+                if (!requestBody.compareAndSet(null, actual)) check(actual == requestBody.get())
+                storeFixture.reply(exchange, 200, mapOf("hasMore" to false, "notificationHistory" to listOf(mapOf("signedPayload" to notice))))
+            }
+            admin("CREATE FUNCTION foundation_fixture.reject_history_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id='$id' AND NEW.completed_through IS NOT NULL THEN RAISE EXCEPTION 'isolated history commit failure'; END IF; RETURN NEW; END $$")
+            admin("CREATE CONSTRAINT TRIGGER reject_history_commit AFTER UPDATE ON app.apple_history_scan DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION foundation_fixture.reject_history_commit()")
+            try {
+                assertTrue(historyWorker().verifyOnce())
+                assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.provider_event WHERE provider_event_id=?", Int::class.java, eventId.toString()))
+                assertEquals(null, sql.queryForObject("SELECT completed_through FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            } finally {
+                admin("DROP TRIGGER reject_history_commit ON app.apple_history_scan; DROP FUNCTION foundation_fixture.reject_history_commit()")
+            }
+            sql.update("UPDATE app.apple_history_scan SET next_attempt_at=clock_timestamp() WHERE id=?", id)
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.provider_event WHERE provider_event_id=?", Int::class.java, eventId.toString()))
+            assertNotNull(sql.queryForObject("SELECT completed_through FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            assertTrue(context.getBean(MembershipProviderEventWorker::class.java).verifyOnce())
+            assertEquals("applied", inboxRow(eventId.toString())["state"])
+        } finally {
+            sql.update("UPDATE app.provider_event SET next_attempt_at=NULL WHERE provider_event_id=?", eventId.toString())
+            finishRefresh(f)
+        }
+    }
+
+    /** 서명·환경·페이지 형식·소유 모순은 기존 거래와 계정을 변경하지 못한다. */
+    @Test
+    fun membershipRefreshHistoryRejectsUntrustedPagesAndForeignOwner() {
+        val f = refreshFixture()
+        try {
+            val id = historyFor(f)
+            transactionPage(f, listOf(storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now, untrusted = true)), "bad")
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+            assertEquals(1L, sql.queryForObject("SELECT version FROM app.apple_history_scan WHERE id=?", Long::class.java, id))
+            transactionPage(f, listOf(storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.randomUUID(), f.now)), "foreign")
+            sql.update("UPDATE app.apple_history_scan SET next_attempt_at=clock_timestamp() WHERE id=?", id)
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals("PURCHASE_ACCOUNT_MISMATCH", sql.queryForObject("SELECT last_error_code FROM app.apple_history_scan WHERE id=?", String::class.java, id))
+            assertEquals(null, sql.queryForObject("SELECT next_attempt_at FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 본인 거래 페이지도 임대 교체 후 도착하면 거래와 checkpoint를 확정하지 않는다. */
+    @Test
+    fun membershipRefreshHistoryFencesReplacedLease() {
+        val f = refreshFixture()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            val id = historyFor(f)
+            transactionPage(f, listOf(storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now.minusSeconds(10))), "late", entered = {
+                entered.countDown()
+                check(release.await(15, TimeUnit.SECONDS))
+            })
+            val result = worker.submit<Boolean> { historyWorker().verifyOnce() }
+            assertTrue(entered.await(10, TimeUnit.SECONDS))
+            sql.update("UPDATE app.membership_account SET lease_token=gen_random_uuid() WHERE user_id=?", f.owner.second)
+            release.countDown()
+            assertTrue(result.get(20, TimeUnit.SECONDS))
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+            assertEquals(1L, sql.queryForObject("SELECT version FROM app.apple_history_scan WHERE id=?", Long::class.java, id))
+            sql.update("UPDATE app.membership_account SET lease_token=NULL,lease_until=NULL,claimed_generation=NULL WHERE user_id=?", f.owner.second)
+            sql.update("UPDATE app.apple_history_scan SET lease_until=clock_timestamp()-interval '1 second',next_attempt_at=clock_timestamp() WHERE id=?", id)
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(2, count("app.verified_transaction", "user_id", f.owner.second))
+        } finally {
+            release.countDown()
+            worker.shutdownNow()
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS))
+            finishRefresh(f)
+        }
+    }
+
+    /** 같은 계정의 두 스토어 중 한쪽 장애나 종료가 다른 쪽의 검증 구간을 없애지 않는다. */
+    @Test
+    fun membershipRefreshPreservesOtherStoreAndWarnsWithoutRepeatingAcknowledgement() {
+        val f = refreshFixture()
+        val offer = offerFixture("google", "synthetic.google", "friend", "monthly")
+        val restoration = UUID.randomUUID()
+        val key = UUID.randomUUID().toString()
+        try {
+            val buyer = sql.queryForObject("SELECT google_account_id FROM app.membership_account WHERE user_id=?", String::class.java, f.owner.second)!!
+            storeFixture.google(key, buyer, "synthetic.$offer", UUID.randomUUID().toString(), f.now, acknowledged = true)
+            assertEquals(202, call(f.owner.first, "/v1/me/membership-reconciliations", reconcileInput(restoration, "android", listOf(key))).statusCode())
+            repeat(4) { reconcileWorker().verifyOnce() }
+            assertEquals("friend", body(call(f.owner.first, "/v1/me/membership"))["tier"].asText())
+            val googleId = sql.queryForObject("SELECT id FROM app.subscription WHERE user_id=? AND provider='google'", UUID::class.java, f.owner.second)!!
+            storeFixture.googleFailure(key, 503)
+            sql.update("UPDATE app.subscription SET refresh_next_at=clock_timestamp()-interval '1 day' WHERE id=?", googleId)
+            assertTrue(refreshWorker().verifyOnce())
+            val revoked = storeFixture.apple(f.key, f.order, "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now, signedOffset = 1, revoked = f.now)
+            storeFixture.appleStatus(f.key, revoked, status = 5)
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            val membership = body(call(f.owner.first, "/v1/me/membership"))
+            assertEquals("friend", membership["tier"].asText())
+            assertEquals("error", membership["refreshStatus"].asText())
+            assertEquals(0, storeFixture.acknowledgements(key))
+            assertEquals("confirmed", body(call(f.owner.first, "$purchasePath/${f.operation}"))["state"].asText())
+        } finally {
+            silenceReconciliation(restoration)
+            sql.update("UPDATE app.product_offer SET sale_enabled=false WHERE id=?", offer)
+            finishRefresh(f)
+        }
+    }
+
+    /** 공급자가 보낸 응답을 잃으면 유효 구간을 보존하고 재조회만 다시 수행한다. */
+    @Test
+    fun membershipRefreshRecoversTransportLossAndRespectsExpiryBoundary() {
+        val f = refreshFixture("google")
+        try {
+            storeFixture.googleRoute(f.key) { it.close() }
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(1, refreshRow(f)["refresh_attempts"])
+            assertEquals("active", refreshRow(f)["normalized_state"])
+            val boundary = Instant.now().plusSeconds(150).truncatedTo(ChronoUnit.MILLIS)
+            storeFixture.google(f.key, f.buyer, "synthetic.${f.offer}", f.order, f.now, acknowledged = true, expires = boundary)
+            dueRefresh(f)
+            assertTrue(refreshWorker().verifyOnce())
+            assertEquals(boundary.minusSeconds(60), (refreshRow(f)["refresh_next_at"] as java.sql.Timestamp).toInstant())
+            val worker = context.getBean(SubscriptionRefreshTransactions::class.java)
+            dueRefresh(f)
+            val first = worker.claim(PurchaseWorkKey(f.owner.second, f.subscription))!!
+            sql.update("UPDATE app.membership_account SET lease_until=clock_timestamp()-interval '1 second' WHERE user_id=?", f.owner.second)
+            dueRefresh(f)
+            val replacement = worker.claim(PurchaseWorkKey(f.owner.second, f.subscription))!!
+            worker.failed(first, StoreVerificationFailure("LATE_FAILURE"))
+            assertEquals(replacement.lease.token, sql.queryForObject("SELECT lease_token FROM app.membership_account WHERE user_id=?", UUID::class.java, f.owner.second))
+            worker.failed(replacement, StoreVerificationFailure("PROVIDER_UNAVAILABLE"))
+            assertEquals("PROVIDER_UNAVAILABLE", refreshRow(f)["refresh_error_code"])
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 통지의 두 페이지는 동일 구간을 유지하고 마지막 페이지에서만 완료 경계를 이동한다. */
+    @Test
+    fun membershipRefreshNotificationHistoryKeepsFixedWindowAndRejectsInvalidCursor() {
+        val f = refreshFixture()
+        try {
+            val tx = context.getBean(AppleHistoryTransactions::class.java)
+            tx.seed(StoreScope("apple", "production", "synthetic.app"), f.now.minusSeconds(300))
+            val id = sql.queryForObject("SELECT id FROM app.apple_history_scan WHERE kind='notifications'", UUID::class.java)!!
+            sql.update("UPDATE app.apple_history_scan SET window_start=?,window_end=?,completed_through=NULL,cursor_ciphertext=NULL,next_attempt_at=clock_timestamp() WHERE id=?", java.sql.Timestamp.from(f.now.minusSeconds(300)), java.sql.Timestamp.from(f.now), id)
+            val fixed = java.util.concurrent.atomic.AtomicReference<String>()
+            val firstId = UUID.randomUUID()
+            val secondId = UUID.randomUUID()
+            storeFixture.appleRoute("/inApps/v1/notifications/history") { exchange ->
+                val request = exchange.requestBody.readAllBytes().decodeToString()
+                if (!fixed.compareAndSet(null, request)) check(fixed.get() == request)
+                val second = exchange.requestURI.rawQuery == "paginationToken=next-page"
+                storeFixture.reply(exchange, 200, mapOf("hasMore" to !second, "paginationToken" to "next-page".takeUnless { second }, "notificationHistory" to listOf(mapOf("signedPayload" to storeFixture.appleNotification(if (second) secondId else firstId, "TEST")))))
+            }
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(null, sql.queryForObject("SELECT completed_through FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            assertTrue(historyWorker().verifyOnce())
+            assertEquals(2, sql.queryForObject("SELECT count(*) FROM app.provider_event WHERE provider_event_id IN (?,?)", Int::class.java, firstId.toString(), secondId.toString()))
+            assertEquals(f.now, sql.queryForObject("SELECT completed_through FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id)!!.toInstant())
+            val verifier = context.getBean(ApplePurchaseVerifier::class.java)
+            storeFixture.appleRoute("/inApps/v1/notifications/history") { exchange -> storeFixture.reply(exchange, 200, mapOf("hasMore" to false, "paginationToken" to 7, "notificationHistory" to emptyList<String>())) }
+            val failure = org.junit.jupiter.api.Assertions.assertThrows(StoreVerificationFailure::class.java) { verifier.notificationHistory(StoreScope("apple", "production", "synthetic.app"), f.now.minusSeconds(100), f.now, null) }
+            assertEquals("PROVIDER_RESPONSE_INVALID", failure.code)
+        } finally {
+            finishRefresh(f)
+        }
+    }
+
+    /** 대표 미래 예약 사이의 due 조회와 초기 후보 비용을 실제 실행 계획으로 남긴다. */
+    @Test
+    fun membershipRefreshMeasuresDueQueriesWithRepresentativeData() {
+        val f = refreshFixture()
+        try {
+            sql.update(
+                """INSERT INTO app.subscription(id,user_id,provider,environment,app_identifier,provider_key_digest,provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at,refresh_next_at)
+                SELECT gen_random_uuid(),user_id,provider,environment,app_identifier,decode(md5(n::text)||md5(n::text),'hex'),provider_key_ciphertext,provider_state,normalized_state,snapshot_digest,verified_at,clock_timestamp()+interval '1 day'
+                FROM app.subscription CROSS JOIN generate_series(1,2000) n WHERE id=?""",
+                f.subscription,
+            )
+            sql.update("INSERT INTO app.apple_history_scan(id,app_identifier,environment,kind,subscription_id,user_id,next_attempt_at) SELECT gen_random_uuid(),app_identifier,environment,'transactions',id,user_id,clock_timestamp()+interval '1 day' FROM app.subscription WHERE user_id=? ON CONFLICT DO NOTHING", f.owner.second)
+            val historyId = sql.queryForObject("SELECT id FROM app.apple_history_scan WHERE subscription_id=?", UUID::class.java, f.subscription)!!
+            sql.update("UPDATE app.apple_history_scan SET next_attempt_at=clock_timestamp() WHERE id=?", historyId)
+            admin("ANALYZE app.subscription; ANALYZE app.membership_account; ANALYZE app.apple_history_scan")
+            val captured = mutableListOf<Pair<String, Array<*>>>()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+                if ((statement.contains("SELECT s.user_id,s.id FROM app.subscription") || statement.contains("SELECT h.id FROM app.apple_history_scan")) && !statement.startsWith("EXPLAIN")) captured.add(statement to (args.last() as Array<*>))
+            }
+            try {
+                context.getBean(com.kostolany.server.membership.infrastructure.MembershipRefreshRepository::class.java).due()
+                context.getBean(com.kostolany.server.membership.infrastructure.AppleHistoryRepository::class.java).due(StoreScope("apple", "production", "synthetic.app"))
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            assertEquals(2, captured.size)
+            val plans = captured.map { (query, args) -> sql.queryForObject("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) $query", String::class.java, *args)!! }
+            val directory = java.nio.file.Path.of(System.getProperty("project.root"), "build/reports/membership-refresh-stage7")
+            java.nio.file.Files.createDirectories(directory)
+            java.nio.file.Files.writeString(directory.resolve("query-plans.json"), mapper.writeValueAsString(plans.map(mapper::readTree)))
+            assertEquals(1, context.getBean(com.kostolany.server.membership.infrastructure.MembershipRefreshRepository::class.java).due().size)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            sql.update("DELETE FROM app.apple_history_scan WHERE user_id=?", f.owner.second)
+            sql.update("DELETE FROM app.subscription WHERE user_id=? AND id<>?", f.owner.second, f.subscription)
+            finishRefresh(f)
+        }
+    }
+
+    /** 두 이력 worker는 계정 잠금 대기 뒤 한 페이지의 소유만 확보한다. */
+    @Test
+    fun membershipRefreshHistoryClaimsPageOnceUnderContention() {
+        val f = refreshFixture()
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            val id = historyFor(f)
+            transactionPage(f, listOf(f.signed), "stable")
+            val calls = storeFixture.requests.get()
+            db.admin().use { blocker ->
+                blocker.autoCommit = false
+                val pid = lockPurchaseFixture(blocker, "app.app_user", f.owner.second)
+                val barrier = java.util.concurrent.CyclicBarrier(2)
+                val jobs = (1..2).map {
+                    workers.submit<Boolean> {
+                        barrier.await(10, TimeUnit.SECONDS)
+                        historyWorker().verifyOnce()
+                    }
+                }
+                awaitPurchaseBlock(pid)
+                blocker.commit()
+                val outcomes = jobs.map { it.get(20, TimeUnit.SECONDS) }
+                assertEquals(1, outcomes.count { it })
+            }
+            assertEquals(1, storeFixture.requests.get() - calls)
+            assertEquals(2L, sql.queryForObject("SELECT version FROM app.apple_history_scan WHERE id=?", Long::class.java, id))
+            assertEquals(1, count("app.verified_transaction", "user_id", f.owner.second))
+        } finally {
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS))
+            finishRefresh(f)
+        }
+    }
+
+    /** 작업 중 프로세스 소실이 반복돼도 시도와 최초 미확정 시각이 사라지지 않는다. */
+    @Test
+    fun membershipRefreshRetainsAttemptsAcrossLostWorkers() {
+        val f = refreshFixture()
+        try {
+            val tx = context.getBean(SubscriptionRefreshTransactions::class.java)
+            val key = PurchaseWorkKey(f.owner.second, f.subscription)
+            assertNotNull(tx.claim(key))
+            sql.update("UPDATE app.membership_account SET lease_until=clock_timestamp()-interval '1 second' WHERE user_id=?", f.owner.second)
+            dueRefresh(f)
+            val replacement = tx.claim(key)!!
+            assertEquals(2, refreshRow(f)["refresh_attempts"])
+            assertNotNull(refreshRow(f)["refresh_first_failed_at"])
+            val firstFailed = refreshRow(f)["refresh_first_failed_at"]
+            sql.update("UPDATE app.membership_account SET requested_generation=requested_generation+1 WHERE user_id=?", f.owner.second)
+            tx.failed(replacement, StoreVerificationFailure("PROVIDER_UNAVAILABLE"))
+            assertEquals(firstFailed, refreshRow(f)["refresh_first_failed_at"])
+            assertEquals(2, refreshRow(f)["refresh_attempts"])
+            val id = historyFor(f)
+            val historyTx = context.getBean(AppleHistoryTransactions::class.java)
+            assertNotNull(historyTx.claim(id))
+            sql.update("UPDATE app.membership_account SET lease_until=clock_timestamp()-interval '1 second' WHERE user_id=?", f.owner.second)
+            sql.update("UPDATE app.apple_history_scan SET lease_until=clock_timestamp()-interval '1 second',next_attempt_at=clock_timestamp() WHERE id=?", id)
+            val next = historyTx.claim(id)!!
+            assertEquals(2, sql.queryForObject("SELECT attempts FROM app.apple_history_scan WHERE id=?", Int::class.java, id))
+            assertNotNull(sql.queryForObject("SELECT first_failed_at FROM app.apple_history_scan WHERE id=?", java.sql.Timestamp::class.java, id))
+            historyTx.failed(next, StoreVerificationFailure("PROVIDER_UNAVAILABLE"))
+        } finally {
+            sql.update("UPDATE app.membership_account SET lease_token=NULL,lease_until=NULL,claimed_generation=NULL WHERE user_id=?", f.owner.second)
+            finishRefresh(f)
+        }
+    }
+
+    /** 최대 거래 페이지에서도 상품 매핑을 한 번만 읽고 서명 거래 스무 건을 합류한다. */
+    @Test
+    fun membershipRefreshHistoryBatchesMappingForFullPage() {
+        val f = refreshFixture()
+        try {
+            historyFor(f)
+            val entries = (1..20).map { storeFixture.apple(f.key, UUID.randomUUID().toString(), "synthetic.${f.offer}", UUID.fromString(f.buyer), f.now.minusSeconds(it.toLong())) }
+            transactionPage(f, entries, "twenty")
+            val catalogQueries = java.util.concurrent.atomic.AtomicInteger()
+            val reads = ReadingJdbcObservation.queries.get()
+            val writes = ReadingJdbcObservation.updates.get()
+            val calls = storeFixture.requests.get()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { statement, _ ->
+                if (statement.contains("FROM app.product_offer WHERE provider=")) catalogQueries.incrementAndGet()
+            }
+            try {
+                assertTrue(historyWorker().verifyOnce())
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            assertEquals(21, count("app.verified_transaction", "user_id", f.owner.second))
+            println("R01 history page=20 reads=${ReadingJdbcObservation.queries.get() - reads} writes=${ReadingJdbcObservation.updates.get() - writes} providerCalls=${storeFixture.requests.get() - calls} mappingQueries=${catalogQueries.get()}")
+            assertEquals(1, catalogQueries.get())
+            assertEquals(1, storeFixture.requests.get() - calls)
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            finishRefresh(f)
+        }
+    }
+
+    /** 큰 정수의 하위 비트가 앱 식별자와 같아도 이력의 앱 결속을 통과하지 못한다. */
+    @Test
+    fun membershipRefreshHistoryRejectsOverflowedAppId() {
+        val key = UUID.randomUUID().toString()
+        val path = "/inApps/v2/history/$key"
+        val scope = StoreScope("apple", "production", "synthetic.app")
+        val verifier = context.getBean(ApplePurchaseVerifier::class.java)
+        for (appId in listOf(java.math.BigInteger.valueOf(4321), java.math.BigInteger.ONE.shiftLeft(64).add(java.math.BigInteger.valueOf(4321)))) {
+            storeFixture.appleRoute(path) { exchange ->
+                storeFixture.reply(exchange, 200, mapOf("bundleId" to scope.app, "environment" to "Production", "appAppleId" to appId, "revision" to "empty", "hasMore" to false, "signedTransactions" to emptyList<String>()))
+            }
+            if (appId == java.math.BigInteger.valueOf(4321)) {
+                assertTrue(verifier.transactionHistory(scope, key, null).transactions.isEmpty())
+            } else {
+                val failure = org.junit.jupiter.api.Assertions.assertThrows(StoreVerificationFailure::class.java) { verifier.transactionHistory(scope, key, null) }
+                assertEquals("PROVIDER_RESPONSE_INVALID", failure.code)
+            }
+        }
+    }
 
     /** 운영 Google과 동일한 토큰 클레임을 합성하여 제품 검증기를 사용한다. */
     private fun pushToken(audience: String = pushAudience, email: String = pushAccount, verified: Boolean = true, seconds: Long = 180): String {
