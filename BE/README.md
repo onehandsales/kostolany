@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**서비스7 마흔다섯 번째 묶음 — 2026-12-15.** 읽기 관찰 후보의 조건부 접수·중복 복구와 정책 미설정 차단을 기록한다. [STA-003 구현과 격리 검증](../TODO/BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-20261215) · [커밋 전 재검토](../TODO/BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-precommit-20261215)
+
 **서비스7 마흔네 번째 묶음 — 2026-12-15.** 작성자 월간 완료일, 고정 누적 집계 세대와 소유권 재확인을 기록한다. [STA-001·002 구현과 격리 검증](../TODO/BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-20261215) · [커밋 전 재검토](../TODO/BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-precommit-20261215)
 
 **서비스7 마흔세 번째 묶음 — 2026-12-14.** Digest 최근 발행분·선택 호 조회와 페이지별 현재 접근을 기록한다. [NOT-008·009 검증](../TODO/BACKEND_DIGEST_RESULT.md#digest-reads-20261214) · [커밋 전 재검토](../TODO/BACKEND_DIGEST_RESULT.md#digest-reads-precommit-20261215)

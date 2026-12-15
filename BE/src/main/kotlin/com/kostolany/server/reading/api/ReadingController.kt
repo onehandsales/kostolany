@@ -1,7 +1,7 @@
 package com.kostolany.server.reading.api
 import com.kostolany.server.reading.application.ExplanationRead
+import com.kostolany.server.reading.application.OnlineStoryRead
 import com.kostolany.server.reading.application.ReadingQueries
-import com.kostolany.server.reading.application.StoryRead
 import com.kostolany.server.shared.api.AppEndpointPolicy
 import com.kostolany.server.shared.api.PageParameters
 import com.kostolany.server.shared.api.queryInvalid
@@ -15,14 +15,15 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
+
 /** 세션이 선택적인 읽기에서도 잘못된 bearer는 기존 보안 경계가 거절한다. */
 @RestController
 class ReadingController(private val queries: ReadingQueries) {
     /** 허용한 선택 공유 문맥만 파싱하고 본문 조회에 전달한다. */
     @GetMapping("/v1/stories/{storyId}")
-    fun story(@PathVariable storyId: UUID, @AuthenticationPrincipal identity: VerifiedIdentity?, request: HttpServletRequest): StoryRead {
+    fun story(@PathVariable storyId: UUID, @AuthenticationPrincipal identity: VerifiedIdentity?, request: HttpServletRequest): OnlineStoryRead {
         val query = PageParameters(request, setOf("friendLinkToken"))
-        return database(false) { queries.story(identity?.authSubject, storyId, friendToken(query)) }
+        return database(false) { queries.story(identity, storyId, friendToken(query)) }
     }
 
     /** 현재 본문에서 확인한 버전을 요구하고 알려지지 않은 수준은 거절한다. */

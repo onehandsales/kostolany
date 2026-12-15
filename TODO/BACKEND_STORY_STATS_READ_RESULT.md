@@ -75,3 +75,5 @@ Corretto 21.0.5, Gradle Wrapper 8.14.3, Docker 28.5.1을 사용한다. 확인한
 101개 글의 월간·누적 최대 페이지는 각각 JDBC 조회 4회·쓰기 0회였으며 응답은 1,722·15,492바이트다. 동일 격리 자료로 세대·소유자 범위·월간·누적의 실제 계획을 다시 기록했다. 합성 자료의 쿼리 결과를 운영 수집과 부하 검증과 구분한다. [실행 계획](../BE/build/reports/story-stats-stage7/precommit-full-01/query-plans.json)
 
 00:57:00 UTC 자동 대조가 종료 0으로 완료됐다. 재현과 전체 검사에서 생성한 전용 DB 19개를 종료했다. 관측한 루프백 임시 포트 127개의 리스너와 시험 컨테이너·볼륨을 모두 정리했고 기존 Supabase 자료 경로의 inode `73614874`를 보존했다. DDL 원본 네 개, Flyway V1~V4 포장본, OpenAPI가 이전 해시와 일치했다. 검증 입력 332개의 목록 SHA-256은 `5b7656983c018ea1fedaa4adb8001b15e6640502c6bffa3a0c5d7abe56b5e69c`다. 새 `bootJar` SHA-256은 `7c2d52dd76cace54a370174b54e0cb1bbb847346b32afb898a9523dda7de46bf`이며 제품 클래스 963개가 컴파일 결과와 바이트 단위로 일치했다. [자동 대조](../BE/build/reports/story-stats-stage7/precommit-final-audit.json) · [검증 입력 해시](../BE/build/reports/story-stats-stage7/precommit-verified-inputs.sha256)
+
+후속 STA-003의 조건부 관찰 접수와 운영 선행 조건은 별도 기록에서 이어진다. [STA-003 구현과 격리 검증](BACKEND_MEASUREMENT_INTAKE_RESULT.md#measurement-intake-20261215)

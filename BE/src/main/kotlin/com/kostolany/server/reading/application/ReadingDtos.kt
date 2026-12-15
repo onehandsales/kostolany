@@ -1,4 +1,6 @@
 package com.kostolany.server.reading.application
+import com.fasterxml.jackson.annotation.JsonInclude
+import com.fasterxml.jackson.annotation.JsonUnwrapped
 import com.fasterxml.jackson.databind.JsonNode
 import com.kostolany.server.catalog.application.ReadingTopic
 import com.kostolany.server.content.application.PublishedCardSource
@@ -17,6 +19,12 @@ data class StoryCapabilities(val personalPassage: Boolean)
 
 /** 본문 원본과 현재 revision의 선택 표현을 함께 반환한다. */
 data class StoryRead(val id: UUID, val revisionId: UUID, val kind: String, val title: String, val subtitle: String, val sourceName: String, val contentVersion: String, val hero: JsonNode?, val bodyCoverage: String, val referenceDisplay: JsonNode?, val author: StoryAuthor, val publication: StoryPublication?, val visibility: String, val memberOnly: Boolean, val publishedAt: Instant?, val publishedLabel: String?, val readingMinutes: Int, val topics: List<ReadingTopic>, val body: JsonNode, val selection: SelectionDocument?, val availableLevels: List<String>, val capabilities: StoryCapabilities)
+
+/** 온라인 본문에만 서명 문맥을 평평하게 합치며 없으면 기존 응답 형태를 유지한다. */
+data class OnlineStoryRead(
+    @get:JsonUnwrapped val story: StoryRead,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val readerContext: String?,
+)
 
 /** 접근이 확인된 현재 글의 표시 원본과 전체 렌더 파일 참조를 본문 없이 전달한다. */
 data class OfflineStorySource(

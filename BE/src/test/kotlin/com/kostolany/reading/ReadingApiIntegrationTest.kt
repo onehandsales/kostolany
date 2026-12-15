@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.kostolany.foundation.IsolatedDatabase
+import com.kostolany.server.analytics.application.MeasurementAdmission
+import com.kostolany.server.analytics.application.MeasurementIntakePolicy
 import com.kostolany.server.assets.application.LocalPhotoStorage
 import com.kostolany.server.assets.application.PrivateAudioStorage
 import com.kostolany.server.media.application.AudioWorker
@@ -47,6 +49,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -64,6 +67,7 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReadingApiIntegrationTest {
+    private val measurementPath = "/v1/measurement-events"
     private val voicePath = "/v1/audio/voices"
     private val audioPath = "/v1/me/audio-preparations"
     private val appleEvents = "/v1/provider-events/apple/subscriptions"
@@ -7524,6 +7528,448 @@ class ReadingApiIntegrationTest {
         return response
     }
 
+    private val measurementTime = Instant.parse("2026-12-14T12:34:15Z")
+
+    /** 정책이 꺼진 기본 경로와 인증 오류에서 원본 및 본문 응답이 유지되는지 확인한다. */
+    @Test
+    fun measurementDefaultRejectsNewIntakeAndLeavesReadingUnchanged() {
+        val owner = member()
+        val reader = member()
+        val id = measurementStory(owner.second)
+        val before = measurementCounts()
+        val first = body(get(id, reader.first))
+        assertFalse(first.has("readerContext"))
+        assertEquals(first, body(get(id, reader.first)))
+        val input = measurementInput(id, UUID.fromString(first["revisionId"].textValue()), "unissued")
+        val unavailable = call(reader.first, measurementPath, input.toString())
+        error(unavailable, 503, "MEASUREMENT_NOT_CONFIGURED")
+        assertEquals("none", mapper.readTree(unavailable.body())["retry"].textValue())
+        error(call(reader.first, measurementPath, input.toString(), ""), 403, "MEASUREMENT_SCOPE_UNAVAILABLE")
+        error(call(reader.first, measurementPath, input.toString(), "invalid"), 401, "AUTH_INVALID")
+        error(call(reader.first, measurementPath, input.toString(), token(reader.first, kind = "missingSession")), 401, "AUTH_INVALID")
+        error(call(authUser(), measurementPath, input.toString()), 409, "ACCOUNT_NOT_INITIALIZED")
+        assertEquals(before, measurementCounts())
+        assertEquals(0, count("app.measurement_author_state", "author_id", owner.second))
+    }
+
+    /** 엄격한 JSON과 상한 위반은 활성 정책에서도 행을 만들지 않는다. */
+    @Test
+    fun measurementRejectsMalformedBodiesAndObservationWindow() = withMeasurement {
+        val owner = member()
+        val reader = member()
+        val target = measurementStory(owner.second)
+        val input = measurementInput(reader.first, target)
+        val before = measurementCounts()
+        for (bad in listOf(
+            input.deepCopy().apply { remove("sequence") }.toString(),
+            input.deepCopy().apply { putNull("sequence") }.toString(),
+            input.deepCopy().put("sequence", 9007199254740992L).toString(),
+            input.deepCopy().put("sequence", 0).toString(),
+            input.deepCopy().put("sequence", "1").toString(),
+            input.deepCopy().put("readerContext", "x".repeat(4097)).toString(),
+            input.deepCopy().put("readerContext", "합성").toString(),
+            input.deepCopy().put("observedAt", "2026-12-14T12:34:15Z").toString(),
+            input.deepCopy().put("observedAt", "2026-12-14T12:34:14.999Z").toString(),
+            input.deepCopy().put("observedAt", "2026-12-14T12:34:17.001Z").toString(),
+            input.deepCopy().put("userId", reader.second.toString()).toString(),
+            input.deepCopy().apply { (get("evidence") as ObjectNode).remove("foreground") }.toString(),
+            input.deepCopy().apply { (get("evidence") as ObjectNode).putNull("bodyPresented") }.toString(),
+            input.deepCopy().apply { (get("evidence") as ObjectNode).put("visibleMillis", 86400001) }.toString(),
+            input.deepCopy().apply { (get("evidence") as ObjectNode).put("reads", 1) }.toString(),
+            input.toString().replace("\"sequence\":1", "\"sequence\":1,\"sequence\":2"),
+            "[$input]",
+        )) {
+            error(call(reader.first, measurementPath, bad), 400, "VALIDATION_FAILED")
+        }
+        error(call(reader.first, "$measurementPath?scope=guest", input.toString()), 400, "VALIDATION_FAILED")
+        error(call(reader.first, measurementPath, "{}" + " ".repeat(65534)), 400, "VALIDATION_FAILED")
+        error(call(reader.first, measurementPath, " ".repeat(65537)), 413, "PAYLOAD_TOO_LARGE")
+        val text = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$measurementPath"))
+            .header("Authorization", "Bearer ${token(reader.first)}").header("Content-Type", "text/plain")
+            .POST(HttpRequest.BodyPublishers.ofString(input.toString())).build()
+        val mediaError = client.send(text, HttpResponse.BodyHandlers.ofString())
+        error(mediaError, 415, "UNSUPPORTED_MEDIA_TYPE")
+        observations.add(mapOf("path" to measurementPath, "method" to "post", "status" to 415, "request" to null, "response" to mapper.readTree(mediaError.body())))
+        assertEquals(before, measurementCounts())
+    }
+
+    /** 읽기 새로고침은 수집하지 않으며 접수 확인은 세션 교체와 정책 중단 뒤에도 복구한다. */
+    @Test
+    fun measurementReceivesAndReplaysWithoutRecognizing() = withMeasurement {
+        val owner = member()
+        val reader = member()
+        val another = member()
+        val id = measurementStory(owner.second, "unlisted")
+        val before = measurementCounts()
+        val input = measurementInput(reader.first, id)
+        assertFalse(body(get(id)).has("readerContext"))
+        assertFalse(body(get(story(owner.second).first, reader.first)).has("readerContext"))
+        assertEquals(input["readerContext"].textValue(), body(get(id, reader.first))["readerContext"].textValue())
+        assertEquals(before, measurementCounts())
+
+        val reads = ReadingJdbcObservation.queries.get()
+        val writes = ReadingJdbcObservation.updates.get()
+        val select = java.util.concurrent.atomic.AtomicReference<Pair<String, Array<*>>>()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+            if (statement.startsWith("SELECT reader_scope_hash,payload_hash")) select.compareAndSet(null, statement to (args.last() as Array<*>))
+        }
+        val first = try {
+            call(reader.first, measurementPath, input.toString())
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+        println("Measurement JDBC phase=receive queries=${ReadingJdbcObservation.queries.get() - reads} updates=${ReadingJdbcObservation.updates.get() - writes} bytes=${first.body().encodeToByteArray().size}")
+        measurementReceipt(first, input, "received")
+        val plan = membershipPlan(checkNotNull(select.get()), readOnly = true)
+        assertEquals(1, plan["Actual Rows"].intValue())
+        println("Measurement receipt plan $plan")
+        val event = UUID.fromString(input["eventId"].textValue())
+        val stored = sql.queryForMap("SELECT reader_scope_hash,payload_hash,visit_id,visit_sequence,author_id,intake_sequence,state,policy_version,result_code FROM app.measurement_receipt WHERE event_id=?", event)
+        assertEquals(32, (stored["reader_scope_hash"] as ByteArray).size)
+        assertEquals(32, (stored["payload_hash"] as ByteArray).size)
+        assertEquals(input["visitId"].textValue(), stored["visit_id"].toString())
+        assertEquals(1L, stored["visit_sequence"])
+        assertEquals(owner.second, stored["author_id"])
+        assertEquals(1L, stored["intake_sequence"])
+        assertEquals("pending", stored["state"])
+        assertEquals("synthetic-admission-v1", stored["policy_version"])
+        assertEquals(null, stored["result_code"])
+        val after = measurementCounts()
+        assertEquals(listOf(before[0] + 1, before[1] + 1) + before.drop(2), after)
+
+        val reordered = mapper.createObjectNode().apply { input.fieldNames().asSequence().toList().asReversed().forEach { set<JsonNode>(it, input[it]) } }
+        measurementReceipt(call(reader.first, measurementPath, reordered.toString()), input, "duplicate")
+        error(call(reader.first, measurementPath, input.deepCopy().put("sequence", 2).toString()), 409, "MEASUREMENT_CONFLICT")
+        error(call(another.first, measurementPath, input.toString()), 404, "RESOURCE_NOT_FOUND")
+        val newSession = token(reader.first, session = UUID.randomUUID())
+        measurementReceipt(call(reader.first, measurementPath, input.toString(), newSession), input, "duplicate")
+        val fresh = input.deepCopy().put("eventId", UUID.randomUUID().toString())
+        error(call(reader.first, measurementPath, fresh.toString(), newSession), 404, "RESOURCE_NOT_FOUND")
+
+        sql.update("INSERT INTO app.block(actor_id,writer_id,active,version) VALUES(?,?,true,1)", reader.second, owner.second)
+        error(get(id, reader.first), 403, "STORY_ACCESS_DENIED")
+        error(call(reader.first, measurementPath, fresh.toString()), 404, "RESOURCE_NOT_FOUND")
+        context.getBean(ReadingMembershipClock::class.java).fixed.set(measurementTime.plusSeconds(120))
+        context.getBean(ReadingMeasurementFixture::class.java).enabled.set(false)
+        measurementReceipt(call(reader.first, measurementPath, input.toString(), newSession), input, "duplicate")
+        error(call(reader.first, measurementPath, fresh.toString()), 503, "MEASUREMENT_NOT_CONFIGURED")
+        assertEquals(after, measurementCounts())
+    }
+
+    /** 서명 변조와 현재 글·리비전 교체 및 만료의 정확한 경계를 거절한다. */
+    @Test
+    fun measurementRejectsTamperingRevisionChangeAndExactExpiry() = withMeasurement {
+        val author = member()
+        val reader = member()
+        val id = measurementStory(author.second)
+        val other = measurementStory(author.second)
+        val input = measurementInput(reader.first, id)
+        val before = measurementCounts()
+        val original = input["readerContext"].textValue()
+        val sig = original.substringAfter('.')
+        val replacement = (if (sig[0] == 'A') 'B' else 'A') + sig.drop(1)
+        val altered = input.deepCopy().put("readerContext", original.substringBefore('.') + "." + replacement)
+        error(call(reader.first, measurementPath, altered.toString()), 404, "RESOURCE_NOT_FOUND")
+        error(call(reader.first, measurementPath, input.deepCopy().put("storyId", other.toString()).toString()), 404, "RESOURCE_NOT_FOUND")
+        error(call(reader.first, measurementPath, input.deepCopy().put("revisionId", UUID.randomUUID().toString()).toString()), 404, "RESOURCE_NOT_FOUND")
+        val old = UUID.fromString(input["revisionId"].textValue())
+        val current = UUID.randomUUID()
+        sql.update(
+            """
+            INSERT INTO app.published_revision(id,story_id,revision_number,kind,title,payload,presentation,content_hash,reading_minutes,personal_passage_enabled)
+            SELECT ?,story_id,revision_number+1,kind,title,payload,presentation,content_hash,reading_minutes,personal_passage_enabled FROM app.published_revision WHERE id=?
+            """.trimIndent(),
+            current,
+            old,
+        )
+        sql.update("UPDATE app.story SET current_revision_id=? WHERE id=?", current, id)
+        error(call(reader.first, measurementPath, input.toString()), 404, "RESOURCE_NOT_FOUND")
+        val refreshed = measurementInput(reader.first, id)
+        assertEquals(current.toString(), refreshed["revisionId"].textValue())
+        context.getBean(ReadingMembershipClock::class.java).fixed.set(measurementTime.plusSeconds(120))
+        error(call(reader.first, measurementPath, refreshed.toString()), 404, "RESOURCE_NOT_FOUND")
+        assertEquals(before, measurementCounts())
+    }
+
+    /** 독립 연결이 작성자 잠금을 보유한 상태에서 PostgreSQL 대기와 단일 순번을 관측한다. */
+    @Test
+    fun measurementConcurrentReplayWaitsAndAllocatesOneSequence() = withMeasurement {
+        val author = member()
+        val reader = member()
+        val id = measurementStory(author.second)
+        val input = measurementInput(reader.first, id)
+        val gate = CountDownLatch(1)
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            val pid = lockPurchaseFixture(holder, "app.app_user", author.second)
+            val requests = (1..2).map {
+                workers.submit<HttpResponse<String>> {
+                    check(gate.await(5, TimeUnit.SECONDS))
+                    call(reader.first, measurementPath, input.toString())
+                }
+            }
+            try {
+                gate.countDown()
+                awaitPurchaseBlock(pid)
+                assertTrue(requests.none { it.isDone })
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+            val results = requests.map { it.get(10, TimeUnit.SECONDS) }
+            assertEquals(setOf("received", "duplicate"), results.map { mapper.readTree(it.body())["receiptStatus"].textValue() }.toSet())
+            results.forEach { assertEquals(202, it.statusCode()) }
+        }
+        assertEquals(1, count("app.measurement_receipt", "author_id", author.second))
+        assertEquals(1L, sql.queryForObject("SELECT last_intake_sequence FROM app.measurement_author_state WHERE author_id=?", Long::class.java, author.second))
+    }
+
+    /** 신규 접수가 잠금을 기다리는 동안 비활성화된 정책은 접수에 사용하지 않는다. */
+    @Test
+    fun measurementRechecksPolicyAfterPostgresWait() = withMeasurement {
+        val owner = member()
+        val reader = member()
+        val input = measurementInput(reader.first, measurementStory(owner.second))
+        val before = measurementCounts()
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            val pid = lockPurchaseFixture(holder, "app.app_user", owner.second)
+            val response = workers.submit<HttpResponse<String>> { call(reader.first, measurementPath, input.toString()) }
+            try {
+                awaitPurchaseBlock(pid)
+                context.getBean(ReadingMeasurementFixture::class.java).enabled.set(false)
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+            error(response.get(10, TimeUnit.SECONDS), 503, "MEASUREMENT_NOT_CONFIGURED")
+        }
+        assertEquals(before, measurementCounts())
+    }
+
+    /** 같은 Auth 주체여도 다른 AppUser로 연결되면 옛 접수와 새 제출을 모두 거절한다. */
+    @Test
+    fun measurementRejectsPreviousAppUserAfterMappingChanges() = withMeasurement {
+        val author = member()
+        val reader = member()
+        val replacement = member()
+        val spareSubject = authUser()
+        val story = measurementStory(author.second)
+        val input = measurementInput(reader.first, story)
+        measurementReceipt(call(reader.first, measurementPath, input.toString()), input, "received")
+        db.admin().use { connection ->
+            connection.autoCommit = false
+            replaceMeasurementReader(connection, reader, replacement.second, spareSubject)
+            connection.commit()
+        }
+        val fresh = input.deepCopy().put("eventId", UUID.randomUUID().toString())
+        val replay = call(reader.first, measurementPath, input.toString())
+        val oldContext = call(reader.first, measurementPath, fresh.toString())
+        org.junit.jupiter.api.Assertions.assertAll(
+            { error(replay, 404, "RESOURCE_NOT_FOUND") },
+            { error(oldContext, 404, "RESOURCE_NOT_FOUND") },
+            { assertEquals(1, count("app.measurement_receipt", "author_id", author.second)) },
+        )
+        val current = measurementInput(reader.first, story)
+        measurementReceipt(call(reader.first, measurementPath, current.toString()), current, "received")
+        assertEquals(2, count("app.measurement_receipt", "author_id", author.second))
+    }
+
+    /** 잠금을 기다리는 동안 현재 계정 연결이 바뀌어도 옛 독자 범위로 접수하지 않는다. */
+    @Test
+    fun measurementRechecksAppUserAfterPostgresWait() = withMeasurement {
+        val author = member()
+        val reader = member()
+        val replacement = member()
+        val spareSubject = authUser()
+        val input = measurementInput(reader.first, measurementStory(author.second))
+        val before = measurementCounts()
+        db.admin().use { connection ->
+            connection.autoCommit = false
+            val pid = lockPurchaseFixture(connection, "app.app_user", reader.second)
+            val response = workers.submit<HttpResponse<String>> { call(reader.first, measurementPath, input.toString()) }
+            try {
+                awaitPurchaseBlock(pid)
+                replaceMeasurementReader(connection, reader, replacement.second, spareSubject)
+                connection.commit()
+            } finally {
+                connection.rollback()
+            }
+            error(response.get(10, TimeUnit.SECONDS), 404, "RESOURCE_NOT_FOUND")
+        }
+        assertEquals(before, measurementCounts())
+    }
+
+    /** 격리 DB에서만 Auth 주체가 이전 AppUser에서 다른 AppUser로 연결된 상태를 재현한다. */
+    private fun replaceMeasurementReader(connection: java.sql.Connection, reader: Pair<UUID, UUID>, replacement: UUID, spareSubject: UUID) {
+        connection.prepareStatement("UPDATE app.app_user SET auth_subject=? WHERE id=?").use { statement ->
+            for ((subject, actor) in listOf(spareSubject to reader.second, reader.first to replacement)) {
+                statement.setObject(1, subject)
+                statement.setObject(2, actor)
+                check(statement.executeUpdate() == 1)
+            }
+        }
+    }
+
+    /** 접수 키가 다른 작성자와 경합하면 패자의 순번 발급도 거래에서 되돌린다. */
+    @Test
+    fun measurementUnrelatedAuthorsRaceOnGlobalEventKey() = withMeasurement {
+        val first = member()
+        val second = member()
+        val readerA = member()
+        val readerB = member()
+        val event = UUID.randomUUID()
+        val left = measurementInput(readerA.first, measurementStory(first.second)).put("eventId", event.toString())
+        val right = measurementInput(readerB.first, measurementStory(second.second)).put("eventId", event.toString())
+        val reachFirstLookup = CountDownLatch(2)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        ReadingJdbcObservation.afterSuccessfulQuery.set { statement, _ ->
+            if (statement.startsWith("SELECT reader_scope_hash,payload_hash") && calls.getAndIncrement() < 2) {
+                reachFirstLookup.countDown()
+                check(reachFirstLookup.await(5, TimeUnit.SECONDS))
+            }
+        }
+        val requests = listOf(readerA.first to left, readerB.first to right).map { (reader, value) ->
+            workers.submit<HttpResponse<String>> { call(reader, measurementPath, value.toString()) }
+        }
+        try {
+            val results = requests.map { it.get(12, TimeUnit.SECONDS) }
+            assertEquals(setOf(202, 404), results.map { it.statusCode() }.toSet())
+            error(results.single { it.statusCode() == 404 }, 404, "RESOURCE_NOT_FOUND")
+            val winningAuthor = sql.queryForObject("SELECT author_id FROM app.measurement_receipt WHERE event_id=?", UUID::class.java, event)
+            val losingAuthor = setOf(first.second, second.second).single { it != winningAuthor }
+            assertEquals(1, count("app.measurement_author_state", "author_id", checkNotNull(winningAuthor)))
+            assertEquals(0, count("app.measurement_author_state", "author_id", losingAuthor))
+        } finally {
+            ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+        }
+    }
+
+    /** 커밋 실패와 응답 유실을 분리하고 종료한 접수 구간에서 새 입력을 차단한다. */
+    @Test
+    fun measurementCommitFailureDoesNotAdvanceIntakeAndRetransmits() = withMeasurement {
+        val author = member()
+        val reader = member()
+        val id = measurementStory(author.second)
+        val input = measurementInput(reader.first, id)
+        val event = UUID.fromString(input["eventId"].textValue())
+        val before = measurementCounts()
+        admin(
+            """
+            CREATE FUNCTION app.fail_measurement_commit() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN IF NEW.event_id='$event' THEN RAISE EXCEPTION 'synthetic-commit-fault' USING ERRCODE='XX000'; END IF; RETURN NEW; END;
+            ${'$'}${'$'};
+            CREATE CONSTRAINT TRIGGER fail_measurement_commit AFTER INSERT ON app.measurement_receipt DEFERRABLE INITIALLY DEFERRED
+            FOR EACH ROW EXECUTE FUNCTION app.fail_measurement_commit();
+            """.trimIndent(),
+        )
+        try {
+            val failed = call(reader.first, measurementPath, input.toString())
+            error(failed, 503, "WRITE_RETRY_REQUIRED")
+            assertFalse(failed.body().contains("synthetic-commit-fault"))
+            assertEquals(before, measurementCounts())
+        } finally {
+            admin("DROP TRIGGER fail_measurement_commit ON app.measurement_receipt; DROP FUNCTION app.fail_measurement_commit()")
+        }
+        val payload = input.toString().encodeToByteArray()
+        db.admin().use { holder ->
+            holder.autoCommit = false
+            try {
+                val pid = lockPurchaseFixture(holder, "app.app_user", author.second)
+                java.net.Socket().use { socket ->
+                    socket.connect(InetSocketAddress("127.0.0.1", port), 2000)
+                    socket.setSoLinger(true, 0)
+                    val headers = "POST $measurementPath HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer ${token(reader.first)}\r\n" +
+                        "Content-Type: application/json\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+                    socket.getOutputStream().apply {
+                        write(headers.toByteArray(Charsets.US_ASCII))
+                        write(payload)
+                        flush()
+                    }
+                    awaitPurchaseBlock(pid)
+                }
+                holder.commit()
+            } finally {
+                holder.rollback()
+            }
+        }
+        waitForSharingState("measurement receipt commits after socket disconnect") { count("app.measurement_receipt", "event_id", event) == 1 }
+        measurementReceipt(call(reader.first, measurementPath, input.toString()), input, "duplicate")
+        assertEquals(1L, sql.queryForObject("SELECT intake_sequence FROM app.measurement_receipt WHERE event_id=?", Long::class.java, event))
+        sql.update("UPDATE app.measurement_author_state SET admission_closed_before=DATE '2026-12-15',closure_policy_version='synthetic-fence' WHERE author_id=?", author.second)
+        error(call(reader.first, measurementPath, input.deepCopy().put("eventId", UUID.randomUUID().toString()).toString()), 404, "RESOURCE_NOT_FOUND")
+        measurementReceipt(call(reader.first, measurementPath, input.toString()), input, "duplicate")
+        assertEquals(1L, sql.queryForObject("SELECT last_intake_sequence FROM app.measurement_author_state WHERE author_id=?", Long::class.java, author.second))
+    }
+
+    /** 확인된 독자 계정의 분당 예산은 재전송에도 적용한다. */
+    @Test
+    fun measurementRateLimitsOneReaderAndResetsNextMinute() = withMeasurement {
+        val author = member()
+        val reader = member()
+        val other = member()
+        val id = measurementStory(author.second)
+        val input = measurementInput(reader.first, id)
+        val signed = token(reader.first)
+        measurementReceipt(call(reader.first, measurementPath, input.toString(), signed), input, "received")
+        repeat(59) { measurementReceipt(call(reader.first, measurementPath, input.toString(), signed), input, "duplicate") }
+        error(call(reader.first, measurementPath, input.toString(), signed), 429, "RATE_LIMITED", "45")
+        val otherInput = measurementInput(other.first, id)
+        measurementReceipt(call(other.first, measurementPath, otherInput.toString()), otherInput, "received")
+        context.getBean(ReadingMembershipClock::class.java).fixed.set(measurementTime.plusSeconds(45))
+        measurementReceipt(call(reader.first, measurementPath, input.toString(), signed), input, "duplicate")
+        assertEquals(2, count("app.measurement_receipt", "author_id", author.second))
+    }
+
+    /** 각 합성 정책 시험을 실제 요청에만 적용하고 종료 시 기본 차단으로 되돌린다. */
+    private fun withMeasurement(action: () -> Unit) {
+        val policy = context.getBean(ReadingMeasurementFixture::class.java)
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        clock.fixed.set(measurementTime)
+        policy.enabled.set(true)
+        try {
+            action()
+        } finally {
+            policy.enabled.set(false)
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 작성 본문과 표시를 실제 읽기 계약에 맞는 합성 원본으로 저장한다. */
+    private fun measurementStory(author: UUID, visibility: String = "public"): UUID {
+        val written = """{"schemaVersion":3,"version":0,"title":"제목","body":"합성 본문","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}"""
+        return story(author, kind = "written", payload = written, presentation = "{}", visibility = visibility).first
+    }
+
+    /** 실제 본문 응답의 문맥과 불변 버전만 해당 후보에 넣는다. */
+    private fun measurementInput(reader: UUID, story: UUID): ObjectNode {
+        val source = body(get(story, reader))
+        val readerContext = checkNotNull(source["readerContext"]?.textValue()) { "Test reader context missing" }
+        return measurementInput(story, UUID.fromString(source["revisionId"].textValue()), readerContext)
+    }
+
+    /** 형식 검사용 후보에는 임의 이용자 정보와 요청 경로를 넣지 않는다. */
+    private fun measurementInput(story: UUID, revision: UUID, readerContext: String): ObjectNode = mapper.createObjectNode()
+        .put("eventId", UUID.randomUUID().toString()).put("readerContext", readerContext).put("storyId", story.toString())
+        .put("revisionId", revision.toString()).put("observedAt", "2026-12-14T12:34:15.000Z").put("visitId", UUID.randomUUID().toString()).put("sequence", 1)
+        .set<ObjectNode>("evidence", mapper.createObjectNode().put("visibleMillis", 10000).put("foreground", true).put("bodyPresented", true))
+
+    /** 접수와 미확정 상태만 포함하고 문맥 원문을 돌려주지 않는지 검사한다. */
+    private fun measurementReceipt(response: HttpResponse<String>, input: JsonNode, status: String) {
+        assertEquals(202, response.statusCode(), "Expected measurement receipt")
+        assertEquals("private, no-store", response.headers().firstValue("Cache-Control").orElse(""))
+        assertNotNull(UUID.fromString(response.headers().firstValue("X-Request-Id").orElseThrow()))
+        val value = mapper.readTree(response.body())
+        assertEquals(setOf("eventId", "receiptStatus", "aggregationStatus"), value.fieldNames().asSequence().toSet())
+        assertEquals(input["eventId"], value["eventId"])
+        assertEquals(status, value["receiptStatus"].textValue())
+        assertEquals("pending", value["aggregationStatus"].textValue())
+    }
+
+    /** 관찰 후보와 별개인 인정·집계·작업 원본의 행 수를 실제 DB에서 비교한다. */
+    private fun measurementCounts(): List<Long> = listOf("measurement_receipt", "measurement_author_state", "recognized_measurement", "aggregation_coverage", "story_day_aggregate", "outbox_event")
+        .map { table -> checkNotNull(sql.queryForObject("SELECT count(*) FROM app.$table", Long::class.java)) }
+
     private val monthlyStatsPath = "/v1/me/story-stats/monthly"
     private val lifetimeStatsPath = "/v1/me/story-stats/lifetime"
     private val statsPolicy = "synthetic-story-day-v1"
@@ -7942,8 +8388,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(114, mappings.size)
-        assertEquals(114, mappings.toSet().size)
+        assertEquals(115, mappings.size)
+        assertEquals(115, mappings.toSet().size)
+        assertTrue("POST" to measurementPath in mappings)
         assertTrue(mappings.containsAll(listOf("GET" to monthlyStatsPath, "GET" to lifetimeStatsPath)))
         assertTrue(mappings.containsAll(listOf("GET" to digestPath, "GET" to "$digestPath/{issueId}")))
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/notifications", "GET" to "/v1/me/notifications/{notificationId}/destination", "PUT" to "/v1/me/notifications/{notificationId}/read")))
@@ -8051,6 +8498,8 @@ class ReadingApiIntegrationTest {
                 "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
                 "app.story-stats.story-day-policy-versions[0]" to statsPolicy,
+                "app.measurement.signing-key" to Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
+                "app.measurement.scope-key" to Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
                 "app.notification-device.environment" to "production",
                 "app.notification-device.keys.1" to deviceKey,
                 "app.notification-device.token-lookup-key" to deviceLookupKey,
@@ -8121,13 +8570,15 @@ class ReadingApiIntegrationTest {
         if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
         val method = if (input == null) {
             "GET"
-        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath, audioPath) || path.startsWith("$purchasePath/") || path.startsWith("/v1/provider-events/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
+        } else if (path.substringBefore('?') in setOf(purchasePath, reconcilePath, audioPath, measurementPath) || path.startsWith("$purchasePath/") || path.startsWith("/v1/provider-events/") || path.endsWith("/transitions") || path.endsWith("/friend-links") || path.startsWith("/v1/share-addresses/") || path.startsWith("/v1/share-links/")) {
             "POST"
         } else {
             "PUT"
         }
         if (input == null) request.GET() else request.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(input))
         val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        val sample = mapper.readTree(response.body())
+        if (sample["readerContext"]?.isTextual == true) (sample as ObjectNode).put("readerContext", "synthetic-redacted")
         observations.add(
             mapOf(
                 "path" to when {
@@ -8155,7 +8606,7 @@ class ReadingApiIntegrationTest {
                 "method" to method.lowercase(),
                 "status" to response.statusCode(),
                 "request" to observedRequest(path.substringBefore('?'), input, response.statusCode()),
-                "response" to mapper.readTree(response.body()),
+                "response" to sample,
             ),
         )
         return response
@@ -8163,6 +8614,9 @@ class ReadingApiIntegrationTest {
 
     /** 공급자 표본의 envelope를 보존하고 JWS·토큰이 든 data는 스키마 검사용 값으로 바꾼다. */
     private fun observedRequest(path: String, input: String?, status: Int): JsonNode? {
+        if (path == measurementPath) {
+            return if (status == 202) (mapper.readTree(input) as ObjectNode).put("readerContext", "synthetic-redacted") else null
+        }
         val parsed = input?.let { runCatching { mapper.readTree(it) }.getOrNull() }
         if (path !in setOf(appleEvents, googleEvents)) return parsed
         if (status != 200) return null
@@ -8256,6 +8710,18 @@ class ReadingMembershipTimeConfiguration {
     @org.springframework.context.annotation.Bean
     @org.springframework.context.annotation.Primary
     fun readingMembershipClock(): ReadingMembershipClock = ReadingMembershipClock()
+
+    /** 합성 후보 정책은 이 시험 서버에서만 명시적으로 켤 수 있다. */
+    @org.springframework.context.annotation.Bean
+    internal fun readingMeasurementFixture() = ReadingMeasurementFixture()
+}
+
+/** 실제 배포 값을 가정하지 않고 시험의 접수 가능 구간만 고정한다. */
+internal class ReadingMeasurementFixture : MeasurementIntakePolicy {
+    val enabled = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** 검증을 위해 명시적으로 켠 경우에만 합성 정책을 제공한다. */
+    override fun active(): MeasurementAdmission? = if (enabled.get()) MeasurementAdmission("synthetic-admission-v1", Duration.ofSeconds(120), Duration.ofSeconds(90), Duration.ofSeconds(2)) else null
 }
 
 /** 일반 시험에는 시스템 시각을 주고 경계 검증에서만 동일한 시각을 고정한다. */

@@ -14,12 +14,24 @@ import com.kostolany.server.content.application.StoryReferences
 import com.kostolany.server.content.application.selectionDocument
 import com.kostolany.server.shared.api.ApiFailure
 import com.kostolany.server.shared.api.RetryHint
+import com.kostolany.server.shared.application.VerifiedIdentity
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 import java.util.UUID
+
+/** 이미 허용한 온라인 본문에만 선택적인 측정 문맥을 붙이는 확장 경계다. */
+fun interface ReadingMeasurementContext {
+    /** 승인된 독자와 본문에 사용할 수 있는 문맥을 발급하거나 생략한다. */
+    fun issue(identity: VerifiedIdentity, actor: UUID, story: StoryRead): String?
+}
+
+/** 후보 접수에 필요한 현재 발행 버전과 확정 발행 시각이다. */
+data class MeasurementStorySource(val author: UUID, val revision: UUID, val publishedAt: Instant)
 
 /** 본문 조회가 받는 공유 토큰을 해당 글에 결속하는 읽기 경계다. */
 interface FriendLinkVerification {
@@ -29,7 +41,16 @@ interface FriendLinkVerification {
 
 /** 읽기 유스케이스가 각 모듈 공개 query를 같은 snapshot에서 조율한다. */
 @Service
-class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinkVerification, private val presentation: ReadingPresentation, private val references: StoryReferences) {
+class ReadingQueries(private val contents: PublishedContents, private val accounts: AccountAccess, private val profiles: PublicProfiles, private val catalog: ReadingCatalog, private val relationships: Relationships, private val friends: FriendLinkVerification, private val presentation: ReadingPresentation, private val references: StoryReferences, private val measurement: ObjectProvider<ReadingMeasurementContext>) {
+    /** 호출자의 쓰기 거래에서 현재 본문 게시 상태와 직접 읽기 권한을 다시 확인한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun measurementSource(actor: UUID, id: UUID): MeasurementStorySource? {
+        if (references.find(id, lock = true) == null) return null
+        val story = contents.cards(setOf(id))[id] ?: return null
+        if (story.kind != "written" || !permitsReading(story.authorId, story.visibility, relationships.blocked(actor))) return null
+        return story.publishedAt?.let { MeasurementStorySource(story.authorId, story.revisionId, it) }
+    }
+
     /** 음원 준비와 전달에도 현재 본문과 동일한 공개·차단 규칙을 적용한다. */
     fun audioRevision(actor: UUID, id: UUID, lock: Boolean = false): UUID {
         if (lock && references.find(id, true) == null) throw ApiFailure(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "자료를 찾을 수 없어요.")
@@ -69,10 +90,10 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
         return (listOf(story.title) + parts).joinToString("\n\n")
     }
 
-    /** 본문·표시·지원 수준을 한 읽기 거래에서 확정하며 어떠한 방문도 기록하지 않는다. */
+    /** 본문 접근과 서명에 사용할 AppUser를 같은 읽기 기준으로 확정한다. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    fun story(subject: UUID?, id: UUID, friend: String?): StoryRead {
-        val actor = subject?.let { accounts.require(it).id }
+    fun story(identity: VerifiedIdentity?, id: UUID, friend: String?): OnlineStoryRead {
+        val actor = identity?.let { accounts.require(it.authSubject).id }
         val story = accessible(id, actor, friend)
         val author = checkNotNull(profiles.read(setOf(story.authorId))[story.authorId]) { "author profile integrity" }
         val publication = story.publicationId?.let { checkNotNull(catalog.publications(setOf(it))[it]) }
@@ -80,7 +101,9 @@ class ReadingQueries(private val contents: PublishedContents, private val accoun
         val topics = catalog.topics(topicIds.toSet())
         presentation.validateImages(listOf(story), contents.images(setOf(story.revisionId)))
         val levels = contents.levels(story.revisionId)
-        return project(story, author.summary(), publication?.summary(), topicIds.map { checkNotNull(topics[it]) }, levels)
+        val result = project(story, author.summary(), publication?.summary(), topicIds.map { checkNotNull(topics[it]) }, levels)
+        val context = if (identity != null && actor != null) measurement.ifAvailable?.issue(identity, actor, result) else null
+        return OnlineStoryRead(result, context)
     }
 
     /** 모든 후보를 같은 글 접근 규칙으로 거르고 현재 공개 표시와 파일 식별자만 일괄 조회한다. */
