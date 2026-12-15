@@ -89,3 +89,5 @@ FE adapter는 최신 열 호에서 선택 ID가 유효하면 유지하고, 없�
 검증 입력 327개의 목록 SHA-256은 `6b2080a6577cf797a52e3f94e5eab8c42381b7de45cbd6941cf6444cdce58e36`이다. `bootJar` SHA-256은 `eb8f74fae00dbb6a85a0e4ec0f6052a12b84c67b6e2592e00cf0215787d6f911`이며 제품 클래스 939개가 컴파일 결과와 바이트 단위로 일치했다. 원본 DDL·Flyway V1~V4·OpenAPI가 직전 검증본과 일치했다. 해시는 `precommit-final-audit.json`과 `precommit-verified-inputs.sha256`에 기록했다.
 
 Corretto 21.0.5, Gradle Wrapper 8.14.3, Docker 28.5.1과 C절의 동일한 Unix 소켓·고정 이미지를 사용했다. 재현과 전체 검사에서 생성한 전용 DB 19개를 모두 종료했다. 확인한 임시 포트 199개의 리스너와 해당 컨테이너·볼륨은 남지 않았다. 기존 Supabase 경로의 inode `73614874`를 보존했다.
+
+후속 작성자 통계 조회의 구현과 검증은 별도 기록에서 이어진다. [STA-001·002 구현과 격리 검증](BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-20261215)

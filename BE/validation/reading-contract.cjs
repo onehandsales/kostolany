@@ -203,4 +203,19 @@ reject(digestPage, value => { value.digest.version = 0; });
 reject(digestPage, value => { value.digest.articleIds.push(value.digest.articleIds[0]); });
 reject(digestPage, value => { value.digest.position = 1; });
 reject(digestPage, value => { value.digest.date = '1900-02-29'; });
+const partialStats = successful('API-STA-001', value => value.aggregation.status === 'partial' && value.aggregation.completeDates.length > 0);
+const missingStats = successful('API-STA-001', value => value.aggregation.status === 'unavailable');
+const lifetimeStats = successful('API-STA-002', value => value.stories.length > 0 && value.nextCursor !== null);
+if (!successful('API-STA-001', value => value.aggregation.status === 'complete') ||
+    !successful('API-STA-002', value => value.stories.length === 0 && value.firstPublishedAt === null)) {
+  throw new Error('Missing complete or empty stats HTTP sample');
+}
+reject(partialStats, value => { value.days[0].reads = null; });
+reject(partialStats, value => { value.aggregation.calculatedAsOf = null; });
+reject(partialStats, value => { value.month = '2024-13'; });
+reject(missingStats, value => { value.days[0].views = 0; value.days[0].reads = 0; });
+reject(lifetimeStats, value => { delete value.snapshotId; });
+reject(lifetimeStats, value => { value.stories[0].reads = null; });
+reject(lifetimeStats, value => { value.stories[0].views = 9007199254740992; });
+reject(lifetimeStats, value => { value.stories[0].title = '😀'.repeat(5001); });
 console.log(JSON.stringify({operations:[...observed],samples:samples.length,counterexamples:rejected,result:'passed'}));

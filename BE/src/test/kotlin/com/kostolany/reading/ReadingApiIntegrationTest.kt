@@ -7524,6 +7524,414 @@ class ReadingApiIntegrationTest {
         return response
     }
 
+    private val monthlyStatsPath = "/v1/me/story-stats/monthly"
+    private val lifetimeStatsPath = "/v1/me/story-stats/lifetime"
+    private val statsPolicy = "synthetic-story-day-v1"
+
+    /** 통계의 인증·본문·입력 경계와 윤년 및 UTC 월 전환을 실제 HTTP에서 확인한다. */
+    @Test
+    fun storyStatsValidatesAuthMonthAndUtcCalendar() {
+        val owner = member()
+        for (path in listOf("$monthlyStatsPath?month=2024-02", lifetimeStatsPath)) {
+            error(statsHttp(owner.first, path, signed = ""), 401, "AUTH_REQUIRED")
+            error(statsHttp(owner.first, path, signed = "invalid"), 401, "AUTH_INVALID")
+            error(statsHttp(authUser(), path), 409, "ACCOUNT_NOT_INITIALIZED")
+            error(statsHttp(owner.first, path, withBody = true), 400, "VALIDATION_FAILED")
+        }
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        try {
+            clock.fixed.set(Instant.parse("2024-02-29T23:59:59.999Z"))
+            val february = body(statsHttp(owner.first, "$monthlyStatsPath?month=2024-02"))
+            assertEquals(29, february["days"].size())
+            assertEquals("2024-02-29", february["days"].last()["date"].asText())
+            assertEquals("2024-03-01T00:00:00.000Z", february["period"]["endExclusive"].asText())
+            assertEquals("unavailable", february["aggregation"]["status"].asText())
+            assertTrue(february["days"].all { it["views"].isNull && it["reads"].isNull })
+            for (path in listOf(monthlyStatsPath, "$monthlyStatsPath?month=2024-03", "$monthlyStatsPath?month=2024-13", "$monthlyStatsPath?month=2024-2", "$monthlyStatsPath?month=")) {
+                val failed = statsHttp(owner.first, path)
+                error(failed, 400, "VALIDATION_FAILED")
+                assertEquals("INVALID_MONTH", mapper.readTree(failed.body())["fieldErrors"][0]["code"].asText())
+            }
+            for (path in listOf("$monthlyStatsPath?month=2024-02&month=2024-02", "$monthlyStatsPath?month=2024-02&userId=${owner.second}", "$lifetimeStatsPath?sort=popular", "$lifetimeStatsPath?limit=101", "$lifetimeStatsPath?limit=0")) {
+                error(statsHttp(owner.first, path), 400, "VALIDATION_FAILED")
+            }
+            clock.fixed.set(Instant.parse("2024-03-01T00:00:00Z"))
+            val march = body(statsHttp(owner.first, "$monthlyStatsPath?month=2024-03"))
+            assertEquals("2024-03-02T00:00:00.000Z", march["period"]["endExclusive"].asText())
+            assertEquals(1, march["days"].size())
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 승인된 글별 중복 범위와 수집 구간 안에서만 검증 0과 부분합을 반환한다. */
+    @Test
+    fun storyStatsMonthlyKeepsUnverifiedDatesNullAndSumsCompleteDates() {
+        val owner = member()
+        val first = statsStory(owner.second, "2026-02-02T10:00:00Z")
+        val second = statsStory(owner.second, "2026-02-03T00:00:00Z", visibility = "unlisted")
+        story(owner.second)
+        statsStory(owner.second, "2099-01-01T00:00:00Z")
+        statsStory(member().second, "2026-02-02T00:00:00Z")
+        val cut = "2026-02-04T10:00:00Z"
+        val base = seedStats(
+            owner.second,
+            listOf(first, second),
+            "2026-02-01",
+            cut,
+            listOf(
+                StatsCell(first, "2026-02-02", 0, 0),
+                StatsCell(first, "2026-02-03", 5, 7),
+                StatsCell(second, "2026-02-03", 2, 1),
+                StatsCell(first, "2026-02-04", 9, 4),
+                StatsCell(second, "2026-02-04", null, null),
+            ),
+        )
+        val path = "$monthlyStatsPath?month=2026-02"
+        val limited = body(statsHttp(owner.first, path))
+        assertEquals(28, limited["days"].size())
+        assertEquals("2026-03-01T00:00:00.000Z", limited["period"]["endExclusive"].asText())
+        assertNotEquals(limited["period"]["asOf"], limited["aggregation"]["calculatedAsOf"])
+        assertEquals(base.toString(), limited["aggregation"]["snapshotId"].asText())
+        assertEquals("2026-02-04T10:00:00.000Z", limited["aggregation"]["calculatedAsOf"].asText())
+        assertEquals("partial", limited["aggregation"]["status"].asText())
+        assertEquals(listOf("2026-02-01", "2026-02-02", "2026-02-03"), limited["aggregation"]["completeDates"].map(JsonNode::asText))
+        assertEquals(0, limited["days"][1]["views"].asInt())
+        assertEquals(7, limited["views"].asInt())
+        assertEquals(8, limited["reads"].asInt())
+        assertTrue(limited["days"].drop(3).all { it["views"].isNull && it["reads"].isNull })
+        error(statsHttp(owner.first, lifetimeStatsPath), 503, "STATS_NOT_READY")
+
+        sql.update("UPDATE app.aggregation_coverage SET policy_version='synthetic-unconfirmed' WHERE id=?", base)
+        val unapproved = body(statsHttp(owner.first, path))
+        assertTrue(unapproved["days"].all { it["views"].isNull && it["reads"].isNull })
+        sql.update("UPDATE app.aggregation_coverage SET policy_version=? WHERE id=?", statsPolicy, base)
+        sql.update("UPDATE app.measurement_intake_cut SET covered_from=TIMESTAMPTZ '2026-02-03 00:00:00Z' WHERE coverage_id=?", base)
+        val shortened = body(statsHttp(owner.first, path))
+        assertEquals(listOf("2026-02-03"), shortened["aggregation"]["completeDates"].map(JsonNode::asText))
+        sql.update("UPDATE app.measurement_intake_cut SET sealed_at=NULL,pending_count=1 WHERE coverage_id=?", base)
+        assertTrue(body(statsHttp(owner.first, path))["days"].all { it["views"].isNull && it["reads"].isNull })
+    }
+
+    /** 빈 작성자, 기존의 빈 공개 보고서, 실제 조회 장애와 미집계 글을 구분한다. */
+    @Test
+    fun storyStatsDistinguishesEmptyLifetimeFromIncompleteOrDatabaseFailure() {
+        val owner = member()
+        val other = member()
+        story(owner.second)
+        val empty = body(statsHttp(owner.first, lifetimeStatsPath))
+        assertEquals(owner.second.toString(), empty["userId"].asText())
+        assertTrue(empty["firstPublishedAt"].isNull && empty["nextCursor"].isNull && empty["stories"].isEmpty)
+        assertEquals(4, UUID.fromString(empty["snapshotId"].asText()).version())
+        assertEquals(0, count("app.aggregation_coverage", "user_id", owner.second))
+        val snapshot = seedStats(owner.second, emptyList(), "2026-02-01", "2026-02-28T23:59:59Z", emptyList(), sealed = false)
+        assertEquals(snapshot.toString(), body(statsHttp(owner.first, lifetimeStatsPath))["snapshotId"].asText())
+        val zero = body(statsHttp(owner.first, "$monthlyStatsPath?month=2026-02"))
+        assertEquals("complete", zero["aggregation"]["status"].asText())
+        assertTrue(zero["days"].all { it["views"].isIntegralNumber && it["reads"].isIntegralNumber && it["views"].intValue() == 0 && it["reads"].intValue() == 0 })
+        sql.update("UPDATE app.aggregation_coverage SET end_date_exclusive=DATE '2026-04-01' WHERE id=?", snapshot)
+        val outside = body(statsHttp(owner.first, "$monthlyStatsPath?month=2026-03"))
+        assertTrue(outside["days"].all { it["views"].isNull && it["reads"].isNull })
+        error(statsHttp(owner.first, lifetimeStatsPath), 503, "STATS_NOT_READY")
+        sql.update("UPDATE app.aggregation_coverage SET end_date_exclusive=DATE '2026-03-01' WHERE id=?", snapshot)
+        statsStory(other.second, "2026-02-01T00:00:00Z")
+        error(statsHttp(other.first, lifetimeStatsPath), 503, "STATS_NOT_READY")
+        admin("REVOKE SELECT ON app.aggregation_coverage FROM foundation_runtime")
+        try {
+            error(statsHttp(owner.first, lifetimeStatsPath), 503, "STATS_UNAVAILABLE")
+            error(statsHttp(owner.first, "$monthlyStatsPath?month=2026-02"), 503, "STATS_UNAVAILABLE")
+        } finally {
+            admin("GRANT SELECT ON app.aggregation_coverage TO foundation_runtime")
+        }
+    }
+
+    /** 정렬 동률과 전체 최초 발행 시각을 고정하며 다음 요청에서 소유권을 다시 확인한다. */
+    @Test
+    fun storyStatsLifetimeOrdersAndKeepsPublishedGeneration() {
+        val owner = member()
+        val other = member()
+        val older = statsStory(owner.second, "2026-02-01T01:00:00Z")
+        val ties = List(2) { statsStory(owner.second, "2026-02-02T01:00:00Z", visibility = "unlisted") }.sortedBy(UUID::toString)
+        val (firstTie, secondTie) = ties
+        val complete = listOf(
+            StatsCell(older, "2026-02-01", 3, 1),
+            StatsCell(older, "2026-02-02", 10, 1),
+            StatsCell(firstTie, "2026-02-02", 9, 6),
+            StatsCell(secondTie, "2026-02-02", 9, 6),
+        )
+        val source = seedStats(owner.second, listOf(older) + ties, "2026-02-01", "2026-02-02T12:00:00Z", complete)
+        for ((sort, order) in mapOf("latest" to ties + older, "views" to listOf(older) + ties, "reads" to ties + older)) {
+            val head = body(statsHttp(owner.first, "$lifetimeStatsPath?sort=$sort&limit=1"))
+            assertEquals("2026-02-01T01:00:00.000Z", head["firstPublishedAt"].asText())
+            assertEquals(source.toString(), head["snapshotId"].asText())
+            assertEquals(order.first().toString(), head["stories"][0]["storyId"].asText())
+            val second = body(statsHttp(owner.first, "$lifetimeStatsPath?sort=$sort&limit=1&cursor=${head["nextCursor"].asText()}"))
+            assertEquals(order[1].toString(), second["stories"][0]["storyId"].asText())
+            val third = body(statsHttp(owner.first, "$lifetimeStatsPath?sort=$sort&limit=1&cursor=${second["nextCursor"].asText()}"))
+            assertEquals(order.last().toString(), third["stories"][0]["storyId"].asText())
+            assertTrue(third["nextCursor"].isNull)
+            assertEquals(head["firstPublishedAt"], third["firstPublishedAt"])
+        }
+        val head = body(statsHttp(owner.first, "$lifetimeStatsPath?limit=1"))
+        val token = head["nextCursor"].asText()
+        val newStory = statsStory(owner.second, "2026-02-02T14:00:00Z")
+        assertEquals("partial", body(statsHttp(owner.first, "$monthlyStatsPath?month=2026-02"))["aggregation"]["status"].asText())
+        error(statsHttp(owner.first, lifetimeStatsPath), 503, "STATS_NOT_READY")
+        val position = "$lifetimeStatsPath?limit=1&cursor=$token"
+        val still = body(statsHttp(owner.first, position))
+        assertEquals(head["asOf"], still["asOf"])
+        assertEquals(source.toString(), still["snapshotId"].asText())
+        val newer = seedStats(owner.second, listOf(older, newStory) + ties, "2026-02-01", "2026-02-02T16:00:00Z", complete + StatsCell(newStory, "2026-02-02", 11, 7), generation = 2)
+        sql.update("UPDATE app.aggregation_coverage SET expires_at=CURRENT_TIMESTAMP(3)+interval '10 minutes' WHERE id=?", source)
+        assertEquals(newer.toString(), body(statsHttp(owner.first, lifetimeStatsPath))["snapshotId"].asText())
+        assertEquals(source.toString(), body(statsHttp(owner.first, position))["snapshotId"].asText())
+        sql.update("UPDATE app.aggregation_story SET title='합성 잘못된 제목' WHERE coverage_id=? AND story_id=?", source, secondTie)
+        error(statsHttp(owner.first, position), 503, "STATS_NOT_READY")
+        sql.update("UPDATE app.aggregation_story m SET title=r.title FROM app.published_revision r WHERE r.id=m.revision_id AND m.coverage_id=? AND m.story_id=?", source, secondTie)
+        sql.update("UPDATE app.story SET author_id=? WHERE id=?", other.second, older)
+        error(statsHttp(owner.first, position), 404, "RESOURCE_NOT_FOUND")
+    }
+
+    /** 서명 조작과 계정·정렬·한도 혼용을 막으며 후속 조회가 기한을 연장하지 않는다. */
+    @Test
+    fun storyStatsRejectsForgedAndExpiredLifetimeCursors() {
+        val owner = member()
+        val other = member()
+        val stories = List(3) { statsStory(owner.second, "2026-02-01T01:00:00Z") }
+        val source = seedStats(owner.second, stories, "2026-02-01", "2026-02-01T12:00:00Z", stories.map { StatsCell(it, "2026-02-01", 1, 2) })
+        val clock = context.getBean(ReadingMembershipClock::class.java)
+        val current = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+        val signed = token(owner.first, expiresAt = current.plusSeconds(1800))
+        try {
+            clock.fixed.set(current)
+            val first = body(statsHttp(owner.first, "$lifetimeStatsPath?limit=1", signed))
+            val cursor = first["nextCursor"].asText()
+            val changed = (if (cursor.first() == 'A') 'B' else 'A') + cursor.drop(1)
+            for (suffix in listOf("limit=1&cursor=$changed", "limit=2&cursor=$cursor", "sort=reads&limit=1&cursor=$cursor", "cursor=${"a".repeat(4097)}")) {
+                error(statsHttp(owner.first, "$lifetimeStatsPath?$suffix", signed), 400, "CURSOR_INVALID")
+            }
+            error(statsHttp(other.first, "$lifetimeStatsPath?limit=1&cursor=$cursor"), 400, "CURSOR_INVALID")
+            clock.fixed.set(current.plusSeconds(899))
+            val accepted = body(statsHttp(owner.first, "$lifetimeStatsPath?limit=1&cursor=$cursor", signed))
+            val continued = accepted["nextCursor"].asText()
+            val late = withMembershipReadPaused("WITH totals AS MATERIALIZED", {
+                statsHttp(owner.first, "$lifetimeStatsPath?limit=1&cursor=$continued", signed)
+            }) { clock.fixed.set(current.plusSeconds(900)) }
+            error(late, 409, "STATS_SNAPSHOT_EXPIRED")
+            clock.fixed.set(current)
+            sql.update("UPDATE app.aggregation_coverage SET expires_at=? WHERE id=?", java.sql.Timestamp.from(current.plusSeconds(2)), source)
+            clock.fixed.set(current.plusSeconds(2))
+            error(statsHttp(owner.first, "$lifetimeStatsPath?limit=1&cursor=$cursor", signed), 409, "STATS_SNAPSHOT_EXPIRED")
+        } finally {
+            clock.fixed.set(null)
+        }
+    }
+
+    /** 일부 날이 정상이어도 월간 합계나 범위 밖 누적 수치는 안전 정수로 잘라 보내지 않는다. */
+    @Test
+    fun storyStatsFailsClosedOnUnsafeSums() {
+        val owner = member()
+        val id = statsStory(owner.second, "2026-02-01T01:00:00Z")
+        val safe = 9007199254740991L
+        seedStats(
+            owner.second,
+            listOf(id),
+            "2026-02-01",
+            "2026-02-02T12:00:00Z",
+            listOf(
+                StatsCell(id, "2026-02-01", safe, 0),
+                StatsCell(id, "2026-02-02", 1, 0),
+            ),
+        )
+        error(statsHttp(owner.first, "$monthlyStatsPath?month=2026-02"), 503, "STATS_UNAVAILABLE")
+        error(statsHttp(owner.first, "$lifetimeStatsPath?limit=1"), 503, "STATS_UNAVAILABLE")
+    }
+
+    /** 계산 시각에 처음 발행된 글의 양수 셀은 제외하고 검증된 0은 반환한다. */
+    @Test
+    fun storyStatsRejectsPositiveCountsAtFirstPublicationCut() {
+        val owner = member()
+        val cutoff = "2026-02-02T12:00:00Z"
+        val older = statsStory(owner.second, "2026-02-01T01:00:00Z")
+        val latest = statsStory(owner.second, cutoff)
+        val report = seedStats(
+            owner.second,
+            listOf(older, latest),
+            "2026-02-01",
+            cutoff,
+            listOf(StatsCell(older, "2026-02-01", 3, 1), StatsCell(older, "2026-02-02", 1, 2), StatsCell(latest, "2026-02-02", 2, 0)),
+        )
+        val month = "$monthlyStatsPath?month=2026-02"
+        val partial = body(statsHttp(owner.first, month))
+        val lifetime = statsHttp(owner.first, lifetimeStatsPath)
+        org.junit.jupiter.api.Assertions.assertAll(
+            { assertEquals(listOf("2026-02-01"), partial["aggregation"]["completeDates"].map(JsonNode::asText)) },
+            { assertTrue(partial["days"][1]["views"].isNull && partial["days"][1]["reads"].isNull) },
+            { error(lifetime, 503, "STATS_NOT_READY") },
+        )
+        sql.update("UPDATE app.story_day_aggregate SET views=0 WHERE coverage_id=? AND story_id=?", report, latest)
+        val completed = body(statsHttp(owner.first, month))
+        assertEquals(1, completed["days"][1]["views"].intValue())
+        assertEquals(2, completed["days"][1]["reads"].intValue())
+        assertEquals(0, body(statsHttp(owner.first, lifetimeStatsPath))["stories"][0]["views"].intValue())
+
+        val newAuthor = member()
+        val first = statsStory(newAuthor.second, cutoff)
+        val firstReport = seedStats(newAuthor.second, listOf(first), "2026-02-02", cutoff, listOf(StatsCell(first, "2026-02-02", 0, 0)))
+        sql.update("UPDATE app.measurement_intake_cut SET covered_from=covered_until WHERE coverage_id=?", firstReport)
+        val firstDay = body(statsHttp(newAuthor.first, month))["days"][1]
+        assertTrue(firstDay["views"].isIntegralNumber && firstDay["reads"].isIntegralNumber)
+        assertEquals(0, firstDay["views"].intValue())
+        assertEquals(0, firstDay["reads"].intValue())
+    }
+
+    /** 스냅샷 중간에 새 글이 발행되어도 확인 중인 읽기에 현재 집합을 섞지 않는다. */
+    @Test
+    fun storyStatsKeepsOneReadSnapshotAcrossPublication() {
+        val owner = member()
+        val first = statsStory(owner.second, "2026-02-01T01:00:00Z")
+        val report = seedStats(owner.second, listOf(first), "2026-02-01", "2026-02-01T12:00:00Z", listOf(StatsCell(first, "2026-02-01", 2, 1)))
+        val result = withMembershipReadPaused("FROM app.aggregation_coverage c", { statsHttp(owner.first, lifetimeStatsPath) }) {
+            statsStory(owner.second, "2026-02-01T15:00:00Z")
+        }
+        assertEquals(report.toString(), body(result)["snapshotId"].asText())
+        assertEquals(listOf(first.toString()), body(result)["stories"].map { it["storyId"].asText() })
+        error(statsHttp(owner.first, lifetimeStatsPath), 503, "STATS_NOT_READY")
+    }
+
+    /** 최대 페이지와 대표 월간 조회의 실제 호출 수 및 계획을 기록한다. */
+    @Test
+    fun storyStatsMeasuresReadPlansAndDoesNotWrite() {
+        val owner = member()
+        val ids = List(101) { statsStory(owner.second, "2026-02-01T01:00:00Z") }
+        val report = seedStats(owner.second, ids, "2026-02-01", "2026-02-01T12:00:00Z", ids.map { StatsCell(it, "2026-02-01", 1, 0) })
+        val captured = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Array<*>>>()
+        for ((phase, path) in listOf("monthly" to "$monthlyStatsPath?month=2026-02", "lifetime" to "$lifetimeStatsPath?sort=views&limit=100")) {
+            val queries = ReadingJdbcObservation.queries.get()
+            val updates = ReadingJdbcObservation.updates.get()
+            val batches = ReadingJdbcObservation.batches.get()
+            ReadingJdbcObservation.afterSuccessfulQuery.set { statement, args ->
+                val query = when {
+                    statement.startsWith("WITH dates AS") -> "monthly"
+                    statement.startsWith("WITH totals AS MATERIALIZED") -> "lifetime"
+                    statement.startsWith("WITH current_stories AS MATERIALIZED") -> "scope"
+                    statement.contains("FROM app.aggregation_coverage c") -> "coverage"
+                    else -> null
+                }
+                if (query != null) captured[query] = statement to (args.last() as Array<*>)
+            }
+            val response = try {
+                statsHttp(owner.first, path)
+            } finally {
+                ReadingJdbcObservation.afterSuccessfulQuery.set(null)
+            }
+            val value = body(response)
+            if (phase == "monthly") {
+                assertEquals(101, value["views"].asInt())
+            } else {
+                assertEquals(100, value["stories"].size())
+                assertTrue(value["nextCursor"].isTextual)
+            }
+            assertEquals(4, ReadingJdbcObservation.queries.get() - queries)
+            assertEquals(0, ReadingJdbcObservation.updates.get() - updates)
+            assertEquals(0, ReadingJdbcObservation.batches.get() - batches)
+            println("Story stats JDBC phase=$phase queries=4 writes=0 bytes=${response.body().encodeToByteArray().size}")
+        }
+        assertEquals(4, captured.size)
+        for ((label, input) in captured.toSortedMap()) {
+            val plan = membershipPlan(input, readOnly = true)
+            assertTrue(plan["Actual Rows"].asInt() > 0)
+            println("Story stats $label plan $plan")
+        }
+        assertEquals(101, count("app.story_day_aggregate", "coverage_id", report))
+        assertEquals(1, count("app.aggregation_coverage", "user_id", owner.second))
+        assertEquals(0, count("app.measurement_receipt", "author_id", owner.second))
+        assertEquals(0, count("app.recognized_measurement", "author_id", owner.second))
+    }
+
+    /** 발행된 작성 글만 기존 Story 제약을 통해 만든다. */
+    private fun statsStory(owner: UUID, published: String, visibility: String = "public"): UUID {
+        val title = "합성 글"
+        val document = """{"schemaVersion":3,"version":0,"title":"합성 글","body":"합성 본문","blocks":["paragraph"],"marks":[],"images":[],"mentions":[]}"""
+        val id = story(owner, kind = "written", payload = document, title = title, visibility = visibility).first
+        sql.update("UPDATE app.story SET published_at=? WHERE id=?", java.sql.Timestamp.from(Instant.parse(published)), id)
+        return id
+    }
+
+    /** 합성 완료 셀의 두 값과 미완료 셀을 같은 입력에 넣는다. */
+    private data class StatsCell(val story: UUID, val day: String, val views: Long?, val reads: Long?)
+
+    /** 기존 DDL에서 공개한 세대와 근거를 합성하며 집계 제품 작업은 실행하지 않는다. */
+    private fun seedStats(owner: UUID, articles: List<UUID>, start: String, asOf: String, cells: List<StatsCell>, generation: Int = 1, sealed: Boolean = true): UUID {
+        val id = UUID.randomUUID()
+        val at = java.sql.Timestamp.from(Instant.parse(asOf))
+        val startDate = java.time.LocalDate.parse(start)
+        val end = Instant.parse(asOf).atOffset(ZoneOffset.UTC).toLocalDate().plusDays(1)
+        val ids = articles.joinToString(",", "{", "}")
+        val fingerprint = checkNotNull(
+            sql.queryForObject(
+                "SELECT coalesce(jsonb_agg(jsonb_build_array(id,author_id,current_revision_id,published_at,visibility) ORDER BY id)::text,'[]') FROM app.story WHERE id=ANY(?::uuid[])",
+                String::class.java,
+                ids,
+            ),
+        )
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(fingerprint.encodeToByteArray())
+        val expected = checkNotNull(sql.queryForObject("SELECT coalesce(sum(?::date-(published_at AT TIME ZONE 'UTC')::date),0) FROM app.story WHERE id=ANY(?::uuid[])", Long::class.java, end, ids))
+        db.runtime.connection.use { c ->
+            c.autoCommit = false
+            c.prepareStatement(
+                """INSERT INTO app.aggregation_coverage(id,user_id,generation,state,policy_version,as_of,start_date,end_date_exclusive,source_watermark,story_set_hash,story_count,expected_cell_count,complete_cell_count,published_at)
+                    VALUES(?,?,?,'ready',?,?,?,?,0,?,?,?,?,?)""",
+            ).use { p ->
+                listOf(id, owner, generation, statsPolicy, at, startDate, end, hash, articles.size, expected, cells.count { it.views != null }, at).forEachIndexed { i, arg -> p.setObject(i + 1, arg) }
+                check(p.executeUpdate() == 1)
+            }
+            c.prepareStatement(
+                """INSERT INTO app.aggregation_story(coverage_id,story_id,revision_id,title,published_at,unlisted)
+                    SELECT ?,s.id,s.current_revision_id,r.title,s.published_at,s.visibility='unlisted'
+                    FROM app.story s JOIN app.published_revision r ON r.id=s.current_revision_id WHERE s.id=ANY(?::uuid[])""",
+            ).use { p ->
+                p.setObject(1, id)
+                p.setString(2, ids)
+                check(p.executeUpdate() == articles.size)
+            }
+            c.prepareStatement("INSERT INTO app.story_day_aggregate(coverage_id,story_id,utc_date,views,reads,complete) VALUES(?,?,?,?,?,?)").use { p ->
+                for (cell in cells) {
+                    listOf(id, cell.story, java.time.LocalDate.parse(cell.day), cell.views, cell.reads, cell.views != null).forEachIndexed { i, arg -> p.setObject(i + 1, arg) }
+                    p.addBatch()
+                }
+                p.executeBatch()
+            }
+            if (sealed) {
+                c.prepareStatement("INSERT INTO app.measurement_author_state(author_id) VALUES(?) ON CONFLICT DO NOTHING").use { p ->
+                    p.setObject(1, owner)
+                    p.executeUpdate()
+                }
+                c.prepareStatement(
+                    """INSERT INTO app.measurement_intake_cut(coverage_id,author_id,intake_watermark,covered_from,covered_until,collector_version,collector_evidence_hash,pending_count,quarantined_count,gap_count,sealed_at,created_at)
+                        VALUES(?,?,0,?,?,'synthetic',decode(repeat('ab',32),'hex'),0,0,0,?,?)""",
+                ).use { p ->
+                    listOf(id, owner, java.sql.Timestamp.from(startDate.atStartOfDay().toInstant(ZoneOffset.UTC)), at, at, at).forEachIndexed { i, arg -> p.setObject(i + 1, arg) }
+                    check(p.executeUpdate() == 1)
+                }
+            }
+            c.commit()
+        }
+        return id
+    }
+
+    /** 실제 Spring HTTP 결과를 모으되 서명 커서 원문은 검증 자료에 담지 않는다. */
+    private fun statsHttp(subject: UUID, path: String, signed: String = token(subject), withBody: Boolean = false): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path")).timeout(java.time.Duration.ofSeconds(15))
+        if (signed.isNotEmpty()) request.header("Authorization", "Bearer $signed")
+        if (withBody) request.header("Content-Type", "application/json").method("GET", HttpRequest.BodyPublishers.ofString("{}")) else request.GET()
+        val response = client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+        val sample = mapper.readTree(response.body()) as ObjectNode
+        if (sample["nextCursor"]?.isTextual == true) sample.put("nextCursor", "synthetic")
+        observations.add(mapOf("path" to path.substringBefore('?'), "method" to "get", "status" to response.statusCode(), "request" to null, "response" to sample))
+        return response
+    }
+
     /** 새 GET의 전송 정책과 제품 등록 경로를 실제 Spring에 연결한다. */
     @Test
     fun gGetBodyAndProductMappings() {
@@ -7534,8 +7942,9 @@ class ReadingApiIntegrationTest {
             error(client.send(request, HttpResponse.BodyHandlers.ofString()), 400, "VALIDATION_FAILED")
         }
         val mappings = context.getBean(org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping::class.java).handlerMethods.keys.flatMap { info -> info.patternValues.filter { it.startsWith("/v1/") }.flatMap { path -> info.methodsCondition.methods.map { it.name to path } } }
-        assertEquals(112, mappings.size)
-        assertEquals(112, mappings.toSet().size)
+        assertEquals(114, mappings.size)
+        assertEquals(114, mappings.toSet().size)
+        assertTrue(mappings.containsAll(listOf("GET" to monthlyStatsPath, "GET" to lifetimeStatsPath)))
         assertTrue(mappings.containsAll(listOf("GET" to digestPath, "GET" to "$digestPath/{issueId}")))
         assertTrue(mappings.containsAll(listOf("GET" to "/v1/me/notifications", "GET" to "/v1/me/notifications/{notificationId}/destination", "PUT" to "/v1/me/notifications/{notificationId}/read")))
         assertTrue(mappings.containsAll(listOf("GET" to preferencesPath, "PUT" to "$preferencesPath/{field}")))
@@ -7641,6 +8050,7 @@ class ReadingApiIntegrationTest {
                 "app.database.url" to properties.url, "app.database.username" to properties.username, "app.database.password" to properties.password,
                 "app.auth.issuer" to issuer, "app.auth.jwks" to "$issuer/keys", "app.auth.audience" to "authenticated", "app.auth.algorithms" to "RS256",
                 "app.pagination.signing-key" to java.util.Base64.getEncoder().encodeToString(java.security.SecureRandom().generateSeed(32)),
+                "app.story-stats.story-day-policy-versions[0]" to statsPolicy,
                 "app.notification-device.environment" to "production",
                 "app.notification-device.keys.1" to deviceKey,
                 "app.notification-device.token-lookup-key" to deviceLookupKey,
@@ -7835,8 +8245,8 @@ class ReadingApiIntegrationTest {
 @SpringBootConfiguration
 @EnableAutoConfiguration
 @org.springframework.context.annotation.Import(ReadingJdbcObservation::class)
-@ComponentScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding", "com.kostolany.server.media", "com.kostolany.server.notification")
-@ConfigurationPropertiesScan("com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding", "com.kostolany.server.media", "com.kostolany.server.notification")
+@ComponentScan("com.kostolany.server.analytics", "com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.content", "com.kostolany.server.account", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.discovery", "com.kostolany.server.membership", "com.kostolany.server.onboarding", "com.kostolany.server.media", "com.kostolany.server.notification")
+@ConfigurationPropertiesScan("com.kostolany.server.analytics", "com.kostolany.server.collections", "com.kostolany.server.reading", "com.kostolany.server.sharing", "com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding", "com.kostolany.server.media", "com.kostolany.server.notification")
 class ReadingTestApplication
 
 /** 멤버십 읽기 시험에만 시각 제어를 등록해 공용 시험 설정을 유지한다. */

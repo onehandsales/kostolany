@@ -1,5 +1,7 @@
 # Medium Parity 실행 계획
 
+**서비스7 마흔네 번째 묶음 — 2026-12-15.** 작성자 월간·누적 통계, `null`과 완료 0의 구분, 누적 세대·커서 검증을 기록한다. STA-003과 실사용 수집·집계 운영은 후속이다. [STA-001·002 구현과 격리 검증](../BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-20261215) · [커밋 전 재검토](../BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-precommit-20261215)
+
 **서비스7 마흔세 번째 묶음 — 2026-12-14.** Digest 최근 발행분과 본인 호 상세를 조회하고 각 페이지에 현재 공개 범위·차단·음소거를 적용한다. [NOT-008·009 검증](../BACKEND_DIGEST_RESULT.md#digest-reads-20261214) · [커밋 전 재검토](../BACKEND_DIGEST_RESULT.md#digest-reads-precommit-20261215)
 
 **서비스7 마흔두 번째 묶음 — 2026-12-14.** 설치 proof·토큰 소유 확인·등록 세대·연결 해제 및 복구를 기록한다. 실제 발송과 FE·기기 연결은 후속이다. [NOT-006·007·010 구현과 격리 검증](../BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-20261214) · [커밋 전 재검토](../BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-precommit-20261214)
@@ -199,7 +201,9 @@ Facebook 제외 결정은 문서에 반영됐으며 현재 FE 모의 기능 제�
 
 ### 현재 서비스 10단계 — 2026-12-04
 
-**최신 판정 — 2026-12-15.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 NOT-008·009를 포함해 제품 112/115개 경로와 커밋 전 전체 검사 880개를 격리 검증했다. 실제 스토어·TTS·알림 공급자, 공개 origin과 키 운영, 카탈로그·프로젝트·Unsplash·Auth/Storage·FE·기기 연결은 후속이다. 서비스8~10은 미착수다. [NOT-008·009 커밋 전 재검토](../BACKEND_DIGEST_RESULT.md#digest-reads-precommit-20261215) · [직전 기기 등록 재검토](../BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-precommit-20261214)
+**최신 판정 — 2026-12-15.** 1~2 검토 완료, 3~4 STATS 조건부 2건, 5 조건부 9행·6사안, 6 조건부 구현 인계를 유지한다. 서비스7은 STA-001·002를 포함해 제품 114/115개 경로와 커밋 전 전체 검사 889개를 격리 검증했다. STA-003, 실사용 수집·인정·집계 운영, 실제 외부 서비스·프로젝트·FE·기기 연결은 후속이다. 서비스8~10은 미착수다. [STA-001·002 커밋 전 재검토](../BACKEND_STORY_STATS_READ_RESULT.md#story-stats-read-precommit-20261215)
+
+**직전 판정 — 2026-12-15.** NOT-008·009까지 제품 112/115개 경로와 커밋 전 전체 검사 880개를 격리 검증했다. [NOT-008·009 커밋 전 재검토](../BACKEND_DIGEST_RESULT.md#digest-reads-precommit-20261215) · [직전 기기 등록 재검토](../BACKEND_NOTIFICATION_DEVICE_RESULT.md#notification-device-precommit-20261214)
 
 **직전 판정 — 2026-12-14.** MED-004·005까지 제품 102/115개 경로를 구현하고 커밋 전 전체 검사 837개를 격리 검증했다. [MED-004·005 커밋 전 재검토](../BACKEND_OFFLINE_DOWNLOAD_RESULT.md#offline-download-precommit-20261214)
 
