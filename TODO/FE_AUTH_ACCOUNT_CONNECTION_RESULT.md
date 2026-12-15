@@ -191,3 +191,13 @@ V1~V5 checksum은 각각1615734480,407308755,880048247,1544798505,706178311이�
 사용자는 **실제 휴대폰**에서 시험하고 본인 명의 Apple/Google 개발자 계정으로 진행하겠다고 알렸다. 기종(iPhone/Android/둘 다), 개발자 등록·결제·앱 서명 준비는 아직 확인하지 않았다. 개발자 등록과 앱 내부 구독 구매 검증을 구분한다. FE의 실제 Auth 설정은 유지했고 API origin은 아직 빈 값이다. 폰의 localhost가 Mac과 다르므로 기종별 연결 경로를 확인한 뒤 설정한다. 실제 OTP 메일·JWT·bootstrap·SecureStore·재실행·계정 전환은 계속 미검증이다.
 
 이번 후속의 제품 소스와 DDL은602dacc에서 바뀌지 않았고 동일 전체 검사를 반복하지 않았다. JAR 해시는 I절과 동일하다. 인계 문서 작성 직전 main·origin/main이602dacc로 일치하고 작업 트리/index가 비어 있음을 확인했다. 사용자 추가 요청에 따라 현재 상태 문서와 관련 최신 안내를 커밋하고 origin/main에 push하는 범위까지 진행한다. 실제 push 결과는 Git 원격 ref와 최종 보고로 확인한다.
+
+## K. 인계 push 후 사용자 요청에 따른 로컬 종료
+
+현재 인계 문서는 `91f88e0cca3a9e576a48bdb6b2d36863423cf88b` (`docs: record auth connection progress and device handoff`)로 커밋했다. 08:20:14~08:20:16 UTC `git push origin main` 종료0, `ls-remote`의 main과 로컬 HEAD 일치·작업 트리 변경0을 확인했다. 문서 링크·비밀 비포함 검사를 수행했으며 CommonMark 각괄호 링크를 처음 진단기가 잘못 해석한 오탐은 검사기를 수정하고 정상/부재 링크 반례로 확인했다. 제품 코드·기존 실패 기록은 변경하지 않았다.
+
+사용자가 이어 Docker 등을 모두 종료하도록 요청했다. 기존 실행 자원과 다른 터미널 자원을 구분한 뒤 `server.cjs stop`으로 이 작업의 Java PID85722에 SIGTERM을 보냈다. **08:22:34 UTC 종료143**, supervisor85721 종료,8080 listener 부재를 확인했다. 이는 요청한 정상 종료 절차이며 Spring 시작 실패가 아니다.
+
+확인한 Unix socket에서 실행 컨테이너0을 두 번 확인한 후 `docker desktop stop --timeout 30`을 실행해 종료0을 받았다. 이후 Docker Desktop 앱/backend 프로세스0, status 조회의 비실행 안내를 확인했다. `gradlew --status`에서 IDLE인 Corretto Gradle23032와 식별한 Kotlin compiler24416만 SIGTERM으로 종료했다. VS Code 관리 Gradle2990·다른 프로젝트 Node33333/81402는 보존했다. Docker 이미지/volume, 실제 Supabase 데이터, private 설정/CA/JAR를 삭제하지 않았다.
+
+종료 기록은 `BE/build/auth-account-local/server-state.json`, `BE/build/reports/fe-auth-account-stage7/local-shutdown.json`과 실행 로그에 있다. 다음 세션은 [현재 인계](CURRENT_WORK_HANDOFF.md)의 재시작 절차를 사용하며 서버가 계속 살아 있다고 가정하지 않는다. 종료 이후에도 API origin·실기기 기종·실제 로그인 미검증 상태는 동일하다.

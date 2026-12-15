@@ -1,6 +1,6 @@
 # 다음 작업 시작점 — 인증·계정 실제 휴대폰 연결
 
-최종 상태 확인: **2026-12-15 17:16 KST / 08:16 UTC**. 이 문서는 다음 세션에서 먼저 읽을 현재 인계다. 과거 실행·실패·수정의 상세 근거는 [인증·계정 연결 결과](FE_AUTH_ACCOUNT_CONNECTION_RESULT.md), 전체 순서는 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md)을 따른다. 다음 작업이 끝나면 이 문서의 현재 상태와 다음 순서를 갱신한다.
+최종 상태 확인: **2026-12-15 17:24 KST / 08:24 UTC**. 사용자 추가 요청으로 **로컬 Spring·Docker Desktop·이 작업의 Gradle/Kotlin 프로세스를 종료했다.** 실제 Supabase 데이터와 로컬 설정은 유지한다. 이 문서는 다음 세션에서 먼저 읽을 현재 인계다. 과거 실행·실패·수정의 상세 근거는 [인증·계정 연결 결과](FE_AUTH_ACCOUNT_CONNECTION_RESULT.md), 전체 순서는 [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md)을 따른다. 다음 작업이 끝나면 이 문서의 현재 상태와 다음 순서를 갱신한다.
 
 ## 1. 지금 단계와 완료 범위
 
@@ -12,7 +12,7 @@
 | 인증·계정 FE 코드 | 이메일 OTP, 세션 저장·복원·갱신·로그아웃, 본인 계정 조회, 명시적 bootstrap, 온보딩 현재 진행 조회/진입 구현·커밋 | 실제 휴대폰 로그인·메일·세션 검증 미실행 |
 | 실제 Supabase Auth | 공개 설정·JWKS HTTP200 확인. 이메일 인증/가입 허용, ES256 공개 키 확인 | OTP 템플릿·SMTP/수신·실제 발급 JWT·세션 설정 미검증. 실제 로그인/가입 요청을 수행하지 않음 |
 | 실제 Supabase PostgreSQL | V1~V5 최초 적용·검증 성공. 앱 테이블74개·컬럼854개·함수7개·FK174개, 테이블/컬럼 주석928개 위반0 | 실제 사용자 bootstrap·업무 데이터 저장은 아직 미검증 |
-| Mac Spring 서버 | 제한 권한 DB 계정으로 실행 중. `127.0.0.1:8080`, 비인증 GET `/v1/me`는401 `AUTH_REQUIRED`, no-store·requestId 확인 | 휴대폰에서 도달 가능한 경로 미설정. 외부 호스팅/배포 아님 |
+| Mac Spring 서버 | 제한 권한 DB 계정으로 기동·HTTP 확인 후 **사용자 요청으로 종료**. 기동 당시 `127.0.0.1:8080`, 비인증 GET `/v1/me`는401 `AUTH_REQUIRED`, no-store·requestId 확인 | 다음 작업에서 필요할 때 재시작. 휴대폰 연결 경로 미설정. 외부 호스팅/배포 아님 |
 | FE 설정 | 실제 Supabase URL·Publishable key와 server 모드 저장 | **`EXPO_PUBLIC_API_ORIGIN`은 아직 비어 있음** |
 | 실기기 | 사용자가 실제 휴대폰으로 시험할 의사를 확인 | **iPhone/Android/둘 다 중 기종 답변 대기**, 개발 앱 설치·서명·네트워크 연결 미실행 |
 | Apple/Google 개발자 계정 | 사용자 본인 명의 계정으로 진행할 의사 확인 | 등록·결제 완료, 팀/앱 식별자·서명 설정은 확인하지 않음. 앱 내부 멤버십 구매와 별도 |
@@ -75,7 +75,7 @@ DB는 PostgreSQL17.12·UTF8, DB 이름 `postgres`다. 현재 Mac에서 Direct IP
 
 **`BE/build`의 이 설정·실행기·인증서는 로컬 파일이며 Git clone으로 복원되지 않는다.** `gradlew clean`이나 build 디렉터리 정리 전에 runtime 비밀·pagination 키의 안전한 보관/복구 경로를 마련해야 한다. 다른 Mac에서는 기존 비밀을 승인된 방법으로 공급하고 실행기를 재구성한다. 비밀번호를 잃었다고 DB나 역할을 지우거나 임의의 새 값으로 접속하지 않는다.
 
-서버는08:12:46 UTC에 시작해08:12:56에 기동 완료했고, 문서 작성 시에도 실행 중이다. 당시 Java PID85722, supervisor PID85721이지만 다음 작업에서 다시 확인한다. Corretto21.0.5, Gradle Wrapper8.14.3, Node24.10.0을 사용한다.
+서버는08:12:46 UTC에 시작해08:12:56에 기동 완료했고, **08:22:34 UTC에 사용자 요청으로 종료**했다. 당시 Java PID85722와 supervisor PID85721의 종료,8080 listener 부재를 확인했다. Java 종료143은 요청한 SIGTERM 종료이며 기동 실패가 아니다. Corretto21.0.5, Gradle Wrapper8.14.3, Node24.10.0을 사용한다. 다음 실행의 PID는 달라지므로 기록된 번호를 재사용하지 않는다.
 
 ```sh
 cd /Users/jaegeunsong/Desktop/workplace/kostolany
@@ -93,7 +93,7 @@ curl -i --max-time 5 http://127.0.0.1:8080/v1/me
 
 실행 JAR은 `BE/build/libs/kostolany-server-0.1.0-SNAPSHOT.jar`, SHA-256은 `ee93e357a973783d7b6083ac17378184950776b8d9278b5d60ee260b8f0fd55d`다. 새 코드를 빌드하면 실행 JAR/소스 일치를 다시 확인한다. Mac 절전/종료 후 서버가 계속 실행된다고 가정하지 않는다.
 
-사진 로컬 검증·Unsplash, 구매 검증/복원/통지, 멤버십 주기 재검증·Apple 이력 복구, 음원, 기기 challenge의 예약 worker는 비활성화했다. 실제 공급자 작업을 켜기 위해 이 설정을 임의 변경하지 않는다. 이전 격리 시험 컨테이너는 종료했지만 **사용자가 사용할 로컬 Spring은 의도적으로 실행 상태로 남긴다.**
+사진 로컬 검증·Unsplash, 구매 검증/복원/통지, 멤버십 주기 재검증·Apple 이력 복구, 음원, 기기 challenge의 예약 worker는 비활성화했다. 재시작해도 이 설정을 임의 변경하지 않는다. 실행 중인 컨테이너0을 재확인한 후 Docker Desktop을 정상 종료했다. 이 작업의 유휴 Corretto Gradle/Kotlin daemon도 종료했다. 다른 프로젝트의 개발 서버와 VS Code 관리 프로세스는 보존했다. 실제 Supabase를 쓰는 Spring 재시작에 로컬 Docker가 필수인 것은 아니며, 격리 PostgreSQL 시험을 다시 할 때 Docker 상태를 확인한다.
 
 ## 5. 검증 근거와 미검증
 
