@@ -1,6 +1,6 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
-**인증·계정 FE 연결 첫 묶음 — 2026-12-15.** 실제 FE adapter→Auth 대역→Spring/PostgreSQL 계정 복구 통합 시험을 추가했다. 실제 Supabase의 Auth 공개 설정·JWKS·읽기 전용 DB 접속을 확인하는 과정에서 Session pooler 계정 형식과 migration CA 설정을 보완했다. DDL은 유지하며 원격 최초 적용·실제 로그인·기기 확인은 남아 있다. [실행 범위·실제 Auth 연결 잔여·설정](../TODO/FE_AUTH_ACCOUNT_CONNECTION_RESULT.md)을 참고한다. 이전929개와 이번 대상 검사를 구분한다.
+**인증·계정 FE 연결 첫 묶음 — 2026-12-15.** FE adapter→Auth 대역→Spring/PostgreSQL 계정 복구를 격리 검증하고 Session pooler 계정 형식·migration CA 설정을 보완했다. 사용자 승인 후 원본 V1~V5를 실제 Supabase에 적용하고 제한 runtime 계정으로 Mac Spring을127.0.0.1:8080에서 실행했다. 실제 휴대폰 로그인·기기 확인은 남아 있다. [현재 인계·설정 보존·서버 재시작](../TODO/CURRENT_WORK_HANDOFF.md)과 [실행 범위·실제 연결 잔여](../TODO/FE_AUTH_ACCOUNT_CONNECTION_RESULT.md)를 참고한다. 이전929개와 이번 대상149개 검사를 구분한다.
 
 **R01 후속 — 2026-12-15.** 승인한 V5 확장으로 멤버십 구독별 주기 재검증과 Apple 통지/거래 이력 복구를 구현했다. [R01 설계·실패 보존·새 검증·운영 잔여](../TODO/BACKEND_MEMBERSHIP_REFRESH_RESULT.md)를 최신 후속으로 사용한다. 최종929개 검사 통과와 제품 API115개 유지를 확인했다. 두 worker는 기본 비활성이며 실제 공급자·운영 적용은 별도다. 아래 전체 검수의 R01 미구현 표기는 수정 전 이력이다.
 

@@ -1,5 +1,7 @@
 # 서비스7 인증·계정 FE 연결 첫 묶음 — 2026-12-15
 
+**최신 인계:** [현재 작업·재시작·다음 휴대폰 연결](CURRENT_WORK_HANDOFF.md)을 먼저 확인한다. A~I절의 미실행/차단 표시는 각 기록 시점의 근거이며, 사용자 승인 후 실제 DB 적용·서버 시작 결과는 J절에 이어 기록했다. 이전 실패 기록은 보존한다.
+
 ## A. 범위·착수·현재 판정
 
 착수 HEAD `697baf92680bff8ae5dbf6b7548d0b895cdba441` (`feat: add membership revalidation and Apple history recovery`), index·작업 트리·미추적 목록은 비어 있었다. 06:42:25 UTC에 추적 파일 1,779개의 SHA-256을 `BE/build/reports/fe-auth-account-stage7/baseline.json`에 보존했다. 이전 929개 성공은 이번 실행 수치로 합산하지 않는다. 저장소와 상위 경로에 적용 AGENTS.md가 없음을 확인했다. 기존 Supabase 자료·원본 DDL·Flyway V1~V5·OpenAPI·Web·medium은 변경하지 않는다. 이번 커밋/push/배포는 수행하지 않는다.
@@ -163,3 +165,29 @@ Native 세션 보존은 새 SecureStore plugin을 포함한 개발 앱 재빌드
 현재 FE의 Supabase URL·Publishable key는 유지하고 `EXPO_PUBLIC_API_ORIGIN`은 아직 빈 값이다. Spring을 실행한 뒤 검증할 앱 실행 위치에 맞춰 설정한다. [원격 최초 적용안](../BE/build/reports/fe-auth-account-stage7/remote-initialization-plan.md)은 기존 V1~V5·74개 테이블·854개 컬럼과 제한된 runtime 역할 생성, worker 비활성화, 실패 시 이력 보존을 명시한다. 현 프로젝트의 관리 주체로 최초 migration을 별도 실행하는 대안과 관리 자격을 Spring에 주입하지 않는 경계를 설명했다. 원래 요청에서 운영 DB 변경을 제외했고 사용자는 실제 Supabase 프로젝트라고 설명했으므로, 구체적인 적용안을 확인 요청했다. 사용자는 이어서 진행을 승인하고 **먼저 Git 커밋한 뒤 진행**하도록 지시했다. 이 커밋 시점에는 **원격 최초 적용·Spring 상시 실행·실제 로그인·기기 확인을 아직 하지 않았다.**
 
 커밋 직전 FE 최종 검증 입력581개 및 BE 후속 검사 입력을 다시 대조해 변경0을 확인했다. 기존 전체 FE 실패·수정·대상 재검증, Expo 의존성 권고와 미검증 범위는 G절 기록을 유지한다. 실제 비밀 설정 두 파일은 ignore·비추적이며 루트 `.DS_Store`는 별도 로컬 파일로 제외한다. 이후 승인된 원격 최초 적용과 로컬 서버 실행 결과는 다음 기록으로 구분한다.
+
+## J. 승인 후 실제 Supabase 적용·Spring 실행·휴대폰 인계
+
+사용자는 최초 앱 스키마 적용·제한 권한 역할·Mac Spring 실행을 승인한 뒤 먼저 Git 커밋하도록 요청했다. **2026-12-15 17:04:21 KST**, `602dacc222d892d70ae79c3a5dc045a67d554c98` (`feat: connect email authentication and account sessions`)에 제품·시험·기록34개 파일을 커밋했다. 당시 실제 DB 변경과 서버 시작은 커밋 이후 단계였다. 사용자 설정·비밀·build 산출물은 제외했다.
+
+다음 명령은 저장소 루트에서 Node24로 `BE/build/reports/fe-auth-account-stage7/approved-initialize.cjs <mode>`를 실행한 것이다. 비밀은 private 파일에서 읽어 Java 표준 입력으로만 전달했고, 로그는 허용된 구조 정보와 오류 분류만 보존한다. 적용안의 Gradle 명령 대신 **동일한 검증 제품 JAR의 `DatabaseMigration.configured(...).migrate()`**를 별도 Java 프로세스에서 호출했다. 새로운 SQL migration 구현이나 원본 변경은 없다.
+
+| UTC 실행 시각 | mode/명령 | 종료·관측 |
+| --- | --- | --- |
+| 08:10:55~08:10:56 | preflight | exit0. 대상 결속, PG17.12·UTF8, app/history/역할 부재, 관리 주체의 Auth FK 참조 권한 재확인 |
+| 08:11:06~08:11:28 | migrate | exit0. V1~V5 적용5개, Flyway validate 성공. 파일 단위 적용 이력 보존 |
+| 08:11:35~08:11:37 | role | exit0. `kostolany_runtime` 생성·app DML/함수 권한을 한 거래로 확정. 임의 비밀번호는 SCRAM 검증값으로 DB에 전달 |
+| 08:11:57~08:11:59 | inspect | exit0. app 테이블74·컬럼854·함수7·FK174, 실제 주석928개 위반0, RLS0. 관리 구조 digest 동일, Auth 사용자/Storage 객체/bucket/public 테이블 모두0 |
+| 08:12:03~08:12:04 | runtime | exit0. 새 제한 역할로 verify-full 실제 접속, read_only=true, app_user0 |
+| 08:12:46~08:12:56 | `node BE/build/auth-account-local/server.cjs start` | 실행기 exit0, Spring 기동 완료. Corretto21.0.5·127.0.0.1:8080, Java PID85722. 서버는 계속 실행 |
+| 08:16:26 | 실제 GET `/v1/me` | 진단 exit0.401 AUTH_REQUIRED, no-store·requestId. 미인증 거절이며 실제 로그인 성공 근거가 아님 |
+
+V1~V5 checksum은 각각1615734480,407308755,880048247,1544798505,706178311이다. 원본 DDL/checksum·자동 DDL·clean/baseline/repair는 변경/실행하지 않았다. 관리 자격은 Spring 프로세스에 전달하지 않았다. runtime은 LOGIN·NOINHERIT·최대5연결, superuser/createdb/createrole/replication/bypassrls=false·membership0, app USAGE/DML/함수 EXECUTE만 승인했다. database/schema CREATE·TRUNCATE/TRIGGER·auth/storage/history USAGE는 없고 제품 시작 권한 검사를 통과했다. SB-DB-001·DB-MIG-001·DB-DOC-001의 실제 접속/적용 근거다. 원격 DB에 위반 fixture를 삽입하지 않았으며 제약/동시성의 격리 검증과 구분한다.
+
+실행기·runtime.json·PID/로그는 `BE/build/auth-account-local/`, CA·안전한 관측 결과는 `BE/build/reports/fe-auth-account-stage7/`에 있다. runtime.json 권한0600·Git 제외를 확인했다. `approved-{mode}-{시각}.json`, `actual-server-http-check.json`이 위 실행 근거다. 원격 DB와 로컬 서버를 사용자의 요청대로 남기며 시험 자원 정리와 혼동하지 않는다. DB는 실제 Supabase에 유지된다. 파일별 목적·재시작/종료·build 정리 전 비밀 보존 주의는 [현재 인계](CURRENT_WORK_HANDOFF.md)에 적었다.
+
+사진·Unsplash·구매/복원/통지·멤버십 재검증/Apple 이력·음원·기기 challenge의 예약 worker는 모두false다. 운영 상품/키·fixture·Auth 사용자·Storage 자료를 생성하지 않았다. 실제 Supabase 쓰기는 승인한 앱 스키마·이력·제한 역할 초기 적용 범위다. 이후 운영 활성화나 임의 데이터 초기화의 포괄 승인을 뜻하지 않는다.
+
+사용자는 **실제 휴대폰**에서 시험하고 본인 명의 Apple/Google 개발자 계정으로 진행하겠다고 알렸다. 기종(iPhone/Android/둘 다), 개발자 등록·결제·앱 서명 준비는 아직 확인하지 않았다. 개발자 등록과 앱 내부 구독 구매 검증을 구분한다. FE의 실제 Auth 설정은 유지했고 API origin은 아직 빈 값이다. 폰의 localhost가 Mac과 다르므로 기종별 연결 경로를 확인한 뒤 설정한다. 실제 OTP 메일·JWT·bootstrap·SecureStore·재실행·계정 전환은 계속 미검증이다.
+
+이번 후속의 제품 소스와 DDL은602dacc에서 바뀌지 않았고 동일 전체 검사를 반복하지 않았다. JAR 해시는 I절과 동일하다. 인계 문서 작성 직전 main·origin/main이602dacc로 일치하고 작업 트리/index가 비어 있음을 확인했다. 사용자 추가 요청에 따라 현재 상태 문서와 관련 최신 안내를 커밋하고 origin/main에 push하는 범위까지 진행한다. 실제 push 결과는 Git 원격 ref와 최종 보고로 확인한다.
