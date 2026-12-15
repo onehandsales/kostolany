@@ -77,7 +77,7 @@ function LoginDialog() {
     else void store.signIn(userId, scenario, provider, isJoining);
   }
   return (
-    <Modal animationType="fade" accessibilityLabel="모의 로그인" onRequestClose={() => { if (email) emailBack.current?.(); else store.closeDialog(); }}>
+    <Modal animationType="fade" accessibilityLabel={store.isConnected ? '로그인' : '모의 로그인'} onRequestClose={() => { if (email) emailBack.current?.(); else store.closeDialog(); }}>
       {/* 별도 native 루트인 로그인 모달에서 상태 표시줄과 홈 표시 영역의 여백을 측정한다. */}
       <SafeAreaProvider>
       <SafeAreaView style={authStyles.screen}>
@@ -104,12 +104,12 @@ function LoginDialog() {
                 key={provider}
                 role="button"
                 accessibilityLabel={
-                  hasError && provider === dialog.provider ? '로그인 다시 시도' : provider === 'Google'
+                  hasError && provider === dialog.provider ? '로그인 다시 시도' : provider === 'Google' && !store.isConnected
                     ? 'Google로 로그인 (모의)'
                     : `Sign ${isJoining ? 'up' : 'in'} with ${provider}`
                 }
-                accessibilityState={{ disabled: isPending || hasError && provider !== dialog.provider, busy: provider === (dialog.provider ?? 'Google') && isPending }}
-                disabled={isPending || hasError && provider !== dialog.provider}
+                accessibilityState={{ disabled: isPending || hasError && provider !== dialog.provider || store.isConnected && provider !== 'Email', busy: provider === (dialog.provider ?? 'Google') && isPending }}
+                disabled={isPending || hasError && provider !== dialog.provider || store.isConnected && provider !== 'Email'}
                 onPress={() => handleProviderPress(provider)}
                 style={styles.providerTarget}
               >
@@ -145,7 +145,8 @@ function LoginDialog() {
               <Text style={styles.green}>{isJoining ? 'Sign in.' : 'Create account.'}</Text>
             </Text>
           </Pressable>
-          <View style={styles.mockPanel}>
+          {store.isConnected && <Text style={authStyles.secondary}>현재 이메일 로그인을 사용할 수 있어요.</Text>}
+          {!store.isConnected && <View style={styles.mockPanel}>
             <Text style={styles.mockLabel}>모의 로그인 · 실제 Google 인증이 아닙니다</Text>
             <View style={styles.choices}>
               {mockUsers.map((user) => (
@@ -177,7 +178,7 @@ function LoginDialog() {
                   : '로그인 후 이 화면으로 돌아가요.'}
             </Text>
             <ScenarioPicker selected={scenario} onSelect={setScenario} disabled={isLocked} />
-          </View>
+          </View>}
         </ScrollView>
         </>}
       </SafeAreaView>
@@ -210,7 +211,7 @@ function LogoutDialog({ profileName }: LogoutDialogProps) {
               Sign out
             </Text>
             <Text
-              accessibilityHint={`${profileName ?? 'Reader'} · local mock session`}
+              accessibilityHint={`${profileName ?? 'Reader'}${store.isConnected ? '' : ' · local mock session'}`}
               style={styles.confirmDescription}
             >
               Do you really want to sign out from the Medium app?
@@ -219,13 +220,13 @@ function LogoutDialog({ profileName }: LogoutDialogProps) {
               <View style={styles.feedback}>
                 <ActivityIndicator color={colors.text} />
                 <Text aria-live="polite" style={authStyles.secondary}>
-                  로그아웃 처리 중… 취소하면 로그인 상태를 유지해요.
+                  {store.isConnected ? '로그아웃 처리 중… 닫아도 이미 시작한 해제는 완료될 수 있어요.' : '로그아웃 처리 중… 취소하면 로그인 상태를 유지해요.'}
                 </Text>
               </View>
             )}
             {hasError && (
               <Text role="alert" style={authStyles.error}>
-                로그아웃하지 못했어요. 로그인 상태를 유지했어요.
+                {store.isConnected ? '로그아웃 결과를 확인하지 못했어요. 다시 시도해 주세요.' : '로그아웃하지 못했어요. 로그인 상태를 유지했어요.'}
               </Text>
             )}
             <View style={styles.actions}>
@@ -253,7 +254,7 @@ function LogoutDialog({ profileName }: LogoutDialogProps) {
             </View>
           </ScrollView>
         </View>
-        <ScrollView style={styles.logoutMock}>
+        {!store.isConnected && <ScrollView style={styles.logoutMock}>
           <ScenarioPicker
             logout
             selected={scenario}
@@ -262,7 +263,7 @@ function LogoutDialog({ profileName }: LogoutDialogProps) {
               if (next !== 'cancel') setScenario(next);
             }}
           />
-        </ScrollView>
+        </ScrollView>}
       </SafeAreaView>
     </Modal>
   );

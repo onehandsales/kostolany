@@ -17,8 +17,12 @@ export function createEmailAttempt(source: EmailAuthSource, auth: AuthStore, joi
     try {
       const challenge = await source.request({ attemptId, joining, email: state.email, name: state.name }, operationLease.signal);
       if (!valid() || operation !== sequence || lease !== operationLease) return;
-      const expected = emailFixtures.find(item => item.email === state.email.trim().toLowerCase());
-      if (!expected || challenge.userId !== expected.userId || challenge.attemptId !== attemptId || challenge.email !== expected.email || !challenge.id || !Number.isFinite(challenge.expiresAt) || !/^\d{6}$/u.test(challenge.mockCode)) throw new Error('request-failed');
+      if (source.mode === 'connected') {
+        if (challenge.attemptId !== attemptId || challenge.email !== state.email.trim() || !challenge.id) throw new Error('request-failed');
+      } else {
+        const expected = emailFixtures.find(item => item.email === state.email.trim().toLowerCase());
+        if (!expected || challenge.userId !== expected.userId || challenge.attemptId !== attemptId || challenge.email !== expected.email || !challenge.id || !Number.isFinite(challenge.expiresAt) || !/^\d{6}$/u.test(challenge.mockCode)) throw new Error('request-failed');
+      }
       publish({ ...state, stage: 'code', busy: false, code: '', challenge });
     } catch (error) { if (valid() && operation === sequence && lease === operationLease) publish({ ...state, busy: false, error: error instanceof Error ? error.message : 'request-failed' }); }
   }
@@ -29,7 +33,7 @@ export function createEmailAttempt(source: EmailAuthSource, auth: AuthStore, joi
     try {
       const userId = await source.verify({ attemptId, challengeId: challenge.id, code }, operationLease.signal);
       if (!valid() || operation !== sequence || lease !== operationLease) return;
-      if (userId !== challenge.userId) throw new Error('verify-failed');
+      if (source.mode === 'connected' ? userId !== attemptId : userId !== challenge.userId) throw new Error('verify-failed');
       await auth.signIn(userId, scenario, 'Email', joining);
       if (valid() && operation === sequence) publish({ ...state, busy: false, error: 'sign-in-failed' });
     } catch (error) { if (valid() && operation === sequence && lease === operationLease) publish({ ...state, busy: false, error: error instanceof Error ? error.message : 'verify-failed' }); }

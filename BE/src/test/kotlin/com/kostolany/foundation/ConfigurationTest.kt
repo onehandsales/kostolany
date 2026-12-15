@@ -1,6 +1,7 @@
 package com.kostolany.foundation
 
 import com.kostolany.server.shared.infrastructure.AuthProperties
+import com.kostolany.server.shared.infrastructure.DatabaseMigration
 import com.kostolany.server.shared.infrastructure.RuntimeDatabaseProperties
 import com.kostolany.server.shared.infrastructure.migrationLocalMode
 import com.kostolany.server.shared.infrastructure.validJdbcAddress
@@ -11,9 +12,48 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.net.URI
+import java.nio.file.Files
 
 /** 설정의 필수값·범위·비밀 비노출과 로컬 예외의 경계를 확인한다. */
 class ConfigurationTest {
+    /** migration의 별도 CA 설정이 JDBC에 전달되고 없는 파일·디렉터리는 연결 전에 거절되는지 확인한다. */
+    @Test
+    fun migrationCertificateConfigurationIsExplicit() {
+        val directory = Files.createTempDirectory("migration-ca-")
+        try {
+            val certificate = Files.writeString(directory.resolve("fixture-ca.crt"), "configuration-fixture")
+            val url = "jdbc:postgresql://db.example.test/app?sslmode=verify-full"
+            val configured = DatabaseMigration.configured(url, "app_migration", "fixture", false, sslRootCertificatePath = certificate.toString())
+            assertEquals(certificate.toString(), configured.configuration.jdbcProperties["sslrootcert"])
+            assertEquals(url, configured.configuration.url)
+            assertTrue(DatabaseMigration.configured(url, "app_migration", "fixture", false).configuration.jdbcProperties.isEmpty())
+            for (invalid in listOf(directory.toString(), directory.resolve("private-marker-missing.crt").toString())) {
+                val error = assertThrows(IllegalArgumentException::class.java) {
+                    DatabaseMigration.configured(url, "app_migration", "fixture", false, sslRootCertificatePath = invalid)
+                }
+                assertEquals("Migration SSL root certificate path invalid", error.message)
+            }
+        } finally {
+            Files.deleteIfExists(directory.resolve("fixture-ca.crt"))
+            Files.deleteIfExists(directory)
+        }
+    }
+
+    /** 공식 session pooler의 프로젝트 결속 계정은 허용하고 관리자·다른 주소·잘못된 결속은 거절한다. */
+    @Test
+    fun sessionPoolerRuntimeIdentityPreservesPrivilegeBoundary() {
+        val url = "jdbc:postgresql://aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres?sslmode=verify-full"
+        val project = "abcdefghijklmnopqrst"
+        RuntimeDatabaseProperties(url, "app_runtime.$project", "fixture").validate(false)
+        for (username in listOf("postgres.$project", "supabase_admin.$project", "app_runtime", "app_runtime.", "app_runtime.$project.extra", "app_runtime.${project.uppercase()}", "app_runtime.${"a".repeat(21)}")) {
+            val error = assertThrows(IllegalArgumentException::class.java) { RuntimeDatabaseProperties(url, username, "fixture").validate(false) }
+            assertEquals("app.database.username invalid", error.message)
+        }
+        for (otherUrl in listOf(url.replace(":5432", ":6543"), url.replace("pooler.supabase.com", "pooler.supabase.com.example.test"), "jdbc:postgresql://127.0.0.1:5432/postgres")) {
+            assertThrows(IllegalArgumentException::class.java) { RuntimeDatabaseProperties(otherUrl, "app_runtime.$project", "fixture").validate(true) }
+        }
+    }
+
     /** migration 모드 오타와 CA 디렉터리를 연결 시도 전에 안전한 설정 오류로 거절한다. */
     @Test
     fun migrationModeAndCertificatePathAreExplicit() {

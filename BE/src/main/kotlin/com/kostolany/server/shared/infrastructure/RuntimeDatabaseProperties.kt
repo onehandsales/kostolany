@@ -20,7 +20,7 @@ class RuntimeDatabaseProperties(
     /** 원격 연결의 TLS 검증과 비밀 분리를 강제하며 잘못된 값은 이름만 포함해 거절한다. */
     fun validate(local: Boolean) {
         require(validJdbcAddress(url, local)) { "app.database.url invalid" }
-        require(username.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,62}")) && username !in setOf("postgres", "supabase_admin")) { "app.database.username invalid" }
+        require(validRuntimeDatabaseUsername(username, url)) { "app.database.username invalid" }
         require(password.isNotBlank()) { "app.database.password required" }
         require(maximumPoolSize in 1..20) { "app.database.maximum-pool-size invalid" }
         require(connectionTimeoutMillis in 250..30000) { "app.database.connection-timeout-millis invalid" }
@@ -33,6 +33,20 @@ class RuntimeDatabaseProperties(
             }.getOrDefault(false),
         ) { "app.database.ssl-root-certificate-path invalid" }
     }
+}
+
+/** 공식 session pooler의 역할·프로젝트 결속을 허용하되 관리 역할과 다른 주소의 복합 계정은 거절한다. */
+private fun validRuntimeDatabaseUsername(value: String, jdbcUrl: String): Boolean {
+    val uri = URI(jdbcUrl.removePrefix("jdbc:"))
+    val pooler = uri.host.endsWith(".pooler.supabase.com")
+    val parts = value.split('.')
+    if (pooler) {
+        if (uri.port !in setOf(-1, 5432) || parts.size != 2 || !parts[1].matches(Regex("[a-z0-9]{20}"))) return false
+    } else if (parts.size != 1) {
+        return false
+    }
+    val role = parts[0]
+    return role.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,62}")) && role !in setOf("postgres", "supabase_admin")
 }
 
 /** 명시적인 PostgreSQL 주소만 허용하고 query나 user-info의 인증 비밀을 거절한다. */

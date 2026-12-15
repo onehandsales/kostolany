@@ -7,6 +7,7 @@ export const emailFixtures = [
 export type EmailChallenge = { id: string; attemptId: string; userId: string; email: string; expiresAt: number; mockCode: string };
 export type EmailRequest = { attemptId: string; email: string; name: string; joining: boolean };
 export type EmailAuthSource = {
+  mode?: 'connected';
   begin: () => string;
   cancel: (attemptId: string) => void;
   request: (input: EmailRequest, signal: AbortSignal) => Promise<EmailChallenge>;

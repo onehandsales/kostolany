@@ -13,13 +13,30 @@ async function renderApp() {
 const mainMenu = () => within(screen.getByLabelText('주요 메뉴'));
 
 describe('App tab navigation', () => {
+  const originalMode = process.env.EXPO_PUBLIC_AUTH_MODE;
   // 시작 조회와 탭 전환의 지연 갱신을 각 테스트의 제어된 시간 안에서 처리한다.
-  beforeEach(() => jest.useFakeTimers());
+  beforeEach(() => { process.env.EXPO_PUBLIC_AUTH_MODE = 'mock'; jest.useFakeTimers(); });
   afterEach(async () => {
     try {
       await act(async () => { await jest.runOnlyPendingTimersAsync(); });
     } finally {
       jest.useRealTimers();
+      if (originalMode === undefined) delete process.env.EXPO_PUBLIC_AUTH_MODE;
+      else process.env.EXPO_PUBLIC_AUTH_MODE = originalMode;
+    }
+  });
+  it('실제 연결 설정이 없으면 모의 로그인으로 바꾸지 않고 재확인 상태를 보여준다', async () => {
+    const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    process.env.EXPO_PUBLIC_AUTH_MODE = 'server'; delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    try {
+      const user = userEvent.setup(); await renderApp();
+      await user.press(screen.getByRole('tab', { name: '프로필' }));
+      expect(await screen.findByRole('button', { name: '로그인 상태 다시 확인' })).toBeVisible();
+      expect(screen.getByRole('button', { name: '로그인 시작' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: '모의 로그인 시작' })).not.toBeOnTheScreen();
+    } finally {
+      if (originalUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+      else process.env.EXPO_PUBLIC_SUPABASE_URL = originalUrl;
     }
   });
   it('시작 자산과 첫 배치가 준비되기 전에는 홈을 조작할 수 없고 준비 뒤 원래 홈으로 전환한다', async () => {

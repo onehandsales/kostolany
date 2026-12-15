@@ -17,6 +17,7 @@ export function createAuthStore(source: AuthSource, initialUser: AuthUser | null
   }
 
   function closeDialog(): void {
+    if (snapshot.dialog?.kind === 'login') source.cancelPending?.();
     // 닫기 이후의 성공과 실패는 같은 사용자의 재시도에도 적용하지 않는다.
     generation += 1;
     loginAttempt += 1;
@@ -32,7 +33,7 @@ export function createAuthStore(source: AuthSource, initialUser: AuthUser | null
       const result = await source.signIn({ userId, scenario, provider });
       if (generation !== request) return;
       if (result.status === 'cancelled') { closeDialog(); return; }
-      if (result.user.id !== userId || !result.user.name.trim()) throw new Error('Invalid auth response');
+      if ((source.mode !== 'connected' && result.user.id !== userId) || !result.user.id || !result.user.name.trim()) throw new Error('Invalid auth response');
       sessionEntry = { joining, context: dialog.context };
       // 로그인은 인증만 확정하며 진입 원인이 된 저장이나 좋아요를 자동 실행하지 않는다.
       publish({ user: result.user, dialog: null, revision: snapshot.revision + 1 });
@@ -60,11 +61,41 @@ export function createAuthStore(source: AuthSource, initialUser: AuthUser | null
   }
 
   return {
+    isConnected: source.mode === 'connected',
+    async restore() {
+      if (!source.restore || snapshot.user || snapshot.dialog) return;
+      const request = ++generation;
+      publish({ ...snapshot, sessionStatus: 'restoring' });
+      try {
+        const user = await source.restore();
+        if (generation !== request) return;
+        sessionEntry = null;
+        publish({ user, dialog: null, revision: snapshot.revision + 1, sessionStatus: 'ready' });
+      } catch {
+        if (generation === request) publish({ ...snapshot, sessionStatus: 'error' });
+      }
+    },
+    async refresh() {
+      if (!source.refresh) return;
+      const request = generation;
+      try {
+        await source.refresh();
+        if (generation === request && snapshot.user && snapshot.sessionStatus === 'error') publish({ ...snapshot, sessionStatus: 'ready' });
+      } catch {
+        if (generation === request && snapshot.user) publish({ ...snapshot, sessionStatus: 'error' });
+      }
+    },
+    observeSession() {
+      return source.subscribeSession?.(user => {
+        generation++; loginAttempt++; sessionEntry = null;
+        publish({ user, dialog: null, revision: snapshot.revision + 1, sessionStatus: 'ready' });
+      });
+    },
     emailSource,
     getSessionEntry: () => sessionEntry,
     getLoginAttempt: () => loginAttempt,
-    cancelPending() { generation++; },
-    invalidate() { generation++; loginAttempt++; snapshot = { ...snapshot, dialog: null, revision: snapshot.revision + 1 }; },
+    cancelPending() { generation++; source.cancelPending?.(); },
+    invalidate() { generation++; loginAttempt++; source.cancelPending?.(); snapshot = { ...snapshot, dialog: null, revision: snapshot.revision + 1 }; },
     cancelLoginRequest() {
       if (snapshot.user || snapshot.dialog?.kind !== 'login') return;
       generation++; publish({ ...snapshot, dialog: { ...snapshot.dialog, status: 'idle', userId: null } });
@@ -76,6 +107,8 @@ export function createAuthStore(source: AuthSource, initialUser: AuthUser | null
     },
     openLogin(context: LoginContext): void {
       if (snapshot.user || snapshot.dialog && !(snapshot.dialog.kind === 'login' && snapshot.dialog.joining && snapshot.dialog.status === 'idle')) return;
+      source.cancelPending?.();
+      generation++;
       loginAttempt++;
       publish({ ...snapshot, dialog: { kind: 'login', context, status: 'idle', userId: null } });
     },

@@ -1,5 +1,7 @@
 # 백엔드 공통 기반·계정·관계·읽기·목록 API
 
+**인증·계정 FE 연결 첫 묶음 — 2026-12-15.** 실제 FE adapter→Auth 대역→Spring/PostgreSQL 계정 복구 통합 시험을 추가했다. 실제 Supabase의 Auth 공개 설정·JWKS·읽기 전용 DB 접속을 확인하는 과정에서 Session pooler 계정 형식과 migration CA 설정을 보완했다. DDL은 유지하며 원격 최초 적용·실제 로그인·기기 확인은 남아 있다. [실행 범위·실제 Auth 연결 잔여·설정](../TODO/FE_AUTH_ACCOUNT_CONNECTION_RESULT.md)을 참고한다. 이전929개와 이번 대상 검사를 구분한다.
+
 **R01 후속 — 2026-12-15.** 승인한 V5 확장으로 멤버십 구독별 주기 재검증과 Apple 통지/거래 이력 복구를 구현했다. [R01 설계·실패 보존·새 검증·운영 잔여](../TODO/BACKEND_MEMBERSHIP_REFRESH_RESULT.md)를 최신 후속으로 사용한다. 최종929개 검사 통과와 제품 API115개 유지를 확인했다. 두 worker는 기본 비활성이며 실제 공급자·운영 적용은 별도다. 아래 전체 검수의 R01 미구현 표기는 수정 전 이력이다.
 
 **서비스7 백엔드·DB 전체 재검수 — 2026-12-15.** [전수 목록·규칙 추적·결함 재현과 수정·이번 실행](../TODO/BACKEND_DB_FULL_REVIEW_RESULT.md#backend-db-full-review-20261215)을 현재 검수 원본으로 사용한다. 아래 기능별 수치는 각 실행 당시의 이력이며, API 등록·격리 검증과 조건부 정책·실제 운영 연결의 완료 여부를 구분한다. 멤버십 주기 재조회·Apple 누락 이력 보충의 구현 누락 R01은 별도 설계/구현 잔여로 추적한다. 사진 준비 소진 경보의 추가 재검토는 같은 결과 문서 K절에 보존한다.
@@ -192,6 +194,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 | `app.auth.read-timeout-millis` / `APP_AUTH_READTIMEOUTMILLIS` | socket read ms,10000 기본,1~30000 |
 | `app.database.url` / `APP_DATABASE_URL` | 필수 JDBC PostgreSQL URL. 원격은 `sslmode=verify-full`, user-info/비밀 query 금지 |
 | `app.database.username/password` / `APP_DATABASE_USERNAME/PASSWORD` | 필수 runtime 자격. 관리자·DDL owner·관련 고권한 역할은 시작 거절 |
+| Session pooler의 runtime 계정 형식 | 공식 `*.pooler.supabase.com`의5432에서만 `역할.프로젝트ref`를 허용한다. 역할은 기존 PostgreSQL 식별자, 프로젝트ref는 소문자 영숫자20자다. `postgres`·`supabase_admin`은 접미사가 있어도 거절하고 연결 후 실제 역할의 관리 권한도 검사한다. 접속 대상·역할 이름은 Dashboard 원본을 확인한다 |
 | `app.database.maximum-pool-size` / `APP_DATABASE_MAXIMUMPOOLSIZE` | 개수,5 기본,1~20, minimumIdle0 |
 | `app.database.connection-timeout-millis` / `APP_DATABASE_CONNECTIONTIMEOUTMILLIS` | pool 획득 ms,3000 기본,250~30000 |
 | `app.database.statement-timeout-millis` / `APP_DATABASE_STATEMENTTIMEOUTMILLIS` | SQL ms,5000 기본,lock timeout 이상~30000 |
@@ -238,7 +241,7 @@ DOCKER_HOST=unix:///absolute/path/to/approved/docker.sock KOSTOLANY_DB_TEST_APPR
 ./gradlew --no-daemon migrateDatabase
 ```
 
-필수 환경 이름은 `MIGRATION_JDBC_URL`, `MIGRATION_USERNAME`, `MIGRATION_PASSWORD`다. 로컬 전용일 때만 `MIGRATION_LOCAL=true`를 명시한다. 비밀값을 인자로 쓰거나 결과에 출력하지 않는다. 이 명령은 운영/공유 DB 적용 승인이 아니다.
+필수 환경 이름은 `MIGRATION_JDBC_URL`, `MIGRATION_USERNAME`, `MIGRATION_PASSWORD`다. 공식 CA가 필요한 원격 DB는 선택 `MIGRATION_SSLROOTCERTIFICATEPATH`로 읽을 수 있는 인증서 파일을 전달한다. JDBC의 `sslrootcert`에만 설정하며 URL의 `sslmode=verify-full`은 유지한다. 로컬 전용일 때만 `MIGRATION_LOCAL=true`를 명시한다. 비밀값을 인자로 쓰거나 결과에 출력하지 않는다. 이 명령은 운영/공유 DB 적용 승인이 아니다.
 
 `MIGRATION_LOCAL`은 미지정/`false`와 `true`만 허용하며 오타는 거절한다. CA 경로를 지정했다면 읽을 수 있는 일반 파일이어야 한다. runtime 시작 검사는 app·auth·storage·migration history의 CREATE/스키마 소유권·테이블/함수 소유권과 고권한 역할을 확인한다. S7-R07의 추가 권한 SQL과 두 거절 반례는 이번 일반PG에서 실제 실행했고 원인 메시지를 각각 확인했다.
 

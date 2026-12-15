@@ -1,0 +1,165 @@
+# 서비스7 인증·계정 FE 연결 첫 묶음 — 2026-12-15
+
+## A. 범위·착수·현재 판정
+
+착수 HEAD `697baf92680bff8ae5dbf6b7548d0b895cdba441` (`feat: add membership revalidation and Apple history recovery`), index·작업 트리·미추적 목록은 비어 있었다. 06:42:25 UTC에 추적 파일 1,779개의 SHA-256을 `BE/build/reports/fe-auth-account-stage7/baseline.json`에 보존했다. 이전 929개 성공은 이번 실행 수치로 합산하지 않는다. 저장소와 상위 경로에 적용 AGENTS.md가 없음을 확인했다. 기존 Supabase 자료·원본 DDL·Flyway V1~V5·OpenAPI·Web·medium은 변경하지 않는다. 이번 커밋/push/배포는 수행하지 않는다.
+
+**제품 adapter 구현 및 로컬 격리 검증과 실제 Supabase·기기 연결은 별도다.** 착수 시 FE/BE의 실제 연결 설정 파일과 비운영 Auth 대상이 없었다. Supabase connector도 제공되지 않았다. 따라서 원격 프로젝트·메일 발송·운영/공유 DB에 접속하지 않았다. 연결 정보가 없어도 가능한 코드·시험·실패 수정은 진행했다.
+
+기존 Medium 이메일/코드 화면과 navigation을 재사용한다. 로그인 성공을 임의 fixture 계정으로 바꾸지 않는다. 현재 범위는 이메일 인증·세션·본인 계정·온보딩 **현재 진행 조회/진입**이다. 실제 관심사/Follow/온보딩 전이 저장, 프로필 편집·사진 저장은 다음 연결 범위로 남긴다. 새 source의 미연결 저장은 명시 오류이며 mock 성공을 반환하지 않는다. 앱의 나머지 기능 전체가 서버에 연결됐다는 뜻은 아니다.
+
+## B. 요구·원본·계약·구현
+
+| 요구·원본 | 확정 계약과 구현 | 실행 근거 |
+| --- | --- | --- |
+| AUTH-001/002, 보관 Logging in 이메일·6자리 코드 | `supabaseAuthGateway`: 공식 Auth SDK의 `signInWithOtp`/`verifyOtp`. 로그인 `shouldCreateUser=false`, 가입 true. 실제 OTP를 화면에 출력하거나 fixture 5분 수명을 적용하지 않음 | gateway 시험, ConnectedAuthNavigation, 실제 Node→Auth HTTP 대역 |
+| AUTH-003/004, 취소·로그아웃·복원 | `createConnectedAuthSource`: 후보→현재 세션→AppUser 분리; `AuthProvider/createAuthStore`의 계정·요청 세대. foreground 갱신 한 곳, SDK 자동 갱신/영속화/URL 감지 끔 | 동시 refresh·일시 실패·확정 만료·로그아웃 응답 유실·앱 재시작·늦은 응답 시험 |
+| ACC-001/002, ACCOUNT §2.1·인증 세션 결속 | Auth subject와 AppUser UUID 분리. GET `/v1/me`→needsInitialization이면 PUT `/v1/me/bootstrap`. 후보 저장 시 operationId와 가입 이름 고정. GET ready면 재초기화하지 않음 | 실제 PostgreSQL에 한 AppUser, bootstrap 응답 유실 후 복원, AccountApiIntegrationTest의 동시 최초 생성/rollback |
+| AUTH-005/006, 기존 온보딩 진행 | 실제 GET `/v1/me/onboarding`; existing의 null step은 FE의 complete에만 대응. GET 기본 행 생성 없음. `accountResponse`에서 union/null/version/소유자·대명사·진행 상태 검증 | HTTP 대역이 아닌 실제 Spring DTO, onboarding_progress·receipt 0행 확인, 기존 OnboardingApiIntegrationTest |
+| SET-002 현재 계정 표시 | 실제 이름·이메일과 본인 profile read. 사진은 AST 접근 미연결이므로 fixture URL로 대체하지 않음 | 실제 AppUser 응답, 다른 userId read 거절 |
+
+직접 대조한 FE는 AuthProvider/createAuthStore/createEmailAttempt/emailAuthSource, AppNavigator, 온보딩 session/source 및 관련 navigation 시험이다. 보관 `medium/flows/Logging in/ANALYSIS.md`와 Onboarding 분석을 읽고, Logging in 원본 `04_sc_1d3dc01005c343c18427fe2c199e4075.png`와 `05_sc_10e0a1c6f1154b3b85f8d5ed18b692d7.png`를 열었다. 이메일 입력→코드 입력 화면은 관찰 근거이고, 원본 화면이 Supabase·세션 저장·DB 멱등성을 증명하지는 않는다. 실제 기기 시각 비교는 미실행이다.
+
+## C. 세션·저장·실패 경계
+
+- `createAuthRuntime`이 앱 조립에서 실제 source를 주입한다. `EXPO_PUBLIC_AUTH_MODE=mock`을 명시할 때만 기존 미리보기를 사용한다. 설정 누락/오류는 실제 모드의 실패이며 자동 mock 전환이 없다. 기존 소셜 버튼은 유지하지만 미연결 제공자로 인증 성공을 만들지 않는다.
+- `@supabase/auth-js@2.120.0`은 인증 전용이다. 업무 데이터에 `supabase.from`/Data API를 사용하지 않고 Spring으로 전송한다. 별도 앱 JWT 발급은 없다. 공개 키는 `sb_publishable_` 형식만 받으며 기존 BE와 같이 legacy anon JWT를 자동 대체하지 않는다.
+- refresh는 한 세대에 한 요청이다. issuer는 구성에 고정하고 subject·`session_id`를 결속한다. refresh 전후 세션이 달라지면 기존 명령을 재전송하지 않는다. JWT 내용 해석은 클라이언트 요청 수명 비교이며 서버 서명 검증을 대신하지 않는다. 업무 401 뒤 갱신/같은 payload 자동 재전송은 최대 한 번이다. bootstrap 명령 ID는 바뀌지 않는다.
+- SDK 내부 refresh 재시도를 중첩하지 않도록 refresh HTTP는 adapter에서 한 번 보낸다. 429 Retry-After 및 최소 30초 갱신 실패 대기를 적용한다. 일시 장애로 계정/보안 저장 세션을 지우지 않는다. 확정 만료는 세션 경계를 종료한다. 공급자 회전 응답 자체를 잃었거나 기기 저장에 실패한 경우 재로그인이 필요할 수 있으며 무손실을 보장하지 않는다.
+- 현재 기기 logout은 `scope=local` 응답을 확인한 뒤 로컬 계정을 제거한다. 전송 전 logoutPending을 보안 저장하고, 결과 불명 동안 refresh를 금지한다. 재시작은 같은 세션 해제 확인부터 수행한다. 401/403 하나만 성공으로 해석하지 않고 Auth 현재 사용자 확인까지 거친다. 이미 발급된 JWT의 남은 수명은 별도 한계다.
+- `expo-secure-store@57.0.4`의 native Keychain/Keystore 경계를 사용한다. Expo57.0.33의 권장 native 버전에 맞춘 `expo-crypto@57.0.4`로 UUID를 생성한다. 토큰을 AsyncStorage·navigation·로그에 저장하지 않는다. SecureStore 항목은 최대 500 code points(최대 2,000 UTF-8 bytes), 포인터 교체와 pending 정리 기록으로 부분 저장·중단을 구분한다. 성공 포인터를 바꾼 후 정리 실패는 확정된 새 세션을 실패로 되돌리지 않는다. 재시작 시 비활성 조각만 정리한다. 실제 OS 백업/재설치/잠금 동작은 아직 미검증이다.
+- 웹 미리보기는 메모리 저장이다. 브라우저 재실행 영속 복원을 native 보안 저장 검증으로 주장하지 않는다. SDK 생성/초기화/해제 수명은 요청 안에 한정한다. SDK의 웹 다중 인스턴스 경고와 실제 브라우저 실행은 후속 확인 대상이다.
+- HTTP는 redirect error/no-store, 전체 10초와 응답 UTF-8 256KiB 수용 상한을 둔다. native fetch가 본문을 버퍼링하는 경우 수신 중 메모리의 엄격한 스트리밍 상한을 검증한 것은 아니다. 공급자 원문/URL/토큰을 에러 메시지로 전달하지 않는다.
+
+## D. 규칙 추적·별도 재검토
+
+| 규칙 | 적용 위치·판정 근거 |
+| --- | --- |
+| ENG-RULE-001/002·ENG-DESIGN-001 | 사용자 승인한 실제 인증 도입이 종전 fixture 단계 제한보다 우선. 기존 UI/모의 회귀를 보존하고 실제 연결 미확인을 분리 |
+| API-SPEC-001·API-COMPAT-001 | ACCOUNT/DTO와 FE runtime parser 대조; BE/OpenAPI 변경 없음. 기존 source 인터페이스의 선택 확장 |
+| API-SEC-001·SB-AUTH-001 | 인증 공급자와 Spring 권한 분리, 현재 사용자 확인, JWT 세션 결속, 타인 profile 호출 차단, safe error |
+| API-WRITE-001·BE-TX-001~004 | 고정 bootstrap operation/payload, 과거 후보 복원. BE 기존 계정 자연키·잠금·원자성·재시도 그대로 사용하고 실제 Account 통합 회귀 |
+| BE-ARCH-001/002·BE-SEC-001·BE-QUERY-001 | BE 제품 변경 없음. 테스트에서 제품 모듈과 기존 JDBC/인증 경로 사용. 신규 SQL·인덱스·공급자 worker 없음 |
+| BE-DOC-001 | 신규 Kotlin 시험의 선언 첫 줄 한글 KDoc; koreanDocCheck/formatCheck |
+| DB-MIG-001·DB-INDEX-001·DB-DOC-001·SB-DB-001 | 전용 PG에 기존 V1~V5 적용, 별도 migration/runtime 역할, migration/schema 시험. 실제 Supabase에 migration 실행하지 않음 |
+| FRONT 상태·보안·시험 규칙 | runtime JSON 검사, source/store/UI 분리, StrictMode·취소·복원·401 경합·로그아웃·보안 저장 실패·iOS/Android Jest 및 native bundle 구분 |
+| SB-FILE-001 | 이번에 Storage 접근·사진 업로드/서명·파일 정책 변경 없음 |
+
+자기 재검토이며 별도 에이전트/제3자 검수로 표현하지 않는다. 새로 발견한 결함을 실패 시험으로 확인한 뒤 수정했다.
+
+| 발견 | 수정 전 근거 | 수정·영향 검증 |
+| --- | --- | --- |
+| 명시 logout 이벤트와 store 응답이 겹쳐 기존 가입 진입 소실 | `review-reproduction.log` 첫 실패: dialog null | 명시 logout은 호출 store만 화면 전이 확정. 연결 UI 로그아웃 실패/재시도와 기존 모의 회귀 |
+| 저장 포인터 확정 후 이전 조각 삭제 실패를 refresh 저장 실패로 오판 | 같은 로그 두 번째 실패 | 정리 journal과 현재 포인터 구분, 재시작 정리. vault 시험 |
+| abort를 무시하는 응답 본문이 10초 이후에도 끝나지 않음 | 같은 로그 세 번째 실패: 제한 시간 초과 | 전체 Promise 기한과 abort 정리. 가짜 시간에서 수신 중단 반례 통과 |
+| 같은 계정의 다른 Auth 세션으로 갱신될 때 결속 검사가 부족 | ACCOUNT §2.1 코드 대조 | session_id·subject 확인, gateway 거절과 401 대기 중 재로그인/이전 payload 미전송 시험 |
+| SDK 비동기 dispose를 기다리지 않음 | 설치한 2.120.0 source의 initialize/dispose 반환형 대조 | initialize와 dispose 완료를 요청 수명 안에서 대기. 마지막 gateway·HTTP 영향 재검증 |
+| refresh 오류의 현행 `code`와 종전 `error_code` 분류 차이 | `refresh-rejection-reproduction.log`: refresh 원본 부재400을 AUTH_REJECTED로 처리해 시험 실패 | 양쪽 오류 필드 지원, 확정 만료와 5xx 분리. `refresh-rejection-fixed.log` 및 최종 인증 시험 |
+| 업무 API의 Retry-After 대기 보존 누락 | ACCOUNT §2.2와 request 경로 대조 | 429/503와 401 뒤 재전송 응답의 Retry-After를 보존하고 이른 수동 복구 송신 차단. 가짜 시각 경계 시험 |
+| source 교체 시 이미 로그인한 source의 늦은 갱신과 실제→mock 계정 전달 | AuthProvider/취소 경로 재대조 | 수명 종료에서 현재 계정도 요청 세대를 무효화하되 저장된 복원 세션은 보존. 연결 source가 관련된 교체는 사용자 전달 금지. 마지막 80개 검사에 늦은 refresh 저장 불변 포함 |
+
+초기 도구/시험 실패도 보존한다. `typecheck2.log`: 새 Jest mock generic 선언 오류, 수정 뒤 typecheck3/4/5 통과. `lint1.log`: AccountScreen의 중복 import 경고, 정리 뒤 lint2/3 통과. `backend-targeted1.log`: 새 Kotlin 시험 형식 오류 때문에 integration 미실행, formatApply 뒤 targeted2 통과. `auth-tests3.log`: 새 UI 시험이 실제 접근성 이름 `Sign in with Email` 대신 임의 이름을 기대해 4건 실패; 제품 문구를 바꾸지 않고 시험 선택자를 맞춰 `navigation-fix.log` 4건 통과. 전체 검사 기대값 완화·인증 우회 없음.
+
+## E. 실제 실행 환경·결과
+
+산출물 루트는 `BE/build/reports/fe-auth-account-stage7/`다. 설치 Node24.10.0은 `/opt/homebrew/opt/node@24/bin`에서 명시했다. 기본 shell의 Node22를 FE 실행에 사용하지 않는다. 새 npm 의존성은 고정 버전이며 설치 중 기존 Tiptap peer 경고는 `install.log`에 보존했다.
+
+BE는 Corretto21.0.5·GradleWrapper8.14.3, 확인한 `DOCKER_HOST=unix:///Users/jaegeunsong/.docker/run/docker.sock`, Docker28.5.1, `docker.io/library/postgres:17.12-bookworm`을 사용했다. 기존 이미지 ID `sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7`를 재사용했다. DB/Spring/Auth/JWKS는 127.0.0.1 임시 포트만 사용한다. DB `kostolany_integration_stage7`, PG17.12·UTF8을 실제 조회했다. fixture_admin은 합성 준비 전용, `foundation_migration`과 `foundation_runtime`은 분리했다. DB 데이터는 시험 컨테이너의 `/var/lib/postgresql/data`에 있으며 사용자 작업 디렉터리를 mount하지 않는다. 시험 소유 컨테이너만 close/finally로 제거한다.
+
+`FeAuthAccountIntegrationTest`는 FE 제품 TypeScript를 Node로 실행해 공식 Auth SDK→통제 Auth HTTP→실제 Spring JWT/JWKS→전용 PG 경로를 통과한다. 테스트만의 계정 인증 우회가 없다. 초기화 응답을 실제 commit 뒤 버려도 재시작 GET으로 기존 AppUser를 복구한다. OTP 1회, verify 1회, bootstrap 1회, logout 1회, refresh 0회. 온보딩 진행/receipt 기본 행은 0이다. 기기 SecureStore만 메모리 경계이며 실제 Supabase 성공 증거는 아니다.
+
+이번 전체 FE 및 해당 BE 검사 결과·종료 코드·JUnit/UP-TO-DATE·해시는 최종 실행 기록에 이어 적는다. BE 통합은 계정/온보딩/FE 연결 대상으로 제한했으며 전체 929개 재실행이라고 표현하지 않는다. BE 제품과 DDL 변경이 없어 기존 모든 업무 통합을 반복하지 않는다.
+
+## F. 필요한 설정·사용자 확인 순서
+
+사용자가 제공할 최소 정보는 **비운영 Supabase Project URL, 해당 프로젝트의 Publishable key, 비운영 대상 확인**이다. key는 채팅보다 git-ignore된 `FE/.env.local`에 넣는다. [설정 예제](../FE/.env.example)를 복사하되 기존 파일은 덮어쓰지 않는다. `sb_secret_`·service_role·DB 비밀번호를 FE에 넣지 않는다. Publishable key는 앱에 포함할 수 있는 공개 식별값이고 로그인 사용자 권한은 access token이 담당한다. [공식 API keys](https://supabase.com/docs/guides/getting-started/api-keys), 2026-12-15 열람.
+
+```dotenv
+EXPO_PUBLIC_AUTH_MODE=server
+EXPO_PUBLIC_SUPABASE_URL=https://<development-project>.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<local-value>
+EXPO_PUBLIC_API_ORIGIN=https://<approved-development-api-origin>
+```
+
+Spring API origin은 Supabase URL과 별개다. 서버의 `APP_AUTH_ISSUER`, `APP_AUTH_JWKS`, `APP_AUTH_AUDIENCE`, `APP_AUTH_ALGORITHMS`, `APP_AUTHUSER_PUBLISHABLEKEY`, DB runtime 설정은 [BE 설정 계약](../BE/README.md)대로 실제 대상을 확인한 뒤 로컬 비밀 공급 경계에서 설정한다. 일반적인 issuer/JWKS 경로를 곧바로 검증 완료로 취급하지 않는다. 비운영 DB의 auth.users와 AppUser FK·기존 적용 이력 V1~V5·runtime 권한을 먼저 확인한다. 지금 DB 비밀번호를 채팅으로 요청하거나 원격 DB에 변경하지 않았다.
+
+메일 설정은 **6자리 OTP 템플릿**과 허용된 시험 수신자를 확인해야 한다. `signInWithOtp`의 기본 템플릿은 magic link일 수 있으므로 기존 코드 입력 화면과 연결하려면 `{{ .Token }}`을 사용하는 설정이 필요하다. 로그인은 미가입자를 자동 생성하지 않고 가입만 허용한다. 실제 메일 제한·만료 설정은 원격 확인 대상이다. [공식 이메일 인증](https://supabase.com/docs/guides/auth/auth-email-passwordless), 2026-12-15 열람. 이번에는 callback을 소비하지 않는 OTP 방식이며 기존 `kostolany` scheme을 유지한다. redirect 허용 목록·OAuth·설치/미설치 딥링크를 확인했다고 하지 않는다.
+
+Native 세션 보존은 새 SecureStore plugin을 포함한 개발 앱 재빌드가 필요하다. JS/Hermes export는 설치·메일 수신·Keychain/Keystore 성공의 대체 근거가 아니다. [Expo SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/)와 설치된57.0.4 구현, [Supabase React Native](https://supabase.com/docs/guides/auth/quickstarts/react-native), [세션 계약](https://supabase.com/docs/guides/auth/sessions)을 2026-12-15 확인했다. OS 재설치/백업/잠금과 실제 회전 실패는 기기에서 검증해야 한다.
+
+설정 연결 후 직접 눌러볼 순서:
+
+1. 앱 시작→프로필→로그인→이메일. 예시 계정/모의 코드가 표시되지 않고 실제 시험 메일로 코드를 받아야 한다. 잘못된 코드에서는 계정에 진입하지 않는다.
+2. 가입은 기존 Create account→이름/이메일→코드. Auth 성공 뒤 서버 계정과 기본 읽기 목록이 한 번만 생성되고 서버의 온보딩 현재 단계로 진입해야 한다. 관심사/Follow 전이 저장은 이번 미연결 범위이므로 다음 API 연결 전 완료 성공으로 처리하면 안 된다.
+3. 서버 응답 유실/통신 차단 후 Retry 또는 앱 재시작. 같은 저장 후보/operation으로 복구하고 새 계정·새 OTP 검증을 자동 반복하지 않아야 한다.
+4. 앱 background→foreground 및 재실행. 같은 현재 계정 복원, 만료 전 갱신, 일시 장애 시 실패 표시, 확정 세션 만료 시 로그인 안내를 확인한다.
+5. 로그아웃 취소→실패→재시도. provider 해제 확인 전 완료 표시를 하지 않고 성공 뒤 기존 가입 진입으로 돌아간다. A→B→A, 코드 검증/계정 조회 중 닫기 뒤 이전 응답이 새 계정을 바꾸지 않아야 한다.
+6. 실패 시 FE의 안전 오류 분류와 서버 X-Request-Id를 확인한다. 토큰/OTP/공급자 원문을 복사해 로그나 이슈에 붙이지 않는다. 설정 누락·메일 전송 실패·JWT/JWKS 실패·bootstrap 실패·기기 저장 실패를 분리한다.
+
+후속은 비운영 Auth/API/DB 연결 확인→실제 이메일/세션·기기 검증→실제 토픽/Follow/온보딩 전이의 source 연결이다. 프로필 사진·구매·공급자 worker·코스톨라니 고유 기능으로 범위를 넓히지 않는다. 조건부9행6사안 CA-P03, MM-P01, MM-U01, NS-U01, NS-U02, NS-U03과 서비스8~10 미착수는 유지한다.
+
+## G. 최종 실행·보존·인계
+
+명령 전체·UTC 시작/종료·종료 코드는 산출물의 `backend-final-command.json`, `fe-final-commands.json`, `review-final-commands.json`, `auth-final-commands.json`, `closing-commands.json`에 보존했다. 복합 실행 wrapper의 종료0과 내부 개별 명령 실패를 혼동하지 않는다.
+
+| 실제 실행 | 결과·한계 |
+| --- | --- |
+| FE 전체 Jest, 07:03:40~07:13:51 UTC | 344 suites, **1,991 통과·2 실패·1 기존 platform skip**, exit1. 실패2개는 App 시험의 모의 기본 모드 가정이다. 그대로 로그를 보존하고 해당 시험을 명시 mock 모드로 수정했다. 설정 없는 server 모드 차단 시험도 별도로 추가했다. 이후 전체 녹색 재실행을 했다고 표현하지 않는다 |
+| App 수정 후 대상 재실행 | iOS/Android 14개 통과, 실패0. `app-mode-fixed.log/json`. 기존 iOS 전용 NativePassageText 높이 시험을 Android에서 `it.skip`하는1건은 이번에 변경하지 않음 |
+| 인증·기존 온보딩/탐색 경계 회귀 | `auth-final-regression`113개 통과. 이 실행 중 추가된 source 수명 보완과 App 시험 변경 때문에 입력4개 차이가 기록됐고, 마지막 고정 소스 실행으로 해당 범위를 다시 확인함 |
+| **마지막 고정 소스 FE 검사**, 07:14:18~07:15:59 UTC | typecheck0, lint0, 인증 core/gateway/vault·StrictMode UI·App·AuthBoundary **80개 통과, 실패/skip0**. `closing-inputs.json`581개 입력이 실행 전후 변경0. 전체 FE 반복 없이 새 수정 영향 범위를 확인함 |
+| BE 해당 전체 검사 세트, 07:01:15~07:03:00 UTC | formatCheck·koreanDocCheck·architectureTest·test·계정/온보딩/FE integrationTest·migrationTest·schemaCommentTest·check·bootJar, exit0. 보존 JUnit143개: 단위83·문서2·구조3·통합49·migration5·schema1, 실패/오류/JUnit skip0. 문서2는 이 명령에서 UP-TO-DATE였고 별도 대상 실행에서 실제 재실행함 |
+| 마지막 제품 FE→실제 Spring/PG 재실행, 07:13:41~07:14:45 UTC | `auth-final-http` exit0, 실제 HTTP 시험1개 통과. 제품 FE 최종 수정 시각07:13:21 이후 실행. formatCheck 실행, kotlin 문서 검사는 직전 실행본 UP-TO-DATE. 원래929개 전체 통합 재실행은 아님 |
+| Expo 의존성 검사 | `npx expo install --check` **exit1 유지**. 기존 @expo/metro-runtime57.0.18→57.0.19, expo57.0.33→57.0.34, image-manipulator57.0.22→57.0.23, image-picker57.0.21→57.0.22, notifications57.0.25→57.0.26 권고. 기존 버전5개를 이번 인증 작업에서 일괄 변경하거나 검사 제외하지 않음. 새 SecureStore/Crypto57.0.4는 설치된 Expo의 bundledNativeModules `~57.0.4`와 일치 |
+| Native JS/Hermes export | iOS 07:13:53~07:14:43, Android07:14:43~07:15:19 UTC, 각각 exit0. 최종 제품 소스 이후 생성. FE/dist 아래 git-ignore 산출물이며 APK/IPA 설치·실기기 검증은 미실행 |
+
+전체 FE 실행에는 기존 SharingNavigation/VirtualizedList의 act 경고가 남아 있다. 이를 숨기거나 기기 렌더 성공으로 바꾸지 않았다. 전체 실행의 App 실패와 새로운 인증 결함은 영향 범위 재실행에서 해소했다. Expo 기존 패키지5개 호환성 권고와 실제 native 빌드·기기 검증은 여전히 남아 있으므로 모든 검사/연결 완료로 표현하지 않는다.
+
+최종 HTTP 전용 자원은 DB127.0.0.1:55001, Auth/JWKS127.0.0.1:56866, Spring127.0.0.1:56878이었다. 컨테이너 `3d0ecd46e92c2ce637d90cba68733cf7a4b231b59b99c03ec6d1efcda6842483`의 종료 표식, Spring context 종료, Node/HTTP executor 종료를 `final-fe-http.xml`에 보존했다. 최종 Docker 목록에서 실행 중 컨테이너0을 확인했다. 다른 자원에 prune/일괄 종료를 하지 않았다.
+
+원본 BE 제품/AGENT 설계·DDL/OpenAPI/Web/medium 보호 대상817개는 착수 hash와 변경0. `preservation-jar.json`, `source-ddl-hashes.json`에 SHA-256을 남겼다. BE 제품 수정이 없어 bootJar는 **UP-TO-DATE**였으며 재생성했다고 주장하지 않는다. 기존 JAR SHA-256은 `90a013ec7ad8d09deb4376fcfd6ed87fb4f92ec69a2b1226760dc56b450839a1`, 제품 클래스999개와 현재 컴파일 결과가 바이트 일치한다. 검증 대상 FE581개는 마지막 고정 소스 검사에서 변경0이다. index는 비어 있고 HEAD는 착수와 같다.
+
+**종료 판정:** 인증·계정 연결 adapter와 격리 검증 범위는 구현했다. 실제 비운영 Supabase·API/DB 대상, 이메일 템플릿/수신·JWKS·세션 설정 확인은 정보 대기이며 실기기 확인은 미실행이다. 운영 준비 완료나 Medium 재현 전체 완료가 아니다. 실제 알림 기기 등록이 연결되면 NOT-007 세대/세션 해제를 provider logout보다 먼저 적용하는 후속도 함께 검증해야 한다. 환경 값을 바꾼 뒤에는 Metro와 앱을 재시작하고 SecureStore plugin이 반영된 개발 앱을 사용한다. 커밋/push/배포는 하지 않았다.
+
+## H. 사용자 설정 저장 뒤 실제 Auth 읽기 점검
+
+2026-12-15 07:26:31 UTC, 사용자가 `FE/.env.local` 저장을 알린 뒤 값 노출 없이 다시 검사했다. Supabase Project URL과 Publishable key가 존재하고 형식 검사를 통과했다. 이 파일은 Git ignore 대상이며 추적되지 않는다. `EXPO_PUBLIC_API_ORIGIN`은 아직 비어 있고, 현재 실행 환경과 BE의 `.env`/`.env.local`에서 서버 Auth·DB 설정을 확인하지 못했다. 별도 프로세스의 설정이나 원격 DB 상태까지 부재라고 판정한 것은 아니다.
+
+입력된 HTTPS Supabase origin에 redirect와 자동 재시도 없이 GET 두 번을 실행했다. 요청별 10초·응답 256KiB 상한을 적용했고 원문·호스트·키를 기록하지 않았다. 명령 종료0, 안전한 결과는 `BE/build/reports/fe-auth-account-stage7/supabase-readiness-*.json`에 보존했다.
+
+| 실제 점검 | 결과 | 확인하지 않은 범위 |
+| --- | --- | --- |
+| `/auth/v1/settings`, 해당 Publishable key 사용 | HTTP200, 이메일 인증 활성, 신규 가입 허용, 이메일 자동 확인 비활성 | OTP 템플릿·SMTP·시험 수신자·실제 메일 수신 |
+| `/auth/v1/.well-known/jwks.json` | HTTP200, ES256/EC 공개 키1개, Node 공개 키 import 성공 | 실제 발급 JWT의 서명·issuer/audience·현재 signing key·회전 |
+| 업무·계정 변경 | 요청0 | 로그인·가입·DB 초기화·migration·bootstrap·실기기 |
+
+[Supabase signing keys](https://supabase.com/docs/guides/auth/signing-keys)와 [API keys](https://supabase.com/docs/guides/getting-started/api-keys)를 같은 날짜에 다시 열람했다. 문서 확인, 실제 공개 Auth endpoint 성공, 사용자 로그인 성공은 각각 다른 증거다. 개발/테스트 대상 여부와 Spring 실행 위치·기존 서버 설정 파일 경로를 사용자에게 확인 중이다. 실제 DB 연결 대상·적용 이력·runtime 역할은 이어서 확인해야 한다.
+
+설정 재점검 중 별도 진단에서 미설치 `dotenv`를 참조해 실패했으며, 의존성을 추가하지 않고 Node24의 `process.loadEnvFile`로 재실행했다. 제품 결함이나 제품 검사 실패로 집계하지 않는다. 직전 고정 소스 FE581개와의 비교는 변경0이었고 이번 후속은 설정 읽기·외부 GET·기록만 수행했으므로 동일 전체 검사를 반복하지 않았다. 루트 `.DS_Store`, 기존 프로세스와 Supabase 자료를 보존했다. 실제 연결 전체 완료 판정은 계속 보류한다.
+
+2026-12-15 후속으로 DB 연결 정보 입력용 `BE/.env.local`을 새로 만들었다. 기존 파일 부재·Git ignore를 확인하고 배타적 생성·권한0600을 적용했다. `SUPABASE_DB_CONNECTION_URI`와 별도 `SUPABASE_DB_PASSWORD`는 연결 상태 점검용이며 Spring runtime의 관리자 자격으로 자동 사용하지 않는다. 사용자가 두 값을 저장한 뒤 존재 여부만 확인했고 원문은 출력하지 않았다.
+
+07:42:02 UTC 직접 접속 대상이 앞서 확인한 Auth 프로젝트의 DB 호스트와 일치함을 확인했다. 기본 주소 조회/TCP 시도는 `ENOTFOUND`였고, 07:42:21 UTC 별도 DNS 확인에서 IPv4 레코드0·IPv6 레코드1, 해당 IPv6 주소의 TCP 연결은 `EHOSTUNREACH`였다. 각각 `db-network-*.json`, `db-address-family-*.json`에 안전한 분류만 기록했다. 진단 명령 자체 종료0과 DB 연결 실패를 구분한다. 비밀번호 인증·SQL·migration·DB 변경은 아직 실행하지 않았다.
+
+현재 네트워크의 대안은 Dashboard에서 제공하는 **Session pooler** URI다. 호스트와 접속 사용자 이름은 Dashboard 원본을 사용하고 프로젝트/리전에서 임의로 조합하지 않는다. 동일한 별도 비밀번호를 유지하되 새 URI의 실제 접속·TLS·DB 구조와 V1~V5 이력·최소 권한 역할을 다음에 검증한다. [공식 DB 연결 안내](https://supabase.com/docs/guides/database/connecting-to-postgres)를 2026-12-15 대조했다. 이번 연결 실패를 비밀번호 오류나 원격 스키마 부재로 판단하지 않는다.
+
+## I. Session pooler 실제 접속·설정 보완·최초 적용 대기
+
+사용자가 Session pooler URI를 저장한 뒤 07:48:48 UTC 네트워크 연결이 성공했다. URI의 접속 계정 접미사와 FE Auth 프로젝트의 일치를 검사했으며 값은 출력하지 않았다. 최초 Java 기본 신뢰 저장소의 TLS 접속은 SQLSTATE08006·SSLHandshakeException/인증 경로 확인 실패로 종료2였다. [공식 SSL 안내](https://supabase.com/docs/guides/platform/ssl-enforcement)와 Supabase 공식 문서가 직접 연결한 공개 `prod-ca-2021.crt`를 확인하고 다운로드했다. 인증서 파일 SHA-256은 `700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7`이다. TLS/호스트 검증을 낮추지 않고 `verify-full`과 공식 CA를 적용했다.
+
+07:51:20 및07:55:24 UTC 실제 PostgreSQL17.12·UTF8·read_only=on 접속과 조회가 성공했다. app/public 업무 테이블0, Auth 사용자0, app/app_migrations·Flyway 이력·검사한 앱 역할 부재를 확인했다. 현재 관리 주체는 auth USAGE·auth.users REFERENCES 자체 권한이 있지만 이를 별도 역할에 재부여할 grant option은 없다. 역할·스키마 생성 권한은 있다. 07:58:13 UTC 추가 조회로 이 차이를 확인했다. 기본 신뢰 실패·성공·권한 확인은 `db-readonly-*.json`에 분리해 보존했다. 원격 DB에는 DDL/DML·Auth 계정 생성·데이터 변경을 실행하지 않았다.
+
+| 발견·규칙 | 수정 전 근거 | 수정·검증 |
+| --- | --- | --- |
+| Session pooler의 `역할.프로젝트ref` 계정 형식을 runtime 설정이 거절; SB-DB-001·BE-KT-001 | `pooler-config-reproduction`07:53:29~07:53:45, exit1·시험1개 실패 | 공식 pooler5432에서만 역할+소문자 영숫자20자 ref 허용. 관리자 역할·다른 host·transaction 포트·잘못된 결속 거절. 실제 접속 후 관리 권한 검사는 유지 |
+| migration 명령에 별도 CA 전달 경로 없음; SB-DB-001·DB-MIG-001 | 실제 원격 TLS 신뢰 실패와 제품 설정 대조 | `MIGRATION_SSLROOTCERTIFICATEPATH`를 검증해 Flyway JDBC `sslrootcert`로 전달. 기존 URL verify-full·비밀 분리 유지. 경로/설정 시험 및 실제 제품 DataSource 연결 확인 |
+
+수정 파일은 `RuntimeDatabaseProperties.kt`, `DatabaseMigration.kt`, `ConfigurationTest.kt`다. Kotlin 선언 바로 위 한글 KDoc과 설정의 안전한 오류 이름을 유지했다. 07:54:30~07:55:08 설정 대상 formatCheck·koreanDocCheck·test는 종료0이었다. 이어 07:56:31~07:58:49에 formatCheck·koreanDocCheck·architectureTest·test·foundation/계정/온보딩/FE 연결 integrationTest·migrationTest·schemaCommentTest·check·bootJar를 실행해 종료0, 입력 변경0을 확인했다. 기존 전체929개를 재실행한 것은 아니다.
+
+최종 JUnit은 **149개 통과, 실패/오류/skip0**: 단위85·문서2·구조3·통합53·migration5·schema1이다. 로그의 Gradle plugin 설정 검사 `SKIPPED`는 JUnit skip과 구분한다. compileKotlin/compileTestKotlin·원본 migration 생성 등6개 task는 UP-TO-DATE였고, 실행 task10개에는 위 시험 task와 bootJar가 포함된다. 이번 bootJar는 실제 재생성했으며 SHA-256 `ee93e357a973783d7b6083ac17378184950776b8d9278b5d60ee260b8f0fd55d`, 제품 클래스999개가 컴파일 결과와 바이트 일치했다. 상세 명령·시각·종료 코드·원본 DDL 해시·JUnit 사본·자원 종료는 `pooler-backend-regression.json/log`, `pooler-final-verification.json`, `pooler-final-junit/`에 보존했다. 전용 시험 컨테이너 종료 뒤 실행 컨테이너0을 확인했고 기존 Supabase 자료·다른 프로세스는 보존했다.
+
+07:59:16 UTC에는 새 JAR의 실제 `DatabaseMigration.configured`가 만든 DataSource로 동일 원격 DB에 연결해 read_only=true와 history 부재를 확인했다. `migrate()`는 호출하지 않았으며 결과는 `db-product-readonly-*.json`에 기록했다. 따라서 CA 전달은 설정값 비교만의 근거가 아니다. 실제 runtime 역할 로그인은 역할 생성 전이므로 미검증이다.
+
+현재 FE의 Supabase URL·Publishable key는 유지하고 `EXPO_PUBLIC_API_ORIGIN`은 아직 빈 값이다. Spring을 실행한 뒤 검증할 앱 실행 위치에 맞춰 설정한다. [원격 최초 적용안](../BE/build/reports/fe-auth-account-stage7/remote-initialization-plan.md)은 기존 V1~V5·74개 테이블·854개 컬럼과 제한된 runtime 역할 생성, worker 비활성화, 실패 시 이력 보존을 명시한다. 현 프로젝트의 관리 주체로 최초 migration을 별도 실행하는 대안과 관리 자격을 Spring에 주입하지 않는 경계를 설명했다. 원래 요청에서 운영 DB 변경을 제외했고 사용자는 실제 Supabase 프로젝트라고 설명했으므로, 구체적인 적용안을 확인 요청했다. 사용자는 이어서 진행을 승인하고 **먼저 Git 커밋한 뒤 진행**하도록 지시했다. 이 커밋 시점에는 **원격 최초 적용·Spring 상시 실행·실제 로그인·기기 확인을 아직 하지 않았다.**
+
+커밋 직전 FE 최종 검증 입력581개 및 BE 후속 검사 입력을 다시 대조해 변경0을 확인했다. 기존 전체 FE 실패·수정·대상 재검증, Expo 의존성 권고와 미검증 범위는 G절 기록을 유지한다. 실제 비밀 설정 두 파일은 ignore·비추적이며 루트 `.DS_Store`는 별도 로컬 파일로 제외한다. 이후 승인된 원격 최초 적용과 로컬 서버 실행 결과는 다음 기록으로 구분한다.

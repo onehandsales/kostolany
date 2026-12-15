@@ -91,12 +91,13 @@ export function SettingsExtrasScreen({
       {page === 'account' ? (
         <>
           <Text style={styles.text}>{profile.state.profile?.name ?? auth.state.user?.name}</Text>
-          <Text style={styles.secondary}>모의 계정 · {userId}</Text>
+          <Text style={styles.secondary}>{auth.store.isConnected ? '계정' : '모의 계정'} · {userId}</Text>
           <Text style={styles.text}>
-            Email · {emailFixtures.find((item) => item.userId === userId)?.email ?? '등록된 예시 이메일 없음'}
+            Email · {auth.store.isConnected ? auth.state.user?.email ?? '등록된 이메일 없음'
+              : emailFixtures.find((item) => item.userId === userId)?.email ?? '등록된 예시 이메일 없음'}
           </Text>
           <Text style={styles.secondary}>
-            예시 로그인 주소예요. 이메일 변경과 인증 메일 발송은 연결되지 않았어요.
+            {auth.store.isConnected ? '현재 로그인 계정의 이메일이에요.' : '예시 로그인 주소예요. 이메일 변경과 인증 메일 발송은 연결되지 않았어요.'}
           </Text>
           <SettingsAction
             title="이메일 수신 설정"

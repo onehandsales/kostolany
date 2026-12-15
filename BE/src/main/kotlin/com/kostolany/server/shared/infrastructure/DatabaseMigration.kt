@@ -5,10 +5,17 @@ import org.flywaydb.core.Flyway
 /** 앱 전용 이력에서 원본 SQL과 승인된 후속 migration의 적용 순서를 관리한다. */
 object DatabaseMigration {
     /** 명시된 migration 자격만 사용하며 clean·baseline·repair를 자동 수행하지 않는다. */
-    fun configured(url: String, username: String, password: String, local: Boolean, locations: Array<String> = arrayOf("classpath:db/migration")): Flyway {
+    fun configured(url: String, username: String, password: String, local: Boolean, locations: Array<String> = arrayOf("classpath:db/migration"), sslRootCertificatePath: String? = null): Flyway {
         require(validJdbcAddress(url, local)) { "Migration JDBC address invalid" }
         require(username.isNotBlank() && password.isNotBlank()) { "Migration credentials required" }
+        require(
+            sslRootCertificatePath == null || runCatching {
+                val path = java.nio.file.Path.of(sslRootCertificatePath)
+                java.nio.file.Files.isRegularFile(path) && java.nio.file.Files.isReadable(path)
+            }.getOrDefault(false),
+        ) { "Migration SSL root certificate path invalid" }
         return Flyway.configure()
+            .jdbcProperties(sslRootCertificatePath?.let { mapOf("sslrootcert" to it) } ?: emptyMap())
             .dataSource(url, username, password)
             .defaultSchema("app_migrations")
             .schemas("app_migrations")
@@ -29,6 +36,7 @@ fun main() {
         System.getenv("MIGRATION_USERNAME").orEmpty(),
         System.getenv("MIGRATION_PASSWORD").orEmpty(),
         local,
+        sslRootCertificatePath = System.getenv("MIGRATION_SSLROOTCERTIFICATEPATH"),
     )
     migration.migrate()
 }
