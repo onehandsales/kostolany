@@ -14,6 +14,7 @@ const ProfileScopeContext = createContext('unprovided');
 const ProfilePhotoContext = createContext<{ resources: ReturnType<typeof createProfilePhotoResources>; picker: ProfilePhotoPicker } | null>(null);
 const empty: ProfileSnapshot = { profile: null, readStatus: 'idle', isSaving: false, hasSaveError: false };
 const getEmpty = () => empty;
+const getNoProfile = () => null;
 const subscribeEmpty = () => () => undefined;
 type ProfileProviderProps = { children: ReactNode; userId: string | null; sessionRevision: number; source?: ProfileSource; photoPicker?: ProfilePhotoPicker };
 
@@ -75,8 +76,8 @@ export function useProfilePhotos() {
 // 이미 조회한 공개 표시 필드만 공유하며 다른 계정의 개인 설정이나 초안을 전달하지 않는다.
 export function useKnownProfile(userId: string) {
   const store = useContext(KnownProfilesContext).get(userId);
-  const snapshot = useSyncExternalStore(store?.subscribe ?? subscribeEmpty, store?.getSnapshot ?? getEmpty, store?.getSnapshot ?? getEmpty);
-  return snapshot.profile ? { name: snapshot.profile.name, bio: snapshot.profile.bio, photo: snapshot.profile.photo ?? null, pronouns: snapshot.profile.pronouns ?? [] } : null;
+  const profile = useSyncExternalStore(store?.subscribe ?? subscribeEmpty, store?.getKnownProfile ?? getNoProfile, store?.getKnownProfile ?? getNoProfile);
+  return profile ? { name: profile.name, bio: profile.bio, photo: profile.photo ?? null, pronouns: profile.pronouns ?? [] } : null;
 }
 
 // 공개 검색은 확정 프로필만 구독하며 편집 초안이나 개인 설정을 새 원본으로 만들지 않는다.
@@ -98,7 +99,7 @@ function createKnownProfileSelection(stores: ReadonlyMap<string, ProfileStore>, 
     },
     getSnapshot: () => {
       const next = currentStores.flatMap(store => {
-        const profile = store.getSnapshot().profile;
+        const profile = store.getKnownProfile();
         return profile ? [profile] : [];
       });
       if (next.length !== previous.length || next.some((profile, index) => profile !== previous[index])) previous = next;

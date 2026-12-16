@@ -1,5 +1,7 @@
 # 서비스7 관심사·Follow·온보딩 서버 연결
 
+**후속 2026-12-16:** 사용자 승인으로 이 온보딩 작업을 `b9887d172cf05bd47e9234b1d4b61440500888aa` (`feat: connect onboarding to account APIs`)로 커밋했다. 다음 [본인 프로필 조회·수정 연결](FE_PROFILE_CONNECTION_RESULT.md)은 미커밋으로 유지한다. 아래 커밋 금지는 최초 작업 당시 기록이며 이전 실패·수정·기기 확인 근거를 보존한다.
+
 착수 2026-12-16 KST, HEAD `2d5fccd1d25ea8d6c6207332b91a5097be04a176` (`docs: record iPhone authentication and session verification`). index·작업 트리·미추적 변경0에서 시작했다. 사용자의 범위는 기존 UI 유지, 실제 API 저장·중간 재개·실패 복구·아이폰 확인 순서 기록이며 **커밋·push는 하지 않는다**. 아래 이전 인증/서버 기록을 지우지 않고 이번 실행 근거를 별도로 남긴다.
 
 [직전 인증 연결](FE_AUTH_ACCOUNT_CONNECTION_RESULT.md) · [현재 인계](CURRENT_WORK_HANDOFF.md) · [실행 계획](MEDIUM_PARITY/EXECUTION_PLAN.md) · [백엔드 온보딩](BACKEND_ONBOARDING_RESULT.md)

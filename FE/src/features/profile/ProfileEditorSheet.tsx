@@ -50,6 +50,7 @@ export function ProfileEditorSheet({ initialProfile, store, onClose }: ProfileEd
   const nameInput = useRef<TextInput>(null);
   const draftVersion = useRef(0);
   const submission = useRef(0);
+  const expectedVersion = useRef(initialProfile.version);
   const pending = useRef<ProfileFields | null>(null);
   const isMounted = useRef(true);
   useEffect(() => {
@@ -94,15 +95,21 @@ export function ProfileEditorSheet({ initialProfile, store, onClose }: ProfileEd
     setHasSaveError(false);
     setError(null);
     setNotice('');
-    const result = await store.save(normalized);
+    const result = await store.save(normalized, expectedVersion.current);
     if (!isMounted.current || id !== submission.current) return;
     pending.current = null;
     setPendingFields(null);
     if (result.status === 'failed') {
       setHasSaveError(true);
-      setError('저장하지 못했어요. 입력은 그대로예요. 수정한 뒤 다시 시도할 수 있어요.');
-    } else if (result.status === 'saved' && version === draftVersion.current) onClose();
-    else setNotice('제출한 내용은 처리됐어요. 추가로 입력한 내용은 저장을 눌러 주세요.');
+      setError(result.reason === 'reload-required'
+        ? '현재 프로필이 달라졌어요. 입력은 그대로예요. 닫은 뒤 다시 열어 최신 내용을 확인해 주세요.'
+        : result.reason === 'photo-not-connected' ? '사진 저장은 아직 연결되지 않았어요. 사진 변경 없이 다시 시도해 주세요.'
+          : '저장하지 못했어요. 입력은 그대로예요. 수정한 뒤 다시 시도할 수 있어요.');
+    } else {
+      expectedVersion.current = store.getSnapshot().profile?.version;
+      if (result.status === 'saved' && version === draftVersion.current) onClose();
+      else setNotice('제출한 내용은 처리됐어요. 추가로 입력한 내용은 저장을 눌러 주세요.');
+    }
   };
 
   return (

@@ -1,4 +1,6 @@
 import { createConnectedOnboardingSource } from '../features/onboarding/data/createConnectedOnboardingSource';
+import { createConnectedProfileSource } from '../features/profile/data/createConnectedProfileSource';
+import { ProfilePhotoError } from '../features/profile/profilePhoto';
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
@@ -32,7 +34,10 @@ export function createAuthRuntime() {
       vault: createAuthSessionVault(storage, namespace, Crypto.randomUUID), newId: Crypto.randomUUID });
     const onboarding = createConnectedOnboardingSource(connection,
       createAuthSessionVault(storage, `${namespace}.onboarding.v1`, Crypto.randomUUID), Crypto.randomUUID);
-    return { authSource: connection.auth, onboardingSource: onboarding, profileSource: connection.profile };
+    const profile = createConnectedProfileSource(connection,
+      createAuthSessionVault(storage, `${namespace}.profile.v1`, Crypto.randomUUID), Crypto.randomUUID);
+    return { authSource: connection.auth, onboardingSource: onboarding, profileSource: profile,
+      profilePhotoPicker: async () => { throw new ProfilePhotoError('unsupported'); } };
   } catch {
     const fail = async (): Promise<never> => { throw new Error('AUTH_NOT_CONFIGURED'); };
     const email: EmailAuthSource = { mode: 'connected', begin: Crypto.randomUUID, cancel() {}, request: fail, verify: fail };

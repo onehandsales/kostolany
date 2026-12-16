@@ -7,6 +7,27 @@ const initial: Profile = { userId: 'example-reader', name: '예시 독자 A', bi
 const fields = (name: string): ProfileFields => ({ name, bio: '새 소개' });
 const response = (name: string): Profile => ({ userId: initial.userId, ...fields(name) });
 
+it('A→B→A 뒤 이전 성공과 대기 중 저장을 버리고 현재 계정의 서버 값을 다시 읽는다', async () => {
+  const { store, source, requests } = await controlled();
+  store.setReadScope('A:1'); await store.reload();
+  const first = store.save(fields('이전 세션'));
+  const queued = store.save(fields('보내면 안 되는 값'));
+  store.setReadScope(''); store.setReadScope('A:3');
+  requests[0]?.resolve(response('이전 세션'));
+  await first; await queued;
+  await store.reload();
+  expect(source.saveProfile).toHaveBeenCalledTimes(1);
+  expect(store.getSnapshot().profile).toEqual(initial);
+});
+
+it('멱등 replay는 당시 제출과 다른 최신 프로필을 보존하며 이전 값으로 다시 쓰지 않는다', async () => {
+  const source: ProfileSource = { readProfile: async () => ({ ...initial, version: 1 }),
+    saveProfile: async () => ({ ...response('다른 기기의 최신'), version: 4, replayed: true }) };
+  const store = createProfileStore(source, initial.userId); await store.reload();
+  expect(await store.save(fields('과거 제출'))).toEqual({ status: 'saved' });
+  expect(store.getSnapshot().profile).toMatchObject({ name: '다른 기기의 최신', version: 4 });
+});
+
 it('재로그인의 새 프로필 조회를 이전 실패와 분리하고 제출한 쓰기의 오류를 새 화면에 남기지 않는다', async () => {
   const old = deferred<Profile>(); const saving = deferred<Profile>();
   const read = jest.fn<Promise<Profile>, [string]>().mockReturnValueOnce(old.promise).mockResolvedValue(initial);
@@ -18,6 +39,8 @@ it('재로그인의 새 프로필 조회를 이전 실패와 분리하고 제출
   const submitted = store.save(fields('확정 요청'));
   store.setReadScope(''); store.setReadScope('A:5');
   saving.reject(new Error('old write')); expect(await submitted).toEqual({ status: 'failed' });
+  await Promise.resolve();
+  expect(read).toHaveBeenCalledTimes(3);
   expect(store.getSnapshot()).toMatchObject({ profile: initial, hasSaveError: false, isSaving: false });
 });
 

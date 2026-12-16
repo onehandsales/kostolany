@@ -125,7 +125,9 @@ it.each(['success', 'failure'] as const)('A 저장·미제출 초안 중 B 전�
   expect(auth.getSnapshot()).toMatchObject({ user: { id: mockUserB.id }, revision });
   await switchUser(auth, mockUserA.id);
   expect(screen.queryByLabelText('이름 · 필수')).not.toBeOnTheScreen();
-  expect(await screen.findByText(`${outcome === 'success' ? 'A 제출 이름' : mockUserA.name} · 로그인됨`)).toBeVisible();
+  // 이전 세션의 응답은 폐기하고 새 조회가 반환한 확정 프로필만 표시한다.
+  expect(await screen.findByText(`${mockUserA.name} · 로그인됨`)).toBeVisible();
+  expect(screen.queryByText('A 제출 이름 · 로그인됨')).not.toBeOnTheScreen();
 });
 
 it('같은 A로 즉시 재로그인해도 편집 초안과 열린 모달은 재사용하지 않는다', async () => {

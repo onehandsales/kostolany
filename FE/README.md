@@ -1,5 +1,9 @@
 # Kostolany Mobile
 
+**2026-12-16 프로필 후속:** 아이폰에서 저장·재실행 유지·Cancel·통신 실패 Retry·계정 격리를 사용자 확인했다. 검증된 연결·시험·기록은 사용자 요청의 로컬 커밋 범위이며 [커밋 전 확인](../TODO/FE_PROFILE_CONNECTION_RESULT.md#h-커밋-전-확인)을 따른다. 아래 미커밋 문구는 당시 이력이다. 사진 업로드·UX 문구 정리·push는 포함하지 않는다.
+
+**2026-12-16 본인 프로필 연결:** 기존 Edit profile의 이름·소개·대명사를 실제 ACC-003/004에 연결했다. 발송 전 보안 저널, 현재 version 비교, 같은 명령 복구와 계정/세션 격리를 사용한다. 사진 업로드는 제외하며 기존 서버 사진 참조를 보존한다. [검증 결과·아이폰 확인 순서·잔여](../TODO/FE_PROFILE_CONNECTION_RESULT.md)를 따른다. 앞선 온보딩은 `b9887d1`로 커밋했고 프로필 변경은 미커밋이다. 아래 첫 인증 연결의 ‘프로필 저장 후속’은 당시 기록이다.
+
 **2026-12-16 온보딩 연결:** 기존 관심사·Follow·진행 화면은 실제 서버 source와 계정별 보안 저널을 사용한다. **아이폰의 관심사 저장·중간 재개·온보딩 완료·완료 후 재실행은 사용자 확인 완료**다. [저장/실패 복구 검증·기기 확인·잔여](../TODO/FE_ONBOARDING_CONNECTION_RESULT.md)를 확인한다. 실제 추천이0건이면 임시 작가를 추가하지 않는다. 실제 추천 대상 Follow·기기 장애 복구·Android 및 다른 FE 화면 연결은 잔여다.
 
 **서비스7 인증·계정 연결 — 2026-12-15.** 기존 이메일 화면에 Supabase Auth와 Spring 계정 source를 연결했다. 실제 Auth 설정은 저장했고 Supabase 앱 DB 적용·Mac Spring 실행도 완료했다. **휴대폰용 API origin은 아직 비어 있고 실제 로그인·기기 검증은 미실행**이다. [현재 인계·다음 휴대폰 연결](../TODO/CURRENT_WORK_HANDOFF.md)과 [구현·격리 시험·직접 확인 순서](../TODO/FE_AUTH_ACCOUNT_CONNECTION_RESULT.md)를 따른다. [환경 예제](.env.example)에 설정이 없으면 mock 성공으로 전환하지 않는다. 기존 화면만 볼 때는 `EXPO_PUBLIC_AUTH_MODE=mock`을 명시한다. 관심사/Follow·온보딩 전이·프로필 저장은 후속 연결이다.

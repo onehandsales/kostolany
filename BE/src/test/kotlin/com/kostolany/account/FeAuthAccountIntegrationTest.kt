@@ -43,8 +43,12 @@ class FeAuthAccountIntegrationTest {
     @Test
     fun frontendResumesOnboardingAndRecoversLostWrites() = runFrontend(true)
 
+    /** 프로필의 정규 값 저장·CAS·응답 유실과 앱 재시작 후 동일 명령 복구를 실제 HTTP로 확인한다. */
+    @Test
+    fun frontendSavesProfileAndRecoversCommittedWrites() = runFrontend(false, true)
+
     /** 같은 인증 대역과 전용 DB에서 선택한 FE 업무 시나리오만 실행한다. */
-    private fun runFrontend(onboarding: Boolean) {
+    private fun runFrontend(onboarding: Boolean, profile: Boolean = false) {
         val mapper = ObjectMapper()
         val subject = UUID.randomUUID()
         val key = RSAKeyGenerator(2048).keyID("fe-auth-isolated").generate()
@@ -141,7 +145,12 @@ class FeAuthAccountIntegrationTest {
                 context.use {
                     println("FE connection fixture authAndJwks=127.0.0.1:${server.address.port} spring=127.0.0.1:${context.webServer.port}")
                     val root = Path.of(System.getProperty("project.root"))
-                    val process = ProcessBuilder("node", if (onboarding) "test/connectedOnboardingHttp.cjs" else "test/connectedAuthHttp.cjs").directory(root.resolve("../FE").toFile()).redirectErrorStream(true).start()
+                    val script = when {
+                        profile -> "test/connectedProfileHttp.cjs"
+                        onboarding -> "test/connectedOnboardingHttp.cjs"
+                        else -> "test/connectedAuthHttp.cjs"
+                    }
+                    val process = ProcessBuilder("node", script).directory(root.resolve("../FE").toFile()).redirectErrorStream(true).start()
                     try {
                         process.outputStream.use { output ->
                             output.write(
@@ -165,6 +174,11 @@ class FeAuthAccountIntegrationTest {
                         if (onboarding) {
                             assertEquals("complete", sql.queryForObject("SELECT step FROM app.onboarding_progress", String::class.java))
                             assertEquals(9, sql.queryForObject("SELECT count(*) FROM app.command_receipt", Int::class.java))
+                        } else if (profile) {
+                            assertEquals(5, sql.queryForObject("SELECT count(*) FROM app.command_receipt WHERE command_kind='account.profile.save'", Int::class.java))
+                            assertEquals(6L, sql.queryForObject("SELECT version FROM app.profile", Long::class.java))
+                            assertEquals("재시작 복구", sql.queryForObject("SELECT name FROM app.profile", String::class.java))
+                            println("FE profile actual HTTP verification: ${result["profileSamples"]} samples, ${result["counterexamples"]} rejected counterexamples")
                         } else {
                             assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt", Int::class.java))
                         }

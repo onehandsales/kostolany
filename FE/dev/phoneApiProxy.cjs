@@ -1,10 +1,10 @@
 const { Buffer } = require('node:buffer');
 const http=require('node:http');
-// 휴대폰 시험에서 승인한 인증·온보딩 경로만 loopback Spring으로 전달한다.
+// 휴대폰 시험에서 승인한 인증·온보딩·본인 프로필 경로만 loopback Spring으로 전달한다.
 function allowed(method, raw) {
  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('#')) return false;
  const [path, query] = raw.split('?');
- if (['GET /v1/me','GET /v1/me/onboarding','PUT /v1/me/bootstrap','POST /v1/me/onboarding/transitions'].includes(method+' '+path)) return query === undefined;
+ if (['GET /v1/me','GET /v1/me/onboarding','PUT /v1/me/bootstrap','POST /v1/me/onboarding/transitions','GET /v1/me/profile','PUT /v1/me/profile'].includes(method+' '+path)) return query === undefined;
  if (method === 'GET' && ['/v1/topics','/v1/recommendations','/v1/me/follows'].includes(path)) return true;
  return method === 'PUT' && query === undefined && /^\/v1\/me\/follows\/(writer|publication|topic)\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(path);
 }
@@ -32,4 +32,4 @@ function createProxy(port=8080){
  server.headersTimeout=10000;server.requestTimeout=25000;return server;
 }
 module.exports={createProxy,allowed};
-if(require.main===module){const server=createProxy();server.listen(0,'127.0.0.1',()=>process.stdout.write(JSON.stringify({pid:process.pid,port:server.address().port,loopbackOnly:true,routes:8})+'\n'));for(const s of ['SIGTERM','SIGINT'])process.on(s,()=>server.close());}
+if(require.main===module){const server=createProxy();server.listen(0,'127.0.0.1',()=>process.stdout.write(JSON.stringify({pid:process.pid,port:server.address().port,loopbackOnly:true,routes:10})+'\n'));for(const s of ['SIGTERM','SIGINT'])process.on(s,()=>server.close());}

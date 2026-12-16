@@ -2,7 +2,7 @@ import { areProfileFieldsEqual, normalizeProfileFields, validateProfileFields } 
 import type { Profile, ProfileFields, ProfileSnapshot, ProfileSource, SaveResult } from './types';
 import type { ProfilePhotoResources } from './profilePhoto';
 
-type Command = { id: number; scope: string; fields: ProfileFields; promise: Promise<SaveResult>; resolve: (result: SaveResult) => void; release: () => void };
+type Command = { id: number; scope: string; fields: ProfileFields; expectedVersion?: number; promise: Promise<SaveResult>; resolve: (result: SaveResult) => void; release: () => void };
 
 export function createProfileStore(source: ProfileSource, userId: string, photos?: ProfilePhotoResources) {
   let snapshot: ProfileSnapshot = { profile: null, readStatus: 'idle', isSaving: false, hasSaveError: false };
@@ -13,13 +13,17 @@ export function createProfileStore(source: ProfileSource, userId: string, photos
   let active: Command | null = null;
   let queued: Command | null = null;
   let releasePhoto = () => {};
+  let releasePendingPhoto = () => {};
+  let knownProfile: Profile | null = null;
   let disposed = false;
   const commit = (profile: Profile) => {
     if (disposed) return;
     const releasePrevious = releasePhoto;
     releasePhoto = photos?.retain(profile.photo) ?? (() => {});
-    publish({ profile: { userId: profile.userId, ...normalizeProfileFields(profile) }, readStatus: 'ready' });
+    knownProfile = { userId: profile.userId, ...(profile.version === undefined ? {} : { version: profile.version }), ...normalizeProfileFields(profile) };
+    publish({ profile: knownProfile, readStatus: 'ready' });
     releasePrevious();
+    releasePendingPhoto(); releasePendingPhoto = () => {};
   };
   const publish = (patch: Partial<ProfileSnapshot>) => {
     snapshot = { ...snapshot, ...patch };
@@ -46,29 +50,44 @@ export function createProfileStore(source: ProfileSource, userId: string, photos
   async function run(command: Command) {
     active = command;
     let succeeded = false;
+    let reason: SaveResult['reason'];
+    let applied: Profile | null = null;
     try {
-      const profile = await source.saveProfile({ userId, commandId: command.id, fields: command.fields });
-      if (!isValid(profile) || !areProfileFieldsEqual(profile, command.fields)) throw new Error('Invalid saved profile');
+      if (disposed || command.scope !== readScope) throw new Error('cancelled');
+      const profile = await source.saveProfile({ userId, commandId: command.id, fields: command.fields, expectedVersion: command.expectedVersion });
+      if (disposed || command.scope !== readScope) throw new Error('cancelled');
+      if (!isValid(profile) || !profile.replayed && !areProfileFieldsEqual(profile, command.fields)) throw new Error('Invalid saved profile');
       succeeded = true;
+      applied = profile;
       commit(profile);
-    } catch {
+    } catch (error) {
       // 이전 실패는 대기 중인 최신 목표나 다른 사용자의 저장소를 되돌리지 않는다.
+      if (error instanceof Error && (error.message === 'reload-required' || error.message === 'photo-not-connected')) reason = error.message;
     }
     const next = queued;
     queued = null;
     active = null;
-    command.release();
-    command.resolve({ status: next ? 'superseded' : succeeded ? 'saved' : 'failed' });
-    if (next) { void run(next); return; }
+    if (!disposed && command.scope !== readScope && command.fields.photo) {
+      // 이전 세션의 표시 결과는 버리되 이미 제출한 기기 사진은 현재 원본을 재조회할 때까지 보호한다.
+      releasePendingPhoto(); releasePendingPhoto = command.release;
+    } else command.release();
+    command.resolve({ status: next ? 'superseded' : succeeded ? 'saved' : 'failed', ...(reason ? { reason } : {}) });
+    if (next) {
+      // 같은 세션에서 직접 확정한 앞선 저장만 다음 제출의 버전으로 이어 준다.
+      if (applied && !applied.replayed && next.expectedVersion === command.expectedVersion) next.expectedVersion = applied.version;
+      if (reason === 'reload-required') { next.release(); next.resolve({ status: 'failed', reason }); }
+      else { void run(next); return; }
+    }
     publish({ isSaving: false, hasSaveError: !succeeded && command.scope === readScope });
+    if (!disposed && (reason === 'reload-required' || command.scope !== readScope)) void reload();
   }
 
-  function save(fields: ProfileFields): Promise<SaveResult> {
+  function save(fields: ProfileFields, expectedVersion = snapshot.profile?.version): Promise<SaveResult> {
     if (disposed || !snapshot.profile || validateProfileFields(fields)) return Promise.resolve({ status: 'failed' });
     const normalized = normalizeProfileFields(fields);
     const latest = queued ?? active;
     if (latest && areProfileFieldsEqual(latest.fields, normalized)) return latest.promise;
-    if (!active && areProfileFieldsEqual(snapshot.profile, normalized)) {
+    if (!active && !snapshot.hasSaveError && areProfileFieldsEqual(snapshot.profile, normalized)) {
       publish({ hasSaveError: false });
       return Promise.resolve({ status: 'saved' });
     }
@@ -77,7 +96,7 @@ export function createProfileStore(source: ProfileSource, userId: string, photos
     const id = ++commandId;
     let resolveCommand: (result: SaveResult) => void = () => undefined;
     const promise = new Promise<SaveResult>((resolve) => { resolveCommand = resolve; });
-    const command: Command = { id, scope: readScope, fields: normalized, promise, resolve: resolveCommand, release: photos?.retain(normalized.photo) ?? (() => {}) };
+    const command: Command = { id, scope: readScope, fields: normalized, expectedVersion, promise, resolve: resolveCommand, release: photos?.retain(normalized.photo) ?? (() => {}) };
     publish({ isSaving: true, hasSaveError: false, readStatus: 'ready' });
     if (active) {
       queued?.resolve({ status: 'superseded' });
@@ -89,11 +108,14 @@ export function createProfileStore(source: ProfileSource, userId: string, photos
 
   return {
     getSnapshot: () => snapshot,
+    // 관계 화면은 이미 확정한 공개 표시만 재사용하며 개인 편집의 읽기 상태와 분리한다.
+    getKnownProfile: () => knownProfile,
     getReadScope: () => readScope,
     setReadScope(scope: string) {
       if (readScope === scope) return;
       readScope = scope; readGeneration += 1;
-      publish({ readStatus: snapshot.profile ? 'ready' : 'idle', hasSaveError: false });
+      queued?.release(); queued?.resolve({ status: 'superseded' }); queued = null;
+      publish({ profile: null, readStatus: 'idle', hasSaveError: false });
     },
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     ensureLoaded: () => { if (snapshot.readStatus === 'idle') void reload(); },
@@ -102,6 +124,8 @@ export function createProfileStore(source: ProfileSource, userId: string, photos
       disposed = true;
       readGeneration += 1;
       releasePhoto();
+      releasePendingPhoto();
+      knownProfile = null;
       queued?.release();
       queued?.resolve({ status: 'superseded' });
       queued = null;
