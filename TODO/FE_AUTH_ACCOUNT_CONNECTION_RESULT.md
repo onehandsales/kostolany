@@ -201,3 +201,128 @@ V1~V5 checksum은 각각1615734480,407308755,880048247,1544798505,706178311이�
 확인한 Unix socket에서 실행 컨테이너0을 두 번 확인한 후 `docker desktop stop --timeout 30`을 실행해 종료0을 받았다. 이후 Docker Desktop 앱/backend 프로세스0, status 조회의 비실행 안내를 확인했다. `gradlew --status`에서 IDLE인 Corretto Gradle23032와 식별한 Kotlin compiler24416만 SIGTERM으로 종료했다. VS Code 관리 Gradle2990·다른 프로젝트 Node33333/81402는 보존했다. Docker 이미지/volume, 실제 Supabase 데이터, private 설정/CA/JAR를 삭제하지 않았다.
 
 종료 기록은 `BE/build/auth-account-local/server-state.json`, `BE/build/reports/fe-auth-account-stage7/local-shutdown.json`과 실행 로그에 있다. 다음 세션은 [현재 인계](CURRENT_WORK_HANDOFF.md)의 재시작 절차를 사용하며 서버가 계속 살아 있다고 가정하지 않는다. 종료 이후에도 API origin·실기기 기종·실제 로그인 미검증 상태는 동일하다.
+
+## L. 2026-12-16 iPhone 연결 재개와 서명 계정 경계
+
+재개 HEAD는 `7fe775a07090e3ecb67c9aa3469456c6b286ba20`이며 시작 시 index·미커밋·미추적 변경0을 확인했다. 현재 제품 코드 기준602dacc와 전날 실행/종료 기록을 유지한다. 이번에는 새 Git 커밋·push를 요청받지 않았다.
+
+02:13:26 UTC 기존 `server.cjs start`로 제한 권한 Spring을 시작했고 02:13:37 기동 완료를 확인했다. Java PID26847·supervisor26844, loopback8080이다. 02:18:10 UTC 미인증 GET `/v1/me`는401 `AUTH_REQUIRED`, `private, no-store`, requestId 헤더를 반환했다. 기존 JAR 해시와 예약 worker 비활성 설정을 확인했고 migration·DB 초기화·Docker 시작은 실행하지 않았다. 이는 실제 사용자 인증 성공 검증이 아니다.
+
+Xcode27.2(27B52)와 USB 연결된 iPhone12mini(iOS26.6.1)의 paired·connected·개발자 모드를 확인했다. 기기 고유 식별자는 인계/일반 로그에 복사하지 않았다. 기존 생성 iOS 파일40개를 `BE/build/reports/fe-auth-iphone-20261216/ios-before-prebuild`에 보존하고 Node24에서 `expo prebuild --platform ios --no-install --no-clean`을 실행했다. 02:15:21~02:15:22 UTC 종료0, package.json 변경0이다. 이어 기존 `FE/ios`에서 `pod install`을 실행해 02:15:50~02:16:17 UTC 종료0, SecureStore native 의존성 포함을 확인했다. 보고서 경로의 prebuild/pod-install 로그·JSON에 실행 결과를 남겼다. 이 단계는 앱 컴파일·서명·기기 설치 성공을 의미하지 않는다.
+
+Mac의 Apple Development 인증서1개를 발견했지만 사용자 확인 전에 사용하지 않았다. 사용자는 **해당 인증서가 대표님 소유이며 사용하면 안 되고 본인 계정을 따로 사용해야 한다**고 명시했다. 기존 인증서/계정은 보존하며 이 프로젝트 서명에 선택하지 않는다. 로컬에서 추출했던 잠정 팀 값은 승인된 서명 설정으로 간주하지 않고 비활성화한다. 생성 Xcode 프로젝트에 DEVELOPMENT_TEAM 설정이 없음을 확인했으며 앱 서명·프로비저닝 발급·설치를 실행하지 않았다.
+
+다음 설치 조건은 사용자가 Xcode Settings → Apple Accounts에서 송재근님 본인 계정을 추가하고 본인 팀임을 확인하는 것이다. [Apple 기기 실행 안내](https://developer.apple.com/documentation/Xcode/running-your-app-on-simulated-or-physical-devices)를 2026-12-16 확인했다. 계정 비밀번호를 채팅으로 받지 않는다. 휴대폰용 HTTPS API 연결 경로도 아직 준비 전이며 `EXPO_PUBLIC_API_ORIGIN`은 빈 값이다. 외부 터널·Metro·실제 OTP·bootstrap은 실행하지 않았다. 이번 변경은 로컬 준비와 문서 기록이며 제품 전체 검사를 재실행한 것으로 집계하지 않는다.
+
+이후 사용자가 Xcode Apple Accounts의 두 계정 중 본인 계정과 대표님 계정을 명시적으로 구분했다. 허용/제외 계정은 권한0600의 로컬 `BE/build/auth-account-local/ios-signing.json`에 기록했으며 이메일 원문은 Git 문서에 복사하지 않았다. 본인 팀 연결과 개발 인증서는 아직 확인 전이므로 팀 값은 null을 유지한다. Xcode 계정 캐시의 불투명 식별자나 다른 사람의 기존 인증서를 본인 팀의 근거로 사용하지 않는다. 기존 계정·키체인·인증서는 변경하지 않는다.
+
+서명 전 생성 native 설정을 대조하니 `aps-environment=development`가 기존 백업에도 존재했다. 이번 prebuild가 새로 추가한 권한이 아니며 임의로 제거하지 않았다. 무료 Personal Team은 원격 푸시 자격을 제공하지 않으므로 본인 팀의 상태에 따라 인증 시험용 서명 구성과 실제 푸시 연결을 구분해야 한다. [Expo 푸시 자격 요건](https://docs.expo.dev/push-notifications/push-notifications-setup/)을 2026-12-16 확인했으며 유료 가입·푸시 설정/발송을 대신 수행하지 않았다. 백업과 현재 생성물의 비교에서 변경 파일은 `Kostolany/Info.plist`, `Podfile.lock` 두 개였고 Git 추적 native 파일은0개였다.
+
+사용자는 이어 **본인 Personal Team으로 진행**하도록 정했고 Xcode의 해당 팀 화면에서 On Device Testing·0 Provisioned Devices를 확인했다고 알렸다. 이는 팀 화면 확인이며 기기 프로비저닝/설치 완료가 아니다. 로컬 `PersonalTeam.entitlements`에는 원격 푸시 항목만 제외한 값을 준비하고, 생성 Xcode 프로젝트의 앱 Debug `CODE_SIGN_ENTITLEMENTS`에만 연결했다. 원본 entitlements와 Release 설정은 보존했고 두 plist 형식 검사는 종료0이었다. 변경 전 project.pbxproj도 보고서 경로에 별도 보존했다. 앱 프로젝트를 Xcode로 열었으며 사용자가 본인 Personal Team을 선택하면 실제 팀 ID·서명 인증서·프로파일의 결속을 확인한다. 대표님 팀 자동 선택이나 유료 가입을 수행하지 않는다. 이 Debug 빌드로 원격 푸시 성공을 주장하지 않는다.
+
+02:48:31~02:56:46 UTC `xcodebuild -workspace FE/ios/Kostolany.xcworkspace -scheme Kostolany -configuration Debug -sdk iphoneos -destination generic/platform=iOS -derivedDataPath BE/build/reports/fe-auth-iphone-20261216/ios-derived-data -jobs 4 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= build`가 종료0으로 완료됐다. 실제 실행에는 workspace·derivedDataPath의 절대 경로를 사용했다. 컴파일 오류0이며 서명 비활성화가 명시된 명령이다. 이후 `codesign -dv` 종료1의 `not signed at all`을 확인했다. 이는 예상한 미서명 산출물 검증 결과이며 빌드 실패가 아니다. 앱 실행 파일 SHA-256은 `08934e8bc875866b2ba33a5ceacc9edcf7babf6f46b31b5d8159db511546f4f9`다. 서명·기기 설치·실제 로그인은 미실행이다. 이 컴파일은 Personal Team용 서명 입력 연결 전 시작한 것으로, 본인 팀 설정 후 최종 서명 빌드는 별도로 수행한다. 실행/산출물 근거는 `ios-unsigned-build.log/json`, `ios-unsigned-artifact.json`에 있다.
+
+사용자의 프로젝트 Team 선택 뒤 Xcode 캐시의 `재근 송 (Personal Team)`·무료 팀 속성과 프로젝트의 단일 팀 ID가 일치함을 확인했다. 해당 팀 OU를 가진 Apple Development 인증서가 유효한 서명 identity임을 대조하고 로컬 signing guard에 결속했다. 대표님 인증서는 선택하지 않았다. 실제 연결 iPhone의 식별자는 로컬 파일로만 관리한다.
+
+03:01:09~03:01:18 UTC 첫 서명 빌드는 자동 서명에 인증서 fingerprint를 직접 지정해 Pod 대상의 provisioning 설정 충돌로 종료65였다. 이를 `CODE_SIGN_IDENTITY=Apple Development`와 본인 `DEVELOPMENT_TEAM` 고정으로 바꾸고 대상별 기본 서명 설정을 유지했다. 03:02:14~03:08:25 두 번째 실행은 컴파일 이후 `ExpoImageManipulator.framework` 서명에서 `errSecInternalComponent`, 종료65였다. 대기 중 codesign 명령이 본인 인증서 fingerprint를 사용함을 확인했으며 사용자는 승인 창에서 ESC를 눌렀다고 알렸다. 암호를 자동 입력하거나 키체인을 초기화/삭제하지 않았다. 실제 입력 암호는 어떤 파일에도 기록하지 않는다. 사용자 요청에 따라 03:11:33 UTC 같은 본인 팀으로 세 번째 증분 빌드를 시작했으며 결과는 `ios-personal-team-build-3.log/json`에서 확인한다. 첫 두 실패 로그/JSON도 보존한다. 기기 설치와 실제 로그인은 아직 미실행이다.
+
+세 번째 서명 빌드는 **03:11:59 UTC 종료0**이었다. `codesign --verify --deep --strict` 성공, 실제 서명 TeamIdentifier·entitlement의 팀·프로파일 TeamIdentifier 일치, 연결 아이폰 포함·기한 유효·원격 푸시 권한 부재를 확인했다. 프로파일 만료는2026-12-23 02:59:37 UTC이며 실행 파일 SHA-256은 `25354d8e5cc2366fb0a8c3fd3493d95dedf31bcc131c0a16b38cb183ea59096b`다. 근거는 `ios-signed-artifact.json`이다. 03:12:30~03:12:37 `devicectl device install app` 종료0·outcome success로 실제 iPhone에 `com.kostolany.mobile` 설치를 확인했다. 앱 삭제·기존 사용자 데이터 초기화는 실행하지 않았다.
+
+03:13:21 Node24 Metro를 시작했고 supervisor54109·Metro54110,8081 `/status`의200 `packager-status:running`을 확인했다. Spring8080은 loopback을 유지한다. 03:14:30 기기 launch는 종료1·CoreDevice10002/FBS Security로 거절됐다. 메시지는 서명·entitlement 또는 명시적 개발자 신뢰를 확인하도록 안내한다. 로컬 검사가 성공한 상태에서 기기의 본인 개발자 앱 신뢰 여부를 먼저 확인하도록 안내했으며 아직 UI 실행 성공으로 판정하지 않는다. 실행/설치 결과는 `iphone-install.json`, `iphone-launch.json`, 기기 식별자가 포함된 원본은 권한0600 로컬 파일로 분리했다.
+
+휴대폰용 API 연결은 별도다. loopback 프록시 초안은 GET `/v1/me`, GET `/v1/me/onboarding`, PUT `/v1/me/bootstrap`만 허용하고 실제 권한은 Spring이 검사한다. 합성 HTTP 대역으로 정상 전달·헤더 제한·다른 경로/명령 차단·1MiB 초과·대역 장애8개를 확인했으며 실제 업무 쓰기와 외부 호출은0회다. 임시 HTTPS 연결의 Cloudflare 경유와 시험 후 종료를 설명하고 사용자에게 방식을 물었다. 아직 터널 실행·API origin 변경·실제 OTP·bootstrap은 하지 않았다. 이것은 제품 API 추가나 전체 회귀 재실행이 아니다.
+
+## M. 임시 HTTPS 연결과 개발 서버 없이 실행할 앱 준비
+
+사용자가 추천한 임시 HTTPS 방식으로 진행하도록 승인했다. Homebrew 자동 업데이트·설치 후 정리를 비활성화한 채 cloudflared2026.12.0을 설치했고 상시 서비스 등록은 하지 않았다. `phone-connection.cjs`는 loopback 프록시와 임시 터널만 소유하며 start/stop/status를 제공한다. 최초03:17:40 연결은 공급자의429로 실패했고 상태·로그를 보존했다. 종료 후79초가 지난03:19:02 한 번 재시도해 임시 HTTPS 주소 발급·연결에 성공했다. 이는 상시 호스팅/운영 배포가 아니다.
+
+외부 HTTPS를 통해 `/v1/me`, `/v1/me/onboarding`의 미인증401 `AUTH_REQUIRED`·no-store·requestId와 비허용 자산 경로404를 확인했다. 실제 계정 쓰기0이며 JWT 권한 검사는 기존 Spring 경로를 유지한다. 기존 `FE/.env.local`이 Git에서 제외되고 API origin만 비어 있음을 재확인한 뒤 그 한 값만 설정했다. 기존 값은 권한0600 로컬 백업으로 보존했다. 자체 소유 Metro만 재시작했으며 이 시점 supervisor57180·Metro57181이다. 실제 터널 PID/주소는 로컬 `phone-connection-state.json`을 읽고 종료 시 같은 실행기의 stop을 사용한다. 현재 주소를 Git 문서에 넣지 않는다.
+
+사용자는 본인 개발자 앱의 신뢰 설정 후 앱이 열리지만 `No script URL provided` 오류가 나온다고 알렸다. 기존 앱에 `main.jsbundle`이 없고 Debug의 `SKIP_BUNDLING=1`로 Metro가 필요함을 재현했다. Mac에서 내장 packager 주소의 `/status`는200이지만 이것은 아이폰의 LAN 접근 성공을 입증하지 않는다. USB 연결만으로 Metro 네트워크 연결을 보장하지 않는다. 기존 RN0.86.3의 bundle URL provider는 packager를 찾지 못하면 내장 main.jsbundle을 사용하는 경로가 있어 앱 소스 수정 없이 로컬 빌드 구성을 보완했다.
+
+기존 Expo 빌드 단계가 지원하는 미추적 `FE/ios/.xcode.env.updates`에 **`KOSTOLANY_BUNDLED_DEBUG=1`인 Debug 빌드만** SKIP_BUNDLING을 해제하는 설정을 추가했다. 비선택 Debug와 Release를 보존하는3개 조건 검사를 통과했다. 03:22:47부터 본인 팀의 네 번째 빌드를 시작했으며 실제 Auth·HTTPS API 공개 설정을 JS에 포함한다. 모의 성공이나 임의 LAN HTTP 허용으로 바꾸지 않았다. 최종 결과는 `ios-personal-team-build-4.log/json`을 확인한다. 임시 터널의 주소가 바뀌면 환경 갱신과 내장 JS 재빌드가 필요하다.
+
+네 번째 빌드는 **03:23:31 UTC 종료0**, 컴파일 오류0이었다. 실제 앱의 main.jsbundle7,165,459bytes·SHA-256 `9da9c6dd8a73d5320ae3801dcf1150730a21ddf7409dffd0fc0a96f00d5f65ef`와 현재 HTTPS origin 포함을 확인했다. 서명 deep/strict 검사, 본인 팀·아이폰 포함 프로파일 검사를 다시 통과했다. 자체 Metro supervisor57180·Metro57181만 종료하고 03:24:27~03:24:35 앱을 삭제하지 않고 갱신 설치해 종료0을 받았다. 03:24:50~03:24:51 `devicectl device process launch --terminate-existing`는 **종료0·outcome success·PID22700**이었다. 이는 Metro 없이 프로세스 실행을 확인한 근거이며 실제 UI 표시·OTP·로그인·bootstrap 성공과 구분한다. 근거는 `ios-embedded-artifact.json`, `iphone-install-2.json`, `iphone-launch-3.json`이다. Spring과 승인된 HTTPS 터널은 사용자의 이어지는 실기기 확인을 위해 실행 중이다.
+
+
+## N. 내장 Debug의 개발 도구 연결 오류와 Release 전환
+
+12월16일 사용자가 Medium 로고 다음 `runtime not ready`와 `Cannot create devtools websocket connections in embedded environments`를 보고했다. M절의 설치·process launch 성공은 실제 JS 초기화 성공을 입증하지 못했다. 설치된 Expo57.0.33 `src/Expo.fx.tsx`는 `__DEV__`이면 `async-require/messageSocket.native.ts`를 초기화하고, 해당 코드가 내장 번들의 `bundleLoadedFromServer=false`에서 같은 오류를 던짐을 직접 대조했다. 앞선 Debug 강제 번들 방식은 이 실행 조건을 놓쳤으며 현재 해결 완료로 보지 않는다.
+
+[Expo 로컬 빌드 문서](https://docs.expo.dev/guides/local-app-development/)를 2026-12-16 확인하고 개발 도구를 제외하는 표준 Release 구성을 선택했다. 앱/라이브러리 소스의 오류를 무시하거나 `node_modules`를 수정하지 않는다. Git 제외된 Xcode 앱 타깃 Release에 한해 기존 entitlement 기본 경로를 유지하면서 명령 인자로 본인 Personal Team용 파일을 선택할 수 있도록 바꿨다. 원격 푸시는 여전히 제외하며 대표님 팀·인증서와 제품 UI·인증 정책을 변경하지 않는다. 이전 native 프로젝트는 로컬 백업에 보존했다.
+
+`build-personal-release.py`는 승인된 팀과 장치를 재검사하고 `xcodebuild -configuration Release -sdk iphoneos ... build`를 실행한다. 실제 Auth/HTTPS 공개 설정을 포함하되 로그에서 설정값·계정·기기/팀 식별자를 가린다. 실행 근거는 `BE/build/reports/fe-auth-iphone-20261216/ios-personal-team-release-build.log/json`이다. 최종 빌드·서명·설치·실행·UI 확인은 아래 결과로 구분한다.
+
+Release 최종 결과 — 03:31:20~03:39:28 UTC 빌드 종료0, 컴파일 오류0. `ios-release-artifact.json`에서 JS4,309,541bytes·SHA-256 `c79c3f941b96ae52978540040377ab5b1bc0f2ed7b3bf0ebe98f3f2244000609`, 실행 파일SHA-256 `6f1f94e911355f3b0d287c98f74d6ba1f6951bff850c158ef0f149c6d3437767`를 확인했다. 원본 JS의 `__DEV__=false`, JS/바이트코드에서 제보 오류 문자열 제외, 현재 HTTPS origin 포함을 검사했다. Debug 번들에 같은 오류가 존재하는 수정 전 근거는 `embedded-debug-runtime-failure.json`에 보존했다. 서명 deep/strict와13개 앱/프레임워크 구성요소의 본인 팀·등록 아이폰·인증서를 확인했다.
+
+03:39:51~03:39:59 앱 삭제 없이 Release 업데이트 설치가 종료0·success였고, 03:40:08 재실행도 종료0·success·PID22957이었다(`iphone-release-install.json`, `iphone-release-launch.json`). Metro는 중지 상태다. 실제 로그인 화면과 OTP·bootstrap은 사용자 화면 확인이 필요하며, process launch를 해당 성공으로 확대하지 않는다. 인증 HTTPS 경로는 이번에도 미인증401 `AUTH_REQUIRED`·private,no-store·requestId로 정상 응답했다. 제품 TypeScript·백엔드·DB·UI는 변경하지 않았고 전체 FE/BE 검사는 재실행하지 않았다. 이번 새 검증은 native Release 빌드·산출물·서명·설치·실행과 미인증 연결 검사다. Git 커밋/push는 하지 않았다.
+
+
+사용자 후속 확인 — Release 설치 후 사용자가 “동작한다. 전부”라고 정상 동작을 확인했다. 앞선 로고 이후 개발 도구 오류는 사용자 관찰에서도 해소된 것으로 기록한다. 실제 OTP·bootstrap·세션 복원/갱신/로그아웃 각각의 수행 여부·서버 결과는 이 짧은 확인만으로 모두 검증 완료로 확장하지 않는다. 다음은 보유 Android 기기의 동일 흐름 확인이며, 현재 PATH·ANDROID_HOME·기본 SDK 경로에서는 adb를 찾지 못했다. Android 설치·실행은 아직 미검증이다.
+
+사용자 정정 — Android 기기는 현재 없으므로 Android 실기기 연결은 보류한다. 아이폰 실제 인증·계정·세션 검증과 다음 온보딩 연결의 독립 작업은 계속할 수 있으며, Android 검증을 완료로 처리하지 않는다.
+
+실기기 검증 범위 명확화 — 사용자는 앞선 “전부 동작”이 앱 실행 확인만을 뜻한다고 명시했다. 실제 이메일 인증·로그인·bootstrap·세션 복원/갱신·로그아웃은 아직 실행하지 않았으며 다음 사용자 조작으로 검증한다. 기존 UI의 Create account → Sign up with Email → 이름/본인 이메일 → Create account 순서로 최초 이메일 요청부터 확인한다.
+
+
+## O. 실제 이메일 요청 거절과 발송 설정 확인 대기
+
+사용자가 최초 가입 조작 뒤 “인증 정보를 확인해 주세요. 코드를 다시 요청할 수 있어요.”와 메일 미수신을 보고했다. 실제 요청 시도는 있었으며 OTP 수신·검증·앱 계정 초기화 성공은 아직 없다. `supabaseAuthGateway.fail`이 여러 공급자4xx를 `AUTH_REJECTED`로 합치므로 화면 문구만으로 이메일 오입력·가입 거절·발송 대상 제한의 어느 원인인지 확정할 수 없다.
+
+2026-12-16 현재 FE의 실제 공개 설정으로 읽기 전용 `/auth/v1/settings`를 조회해200, email=true, disable_signup=false, mailer_autoconfirm=false를 확인했다. 이 공개 응답은 SMTP 구성·템플릿·실패 요청 로그를 제공하지 않는다. 진단 과정에서 추가 OTP 요청이나 사용자 생성·관리 설정 변경은 하지 않았다.
+
+[Supabase 공식 SMTP 문서](https://supabase.com/docs/guides/auth/auth-smtp)를 같은 날 확인했다. 기본 SMTP는 조직 팀에 등록된 주소에만 발송하며 그 밖의 주소는 `email_address_not_authorized`가 될 수 있다. 이는 현재 사건의 확정 원인이 아니라 로그로 확인할 후보이다. [공식 오류 코드](https://supabase.com/docs/guides/auth/debugging/error-codes)의 code/status로 구분해야 한다. 또한 [공식 OTP 문서](https://supabase.com/docs/guides/auth/auth-email-passwordless)에 따라 기존 확인 계정의 Magic link or OTP와 신규/미확인 계정의 Confirm sign up 양쪽 템플릿에 `{{ .Token }}`이 필요하다. 실제 구성은 아직 확인하지 않았으며 사용자에게 인증번호·비밀번호를 요구하지 않는다. 다음 근거는 방금 `/otp` 실패 요청의 안전한 error_code/message다.
+
+
+실제 실패 코드 확인 — 사용자가 제공한 2026-12-16 05:25:50 UTC 요청 로그는 POST `/otp` HTTP422, `otp_disabled`, `Signups not allowed for otp`였다. 원문 IP·사용자 식별 자료는 복사하지 않았다. [Supabase Auth 공식 소스의 OTP 분기](https://github.com/supabase/auth/blob/master/internal/api/otp.go)를 대조하면 `create_user=false`이고 대상 계정이 없을 때 같은 거절을 반환한다. 05:32:49 UTC 공개 설정 재조회도 이메일 허용·신규 가입 허용·이메일 확인 필요를 반환했다. 따라서 이번 로그를 SMTP 수신 주소 제한으로 판정하지 않는다. 실제 폰에서 가입 화면(이름 입력 포함)이었는지 로그인 화면이었는지 확인해야 하며, 기기 요청 본문을 수집하지 않은 상태에서 조작 실수나 제품 결함을 단정하지 않는다.
+
+현재 제품 경로는 EmailLogin의 joining → createConnectedAuthSource → gateway.requestCode → 공식 SDK의 shouldCreateUser로 전달한다. 기존 `supabaseAuthGateway.test.ts`를 이번에 실제 실행해 iOS/Android 프로젝트2개·시험10개 전부 통과했고, 로그인 `create_user=false`·가입 `create_user=true` 송신을 확인했다. 이는 합성 공급자 경계 검증이며 실제 Android 기기 검증이 아니다. 이번 실행 시간3.704초·종료0이며 제품 코드를 변경하지 않았다.
+
+DB 현재 상태도 기존 읽기 전용 probe로 실제 재조회했다. PostgreSQL17.12·UTF8·transaction_read_only=on, app 테이블74개, public 테이블0개, Auth 사용자0개, V1~V5 success 및 기존 checksum 일치를 확인했다. 최초 실제 적용은12월15일이며 이번에는 SELECT와 rollback만 수행했다. 근거는 `BE/build/reports/fe-auth-iphone-20261216/db-current-readonly.json`이다. DB 미적용으로 인한 오류가 아니며 초기 migration을 재실행하지 않는다.
+
+
+## P. 가입 메일 수신 성공과 링크형 템플릿 불일치
+
+사용자는 이전 요청에서 이름 없이 이메일만 입력했다고 확인했다. 이후 가입 경로로 진행해 `Confirm your email address` 메일을 실제 수신했고, 메일 링크 클릭 뒤 localhost 연결 실패를 보고했다. 최초 otp_disabled와 메일 미수신은 이 후속 성공과 구분해 보존한다. 실제 메일 수신은 확인됐으나 앱의 코드 검증·Spring 계정 초기화 성공은 아직 아니다. 링크의 Auth 처리 성공 여부도 최종 localhost 이동 실패만으로 확정하지 않는다.
+
+현재 제품 UI와 gateway는6자리 코드를 입력받아 `verifyOtp(type=email)`을 실행한다. 2026-12-16 [공식 OTP 안내](https://supabase.com/docs/guides/auth/auth-email-passwordless)와 [메일 템플릿](https://supabase.com/docs/guides/auth/auth-email-templates)을 다시 대조했다. 신규/미확인 계정의 Confirm sign up과 기존 확인 계정의 Magic link or OTP 양쪽 본문을 `{{ .Token }}`으로 맞춰야 한다. 현재 localhost로 이동하는 링크를 Spring API origin으로 단순 교체하는 방식은 사용하지 않는다. 브라우저 콜백·딥링크를 새로 구현하지 않고 기존 OTP 계약을 유지한다.
+
+관리자 설정 접근은 현재 연결돼 있지 않으므로 실제 템플릿 변경은 사용자 대시보드에서 수행할 단계로 남긴다. 공식 문서는2026-06-03 이후 생성된 Free 프로젝트의 기본 메일 사용 시 템플릿 수정 제한과 custom SMTP/Send Email hook/유료 플랜의 해제 조건을 설명한다. 해당 프로젝트의 생성일·플랜·편집 가능 여부는 미확인이다. 비밀번호·관리 키를 채팅으로 요청하거나 인증 확인을 끄지 않는다. 설정을 저장한 다음 새 메일 한 건으로6자리 코드 수신과 앱 검증을 확인하고, 발송 제한이 발생하면 반복 요청하지 않는다.
+
+
+## Q. Custom SMTP·템플릿 저장과 실제 OTP 길이 불일치
+
+사용자는 기본 메일의 템플릿 편집 제한을 확인한 뒤 Resend에 가입하고 API 키를 Supabase custom SMTP에 저장했다고 확인했다. Confirm sign up 및 Magic link or OTP 양쪽 템플릿도 저장했다고 확인했다. API 키·수신 주소·실제 코드는 기록하지 않는다. Resend 시험용 발신 주소는 `onboarding@resend.dev`이고 수신은 Resend 가입 주소로 제한된다. Resend 서비스 가입과 앱 계정 생성은 별개다. 실제 관리자 설정 조회로 SMTP/템플릿 저장을 독립 확인한 것은 아니다.
+
+사용자의 디자인 요청에 따라 가입·로그인 HTML 두 개를 `BE/build/auth-account-local/email-templates/`에 작성했다. `{{ .Token }}`을 그대로 유지하고 외부 이미지·추적·미확정 유효 시간을 넣지 않았다. Chromium의390px 모바일 viewport에서 문서 너비390px를 확인했다. 브라우저 미리보기는 실제 메일 클라이언트 표시 검증과 구분하며, 실제 Supabase에 저장한 HTML과 로컬 파일의 일치는 미확인이다.
+
+후속 실기기 실패: 사용자는 실제 메일에서8자리 코드를 받았지만 앱은6칸이라 입력할 수 없다고 보고했다. `EmailLogin.tsx`의6개 셀·maxLength6·정규식, `createEmailAttempt.ts`의6자리 제출 제한을 실제 소스로 확인했다. REQ-AUTH-002, API_OUTLINE/BOUNDARIES 및 DB_API_DETAIL/ACCOUNT의 사용자 입력 계약도 ASCII 숫자6자리다. 앞선 안내는 Token 템플릿만 확인하고 프로젝트의 OTP 길이 설정을 누락했다. 메일 템플릿의 Token 자체가 길이를6자리로 고정하지 않는다.
+
+2026-12-16 Supabase 공식 Studio의 `AuthProvidersFormValidation.tsx`에서 `MAILER_OTP_LENGTH` / `Email OTP length`와 허용6~10자리, Management API의 `mailer_otp_length`를 확인했다. 공식 설명 문서의6자리 예시는 해당 프로젝트 설정의 실제 확인 근거가 아니었다. 원격 설정 값을 관리자 API로 읽은 상태는 아니므로8자리는 사용자 수신 관찰로 기록한다.
+
+확정 계약 안의 조치: Authentication → Sign In / Providers → Email의 Email OTP length를6으로 저장하고 새 코드를 요청해6자리 수신·앱 검증·Spring bootstrap을 확인한다. 이전8자리 코드를 자르거나 템플릿에서 잘라 출력하지 않는다. 확인 메일을 끄거나 UI를 임의로8칸으로 바꾸지 않는다. 현재 조치 상태는 대시보드 설정 변경 및 새 코드 검증 대기이며 해결 완료로 기록하지 않는다.
+
+이번 확인은 코드·계약·공식 설정 대조와 문서 보완이다. 제품 소스·DB·인증 정책의 임의 변경, 새 메일 요청, 실제 OTP 검증, FE/BE 전체 검사 재실행은 하지 않았다. 새 인증 코드 수신 후 실제 결과를 추가한다.
+
+근거: [Supabase 공식 설정 소스](https://github.com/supabase/supabase/blob/master/apps/studio/components/interfaces/Auth/AuthProvidersFormValidation.tsx), [Auth 구성 변경 API](https://supabase.com/docs/reference/api/v1-update-auth-service-config). 기록 시각: 2026-12-16 06:07 UTC.
+
+
+## R. 실제 이메일 OTP 로그인과 온보딩 진입 성공
+
+OTP 길이를6에 맞추도록 안내한 뒤 사용자가 동작 성공을 보고했고, 후속으로 **로그인되고 관심사 선택 등 다음 화면으로 이동했다**고 명시 확인했다. 실제 아이폰에서 코드 수신·입력·로그인·온보딩 진입이 확인된 범위다. Q절의8자리/6칸 실패는 사용자 재시험에서 해소됐다. 이전 실패와 설정 누락 기록은 그대로 보존한다. 실제 OTP·세션 토큰·사용자 이메일은 수집하거나 저장하지 않았다.
+
+이번에 Mac loopback Spring과 현재 임시 HTTPS의 GET /v1/me를 비인증으로 각각 재확인해 두 경로 모두401 AUTH_REQUIRED, private/no-store, requestId 존재를 받았다. Auth 성공·bootstrap의 서버 내부 실행을 이 비인증 검사만으로 증명하지 않는다. 사용자 기기의 로그인 후 온보딩 진입 관찰과 서버 연결 상태 재확인을 구분한다. 이번에는 사용자별 DB 행·인증 요청 로그를 별도 조회하지 않았다.
+
+다음 실제 기기 검증은 앱 완전 종료→재실행의 세션 복원, 이후 로그아웃→로그인 재진입이다. 세션 갱신·갱신 실패·통신 장애·계정 전환·응답 유실은 아직 별도 확인이 필요하다. 관심사 선택 화면의 표시 성공을 관심사·Follow·온보딩 저장 API의 실제 연결 완료로 확대하지 않는다. Android 기기 검증, 다른 기능 연결과 조건부9행6사안은 그대로 남는다.
+
+이번에는 문서만 보완했고 제품 코드·DB·설정을 직접 변경하거나 Git 커밋/push를 하지 않았다. FE/BE 전체 검사 재실행도 하지 않았다. 기록 시각: 2026-12-16 06:16 UTC.
+
+
+사용자 후속 확인 — 앱을 완전히 종료하고 다시 연 뒤에도 로그인 상태가 유지된다고 명시 확인했다. 실제 아이폰 Release·Supabase 연결에서 재실행 복원이 동작한 근거이며, 만료 후 갱신·로그아웃·계정 전환까지 확인한 것으로 확장하지 않는다. 에뮬레이터 검사를 전부 수동 반복하는 계획이 아니라 실제 인증 공급자·iOS 보안 저장소·설치 빌드의 연결 확인이다. 같은 조건의 재실행 확인은 추가 변경이나 실패 없이 반복하지 않는다. 제품 코드 변경·추가 자동 시험·커밋·push는 수행하지 않았다. 기록 시각: 2026-12-16 06:20 UTC.
+
+
+## S. 실기기 인증 기록의 커밋 전 확인
+
+사용자가12월16일 로컬 Git 커밋을 요청했다. 대상은 이 결과 문서와 CURRENT_WORK_HANDOFF 두 파일이며 실제 아이폰 Release 실행, OTP 길이 불일치와 해소, 로그인·온보딩 진입·재실행 로그인 유지의 사용자 확인과 미검증 세션 경계를 반영한다. 재개 당시 커밋 미요청 기록과 과거 실패는 당시 이력으로 보존하고 현재 인계의 다음 순서를 갱신했다.
+
+제품 FE/BE 소스·DDL·환경·서명 입력·실행 프로세스를 커밋을 위해 변경하지 않는다. native 생성물·메일 HTML 시안·실행 근거·비밀 설정은 기존 Git 제외 범위다. 문서만 변경하므로 제품 전체 검사는 반복하지 않고 diff 형식·문서 링크·변경 범위·비밀 비포함과 스테이징을 검사한다. 이번 요청에 push는 포함되지 않는다. 실제 커밋 식별자는 이 문서의 git log로 확인한다.
