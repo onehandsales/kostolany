@@ -2,7 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 
 import { useNotificationPermission } from '../notifications/NotificationPermissionProvider';
 import { useAuth } from '../auth/AuthProvider';
-import { useRelationships } from '../community/RelationshipProvider';
+import { DirectoryProvider } from '../community/DirectoryProvider';
+import { TopicProvider } from '../topics/TopicProvider';
+import { MembershipProvider } from '../membership/MembershipProvider';
+import type { MembershipSource } from '../membership/types';
+import { RelationshipProvider, useRelationships } from '../community/RelationshipProvider';
 import type { DirectorySource } from '../community/types';
 import type { TopicSource } from '../topics/types';
 import { useModeration } from '../moderation/ModerationContext';
@@ -11,6 +15,12 @@ import { createMockOnboardingSource, type OnboardingSource } from './onboardingS
 import { createMockNotificationPermission, type NotificationPermissionSource } from './notificationPermission';
 import { OnboardingScreen } from './OnboardingScreen';
 
+// 온보딩의 미구매 완료와 미연결 스토어의 모의 구매 성공을 분리한다.
+const unavailableMembership: MembershipSource = {
+  getSnapshot: () => noMembership, subscribe: () => () => {},
+  purchase: async () => { throw new Error('PURCHASE_NOT_CONNECTED'); },
+};
+const noMembership: ReturnType<MembershipSource['getSnapshot']> = [];
 const Context = createContext<OnboardingSession | null>(null);
 const emptySubscribe = () => () => {};
 type OnboardingProviderProps = {
@@ -45,7 +55,15 @@ export function OnboardingProvider({ children, source, permissionSource, topicSo
     <Context.Provider value={session}>
       {children}
       {session && state && visible && !auth.state.dialog && (
-        <OnboardingScreen key={session.scope} session={session} permission={boundary.permission} />
+        current.services ? <TopicProvider key={`${session.scope}:${state.record?.step}`} source={current.services.topics}>
+          <DirectoryProvider source={current.services.directory}>
+            <RelationshipProvider source={current.services.relationships} userId={userId} revision={revision}>
+              <MembershipProvider source={unavailableMembership}>
+                <OnboardingScreen session={session} permission={boundary.permission} connected />
+              </MembershipProvider>
+            </RelationshipProvider>
+          </DirectoryProvider>
+        </TopicProvider> : <OnboardingScreen key={session.scope} session={session} permission={boundary.permission} />
       )}
     </Context.Provider>
   );

@@ -19,7 +19,7 @@ export function createConnectedAuthSource(options: {
 }) {
   const { gateway, vault, newId } = options;
   const now = options.now ?? Date.now;
-  const http = createAuthFetch(options.fetcher ?? fetch);
+  const http = createAuthFetch(options.fetcher ?? fetch, 10000, 1048576);
   const attempts = new Map<string, Attempt>();
   const listeners = new Set<(user: AuthUser | null) => void>();
   let epoch = 0;
@@ -73,13 +73,13 @@ export function createConnectedAuthSource(options: {
     refreshWork = { epoch: generation, promise };
     try { await promise; } finally { if (refreshWork?.promise === promise) refreshWork = null; }
   }
-  async function request(path: string, body?: { operationId: string; initialName?: string }) {
+  async function request(path: string, body?: object, method = body ? 'PUT' : 'GET', signal?: AbortSignal) {
     const generation = epoch;
     if (now() < apiRetryAt) throw new AuthConnectionError('API_UNAVAILABLE', 503, Math.ceil((apiRetryAt - now()) / 1000));
     await refresh(); current(generation);
     if (!saved) throw new AuthConnectionError('SESSION_EXPIRED');
     const send = () => http(`${options.config.apiOrigin}${path}`, {
-      method: body ? 'PUT' : 'GET', headers: { Authorization: `Bearer ${saved?.session.accessToken}`,
+      method, signal, headers: { Authorization: `Bearer ${saved?.session.accessToken}`,
         ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined,
     });
     let response = await send();
@@ -245,5 +245,22 @@ export function createConnectedAuthSource(options: {
     },
     async saveProfile() { throw new AuthConnectionError('PROFILE_WRITE_NOT_CONNECTED'); },
   };
-  return { auth, onboarding, profile, getUser: user };
+  // 호출을 만든 인증 세대를 고정해 대기 중 계정이 바뀌어도 새 계정으로 보내지 않는다.
+  function accountApi(userId: string) {
+    const generation = epoch;
+    const assertCurrent = () => {
+      current(generation);
+      if (account?.userId !== userId || saved?.logoutPending) throw new AuthConnectionError('CANCELLED');
+    };
+    assertCurrent();
+    return { assertCurrent, async request(path: string, input?: { method: 'POST' | 'PUT'; body: object }, signal?: AbortSignal) {
+      assertCurrent();
+      if (signal?.aborted) throw new AuthConnectionError('CANCELLED');
+      const value = await request(path, input?.body, input?.method ?? 'GET', signal);
+      assertCurrent();
+      if (signal?.aborted) throw new AuthConnectionError('CANCELLED');
+      return value;
+    } };
+  }
+  return { auth, onboarding, profile, getUser: user, accountApi };
 }

@@ -44,8 +44,11 @@ it.each(['success', 'failure'])(
       resolve = yes;
       reject = no;
     });
+    let committed = false;
     const source: RelationshipSource = {
-      read: async (userId) => ({ userId, version: 0, relationships: [] }),
+      read: async (userId) => ({ userId, version: committed ? 1 : 0,
+        relationships: committed && userId === 'A'
+          ? [{ target: { kind: 'writer', id: 'jordan' }, following: true, email: false }] : [] }),
       set: async () => delayed,
     };
     function Harness({ userId, revision }: { userId: string; revision: number }) {
@@ -72,28 +75,30 @@ it.each(['success', 'failure'])(
     expect(screen.queryByRole('radio', { name: 'Email notifications off' })).toBeNull();
     await view.rerender(<Harness userId="A" revision={3} />);
     await act(async () => {
-      if (outcome === 'success')
+      if (outcome === 'success') {
+        committed = true;
         resolve({
           userId: 'A',
           version: 1,
           relationships: [{ target: { kind: 'writer', id: 'jordan' }, following: true, email: false }],
         });
-      else reject(new Error('old failure'));
+      } else reject(new Error('old failure'));
       await delayed.catch(() => {});
     });
     expect(screen.queryByRole('button', { name: 'Retry following Jordan Gibbs' })).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Email notifications off' })).toBeNull();
-    expect(
-      screen.getByRole('button', {
-        name: outcome === 'success' ? 'Following Jordan Gibbs' : 'Follow Jordan Gibbs',
-      }),
-    ).toBeVisible();
+    // 이전 세대의 성공은 적용하지 않고 현재 인증 범위의 새 조회로만 확정을 복원한다.
+    expect(screen.getByRole('button', { name: 'Follow Jordan Gibbs' })).toBeVisible();
+    await view.rerender(<Harness userId="A" revision={4} />);
+    await waitFor(() => expect(screen.getByRole('button', {
+      name: outcome === 'success' ? 'Following Jordan Gibbs' : 'Follow Jordan Gibbs',
+    })).toBeVisible());
     await user.press(
       screen.getByRole('button', {
         name: outcome === 'success' ? 'Following Jordan Gibbs' : 'Follow Jordan Gibbs',
       }),
     );
-    await view.rerender(<Harness userId="A" revision={4} />);
+    await view.rerender(<Harness userId="A" revision={5} />);
     expect(screen.queryByRole('radio', { name: 'Email notifications off' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retry following Jordan Gibbs' })).toBeNull();
   },

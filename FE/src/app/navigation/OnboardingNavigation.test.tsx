@@ -193,3 +193,42 @@ it.each(['동기 예외', '늦은 실패'] as const)('권한 조회의 %s는 화
   expect(screen.getByText('알림 권한을 확인하거나 요청할 수 없어요. 다시 시도하거나 건너뛰세요.')).toBeVisible();
   expect(screen.queryByText('기기 알림 권한을 조회하지 못했어요. 다시 요청하거나 건너뛰세요.')).toBeNull();
 }, 30000);
+
+it('연결 온보딩은 서버 목록만 사용하고 선택 ID 저장·빈 추천·미구매 완료를 유지한다', async () => {
+  const source = createMockOnboardingSource({ delayMs: 0 });
+  const save = jest.fn(source.save);
+  const topicIds = ['a', 'b', 'c'].map((_, index) => `10000000-0000-4000-8000-00000000000${index}`);
+  const relationships = createMockRelationshipSource({ delay: 0 });
+  const connected: OnboardingSource = { ...source, save, services: {
+    relationships,
+    topics: async () => ({ topics: topicIds.map((id, index) => ({ id, name: `Server topic ${index}`, related: [], stories: [], curations: [] })), curations: [] }),
+    directory: async () => ({ authoritative: true, identities: [], following: {} }),
+  } };
+  const { user } = await setup(connected);
+  await user.press(button('온보딩 계속')); await flush();
+  expect(screen.queryByRole('checkbox', { name: 'Technology 관심사' })).toBeNull();
+  for (const index of [0, 1, 2]) await user.press(screen.getByRole('checkbox', { name: `Server topic ${index} 관심사` }));
+  await user.press(button('관심사 다음')); await flush();
+  expect(save.mock.calls.find(([, command]) => command.step === 'following')?.[1].selectedTopicIds).toEqual(topicIds);
+  expect(screen.getByText('추천할 항목이 없어요. 팔로우 없이 계속할 수 있어요.')).toBeVisible();
+  expect(screen.queryByRole('button', { name: `Follow ${mockUserB.name}` })).toBeNull();
+  await user.press(button('추천 팔로우 완료')); await flush();
+  await user.press(button('알림 안내 건너뛰기')); await flush();
+  await user.press(button('온보딩 완료')); await flush();
+  const saved = source.read(mockUserA.id, new AbortController().signal); await flush();
+  expect((await saved).step).toBe('complete');
+}, 30000);
+
+it('Follow 저장 중에는 Finish로 결과 확인을 건너뛰지 않는다', async () => {
+  const source = await followingSource(); const relationships = createMockRelationshipSource({ delay: 0 });
+  const late = deferred<Awaited<ReturnType<typeof relationships.set>>>();
+  const set = jest.fn(relationships.set).mockImplementationOnce(async (userId, command) => {
+    const result = await relationships.set(userId, command); await late.promise; return result;
+  });
+  const { user } = await setup(source, false, undefined, { relationshipSource: { ...relationships, set } });
+  await user.press(button('Follow Write A Catalyst')); await flush();
+  expect(button('추천 팔로우 완료')).toBeDisabled();
+  const value = relationships.read(mockUserA.id); await flush();
+  await act(async () => late.resolve(await value)); await flush();
+  expect(button('추천 팔로우 완료')).toBeEnabled();
+}, 30000);

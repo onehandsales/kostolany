@@ -26,7 +26,7 @@ export class AuthConnectionError extends Error {
 }
 
 // 네트워크 실패와 공급자 원문을 분리하고 응답 본문 수신까지 한 번의 기한으로 제한한다.
-export function createAuthFetch(fetcher: typeof fetch, timeoutMs = 10000): typeof fetch {
+export function createAuthFetch(fetcher: typeof fetch, timeoutMs = 10000, maxResponseBytes = 262144): typeof fetch {
   return async (input, init) => {
     const controller = new AbortController();
     let rejectDeadline: (error: AuthConnectionError) => void = () => {};
@@ -38,13 +38,13 @@ export function createAuthFetch(fetcher: typeof fetch, timeoutMs = 10000): typeo
     try {
       return await Promise.race([deadline, (async () => {
         const response = await fetcher(input, { ...init, signal: controller.signal, redirect: 'error', cache: 'no-store' });
-        if (Number(response.headers.get('Content-Length')) > 262144) throw new AuthConnectionError('INVALID_RESPONSE');
+        if (Number(response.headers.get('Content-Length')) > maxResponseBytes) throw new AuthConnectionError('INVALID_RESPONSE');
         const body = await response.text();
         let bytes = 0;
         for (const point of body) {
           const value = point.codePointAt(0)!;
           bytes += value <= 0x7f ? 1 : value <= 0x7ff ? 2 : value <= 0xffff ? 3 : 4;
-          if (bytes > 262144) throw new AuthConnectionError('INVALID_RESPONSE');
+          if (bytes > maxResponseBytes) throw new AuthConnectionError('INVALID_RESPONSE');
         }
         return new Response(response.status === 204 ? null : body, { status: response.status, headers: response.headers });
       })()]);

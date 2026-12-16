@@ -7,9 +7,11 @@ export type RelationshipValue = Readonly<{
   userId: string;
   version: number;
   relationships: readonly Relationship[];
+  replayed?: boolean;
 }>;
 export type RelationshipCommand = Readonly<{ operationId: string; relationship: Relationship }>;
 export type RelationshipSource = {
+  newOperationId?: () => string;
   read: (userId: string) => Promise<RelationshipValue>;
   set: (userId: string, command: RelationshipCommand) => Promise<RelationshipValue>;
 };
@@ -39,6 +41,7 @@ export type PublicIdentity = FollowTarget & {
   lists: string[];
 };
 export type PublicDirectory = {
+  authoritative?: boolean;
   identities: PublicIdentity[];
   following: Readonly<Record<string, FollowTarget[]>>;
 };

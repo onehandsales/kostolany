@@ -39,13 +39,15 @@ export function createOnboardingSession(source: OnboardingSource, auth: AuthStor
       if (valid() && operation === sequence) publish({ status: 'error', error: 'read-failed', isOpen: forceOpen || signup });
     }
   }
-  async function save(step: OnboardingStep, notificationChoice?: NotificationChoice): Promise<boolean> {
+  async function save(step: OnboardingStep, notificationChoice?: NotificationChoice, selectedTopicIds?: readonly string[]): Promise<boolean> {
     if (!valid() || state.busy || !state.record) return false;
     if (state.error === 'response-lost' && pending
-      && (pending.step !== step || pending.notificationChoice !== notificationChoice)) return false;
+      && (pending.step !== step || pending.notificationChoice !== notificationChoice
+        || JSON.stringify(pending.selectedTopicIds) !== JSON.stringify(selectedTopicIds))) return false;
     const current = state.record;
-    const command = pending?.step === step && pending.notificationChoice === notificationChoice ? pending : {
-      operationId: `${prefix}:${++sequence}`, expectedVersion: current.version, step, notificationChoice,
+    const command = pending?.step === step && pending.notificationChoice === notificationChoice
+      && JSON.stringify(pending.selectedTopicIds) === JSON.stringify(selectedTopicIds) ? pending : {
+      operationId: source.newOperationId?.() ?? `${prefix}:${++sequence}`, expectedVersion: current.version, step, notificationChoice, selectedTopicIds,
     };
     pending = command;
     const operation = ++sequence;
@@ -53,13 +55,16 @@ export function createOnboardingSession(source: OnboardingSource, auth: AuthStor
     try {
       const record = await source.save(userId, command, controller.signal);
       if (!valid() || operation !== sequence) return false;
-      if (!validOnboarding(record, userId) || record.version < current.version || record.step !== step) {
+      if (!validOnboarding(record, userId) || record.version < current.version) {
         throw new Error('invalid-record');
       }
       pending = null;
       publish({ record, status: 'ready', busy: false, isOpen: record.step !== 'complete' });
       return true;
     } catch (error) {
+      if (valid() && operation === sequence && error instanceof Error && error.message === 'reload-required') {
+        pending = null; publish({ busy: false }); await load(true);
+      }
       if (valid() && operation === sequence) publish({ busy: false,
         error: error instanceof Error && error.message === 'response-lost' ? 'response-lost' : 'save-failed' });
       return false;
@@ -83,7 +88,7 @@ export function createOnboardingSession(source: OnboardingSource, auth: AuthStor
     },
     isCurrent: valid,
     save,
-    retry: () => pending ? save(pending.step, pending.notificationChoice) : Promise.resolve(false),
+    retry: () => pending ? save(pending.step, pending.notificationChoice, pending.selectedTopicIds) : load(true).then(() => false),
     reload: () => load(state.isOpen),
     open() { if (valid()) { publish({ isOpen: true }); void load(true); } },
     close() { if (valid()) { controller.abort(); controller = new AbortController(); sequence++;

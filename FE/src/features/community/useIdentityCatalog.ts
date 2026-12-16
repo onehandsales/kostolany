@@ -11,7 +11,7 @@ export function useIdentityCatalog() {
   const data = useMemo(() => {
     if (!directory.state.data) return null;
     const identities: PublicIdentity[] = [...directory.state.data.identities];
-    for (const user of mockUsers) {
+    for (const user of directory.state.data.authoritative ? [] : mockUsers) {
       if (!identities.some((identity) => identity.kind === 'writer' && identity.id === user.id))
         identities.push({ kind: 'writer', id: user.id, name: user.name, stories: [], pinned: [], lists: [] });
     }

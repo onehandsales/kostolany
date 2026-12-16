@@ -80,19 +80,21 @@ export function createRelationshipStore(source: RelationshipSource, userId: stri
     if (!confirmed || !validRelationship(value)) return Promise.resolve(false);
     const key = followKey(value.target);
     const intent = ++sequence;
-    const command = previous ?? { operationId: `${scope}:${intent}`, relationship: value };
+    const command = previous ?? { operationId: source.newOperationId?.() ?? `${scope}:${intent}`, relationship: value };
     desired.set(key, { intent, value });
     failed.delete(key);
     publish();
+    const commandScope = readScope;
     const result = queue.then(async () => {
+      if (readScope !== commandScope) return false;
       try {
         const returned = await source.set(userId, command);
+        if (readScope !== commandScope) return false;
         const saved = returned.relationships.find((item) => followKey(item.target) === key);
         if (
           !valid(returned) ||
           !saved ||
-          saved.following !== value.following ||
-          saved.email !== value.email ||
+          !returned.replayed && (saved.following !== value.following || saved.email !== value.email) ||
           (confirmed && returned.version < confirmed.version)
         )
           throw new Error('Invalid relationship mutation');
@@ -102,10 +104,13 @@ export function createRelationshipStore(source: RelationshipSource, userId: stri
         if (desired.get(key)?.intent === intent) desired.delete(key);
         publish(false);
         return true;
-      } catch {
+      } catch (error) {
+        if (readScope !== commandScope) return false;
         if (desired.get(key)?.intent === intent) {
           desired.delete(key);
-          failed.set(key, { command, scope: sessionScope });
+          const retry = error instanceof Error && error.message === 'reload-required' && source.newOperationId
+            ? { ...command, operationId: source.newOperationId() } : command;
+          failed.set(key, { command: retry, scope: sessionScope });
         }
         publish();
         return false;
@@ -120,8 +125,10 @@ export function createRelationshipStore(source: RelationshipSource, userId: stri
     getReadScope: () => readScope,
     setReadScope(next: string) {
       if (readScope === next) return;
-      started = started && Boolean(confirmed) && !reading && !state.readError;
+      // 새 인증 범위는 현재 서버 상태를 다시 읽고 이전 범위의 낙관적 값은 버린다.
+      started = false;
       readScope = next; generation += 1; reading = false;
+      desired.clear(); failed.clear();
       publish(false);
     },
     subscribe: (listener: () => void) => {

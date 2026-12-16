@@ -1,3 +1,6 @@
+import type { DirectorySource, RelationshipSource } from '../community/types';
+import type { TopicSource } from '../topics/types';
+
 export type OnboardingStep = 'welcome' | 'interests' | 'following' | 'notifications' | 'membership' | 'complete';
 export type NotificationChoice = 'enabled' | 'denied' | 'skipped';
 export type OnboardingRecord = Readonly<{
@@ -15,8 +18,11 @@ export type OnboardingCommand = Readonly<{
   expectedVersion: number;
   step: OnboardingStep;
   notificationChoice?: NotificationChoice;
+  selectedTopicIds?: readonly string[];
 }>;
 export type OnboardingSource = {
+  newOperationId?: () => string;
+  services?: { topics: TopicSource; directory: DirectorySource; relationships: RelationshipSource };
   read: (userId: string, signal: AbortSignal) => Promise<OnboardingRecord>;
   save: (userId: string, command: OnboardingCommand, signal: AbortSignal) => Promise<OnboardingRecord>;
 };

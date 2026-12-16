@@ -1,3 +1,4 @@
+import { createConnectedOnboardingSource } from '../features/onboarding/data/createConnectedOnboardingSource';
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
@@ -29,7 +30,9 @@ export function createAuthRuntime() {
     const namespace = `auth.v1.${encodeURIComponent(config.authUrl).replace(/%/gu, '-')}.${encodeURIComponent(config.apiOrigin).replace(/%/gu, '-')}`;
     const connection = createConnectedAuthSource({ config, gateway: createSupabaseAuthGateway(config),
       vault: createAuthSessionVault(storage, namespace, Crypto.randomUUID), newId: Crypto.randomUUID });
-    return { authSource: connection.auth, onboardingSource: connection.onboarding, profileSource: connection.profile };
+    const onboarding = createConnectedOnboardingSource(connection,
+      createAuthSessionVault(storage, `${namespace}.onboarding.v1`, Crypto.randomUUID), Crypto.randomUUID);
+    return { authSource: connection.auth, onboardingSource: onboarding, profileSource: connection.profile };
   } catch {
     const fail = async (): Promise<never> => { throw new Error('AUTH_NOT_CONFIGURED'); };
     const email: EmailAuthSource = { mode: 'connected', begin: Crypto.randomUUID, cancel() {}, request: fail, verify: fail };

@@ -28,7 +28,7 @@ export function createNotificationPermissionAdapter(ports: { permissions?: Permi
     if (requesting) return current;
     if (refreshing?.revision === revision) return refreshing.result;
     const request = ++revision;
-    const result = Promise.resolve().then(readPermission).then(value => {
+    const result = Promise.resolve().then(() => readPermission()).then(value => {
       const next = mapNotificationPermission(value);
       if (request === revision) current = next;
       return current;

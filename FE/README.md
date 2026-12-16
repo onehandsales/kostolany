@@ -1,5 +1,7 @@
 # Kostolany Mobile
 
+**2026-12-16 온보딩 연결:** 기존 관심사·Follow·진행 화면은 실제 서버 source와 계정별 보안 저널을 사용한다. **아이폰의 관심사 저장·중간 재개·온보딩 완료·완료 후 재실행은 사용자 확인 완료**다. [저장/실패 복구 검증·기기 확인·잔여](../TODO/FE_ONBOARDING_CONNECTION_RESULT.md)를 확인한다. 실제 추천이0건이면 임시 작가를 추가하지 않는다. 실제 추천 대상 Follow·기기 장애 복구·Android 및 다른 FE 화면 연결은 잔여다.
+
 **서비스7 인증·계정 연결 — 2026-12-15.** 기존 이메일 화면에 Supabase Auth와 Spring 계정 source를 연결했다. 실제 Auth 설정은 저장했고 Supabase 앱 DB 적용·Mac Spring 실행도 완료했다. **휴대폰용 API origin은 아직 비어 있고 실제 로그인·기기 검증은 미실행**이다. [현재 인계·다음 휴대폰 연결](../TODO/CURRENT_WORK_HANDOFF.md)과 [구현·격리 시험·직접 확인 순서](../TODO/FE_AUTH_ACCOUNT_CONNECTION_RESULT.md)를 따른다. [환경 예제](.env.example)에 설정이 없으면 mock 성공으로 전환하지 않는다. 기존 화면만 볼 때는 `EXPO_PUBLIC_AUTH_MODE=mock`을 명시한다. 관심사/Follow·온보딩 전이·프로필 저장은 후속 연결이다.
 
 **2026-11-30 iOS 편집기 패치:** `react-native-enriched-html@1.2.0`의 빈 줄 삭제/커서 이동 후 줄 높이 소실을 [로컬 패치](patches/react-native-enriched-html+1.2.0.patch)로 보완했다. `npm install`/`npm ci`의 postinstall에서 `patch-package --error-on-fail`로 적용하며, 설치 스크립트를 생략했다면 빌드 전에 `npm run postinstall`을 실행한다. 개발 도구 의존성도 설치해야 한다. iOS 네이티브 코드 패치이므로 Fast Refresh만으로 적용되지 않고 개발 앱 재빌드가 필요하다. 라이브러리 버전 변경 시 패치 적용 여부와 Enter/Backspace·문장 사이 커서 높이를 다시 확인한다. [실행·검증·초안 복원 기록](../TODO/FE_MOBILE_EXECUTION_01_RESULT.md#ios-line-height-patch-20261130)을 따른다. 패치 관리 방식은 [patch-package 공식 안내](https://github.com/ds300/patch-package#usage)를 참고한다.

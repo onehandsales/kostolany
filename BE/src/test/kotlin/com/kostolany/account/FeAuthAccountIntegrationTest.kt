@@ -37,7 +37,14 @@ import java.util.concurrent.atomic.AtomicInteger
 class FeAuthAccountIntegrationTest {
     /** 공급자만 대체하고 제품 FE와 HTTP·DB는 유지하여 응답 유실 뒤 자연키 복구를 확인한다. */
     @Test
-    fun frontendRecoversCommittedBootstrapWithoutRepeatingOtp() {
+    fun frontendRecoversCommittedBootstrapWithoutRepeatingOtp() = runFrontend(false)
+
+    /** 관심사·팔로우·진행의 실제 커밋과 응답 유실·재시작 복구를 제품 FE로 확인한다. */
+    @Test
+    fun frontendResumesOnboardingAndRecoversLostWrites() = runFrontend(true)
+
+    /** 같은 인증 대역과 전용 DB에서 선택한 FE 업무 시나리오만 실행한다. */
+    private fun runFrontend(onboarding: Boolean) {
         val mapper = ObjectMapper()
         val subject = UUID.randomUUID()
         val key = RSAKeyGenerator(2048).keyID("fe-auth-isolated").generate()
@@ -112,6 +119,15 @@ class FeAuthAccountIntegrationTest {
                         statement.executeUpdate()
                     }
                 }
+                if (onboarding) {
+                    val fixture = JdbcTemplate(db.runtime)
+                    repeat(38) { index ->
+                        fixture.update("INSERT INTO app.topic(id,name,publishing_search_key,catalog_position) VALUES(?,?,?,?)", UUID.randomUUID(), "격리 주제 $index", "topic$index", index)
+                    }
+                    val publication = UUID.randomUUID()
+                    fixture.update("INSERT INTO app.publication(id,name) VALUES(?,?)", publication, "격리 발행물")
+                    fixture.update("INSERT INTO app.discovery_placement(id,context_kind,slot,target_kind,publication_id,position) VALUES(?,'global','onboarding','publication',?,0)", UUID.randomUUID(), publication)
+                }
                 val properties = db.runtimeProperties()
                 val context = SpringApplicationBuilder(FeAuthTestApplication::class.java).profiles("test").properties(
                     mapOf(
@@ -125,7 +141,7 @@ class FeAuthAccountIntegrationTest {
                 context.use {
                     println("FE connection fixture authAndJwks=127.0.0.1:${server.address.port} spring=127.0.0.1:${context.webServer.port}")
                     val root = Path.of(System.getProperty("project.root"))
-                    val process = ProcessBuilder("node", "test/connectedAuthHttp.cjs").directory(root.resolve("../FE").toFile()).redirectErrorStream(true).start()
+                    val process = ProcessBuilder("node", if (onboarding) "test/connectedOnboardingHttp.cjs" else "test/connectedAuthHttp.cjs").directory(root.resolve("../FE").toFile()).redirectErrorStream(true).start()
                     try {
                         process.outputStream.use { output ->
                             output.write(
@@ -145,8 +161,13 @@ class FeAuthAccountIntegrationTest {
                         assertTrue(result["success"].asBoolean())
                         val sql = JdbcTemplate(db.runtime)
                         assertEquals(1, sql.queryForObject("SELECT count(*) FROM app.app_user WHERE auth_subject=?", Int::class.java, subject))
-                        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.onboarding_progress", Int::class.java))
-                        assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt", Int::class.java))
+                        assertEquals(if (onboarding) 1 else 0, sql.queryForObject("SELECT count(*) FROM app.onboarding_progress", Int::class.java))
+                        if (onboarding) {
+                            assertEquals("complete", sql.queryForObject("SELECT step FROM app.onboarding_progress", String::class.java))
+                            assertEquals(9, sql.queryForObject("SELECT count(*) FROM app.command_receipt", Int::class.java))
+                        } else {
+                            assertEquals(0, sql.queryForObject("SELECT count(*) FROM app.command_receipt", Int::class.java))
+                        }
                         assertEquals(1, counts["otp"]?.get())
                         assertEquals(1, counts["verify"]?.get())
                         assertEquals(1, counts["logout"]?.get())
@@ -176,6 +197,11 @@ class FeAuthAccountIntegrationTest {
 /** 기존 계정과 온보딩의 제품 경계만 스캔하며 백그라운드 공급자 작업을 실행하지 않는다. */
 @SpringBootConfiguration
 @EnableAutoConfiguration
+@org.springframework.context.annotation.Import(
+    com.kostolany.server.discovery.api.DiscoveryController::class,
+    com.kostolany.server.discovery.api.DiscoveryEndpoints::class,
+    com.kostolany.server.discovery.application.DiscoveryQueries::class,
+)
 @ComponentScan("com.kostolany.server.content", "com.kostolany.server.catalog", "com.kostolany.server.community", "com.kostolany.server.account", "com.kostolany.server.onboarding", "com.kostolany.server.assets", "com.kostolany.server.library", "com.kostolany.server.shared")
 @ConfigurationPropertiesScan("com.kostolany.server.account", "com.kostolany.server.shared", "com.kostolany.server.onboarding")
 class FeAuthTestApplication

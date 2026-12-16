@@ -127,3 +127,33 @@ it('다른 사용자 결과·publication 이메일과 위험한 외부 링크를
   ])
     expect(safeWebsite(url)).toBeNull();
 });
+
+it('인증 범위 교체는 대기 명령과 늦은 결과를 폐기하고 새 조회로 저장 결과를 복원한다', async () => {
+  const response = deferred<RelationshipValue>();
+  let committed = false;
+  const source: RelationshipSource = {
+    read: jest.fn(async (userId) => ({ userId, version: committed ? 1 : 0,
+      relationships: committed ? [writer] : [] })),
+    set: jest.fn(async () => response.promise),
+  };
+  const store = createRelationshipStore(source, 'A');
+  store.setReadScope('A:1');
+  await store.reload();
+  const first = store.set(writer);
+  await Promise.resolve();
+  const queued = store.set(publication);
+  store.setReadScope('');
+  store.setReadScope('A:3');
+  await store.reload();
+  committed = true;
+  response.resolve({ userId: 'A', version: 1, relationships: [writer] });
+  expect(await first).toBe(false);
+  expect(await queued).toBe(false);
+  expect(source.set).toHaveBeenCalledTimes(1);
+  expect(store.getSnapshot()).toMatchObject({ relationships: [], pending: [], errors: [] });
+  store.setReadScope('A:4');
+  store.ensure();
+  await Promise.resolve();
+  expect(source.read).toHaveBeenCalledTimes(3);
+  expect(store.getSnapshot()).toMatchObject({ relationships: [writer], pending: [], errors: [] });
+});

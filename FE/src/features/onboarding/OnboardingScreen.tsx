@@ -24,7 +24,7 @@ function previousStep(record: OnboardingRecord): OnboardingStep | undefined {
     notifications: 'following', membership: 'notifications' } as Partial<Record<OnboardingStep, OnboardingStep>>)[record.step];
 }
 
-type OnboardingScreenProps = { session: OnboardingSession; permission: NotificationPermissionSource };
+type OnboardingScreenProps = { session: OnboardingSession; permission: NotificationPermissionSource; connected?: boolean };
 export function OnboardingScreen(props: OnboardingScreenProps) {
   const [membership, setMembership] = useState(false);
   const backAction = useRef<(() => void) | null>(null);
@@ -55,7 +55,7 @@ export function OnboardingScreen(props: OnboardingScreenProps) {
     </Modal>
   );
 }
-function OnboardingFlow({ session, permission, onOpenMembership, backActionRef }: OnboardingScreenProps & { onOpenMembership: () => void; backActionRef: RefObject<(() => void) | null> }) {
+function OnboardingFlow({ session, permission, onOpenMembership, backActionRef, connected }: OnboardingScreenProps & { onOpenMembership: () => void; backActionRef: RefObject<(() => void) | null> }) {
   const styles = useThemeStyles(createStyles);
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
   const record = state.record;
@@ -144,7 +144,7 @@ function OnboardingFlow({ session, permission, onOpenMembership, backActionRef }
     }
     if (!current()) return;
     setWorking(false);
-    await session.save('following');
+    await session.save('following', undefined, [...selectedIds].sort());
     operationPending.current = false;
   }
   async function chooseNotifications(enable: boolean) {
@@ -168,13 +168,13 @@ function OnboardingFlow({ session, permission, onOpenMembership, backActionRef }
     }
   }
   const locked = busy || uncertain;
-  const recommendationsLoading = directory.state.status === 'loading' || moderation.state?.status === 'loading';
-  const recommendationsError = directory.state.status === 'error' || moderation.state?.readError;
+  const recommendationsLoading = directory.state.status === 'loading' || !connected && moderation.state?.status === 'loading';
+  const recommendationsError = directory.state.status === 'error' || !connected && moderation.state?.readError;
   const recommendationsReady = !recommendationsLoading && !recommendationsError;
   const retryRecommendations = () => { directory.retry(); void moderation.store?.reload(); };
   const entries = (directory.state.data?.identities ?? []).filter(item => !(item.kind === 'writer' && item.id === record.userId)
-    && !(item.kind === 'writer' && moderation.state?.value?.blocked.includes(item.id))
-    && !moderation.state?.value?.muted.some(target => followKey(target) === followKey(item)));
+    && (connected || !(item.kind === 'writer' && moderation.state?.value?.blocked.includes(item.id))
+    && !moderation.state?.value?.muted.some(target => followKey(target) === followKey(item))));
   const preferred = ['iris', 'write-catalyst', 'geeksociety', 'level-up-coding'];
   const recommendations = [...entries].sort((a, b) => {
     const rank = (id: string) => preferred.includes(id) ? preferred.indexOf(id) : 100;
@@ -250,7 +250,7 @@ function OnboardingFlow({ session, permission, onOpenMembership, backActionRef }
       {step === 'welcome' && <OnboardingAction label="온보딩 계속" caption="Continue" disabled={locked} onPress={() => { void session.save('interests'); }} />}
       {step === 'interests' && <OnboardingAction label="관심사 다음" caption="Next" onPress={() => { void saveInterests(); }}
         disabled={locked || selectedIds.length < 3 || topicsLoading || Boolean(topicsError)} />}
-      {step === 'following' && <OnboardingAction label="추천 팔로우 완료" caption="Finish" disabled={locked} onPress={() => { void session.save('notifications'); }} />}
+      {step === 'following' && <OnboardingAction label="추천 팔로우 완료" caption="Finish" disabled={locked || Boolean(relationships.state?.pending.length)} onPress={() => { void session.save('notifications'); }} />}
       {step === 'notifications' && <>
         <OnboardingAction label="알림 안내 건너뛰기" caption="Skip this step" disabled={locked} secondary onPress={() => { void chooseNotifications(false); }} />
         <OnboardingAction label={permission.kind === 'native' ? '알림 OS 권한 요청' : permission.kind === 'unsupported' ? '알림 권한 사용 불가' : '모의 알림 사용'} caption="Enable Notifications" disabled={locked} onPress={() => { void chooseNotifications(true); }} />

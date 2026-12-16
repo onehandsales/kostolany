@@ -13,6 +13,18 @@ const adapter = () => createNotificationPermissionAdapter({ permissions: { getPe
 const result = (status: 'undetermined' | 'granted' | 'denied') => ({ status, granted: status === 'granted', expires: 'never', canAskAgain: status === 'undetermined' });
 beforeEach(() => { read.mockReset(); request.mockReset(); channel.mockReset(); });
 
+it('권한 조회는 Promise 콜백의 undefined를 native 함수 인수로 전달하지 않는다', async () => {
+  read.mockImplementation((...args: unknown[]) => {
+    // Expo의 실제 native bridge처럼 인수 개수 불일치를 거절한다.
+    if (args.length !== 0) throw new Error('Received arguments for zero-argument native function');
+    return Promise.resolve(result('undetermined') as Awaited<ReturnType<typeof getPermissionsAsync>>);
+  });
+  const source = adapter();
+  await expect(source.refresh?.()).resolves.toBe('undetermined');
+  expect(read).toHaveBeenCalledWith();
+  expect(request).not.toHaveBeenCalled();
+});
+
 it('진입 조회는 프롬프트 없이 수행하고 사용자 요청에서만 Android 채널과 OS 권한을 요청한다', async () => {
   read.mockResolvedValue(result('undetermined') as Awaited<ReturnType<typeof getPermissionsAsync>>);
   request.mockResolvedValue(result('denied') as Awaited<ReturnType<typeof requestPermissionsAsync>>);

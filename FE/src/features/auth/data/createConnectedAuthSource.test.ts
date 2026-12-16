@@ -181,3 +181,26 @@ it('인증 source 수명 종료 뒤 늦은 refresh는 보안 저장의 현재 �
   f.auth.cancelPending!(); wait.resolve({ ...session, accessToken: 'late-access' }); await rejected;
   expect(f.getSaved()).toBe(previous);
 });
+
+it('온보딩 인증 요청은 401 뒤 같은 명령을 한 번만 갱신 재전송한다', async () => {
+  const f = fixture(); const input = await candidate(f);
+  await f.auth.signIn({ userId: input.id, scenario: 'success', provider: 'Email' });
+  f.fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ code: 'UNAUTHORIZED' }), { status: 401 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ accepted: true })));
+  const api = f.accountApi(userId); const body = { operationId: '30000000-0000-4000-8000-000000000099', expectedVersion: 0, nextStep: 'interests' };
+  expect(await api.request('/v1/me/onboarding/transitions', { method: 'POST', body })).toEqual({ accepted: true });
+  const writes = f.fetcher.mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(writes).toHaveLength(2); expect(writes[0]?.[1]?.body).toBe(writes[1]?.[1]?.body);
+  expect(f.gateway.refresh).toHaveBeenCalledTimes(1);
+  await f.auth.signOut({ userId, scenario: 'success' });
+  await expect(api.request('/v1/me/onboarding')).rejects.toThrow('CANCELLED');
+});
+
+it('업무 페이지는 1MiB 응답 경계를 적용하고 초과는 안전하게 거절한다', async () => {
+  const f = fixture(); const input = await candidate(f); await f.auth.signIn({ userId: input.id, scenario: 'success', provider: 'Email' });
+  const api = f.accountApi(userId);
+  f.fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ bio: '가'.repeat(100000) })));
+  expect((await api.request('/v1/recommendations') as { bio: string }).bio).toHaveLength(100000);
+  f.fetcher.mockResolvedValueOnce(new Response(JSON.stringify({ bio: '가'.repeat(400000) })));
+  await expect(api.request('/v1/recommendations')).rejects.toThrow('INVALID_RESPONSE');
+});
